@@ -399,6 +399,8 @@ export type Order = {
   siblingOrderIds?: string[];
   partnerIndex?: number | null;
   partnerCount?: number | null;
+  deliveryFleetMode?: string;
+  usesOwnRiders?: boolean;
   garmentDefects?: GarmentDefect[];
   hasDefectsReported?: boolean;
   riderLocation?: {

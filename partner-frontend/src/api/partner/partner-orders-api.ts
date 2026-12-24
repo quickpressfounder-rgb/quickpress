@@ -215,6 +215,30 @@ export async function verifyPartnerHandoverOtp(orderId: string, otp: string): Pr
   return apiPostJson<PartnerOrder>(`/api/partner/orders/${orderId}/verify-handover-otp`, { otp });
 }
 
+/** POST /api/partner/orders/{id}/own-fleet/pickup — Own-Fleet pickup verified via customer Pickup OTP */
+export async function ownFleetPickupOrder(
+  orderId: string,
+  payload: { otp: string; riderName?: string; riderPhone?: string; bagTag?: string; verifiedPieces?: number; notes?: string },
+): Promise<PartnerOrder> {
+  return apiPostJson<PartnerOrder>(`/api/partner/orders/${orderId}/own-fleet/pickup`, payload);
+}
+
+/** POST /api/partner/orders/{id}/own-fleet/out-for-delivery — Own-Fleet store rider leaves for customer dropoff */
+export async function ownFleetOutForDeliveryOrder(
+  orderId: string,
+  payload?: { riderName?: string; riderPhone?: string },
+): Promise<PartnerOrder> {
+  return apiPostJson<PartnerOrder>(`/api/partner/orders/${orderId}/own-fleet/out-for-delivery`, payload ?? {});
+}
+
+/** POST /api/partner/orders/{id}/own-fleet/deliver — Own-Fleet delivery verified via customer Delivery OTP */
+export async function ownFleetDeliverOrder(
+  orderId: string,
+  payload: { otp: string; verifiedPieces?: number; cashCollected?: boolean },
+): Promise<PartnerOrder> {
+  return apiPostJson<PartnerOrder>(`/api/partner/orders/${orderId}/own-fleet/deliver`, payload);
+}
+
 export interface PartnerReviewPayload {
   riderRating: number;
   riderFeedback?: string;

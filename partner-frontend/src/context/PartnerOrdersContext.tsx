@@ -8,6 +8,9 @@ import {
   confirmHandoverOrder,
   extendOrderPrepTime,
   fetchPartnerOrders,
+  ownFleetDeliverOrder,
+  ownFleetOutForDeliveryOrder,
+  ownFleetPickupOrder,
   rejectPartnerOrder,
   startProcessingOrder,
   verifyPartnerDispatchOtp,
@@ -354,6 +357,10 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
       ? (order?.cancelledReason || order?.cancellationReason || cancelledEntry?.label || "Cancelled")
       : null,
     assignedRider: order?.riderName || order?.rider?.name || null,
+    deliveryFleetMode: order?.deliveryFleetMode || (order?.usesOwnRiders ? "partner_own_fleet" : "quickpress_fleet"),
+    usesOwnRiders: Boolean(order?.usesOwnRiders || order?.deliveryFleetMode === "partner_own_fleet"),
+    partnerSelfDeliveryPayout:
+      typeof order?.partnerSelfDeliveryPayout === "number" ? order.partnerSelfDeliveryPayout : 0,
     partnerAcceptedAt: order?.partnerAcceptedAt || order?.partner_accepted_at || null,
     cancelledBy: order?.cancelledBy || null,
     slaBreached: order?.slaBreached || null,
@@ -431,6 +438,25 @@ type OrdersStore = {
   startProcessing: (orderId: string) => Promise<void>;
   completeOrder: (orderId: string) => Promise<void>;
   verifyDispatchOtp: (orderId: string, otp: string) => Promise<void>;
+  ownFleetPickup: (
+    orderId: string,
+    payload: {
+      otp: string;
+      riderName?: string;
+      riderPhone?: string;
+      bagTag?: string;
+      verifiedPieces?: number;
+      notes?: string;
+    },
+  ) => Promise<void>;
+  ownFleetOutForDelivery: (
+    orderId: string,
+    payload?: { riderName?: string; riderPhone?: string },
+  ) => Promise<void>;
+  ownFleetDeliver: (
+    orderId: string,
+    payload: { otp: string; verifiedPieces?: number; cashCollected?: boolean },
+  ) => Promise<void>;
   counts: Record<OrderStage, number>;
   testIncomingOrderAlarm: () => void;
 };
@@ -1334,6 +1360,102 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
     [load],
   );
 
+  const ownFleetPickup = useCallback(
+    async (
+      orderId: string,
+      payload: {
+        otp: string;
+        riderName?: string;
+        riderPhone?: string;
+        bagTag?: string;
+        verifiedPieces?: number;
+        notes?: string;
+      },
+    ) => {
+      const updated = await ownFleetPickupOrder(orderId, payload);
+      setOrders((prev) =>
+        prev.map((o) => {
+          if (o.id === orderId || o.code === orderId) {
+            return {
+              ...o,
+              stage: "at_partner" as OrderStage,
+              status: updated.status || "at_store",
+              canonicalStatus: "at_store",
+              handoverConfirmed: true,
+              partnerHandoverConfirmed: true,
+              assignedRider: payload.riderName?.trim() || o.assignedRider || "Store Rider",
+            } as any;
+          }
+          return o;
+        })
+      );
+      void load({ refreshing: true });
+    },
+    [load],
+  );
+
+  const ownFleetOutForDelivery = useCallback(
+    async (
+      orderId: string,
+      payload?: { riderName?: string; riderPhone?: string },
+    ) => {
+      const updated = await ownFleetOutForDeliveryOrder(orderId, payload);
+      readyOrderIds.current.delete(orderId);
+      processingOrderIds.current.delete(orderId);
+      setOrders((prev) =>
+        prev.map((o) => {
+          if (o.id === orderId || o.code === orderId) {
+            readyOrderIds.current.delete(o.id);
+            processingOrderIds.current.delete(o.id);
+            return {
+              ...o,
+              stage: "out_for_delivery" as OrderStage,
+              status: updated.status || "out_for_delivery",
+              canonicalStatus: "out_for_delivery",
+              dispatchOtpVerified: true,
+              assignedRider: payload?.riderName?.trim() || o.assignedRider || "Store Rider",
+            } as any;
+          }
+          return o;
+        })
+      );
+      writePersistedSet(READY_ORDERS_KEY, readyOrderIds.current);
+      writePersistedSet(PROCESSING_ORDERS_KEY, processingOrderIds.current);
+      void load({ refreshing: true });
+    },
+    [load],
+  );
+
+  const ownFleetDeliver = useCallback(
+    async (
+      orderId: string,
+      payload: { otp: string; verifiedPieces?: number; cashCollected?: boolean },
+    ) => {
+      const updated = await ownFleetDeliverOrder(orderId, payload);
+      readyOrderIds.current.delete(orderId);
+      processingOrderIds.current.delete(orderId);
+      setOrders((prev) =>
+        prev.map((o) => {
+          if (o.id === orderId || o.code === orderId) {
+            readyOrderIds.current.delete(o.id);
+            processingOrderIds.current.delete(o.id);
+            return {
+              ...o,
+              stage: "completed" as OrderStage,
+              status: updated.status || "delivered",
+              canonicalStatus: "delivered",
+            } as any;
+          }
+          return o;
+        })
+      );
+      writePersistedSet(READY_ORDERS_KEY, readyOrderIds.current);
+      writePersistedSet(PROCESSING_ORDERS_KEY, processingOrderIds.current);
+      void load({ refreshing: true });
+    },
+    [load],
+  );
+
   const toggleAlarmMute = useCallback(() => {
     setIsAlarmMuted((prev) => {
       const next = !prev;
@@ -1403,6 +1525,9 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       startProcessing,
       completeOrder,
       verifyDispatchOtp,
+      ownFleetPickup,
+      ownFleetOutForDelivery,
+      ownFleetDeliver,
       counts,
       testIncomingOrderAlarm,
     }),
@@ -1425,6 +1550,9 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       startProcessing,
       completeOrder,
       verifyDispatchOtp,
+      ownFleetPickup,
+      ownFleetOutForDelivery,
+      ownFleetDeliver,
       counts,
       testIncomingOrderAlarm,
     ],

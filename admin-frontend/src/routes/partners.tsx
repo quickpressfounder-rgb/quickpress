@@ -527,6 +527,7 @@ function PartnersPage() {
   const [taxEntityTypeVal, setTaxEntityTypeVal] = useState("individual_huf");
   const [taxGstinVal, setTaxGstinVal] = useState("");
   const [taxPanVal, setTaxPanVal] = useState("");
+  const [fleetModeVal, setFleetModeVal] = useState("quickpress_fleet");
 
   const [commissionModalOpen, setCommissionModalOpen] = useState(false);
   const [commissionRateVal, setCommissionRateVal] = useState("25.0");
@@ -659,6 +660,8 @@ function PartnersPage() {
       gstRegistrationType,
       gstin,
       pan,
+      deliveryFleetMode,
+      usesOwnRiders,
     }: {
       id: string;
       status: string;
@@ -667,12 +670,16 @@ function PartnersPage() {
       gstRegistrationType?: string;
       gstin?: string;
       pan?: string;
+      deliveryFleetMode?: string;
+      usesOwnRiders?: boolean;
     }) => {
       await updatePartner(id, {
         ...(entityType ? { entityType } : {}),
         ...(gstRegistrationType ? { gstRegistrationType } : {}),
         ...(gstin !== undefined ? { gstin } : {}),
         ...(pan !== undefined ? { pan } : {}),
+        ...(deliveryFleetMode ? { deliveryFleetMode } : {}),
+        ...(usesOwnRiders !== undefined ? { usesOwnRiders } : {}),
       });
       return updatePartnerKyc(id, { status, ...(reason ? { reason } : {}) });
     },
@@ -1543,6 +1550,14 @@ function PartnersPage() {
                             setTaxRegTypeVal(String((profile.kyc as any)?.gstRegistrationType || (selectedPartner as any)?.gstRegistrationType || "unregistered"));
                             setTaxGstinVal(String(profile.kyc?.gstin || (selectedPartner as any)?.gstin || ""));
                             setTaxPanVal(String(profile.kyc?.pan || (selectedPartner as any)?.pan || ""));
+                            setFleetModeVal(
+                              profile.header.usesOwnRiders ||
+                                profile.header.deliveryFleetMode === "partner_own_fleet" ||
+                                (selectedPartner as any)?.usesOwnRiders ||
+                                (selectedPartner as any)?.deliveryFleetMode === "partner_own_fleet"
+                                ? "partner_own_fleet"
+                                : "quickpress_fleet"
+                            );
                             setKycModalOpen(true);
                           }}
                           className="h-8 rounded-lg bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50 font-semibold text-xs"
@@ -1731,7 +1746,21 @@ function PartnersPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => setKycModalOpen(true)}
+                          onClick={() => {
+                            setTaxEntityTypeVal(String((profile.kyc as any)?.entityType || (selectedPartner as any)?.entityType || "individual_huf"));
+                            setTaxRegTypeVal(String((profile.kyc as any)?.gstRegistrationType || (selectedPartner as any)?.gstRegistrationType || "unregistered"));
+                            setTaxGstinVal(String(profile.kyc?.gstin || (selectedPartner as any)?.gstin || ""));
+                            setTaxPanVal(String(profile.kyc?.pan || (selectedPartner as any)?.pan || ""));
+                            setFleetModeVal(
+                              profile.header.usesOwnRiders ||
+                                profile.header.deliveryFleetMode === "partner_own_fleet" ||
+                                (selectedPartner as any)?.usesOwnRiders ||
+                                (selectedPartner as any)?.deliveryFleetMode === "partner_own_fleet"
+                                ? "partner_own_fleet"
+                                : "quickpress_fleet"
+                            );
+                            setKycModalOpen(true);
+                          }}
                           className="h-8 text-xs font-semibold rounded-lg border-zinc-200 bg-white hover:bg-zinc-50"
                         >
                           <ShieldCheck className="size-3.5 text-emerald-600 mr-1.5" />
@@ -1913,6 +1942,14 @@ function PartnersPage() {
                         </h4>
                         <DetailRow label="Turnaround SLA" value={`${profile.header.turnaroundHours ?? 24} Hours Standard SLA`} />
                         <DetailRow label="Guaranteed Service Radius" value={`${profile.header.deliveryRadiusKm ?? 10} km`} />
+                        <DetailRow
+                          label="Delivery Fleet"
+                          value={
+                            profile.header.usesOwnRiders || profile.header.deliveryFleetMode === "partner_own_fleet"
+                              ? "Own Store Riders (Partner Self-Delivery)"
+                              : "QuickPress Captain Fleet"
+                          }
+                        />
                         <DetailRow label="Store Operating Hours" value={profile.header.operationalHours || "09:00 AM - 09:00 PM"} />
                         <DetailRow label="Workshop Area" value={`${profile.specs?.floorAreaSqFt || 1200} sq. ft.`} />
                         <DetailRow label="Washers / Dryers" value={`${profile.specs?.washersCount || 6} Washers (${profile.specs?.washersCapacityKg || 60} kg) • ${profile.specs?.dryersCount || 4} Dryers`} />
@@ -3935,6 +3972,18 @@ function PartnersPage() {
               </div>
             </div>
             <div>
+              <label className="font-bold text-zinc-800">Delivery Fleet Mode</label>
+              <Select value={fleetModeVal} onValueChange={setFleetModeVal}>
+                <SelectTrigger className="mt-1 bg-zinc-50 border-zinc-200">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="quickpress_fleet">QuickPress Captain Fleet (Platform Delivery)</SelectItem>
+                  <SelectItem value="partner_own_fleet">Own Store Riders (Partner Self-Delivery)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
               <label className="font-bold text-zinc-800">Verification Notes</label>
               <Input
                 value={kycReasonVal}
@@ -3959,6 +4008,8 @@ function PartnersPage() {
                   gstRegistrationType: taxRegTypeVal,
                   gstin: taxGstinVal.trim(),
                   pan: taxPanVal.trim(),
+                  deliveryFleetMode: fleetModeVal,
+                  usesOwnRiders: fleetModeVal === "partner_own_fleet",
                 })
               }
               className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"

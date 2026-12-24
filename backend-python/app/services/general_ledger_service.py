@@ -195,22 +195,38 @@ class GeneralLedgerService:
         commission_gst_tax: float = 0.0,
         tds_194o_tax: float = 0.0,
         tcs_52_tax: float = 0.0,
+        platform_discount_subsidy: float = 0.0,
+        collected_by_partner: bool = False,
         created_by: str = "rider_app",
     ) -> List[Dict[str, Any]]:
-        """Records double-entry ledger lines when a Rider collects cash on delivery."""
+        """Records double-entry ledger lines when a Rider or Partner fleet collects COD cash."""
         await self._check_period_lock(_now_iso())
 
         lines: List[Dict[str, Any]] = [
-            # Debit: Rider Cash-in-Hand (Asset in custody of rider)
+            # Debit: Partner COD offset (2010) when store collects cash directly, else Rider Cash Custody (1030)
             {
-                "account_code": 1030,
+                "account_code": 2010 if collected_by_partner else 1030,
                 "debit": cash_collected_total,
                 "credit": 0.0,
-                "party_type": "RIDER",
-                "party_id": rider_id,
-                "description": f"COD cash collected by Rider {rider_id} for Order #{order_id}",
+                "party_type": "PARTNER" if collected_by_partner else "RIDER",
+                "party_id": (partner_id or "unassigned") if collected_by_partner else rider_id,
+                "description": (
+                    f"COD cash collected directly by Own-Fleet Partner {partner_id} for Order #{order_id}"
+                    if collected_by_partner
+                    else f"COD cash collected by Rider {rider_id} for Order #{order_id}"
+                ),
             }
         ]
+
+        if platform_discount_subsidy > 0:
+            lines.append({
+                "account_code": 5030,
+                "debit": round(platform_discount_subsidy, 2),
+                "credit": 0.0,
+                "party_type": "PLATFORM",
+                "party_id": "quickpress",
+                "description": f"Platform promo/delivery subsidy absorbed on COD Order #{order_id}",
+            })
 
         if partner_payable > 0:
             lines.append({
@@ -296,9 +312,13 @@ class GeneralLedgerService:
             reference_type="COD_COLLECTION",
             reference_id=order_id,
             lines=lines,
-            description=f"COD collected by Rider {rider_id} for Order #{order_id}",
+            description=(
+                f"COD collected by Own-Fleet Partner {partner_id} for Order #{order_id}"
+                if collected_by_partner
+                else f"COD collected by Rider {rider_id} for Order #{order_id}"
+            ),
             created_by=created_by,
-            metadata={"rider_id": rider_id},
+            metadata={"rider_id": rider_id, "partner_id": partner_id, "collected_by_partner": collected_by_partner},
         )
 
     # -------------------------------------------------------------------------

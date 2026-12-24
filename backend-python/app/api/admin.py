@@ -607,6 +607,13 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
     target_id = existing["_id"]
     data = {k: v for k, v in payload.model_dump().items() if v is not None}
     if data:
+        if "deliveryFleetMode" in data or "usesOwnRiders" in data:
+            own_flag = bool(
+                data.get("deliveryFleetMode") == "partner_own_fleet"
+                or (data.get("usesOwnRiders") is True and data.get("deliveryFleetMode") != "quickpress_fleet")
+            )
+            data["deliveryFleetMode"] = "partner_own_fleet" if own_flag else "quickpress_fleet"
+            data["usesOwnRiders"] = own_flag
         if any(k in data for k in ("entityType", "gstRegistrationType", "gstin", "pan")):
             from app.services.marketplace_tax_service import VALID_ENTITY_TYPES, is_valid_gstin, is_valid_pan, resolve_partner_tax_profile
 
@@ -646,6 +653,13 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
         await database.update("partner_profiles", {"_id": target_id}, data)
         await database.update("partners", {"_id": target_id}, data)
         await database.update("admin_partners", {"_id": target_id}, data)
+        if "deliveryFleetMode" in data or "usesOwnRiders" in data:
+            fleet_patch = {
+                "deliveryFleetMode": data["deliveryFleetMode"],
+                "usesOwnRiders": data["usesOwnRiders"],
+            }
+            await database.update("partner_settings", {"_id": target_id}, fleet_patch)
+            await database.update("catalog_partners", {"$or": [{"_id": target_id}, {"id": target_id}]}, fleet_patch)
         try:
             from app.services.settlement_engine import _FINANCE_OVERVIEW_CACHE, _partner_cands
             _FINANCE_OVERVIEW_CACHE.pop(target_id, None)

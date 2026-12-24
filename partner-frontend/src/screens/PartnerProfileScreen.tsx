@@ -169,6 +169,8 @@ export function PartnerProfileScreen() {
     closingTime: "21:00",
     weeklyOff: "None",
     slotCapacity: 25,
+    deliveryFleetMode: "quickpress_fleet",
+    usesOwnRiders: false,
   });
 
   const [offersList, setOffersList] = useState<PartnerOffer[]>([]);
@@ -1153,6 +1155,51 @@ export function PartnerProfileScreen() {
                   onChange={(e) => setOpsConfig({ ...opsConfig, autoAccept: e.target.checked })}
                   className="size-4 accent-emerald-600 cursor-pointer"
                 />
+              </div>
+
+              <div className="rounded-xl bg-zinc-50 p-3 border border-zinc-200 mt-2 space-y-2">
+                <div>
+                  <p className="font-black text-zinc-900">Delivery Fleet Mode</p>
+                  <p className="text-[10px] text-zinc-500">Choose whether QuickPress Captains or your store riders fulfill orders</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpsConfig({
+                        ...opsConfig,
+                        deliveryFleetMode: "quickpress_fleet",
+                        usesOwnRiders: false,
+                      })
+                    }
+                    className={`rounded-xl py-2 px-2.5 text-[11px] font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      opsConfig.deliveryFleetMode !== "partner_own_fleet" && !opsConfig.usesOwnRiders
+                        ? "bg-zinc-950 text-white border-zinc-950"
+                        : "bg-white text-zinc-700 border-zinc-200"
+                    }`}
+                  >
+                    <Bike className="size-3.5" />
+                    QuickPress Riders
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpsConfig({
+                        ...opsConfig,
+                        deliveryFleetMode: "partner_own_fleet",
+                        usesOwnRiders: true,
+                      })
+                    }
+                    className={`rounded-xl py-2 px-2.5 text-[11px] font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      opsConfig.deliveryFleetMode === "partner_own_fleet" || opsConfig.usesOwnRiders
+                        ? "bg-emerald-600 text-white border-emerald-600"
+                        : "bg-white text-zinc-700 border-zinc-200"
+                    }`}
+                  >
+                    <Building2 className="size-3.5" />
+                    Own Store Riders
+                  </button>
+                </div>
               </div>
             </div>
 

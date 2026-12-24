@@ -14,6 +14,8 @@ export interface PartnerOperationsConfig {
   closingTime: string;
   weeklyOff: string;
   slotCapacity: number;
+  deliveryFleetMode?: "quickpress_fleet" | "partner_own_fleet";
+  usesOwnRiders?: boolean;
 }
 
 export interface PartnerStaffMember {

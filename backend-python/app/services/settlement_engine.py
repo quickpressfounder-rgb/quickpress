@@ -1061,6 +1061,27 @@ class SettlementEngine:
         else:
             comm_rate = float(comm_cfg.get("standardRate", 0.25))
 
+        is_own_fleet = bool(
+            order.get("deliveryFleetMode") == "partner_own_fleet"
+            or order.get("usesOwnRiders") is True
+            or (partner_profile or {}).get("deliveryFleetMode") == "partner_own_fleet"
+            or (partner_profile or {}).get("usesOwnRiders") is True
+        )
+        own_fleet_payout = float(
+            snap.get("partnerSelfDeliveryPayout")
+            or order.get("partnerSelfDeliveryPayout")
+            or 0.0
+        )
+        if is_own_fleet and own_fleet_payout <= 0.0:
+            try:
+                from app.services.distance_rate_engine import distance_rate_engine
+                dist_km = float(snap.get("distanceKm") or order.get("distanceKm") or 2.5)
+                rt_fare = float(distance_rate_engine.calculate_round_trip_fare(distance_km=dist_km).totalFare)
+                rider_exp_bonus = float(order.get("riderExpressBonus") or snap.get("riderExpressBonus") or 0.0)
+                own_fleet_payout = round(rt_fare + rider_exp_bonus, 2)
+            except Exception:
+                own_fleet_payout = 40.0
+
         opt_a = compute_option_a_tax_and_settlement(
             items_subtotal=items_subtotal,
             discount_amount=discount_val,
@@ -1071,6 +1092,8 @@ class SettlementEngine:
             customer_state=str((order.get("address") or {}).get("cityLine") or "Uttar Pradesh"),
             partner_state=str((partner_profile or {}).get("state") or "Uttar Pradesh"),
             partner_express_bonus=float(order.get("partnerExpressBonus") or snap.get("partnerExpressBonus") or 0.0),
+            partner_self_delivery=is_own_fleet,
+            own_fleet_delivery_payout=own_fleet_payout,
             commission_gst_rate=float(gst_cfg.get("commissionGstRate", 0.18)),
             fy_cumulative_gmv=fy_cum_gmv,
             enable_individual_5l_exemption=enable_5l_exempt,
@@ -1093,57 +1116,66 @@ class SettlementEngine:
             else (snap.get("partnerEstimatedEarnings") or opt_a["partnerNetShare"])
         )
         
-        # 3. Rider(s) Identification & Earnings (respects Single-Rider Round-Trip vs Legacy 2-Ride)
-        rides = await database.find_many("rides", {"orderId": canonical_id})
+        # 3. Rider(s) Identification & Earnings (₹0 QuickPress rider payout for Partner Own-Fleet orders)
         ride_payouts = []
         total_rider_payout = 0.0
-        is_single_rider_rt = bool(
-            order.get("singleRiderMode")
-            or any(r.get("singleRiderMode") for r in (rides or []))
-        ) and not bool(order.get("isReassigned") or order.get("riderDeliveryOptOut"))
+        if not is_own_fleet:
+            rides = await database.find_many("rides", {"orderId": canonical_id})
+            is_single_rider_rt = bool(
+                order.get("singleRiderMode")
+                or any(r.get("singleRiderMode") for r in (rides or []))
+            ) and not bool(order.get("isReassigned") or order.get("riderDeliveryOptOut"))
 
-        if is_single_rider_rt and rides:
-            rt_rider_id = None
-            rt_fare = float(order.get("roundTripTotalFare") or 0.0)
-            for r in rides:
-                if not rt_rider_id:
-                    rt_rider_id = r.get("riderId") or r.get("assignedRiderId") or r.get("offeredRiderId")
-                if rt_fare <= 0:
-                    rt_fare = float(r.get("roundTripTotalFare") or r.get("estimatedEarning") or r.get("fare") or 40.0)
-            if rt_rider_id:
-                ride_payouts.append({
-                    "rideId": rides[0].get("_id"),
-                    "riderId": rt_rider_id,
-                    "rideType": "round_trip",
-                    "fare": rt_fare,
-                })
-                total_rider_payout = rt_fare
-        else:
-            for r in rides:
-                r_id = r.get("riderId") or r.get("assignedRiderId") or r.get("offeredRiderId")
-                r_fare = float(r.get("estimatedEarning") or 45.0)
-                if r_id:
+            if is_single_rider_rt and rides:
+                rt_rider_id = None
+                rt_fare = float(order.get("roundTripTotalFare") or 0.0)
+                for r in rides:
+                    if not rt_rider_id:
+                        rt_rider_id = r.get("riderId") or r.get("assignedRiderId") or r.get("offeredRiderId")
+                    if rt_fare <= 0:
+                        rt_fare = float(r.get("roundTripTotalFare") or r.get("estimatedEarning") or r.get("fare") or 40.0)
+                if rt_rider_id:
                     ride_payouts.append({
-                        "rideId": r.get("_id"),
-                        "riderId": r_id,
-                        "rideType": r.get("rideType", "delivery"),
-                        "fare": r_fare,
+                        "rideId": rides[0].get("_id"),
+                        "riderId": rt_rider_id,
+                        "rideType": "round_trip",
+                        "fare": rt_fare,
                     })
-                    total_rider_payout += r_fare
-        
-        if not ride_payouts:
-            single_rider_id = str((order.get("rider") or {}).get("id") or order.get("rider_id") or order.get("riderId") or "")
-            if single_rider_id:
-                single_rider_name = str((order.get("rider") or {}).get("name") or order.get("rider_name") or "QuickPress Captain")
-                fallback_fare = float(snap.get("estimatedRiderPayout") or (order.get("pricing") or {}).get("deliveryFee") or 60.0)
-                ride_payouts.append({
-                    "rideId": f"ride-{canonical_id}",
-                    "riderId": single_rider_id,
-                    "riderName": single_rider_name,
-                    "rideType": "trip",
-                    "fare": fallback_fare,
-                })
-                total_rider_payout = fallback_fare
+                    total_rider_payout = rt_fare
+            else:
+                for r in rides:
+                    r_id = r.get("riderId") or r.get("assignedRiderId") or r.get("offeredRiderId")
+                    r_fare = float(r.get("estimatedEarning") or 45.0)
+                    if r_id:
+                        ride_payouts.append({
+                            "rideId": r.get("_id"),
+                            "riderId": r_id,
+                            "rideType": r.get("rideType", "delivery"),
+                            "fare": r_fare,
+                        })
+                        total_rider_payout += r_fare
+            
+            if not ride_payouts:
+                single_rider_id = str((order.get("rider") or {}).get("id") or order.get("rider_id") or order.get("riderId") or "")
+                if single_rider_id:
+                    single_rider_name = str((order.get("rider") or {}).get("name") or order.get("rider_name") or "QuickPress Captain")
+                    fallback_fare = float(snap.get("estimatedRiderPayout") or (order.get("pricing") or {}).get("deliveryFee") or 60.0)
+                    ride_payouts.append({
+                        "rideId": f"ride-{canonical_id}",
+                        "riderId": single_rider_id,
+                        "riderName": single_rider_name,
+                        "rideType": "trip",
+                        "fare": fallback_fare,
+                    })
+                    total_rider_payout = fallback_fare
+
+        pay_mode_str = str(order.get("paymentMode") or (order.get("payment") or {}).get("mode") or "").lower().strip()
+        is_cod_collected_by_partner = bool(
+            is_own_fleet and (pay_mode_str in ("cod", "cash", "cash_on_delivery") or order.get("codCollectedByPartner"))
+        )
+        cod_cash_with_partner = round(grand_total, 2) if is_cod_collected_by_partner else 0.0
+        # For online orders Partner receives full partner_net; for Partner-collected COD cash, offset collected cash so commission is settled cleanly
+        partner_wallet_delta = round(partner_net - cod_cash_with_partner, 2)
 
         # 4. Platform Net Margin
         platform_net_margin = round(grand_total - partner_net - total_rider_payout, 2)
@@ -1158,6 +1190,12 @@ class SettlementEngine:
             "customerName": str((order.get("customer") or {}).get("name") or "Verified Customer"),
             "partnerId": partner_id,
             "partnerName": partner_name,
+            "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
+            "usesOwnRiders": is_own_fleet,
+            "partnerSelfDeliveryPayout": own_fleet_payout if is_own_fleet else 0.0,
+            "codCollectedByPartner": is_cod_collected_by_partner,
+            "codCashWithPartner": cod_cash_with_partner,
+            "partnerWalletDelta": partner_wallet_delta,
             "partnerNetEarning": partner_net,
             "rides": ride_payouts,
             "totalRiderPayout": total_rider_payout,
@@ -1199,10 +1237,10 @@ class SettlementEngine:
                 {"_id": partner_profile["_id"]},
                 {
                     "$set": {
-                        "wallet.balance": round(curr_bal + partner_net, 2),
-                        "wallet.currentBalance": round(curr_bal + partner_net, 2),
+                        "wallet.balance": round(curr_bal + partner_wallet_delta, 2),
+                        "wallet.currentBalance": round(curr_bal + partner_wallet_delta, 2),
                         "wallet.totalEarned": round(curr_earned + partner_net, 2),
-                        "wallet.lastTripCredit": partner_net,
+                        "wallet.lastTripCredit": partner_wallet_delta,
                         "wallet.lastSettledAt": now_iso,
                     }
                 }
@@ -1213,10 +1251,10 @@ class SettlementEngine:
                     "partner_wallets",
                     {"$or": [{"accountId": partner_id}, {"partnerId": partner_id}, {"_id": partner_id}]},
                     {
-                        "balance": round(curr_bal + partner_net, 2),
-                        "currentBalance": round(curr_bal + partner_net, 2),
+                        "balance": round(curr_bal + partner_wallet_delta, 2),
+                        "currentBalance": round(curr_bal + partner_wallet_delta, 2),
                         "totalEarned": round(curr_earned + partner_net, 2),
-                        "lastTripCredit": partner_net,
+                        "lastTripCredit": partner_wallet_delta,
                         "lastSettledAt": now_iso,
                         "updatedAt": now_iso,
                     },
@@ -1229,10 +1267,22 @@ class SettlementEngine:
         try:
             from app.services.order_notifications import send_partner_notification
             order_code = order.get("code") or canonical_id[:8].upper()
+            if is_cod_collected_by_partner:
+                desc_msg = (
+                    f"Order #{order_code} delivered by store rider (COD collected: ₹{cod_cash_with_partner:,.2f}). "
+                    f"Store share ₹{partner_net:,.2f} (incl. delivery payout); net settlement adjustment: ₹{partner_wallet_delta:,.2f}."
+                )
+            elif is_own_fleet and own_fleet_payout > 0:
+                desc_msg = (
+                    f"Store net earnings of ₹{partner_net:,.2f} (incl. ₹{own_fleet_payout:,.2f} own-fleet delivery payout) "
+                    f"for Order #{order_code} credited to your balance."
+                )
+            else:
+                desc_msg = f"Store net earnings of ₹{partner_net:,.2f} for Order #{order_code} credited to your balance. Scheduled for weekly bank transfer."
             await send_partner_notification(
                 partner_id,
-                title=f"Payout Credited: ₹{partner_net:,.2f} — #{order_code}",
-                description=f"Store net earnings of ₹{partner_net:,.2f} for Order #{order_code} credited to your balance. Scheduled for weekly bank transfer.",
+                title=f"Payout Settled: ₹{partner_net:,.2f} — #{order_code}",
+                description=desc_msg,
                 kind="payout",
                 category="wallet",
                 order_id=canonical_id,
@@ -1300,8 +1350,10 @@ class SettlementEngine:
             "grossAmount": items_subtotal,
             "commission": platform_commission,
             "taxDeducted": tcs_deduction,
-            "incentives": 0.0,
-            "netAmount": partner_net,
+            "incentives": own_fleet_payout if is_own_fleet else 0.0,
+            "netAmount": partner_wallet_delta,
+            "grossPartnerEntitlement": partner_net,
+            "codCollectedByPartner": is_cod_collected_by_partner,
             "status": "settled",
             "utr": utr_ref,
             "settledAt": now_iso,

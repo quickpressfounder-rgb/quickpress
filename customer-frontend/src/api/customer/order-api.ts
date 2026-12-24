@@ -569,6 +569,8 @@ export type OrderDetail = {
   siblingOrderIds?: string[];
   partnerIndex?: number | null;
   partnerCount?: number | null;
+  deliveryFleetMode?: string;
+  usesOwnRiders?: boolean;
   /** Invoices arrive in a later sprint — the screen shows a placeholder. */
   invoice: { available: boolean; label: string };
   otp?: {
@@ -678,6 +680,8 @@ export function toOrderDetail(order: Order): OrderDetail {
       : [],
     partnerIndex: (order as any)?.partnerIndex ?? null,
     partnerCount: (order as any)?.partnerCount ?? null,
+    deliveryFleetMode: (order as any)?.deliveryFleetMode || ((order as any)?.usesOwnRiders ? "partner_own_fleet" : "quickpress_fleet"),
+    usesOwnRiders: Boolean((order as any)?.usesOwnRiders || (order as any)?.deliveryFleetMode === "partner_own_fleet"),
     invoice: { available: false, label: "Invoice will be available after delivery" },
     otp: (order as any)?.otp ?? (order as any)?.verificationOtp ?? undefined,
     riderLocation: (order as any)?.riderLocation ?? (

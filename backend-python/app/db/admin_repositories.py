@@ -1431,6 +1431,15 @@ class AdminPartnerRepository:
                 "operationalHours": doc.get("operationalHours") or "09:00 AM - 09:00 PM",
                 "turnaroundHours": turnaround_hrs,
                 "deliveryRadiusKm": doc.get("deliveryRadiusKm") or 10,
+                "deliveryFleetMode": (
+                    "partner_own_fleet"
+                    if (doc.get("deliveryFleetMode") == "partner_own_fleet" or doc.get("usesOwnRiders") is True)
+                    else "quickpress_fleet"
+                ),
+                "usesOwnRiders": bool(
+                    doc.get("deliveryFleetMode") == "partner_own_fleet"
+                    or doc.get("usesOwnRiders") is True
+                ),
                 "resubmitted": bool(doc.get("resubmitted")),
                 "resubmittedAt": doc.get("resubmittedAt") or "",
                 "resubmissionCount": int(doc.get("resubmissionCount") or 0),
@@ -2176,6 +2185,10 @@ class AdminPartnerRepository:
         from app.services.marketplace_tax_service import resolve_partner_tax_profile
 
         p_tax = resolve_partner_tax_profile(data)
+        is_own_fleet = bool(
+            data.get("deliveryFleetMode") == "partner_own_fleet"
+            or data.get("usesOwnRiders") is True
+        )
         doc = {
             "_id": partner_id,
             "partnerId": partner_id,
@@ -2187,6 +2200,8 @@ class AdminPartnerRepository:
             "city": data.get("city"),
             "zone": data.get("zone") or "Main Zone",
             "address": data.get("address") or "",
+            "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
+            "usesOwnRiders": is_own_fleet,
             "gstRegistrationType": p_tax["gstRegistrationType"],
             "entityType": p_tax["entityType"],
             "is_gst_registered": p_tax["isGstRegistered"],

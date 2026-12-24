@@ -54,6 +54,9 @@ class PartnerOrderResponse(BaseModel):
     dispatchOtp: Optional[str] = ""
     dispatchOtpVerified: bool = False
     dispatchOtpRequired: bool = False
+    deliveryFleetMode: str = "quickpress_fleet"
+    usesOwnRiders: bool = False
+    partnerSelfDeliveryPayout: float = 0.0
     items: List[PartnerOrderItem] = []
     timeline: List[PartnerOrderTimelineStage] = []
     bagTag: Optional[str] = None
@@ -122,6 +125,26 @@ class AcceptOrderPayload(BaseModel):
     prepTimeMinutes: int = 20
 
 
+class PartnerOwnFleetPickupPayload(BaseModel):
+    otp: str
+    riderName: Optional[str] = None
+    riderPhone: Optional[str] = None
+    bagTag: Optional[str] = None
+    verifiedPieces: Optional[int] = None
+    notes: Optional[str] = None
+
+
+class PartnerOwnFleetOutForDeliveryPayload(BaseModel):
+    riderName: Optional[str] = None
+    riderPhone: Optional[str] = None
+
+
+class PartnerOwnFleetDeliverPayload(BaseModel):
+    otp: str
+    verifiedPieces: Optional[int] = None
+    cashCollected: Optional[bool] = None
+
+
 class ExtendTimePayload(BaseModel):
     additionalMinutes: int = 10
     reason: str = "Laundry processing requires extra time"
@@ -164,6 +187,8 @@ class PartnerProfileResponse(BaseModel):
     entityType: Optional[str] = "individual_huf"
     gstRegistrationType: Optional[str] = "unregistered"
     is_gst_registered: Optional[bool] = False
+    deliveryFleetMode: str = "quickpress_fleet"
+    usesOwnRiders: bool = False
     status: str = "pending"
     isOnline: bool = True
     isStoreOpen: bool = True
@@ -233,6 +258,8 @@ class PartnerProfileUpdate(BaseModel):
     entityType: Optional[str] = None
     gstRegistrationType: Optional[str] = None
     gstin: Optional[str] = None
+    deliveryFleetMode: Optional[str] = None
+    usesOwnRiders: Optional[bool] = None
     address: Optional[str] = None
     area: Optional[str] = None
     logo: Optional[str] = None
@@ -251,6 +278,8 @@ class BusinessSettingsResponse(BaseModel):
     expressDelivery: bool = True
     pickupRadiusKm: int = 8
     deliveryRadiusKm: int = 10
+    deliveryFleetMode: str = "quickpress_fleet"
+    usesOwnRiders: bool = False
     servicePincodes: List[str] = Field(default_factory=list)
     sectors: List[str] = Field(default_factory=list)
     openingTime: str = "08:00"
@@ -279,6 +308,8 @@ class BusinessSettingsUpdate(BaseModel):
     expressDelivery: Optional[bool] = None
     pickupRadiusKm: Optional[int] = None
     deliveryRadiusKm: Optional[int] = None
+    deliveryFleetMode: Optional[str] = None
+    usesOwnRiders: Optional[bool] = None
     servicePincodes: Optional[List[str]] = None
     sectors: Optional[List[str]] = None
     openingTime: Optional[str] = None
@@ -446,6 +477,8 @@ class OnboardingPayload(BaseModel):
     services: List[Union[str, Dict[str, Any]]] = []
     pickupRadiusKm: Optional[int] = 10
     deliveryRadiusKm: Optional[int] = 10
+    deliveryFleetMode: Optional[str] = "quickpress_fleet"
+    usesOwnRiders: Optional[bool] = False
     pan: Optional[str] = ""
     aadhaar: Optional[str] = ""
     experience: Optional[str] = ""

@@ -54,6 +54,8 @@ export type BackendPartnerItem = {
   lastActive: string;
   tags: string[];
   isOnline: boolean;
+  deliveryFleetMode?: string;
+  usesOwnRiders?: boolean;
   resubmitted?: boolean;
   resubmittedAt?: string;
   resubmissionCount?: number;
@@ -139,6 +141,8 @@ export type Partner360Data = {
     operationalHours?: string;
     turnaroundHours?: number;
     deliveryRadiusKm?: number;
+    deliveryFleetMode?: string;
+    usesOwnRiders?: boolean;
     resubmitted?: boolean;
     resubmittedAt?: string;
     resubmissionCount?: number;

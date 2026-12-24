@@ -84,6 +84,9 @@ from app.models.partner import (
     PartnerEarningsResponse,
     PartnerNotificationResponse,
     PartnerOrderResponse,
+    PartnerOwnFleetDeliverPayload,
+    PartnerOwnFleetOutForDeliveryPayload,
+    PartnerOwnFleetPickupPayload,
     PartnerProfileResponse,
     PartnerProfileUpdate,
     PartnerReviewResponse,
@@ -2090,14 +2093,15 @@ async def complete_order(order_id: str, partner_id: str = Depends(_verified_part
             order_code=doc.get("code"),
             tone="success",
         ))
-        # Trigger Smart 2-Ride Auto-Dispatch synchronously so Continuous Ride 2, Dispatch Code,
-        # socket event (order.ready), and urgent FCM ring are guaranteed live before returning 200.
-        from app.services.smart_2ride_engine import smart_2ride_engine
-        try:
-            await smart_2ride_engine.create_ride_2_delivery(order_id)
-            doc = await partner_order_repository.by_id(partner_id, order_id)
-        except Exception as dispatch_err:
-            logger.warning("Ride 2 delivery dispatch fallback on ready %s: %s", order_id, dispatch_err)
+        # Skip QuickPress Captain Ride 2 auto-dispatch if store delivers via Own Fleet
+        is_own_fleet = bool(doc.get("usesOwnRiders") or doc.get("deliveryFleetMode") == "partner_own_fleet")
+        if not is_own_fleet:
+            from app.services.smart_2ride_engine import smart_2ride_engine
+            try:
+                await smart_2ride_engine.create_ride_2_delivery(order_id)
+                doc = await partner_order_repository.by_id(partner_id, order_id)
+            except Exception as dispatch_err:
+                logger.warning("Ride 2 delivery dispatch fallback on ready %s: %s", order_id, dispatch_err)
     except PartnerAccessError as error:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
     except PartnerNotFoundError as error:
@@ -2150,6 +2154,80 @@ async def verify_dispatch_otp(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
     except LookupError as err:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err))
+
+
+@router.post("/orders/{order_id}/own-fleet/pickup", response_model=PartnerOrderResponse)
+async def own_fleet_pickup_order(
+    order_id: str,
+    payload: PartnerOwnFleetPickupPayload = Body(...),
+    partner_id: str = Depends(_verified_partner_id),
+) -> PartnerOrderResponse:
+    """Own-Fleet Partner verifies Customer Pickup OTP when store's staff collects garments."""
+    try:
+        doc = await partner_order_repository.own_fleet_pickup(
+            partner_id,
+            order_id,
+            otp=payload.otp,
+            rider_name=payload.riderName,
+            rider_phone=payload.riderPhone,
+            bag_tag=payload.bagTag,
+            verified_pieces=payload.verifiedPieces,
+            notes=payload.notes,
+        )
+        return _order_response(doc)
+    except PartnerAccessError as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
+    except PartnerNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
+    except (InvalidTransitionError, ValueError) as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+
+
+@router.post("/orders/{order_id}/own-fleet/out-for-delivery", response_model=PartnerOrderResponse)
+async def own_fleet_out_for_delivery_order(
+    order_id: str,
+    payload: Optional[PartnerOwnFleetOutForDeliveryPayload] = Body(default=None),
+    partner_id: str = Depends(_verified_partner_id),
+) -> PartnerOrderResponse:
+    """Own-Fleet Partner marks packed order as Out for Delivery by store's rider."""
+    try:
+        doc = await partner_order_repository.own_fleet_out_for_delivery(
+            partner_id,
+            order_id,
+            rider_name=(payload.riderName if payload else None),
+            rider_phone=(payload.riderPhone if payload else None),
+        )
+        return _order_response(doc)
+    except PartnerAccessError as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
+    except PartnerNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
+    except (InvalidTransitionError, ValueError) as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+
+
+@router.post("/orders/{order_id}/own-fleet/deliver", response_model=PartnerOrderResponse)
+async def own_fleet_deliver_order(
+    order_id: str,
+    payload: PartnerOwnFleetDeliverPayload = Body(...),
+    partner_id: str = Depends(_verified_partner_id),
+) -> PartnerOrderResponse:
+    """Own-Fleet Partner verifies Customer Delivery OTP and triggers Choice 1B store + delivery payout."""
+    try:
+        doc = await partner_order_repository.own_fleet_deliver(
+            partner_id,
+            order_id,
+            otp=payload.otp,
+            verified_pieces=payload.verifiedPieces,
+            cash_collected=bool(payload.cashCollected) if payload.cashCollected is not None else True,
+        )
+        return _order_response(doc)
+    except PartnerAccessError as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
+    except PartnerNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
+    except (InvalidTransitionError, ValueError) as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
 
 
 
@@ -2959,10 +3037,18 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
     agreement_token = secrets.token_urlsafe(32)
     signing_url = f"https://withquickpress.com/partner/agreement/sign?token={agreement_token}"
 
+    is_own_fleet_reg = bool(
+        getattr(payload, "deliveryFleetMode", None) == "partner_own_fleet"
+        or getattr(payload, "usesOwnRiders", False) is True
+    )
+    resolved_fleet_mode = "partner_own_fleet" if is_own_fleet_reg else "quickpress_fleet"
+
     changes = {
         "_id": store_id_str,
         "partnerId": store_id_str,
         "userId": user.id,
+        "deliveryFleetMode": resolved_fleet_mode,
+        "usesOwnRiders": is_own_fleet_reg,
         "businessName": payload.businessName,
         "ownerName": payload.ownerName,
         "firstName": payload.firstName or (payload.ownerName.split()[0] if payload.ownerName else ""),
@@ -3080,6 +3166,8 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
             "city": payload.city,
             "area": payload.area,
             "address": payload.address,
+            "deliveryFleetMode": resolved_fleet_mode,
+            "usesOwnRiders": is_own_fleet_reg,
             "gstin": payload.gstin,
             "pan": clean_pan,
             "aadhaar": clean_aadhaar,
@@ -3165,6 +3253,8 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
             "expressDelivery": True,
             "pickupRadiusKm": payload.pickupRadiusKm or 10,
             "deliveryRadiusKm": payload.deliveryRadiusKm or 10,
+            "deliveryFleetMode": resolved_fleet_mode,
+            "usesOwnRiders": is_own_fleet_reg,
             "openingTime": payload.openingTime or "08:00",
             "closingTime": payload.closingTime or "21:00",
             "weeklyOff": payload.weeklyOff or "None",
@@ -3733,15 +3823,27 @@ async def resend_partner_agreement_email_endpoint(
 @router.get("/operations")
 async def get_operations(partner_id: str = Depends(_partner_id)) -> dict:
     doc = await database.find_one("partner_operations", {"partnerId": partner_id}) or {}
+    prof = await database.find_one("partner_profiles", {"_id": partner_id}) or {}
+    settings_doc = await database.find_one("partner_settings", {"_id": partner_id}) or {}
+    is_own_fleet = bool(
+        doc.get("deliveryFleetMode") == "partner_own_fleet"
+        or doc.get("usesOwnRiders") is True
+        or settings_doc.get("deliveryFleetMode") == "partner_own_fleet"
+        or settings_doc.get("usesOwnRiders") is True
+        or prof.get("deliveryFleetMode") == "partner_own_fleet"
+        or prof.get("usesOwnRiders") is True
+    )
     return {
         "rushHour": bool(doc.get("rushHour", False)),
         "soundAlerts": bool(doc.get("soundAlerts", True)),
         "autoAccept": bool(doc.get("autoAccept", True)),
-        "pickupRadiusKm": float(doc.get("pickupRadiusKm", 8.0)),
-        "openingTime": str(doc.get("openingTime", "08:00")),
-        "closingTime": str(doc.get("closingTime", "21:00")),
-        "weeklyOff": str(doc.get("weeklyOff", "None")),
+        "pickupRadiusKm": float(doc.get("pickupRadiusKm", settings_doc.get("pickupRadiusKm", 8.0))),
+        "openingTime": str(doc.get("openingTime", settings_doc.get("openingTime", "08:00"))),
+        "closingTime": str(doc.get("closingTime", settings_doc.get("closingTime", "21:00"))),
+        "weeklyOff": str(doc.get("weeklyOff", settings_doc.get("weeklyOff", "None"))),
         "slotCapacity": int(doc.get("slotCapacity", 25)),
+        "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
+        "usesOwnRiders": is_own_fleet,
     }
 
 
@@ -3750,9 +3852,21 @@ async def get_operations(partner_id: str = Depends(_partner_id)) -> dict:
 async def update_operations(payload: dict, partner_id: str = Depends(_partner_id)) -> dict:
     allowed = {
         "rushHour", "soundAlerts", "autoAccept", "pickupRadiusKm",
-        "openingTime", "closingTime", "weeklyOff", "slotCapacity"
+        "openingTime", "closingTime", "weeklyOff", "slotCapacity",
+        "deliveryFleetMode", "usesOwnRiders",
     }
     updates = {k: v for k, v in payload.items() if k in allowed}
+    if "deliveryFleetMode" in updates or "usesOwnRiders" in updates:
+        own_flag = bool(
+            updates.get("deliveryFleetMode") == "partner_own_fleet"
+            or (updates.get("usesOwnRiders") is True and updates.get("deliveryFleetMode") != "quickpress_fleet")
+        )
+        updates["deliveryFleetMode"] = "partner_own_fleet" if own_flag else "quickpress_fleet"
+        updates["usesOwnRiders"] = own_flag
+        await partner_repository.update_settings(
+            partner_id,
+            {"deliveryFleetMode": updates["deliveryFleetMode"], "usesOwnRiders": own_flag},
+        )
     updates["updatedAt"] = _now()
     await database.update(
         "partner_operations",

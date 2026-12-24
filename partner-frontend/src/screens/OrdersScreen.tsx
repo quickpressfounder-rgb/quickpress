@@ -55,6 +55,7 @@ import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { PartnerOnlineToggle } from "../components/layout/PartnerOnlineToggle";
 import { OrderCard, OrderStatusBadge } from "../components/orders/OrderCard";
 import { CardHandoverOtpInput } from "../components/orders/OrderQuickTools";
+import { OwnFleetOrderModal, type OwnFleetModalMode } from "../components/orders/OwnFleetOrderModal";
 import { ScanBagTagModal } from "../components/dashboard/ScanBagTagModal";
 import {
   playPartnerOrderAcceptedTone,
@@ -140,6 +141,9 @@ export function OrdersScreen() {
     toggleAlarmMute,
     verifyDispatchOtp,
     confirmedHandoverIds,
+    ownFleetPickup,
+    ownFleetOutForDelivery,
+    ownFleetDeliver,
   } = usePartnerOrders();
 
   const [needsAutoOpenPerm, setNeedsAutoOpenPerm] = useState(false);
@@ -201,6 +205,10 @@ export function OrdersScreen() {
   const [activeTab, setActiveTab] = useState<StageFilter>("new");
   const [showScanModal, setShowScanModal] = useState(false);
   const [dispatchModalOrder, setDispatchModalOrder] = useState<ManagedOrder | null>(null);
+  const [ownFleetModal, setOwnFleetModal] = useState<{
+    order: ManagedOrder;
+    mode: OwnFleetModalMode;
+  } | null>(null);
 
   // Sync live KPIs & profile metadata
   const loadMetrics = useCallback(async () => {
@@ -723,6 +731,9 @@ export function OrdersScreen() {
                         !handoverConfirmed &&
                         riderHandedOver;
                       const isReadyToWash = false;
+                      const isOwnFleet = Boolean(
+                        order.usesOwnRiders || order.deliveryFleetMode === "partner_own_fleet"
+                      );
                       const isAwaitingCaptainPickup =
                         !isProcessing &&
                         !handoverConfirmed &&
@@ -830,15 +841,26 @@ export function OrdersScreen() {
                                   Handover
                                 </button>
                               ) : isAwaitingCaptainPickup ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    navigate({ to: partnerRoutes.orderDetails, params: { orderId: order.id } })
-                                  }
-                                  className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-600 cursor-pointer"
-                                >
-                                  Awaiting Drop
-                                </button>
+                                isOwnFleet ? (
+                                  <button
+                                    type="button"
+                                    disabled={busy?.orderId === order.id}
+                                    onClick={() => setOwnFleetModal({ order, mode: "pickup" })}
+                                    className="rounded-lg bg-zinc-950 hover:bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                                  >
+                                    Verify Pickup
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      navigate({ to: partnerRoutes.orderDetails, params: { orderId: order.id } })
+                                    }
+                                    className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-600 cursor-pointer"
+                                  >
+                                    Awaiting Drop
+                                  </button>
+                                )
                               ) : isReadyToWash ? (
                                 <button
                                   type="button"
@@ -858,18 +880,40 @@ export function OrdersScreen() {
                                   Mark Ready
                                 </button>
                               ) : order.stage === "ready" || (order.stage as string) === "ready_for_delivery" ? (
-                                <button
-                                  type="button"
-                                  disabled={busy?.orderId === order.id}
-                                  onClick={() => setDispatchModalOrder(order)}
-                                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
-                                >
-                                  Dispatch Code
-                                </button>
+                                isOwnFleet ? (
+                                  <button
+                                    type="button"
+                                    disabled={busy?.orderId === order.id}
+                                    onClick={() => setOwnFleetModal({ order, mode: "dispatch" })}
+                                    className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                                  >
+                                    Send Store Rider
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={busy?.orderId === order.id}
+                                    onClick={() => setDispatchModalOrder(order)}
+                                    className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                                  >
+                                    Dispatch Code
+                                  </button>
+                                )
                               ) : order.stage === "out_for_delivery" || (order.stage as string) === "dispatch_otp_verified" ? (
-                                <span className="text-[11px] font-semibold text-blue-700">
-                                  In Transit
-                                </span>
+                                isOwnFleet ? (
+                                  <button
+                                    type="button"
+                                    disabled={busy?.orderId === order.id}
+                                    onClick={() => setOwnFleetModal({ order, mode: "deliver" })}
+                                    className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                                  >
+                                    Deliver (OTP)
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] font-semibold text-blue-700">
+                                    In Transit
+                                  </span>
+                                )
                               ) : (
                                 <button
                                   type="button"
@@ -946,6 +990,29 @@ export function OrdersScreen() {
             />
           </div>
         </div>
+      ) : null}
+
+      {ownFleetModal ? (
+        <OwnFleetOrderModal
+          isOpen={Boolean(ownFleetModal)}
+          mode={ownFleetModal.mode}
+          orderId={ownFleetModal.order.id}
+          orderCode={ownFleetModal.order.code}
+          customerName={ownFleetModal.order.customerName}
+          paymentMode={ownFleetModal.order.paymentMode}
+          amount={ownFleetModal.order.amount}
+          initialRiderName={ownFleetModal.order.assignedRider || undefined}
+          onClose={() => setOwnFleetModal(null)}
+          onConfirmPickup={async (id, payload) => {
+            await ownFleetPickup(id, payload);
+          }}
+          onConfirmDispatch={async (id, payload) => {
+            await ownFleetOutForDelivery(id, payload);
+          }}
+          onConfirmDeliver={async (id, payload) => {
+            await ownFleetDeliver(id, payload);
+          }}
+        />
       ) : null}
 
       {sheetNode}

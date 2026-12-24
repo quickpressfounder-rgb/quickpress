@@ -202,6 +202,9 @@ class Smart2RideEngine:
             return None
 
         canonical_id = lifecycle.order_id_of(order)
+        if order.get("deliveryFleetMode") == "partner_own_fleet" or order.get("usesOwnRiders") is True:
+            logger.info("Skipping Ride 1 dispatch for order %s — store handles pickup with own riders.", canonical_id)
+            return None
         current_st = lifecycle.order_status(order)
         if current_st in (lifecycle.PENDING, lifecycle.PLACED, "pending_partner_acceptance"):
             logger.info("Order %s has not been accepted by partner yet (status=%s). Cannot create Ride 1.", canonical_id, current_st)
@@ -486,6 +489,9 @@ class Smart2RideEngine:
             return None
 
         canonical_id = lifecycle.order_id_of(order)
+        if order.get("deliveryFleetMode") == "partner_own_fleet" or order.get("usesOwnRiders") is True:
+            logger.info("Skipping Ride 2 dispatch for order %s — store handles delivery with own riders.", canonical_id)
+            return None
         now = lifecycle.now_iso()
 
         # Never step back an order already past dispatch verification / out for delivery / delivered
@@ -925,6 +931,9 @@ class Smart2RideEngine:
             return {"ok": False, "error": "Order not found"}
 
         canonical_id = lifecycle.order_id_of(order)
+        if order.get("deliveryFleetMode") == "partner_own_fleet" or order.get("usesOwnRiders") is True:
+            logger.info("Skipping Ride 2 dispatch for order %s — store handles delivery with own riders.", canonical_id)
+            return None
         now = lifecycle.now_iso()
 
         # Query delivery ride document for delivery fare
@@ -1031,6 +1040,9 @@ class Smart2RideEngine:
             return None
 
         canonical_id = lifecycle.order_id_of(order)
+        if order.get("deliveryFleetMode") == "partner_own_fleet" or order.get("usesOwnRiders") is True:
+            logger.info("Skipping Ride 2 dispatch for order %s — store handles delivery with own riders.", canonical_id)
+            return None
         now = lifecycle.now_iso()
 
         # Update ride_2 in rides collection
@@ -3255,6 +3267,9 @@ class Smart2RideEngine:
             raise PermissionError(str(exc)) from exc
 
         canonical_id = lifecycle.order_id_of(order)
+        if order.get("deliveryFleetMode") == "partner_own_fleet" or order.get("usesOwnRiders") is True:
+            logger.info("Skipping Ride 2 dispatch for order %s — store handles delivery with own riders.", canonical_id)
+            return None
         now = lifecycle.now_iso()
 
         # Check authorization

@@ -88,6 +88,9 @@ export type ManagedOrder = {
   paymentMode: PaymentMode;
   placedAt: string;
   placedMinutesAgo: number;
+  deliveryFleetMode?: "quickpress_fleet" | "partner_own_fleet" | string;
+  usesOwnRiders?: boolean;
+  partnerSelfDeliveryPayout?: number;
   specialInstructions: string;
   items: ManagedOrderItem[];
   charges: {

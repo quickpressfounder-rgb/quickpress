@@ -322,6 +322,10 @@ class OrderTimelineEngine:
                 order_id = lifecycle.order_id_of(order)
                 st = lifecycle.order_status(order)
 
+                # Partner Own-Fleet orders never auto-expire on QuickPress Rider SLA timeouts
+                if order.get("deliveryFleetMode") == "partner_own_fleet" or order.get("usesOwnRiders") is True:
+                    continue
+
                 # Skip if a rider has already claimed/accepted the pickup
                 r_info = order.get("rider")
                 if isinstance(r_info, dict) and r_info.get("id") and st in (

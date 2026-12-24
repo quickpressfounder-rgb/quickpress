@@ -40,6 +40,7 @@ import { OrderActionBar } from "./OrderActionBar";
 import type { OrderActionId } from "./order-actions";
 
 import { NeedMoreTimeModal } from "./NeedMoreTimeModal";
+import { OwnFleetOrderModal, type OwnFleetModalMode } from "./OwnFleetOrderModal";
 import { printThermalOrderTag } from "../../lib/thermal-printer";
 import { useLanguage } from "../../lib/i18n";
 
@@ -85,8 +86,16 @@ export const OrderCard = React.memo(function OrderCard({
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [showNeedMoreTime, setShowNeedMoreTime] = useState(false);
+  const [ownFleetModalMode, setOwnFleetModalMode] = useState<OwnFleetModalMode | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const { extendOrderTime, confirmHandover, confirmedHandoverIds } = usePartnerOrders();
+  const {
+    extendOrderTime,
+    confirmHandover,
+    confirmedHandoverIds,
+    ownFleetPickup,
+    ownFleetOutForDelivery,
+    ownFleetDeliver,
+  } = usePartnerOrders();
 
   const rawStatus = String((order as any).status || (order as any).canonicalStatus || "").toLowerCase().trim();
   const isCancelled = Boolean(
@@ -112,6 +121,7 @@ export const OrderCard = React.memo(function OrderCard({
   const isReady = !isCancelled && (order.stage === "ready" || (order.stage as string) === "ready_for_delivery");
   const isOutForDelivery = !isCancelled && ((order.stage as string) === "out_for_delivery" || (order.stage as string) === "dispatch_otp_verified" || (order.stage as string) === "dispatched");
   const isDelivered = !isCancelled && ((order.stage as string) === "delivered" || (order.stage as string) === "delivery_otp_verified" || order.stage === "completed" || rawStatus === "delivered");
+  const isOwnFleet = Boolean(order.usesOwnRiders || order.deliveryFleetMode === "partner_own_fleet");
 
   // Real Order Handover Lifecycle:
   const isRiderHandedOver = Boolean(
@@ -204,6 +214,10 @@ export const OrderCard = React.memo(function OrderCard({
     } else if (isNew) {
       onAction(order, "accept");
     } else if (isAwaitingCaptainDrop) {
+      if (isOwnFleet) {
+        setOwnFleetModalMode("pickup");
+        return;
+      }
       toast.info(
         riderName
           ? `${t("Clothes are with Captain", "Clothes are with Captain")} ${riderName}. ${t("Awaiting store handover.", "Awaiting store handover.")}`
@@ -215,6 +229,10 @@ export const OrderCard = React.memo(function OrderCard({
       onAction(order, "start_washing");
     } else if (isProcessing) {
       onAction(order, "mark_ready");
+    } else if (isOwnFleet && isReady) {
+      setOwnFleetModalMode("dispatch");
+    } else if (isOwnFleet && isOutForDelivery) {
+      setOwnFleetModalMode("deliver");
     } else {
       navigate({ to: partnerRoutes.orderDetails, params: { orderId: order.id } });
     }
@@ -459,13 +477,15 @@ export const OrderCard = React.memo(function OrderCard({
         <div className="mt-3.5 flex items-center gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-2.5 text-xs text-zinc-700 font-medium">
           <Bike className="size-4 shrink-0 text-zinc-600" />
           <span className="truncate font-semibold text-zinc-800">
-            {t("Assigning delivery captain soon", "Assigning delivery captain soon")}
+            {isOwnFleet
+              ? t("Store's own delivery fleet · OTP verified pickup & drop", "Store's own delivery fleet · OTP verified pickup & drop")
+              : t("Assigning delivery captain soon", "Assigning delivery captain soon")}
           </span>
         </div>
       ) : null}
 
       {/* Inline 4-Digit Store Dispatch Code Display when Packed & Ready (Captain enters this code) */}
-      {isReady && (
+      {isReady && !isOwnFleet && (
         <CardStoreDispatchCode
           orderCode={order.code}
           dispatchOtp={(order as any).dispatchOtp}
@@ -473,9 +493,9 @@ export const OrderCard = React.memo(function OrderCard({
       )}
 
       {/* ========================================================================= */}
-      {/* 7. ACTION ROW (Hidden on Out for Delivery since no Partner action exists) */}
+      {/* 7. ACTION ROW (Hidden on Out for Delivery for QuickPress Fleet)          */}
       {/* ========================================================================= */}
-      {!isOutForDelivery && (
+      {(!isOutForDelivery || isOwnFleet) && (
         <div className="mt-3.5 flex items-center gap-2">
           {isNew ? (
             <button
@@ -492,7 +512,7 @@ export const OrderCard = React.memo(function OrderCard({
           <button
             type="button"
             onClick={handlePrimaryClick}
-            disabled={busyAction !== null || isAwaitingCaptainDrop}
+            disabled={busyAction !== null || (isAwaitingCaptainDrop && !isOwnFleet)}
             className={`flex-1 py-3 rounded-xl text-center text-sm font-black text-white shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${isCancelled
               ? "bg-rose-600 hover:bg-rose-700 cursor-pointer"
               : isNew
@@ -500,14 +520,16 @@ export const OrderCard = React.memo(function OrderCard({
                 : isDelivered
                   ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
                   : isAwaitingCaptainDrop
-                    ? "bg-amber-600/90 border border-amber-500 cursor-not-allowed text-white shadow-none"
+                    ? isOwnFleet
+                      ? "bg-zinc-950 hover:bg-zinc-800 cursor-pointer"
+                      : "bg-amber-600/90 border border-amber-500 cursor-not-allowed text-white shadow-none"
                     : isReadyToConfirmHandover
                       ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/30 cursor-pointer"
                       : isReadyToStartProcessing
                         ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
                         : isProcessing
                           ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
-                          : isReady
+                          : isReady || (isOwnFleet && isOutForDelivery)
                             ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
                             : "bg-zinc-900 hover:bg-zinc-800 cursor-pointer"
               }`}
@@ -524,18 +546,22 @@ export const OrderCard = React.memo(function OrderCard({
             ) : isDelivered ? (
               <span>{t("Delivered ✓", "Delivered ✓")}</span>
             ) : isAwaitingCaptainDrop ? (
-              <span className="flex items-center gap-1.5 text-xs font-bold truncate px-1">
-                <Bike className="size-4 shrink-0 text-white" />
-                <span className="truncate">
-                  {isPicked
-                    ? riderName
-                      ? `${t("Captain", "Captain")} ${riderName} ${t("Picked Up · En Route to Store", "Picked Up · En Route to Store")}`
-                      : t("Clothes Picked Up · En Route to Store", "Clothes Picked Up · En Route to Store")
-                    : riderName
-                      ? `${t("Captain", "Captain")} ${riderName} ${t("En Route · Awaiting Store Drop", "En Route · Awaiting Store Drop")}`
-                      : t("Assigning Captain · Awaiting Store Drop", "Assigning Captain · Awaiting Store Drop")}
+              isOwnFleet ? (
+                <span>{t("Verify Pickup (OTP)", "Verify Pickup (OTP)")}</span>
+              ) : (
+                <span className="flex items-center gap-1.5 text-xs font-bold truncate px-1">
+                  <Bike className="size-4 shrink-0 text-white" />
+                  <span className="truncate">
+                    {isPicked
+                      ? riderName
+                        ? `${t("Captain", "Captain")} ${riderName} ${t("Picked Up · En Route to Store", "Picked Up · En Route to Store")}`
+                        : t("Clothes Picked Up · En Route to Store", "Clothes Picked Up · En Route to Store")
+                      : riderName
+                        ? `${t("Captain", "Captain")} ${riderName} ${t("En Route · Awaiting Store Drop", "En Route · Awaiting Store Drop")}`
+                        : t("Assigning Captain · Awaiting Store Drop", "Assigning Captain · Awaiting Store Drop")}
+                  </span>
                 </span>
-              </span>
+              )
             ) : isReadyToConfirmHandover ? (
               <span className="flex items-center gap-1.5">
                 <Package className="size-4 shrink-0" />
@@ -546,7 +572,13 @@ export const OrderCard = React.memo(function OrderCard({
             ) : isProcessing ? (
               <span>{t("Order ready", "Order ready")} ({formatPrepTime(countdown)})</span>
             ) : isReady ? (
-              <span>{t("View Details & Dispatch", "View Details & Dispatch")}</span>
+              <span>
+                {isOwnFleet
+                  ? t("Send Store Rider", "Send Store Rider")
+                  : t("View Details & Dispatch", "View Details & Dispatch")}
+              </span>
+            ) : isOwnFleet && isOutForDelivery ? (
+              <span>{t("Verify Delivery (OTP)", "Verify Delivery (OTP)")}</span>
             ) : (
               <span>{t("View Details", "View Details")}</span>
             )}
@@ -586,6 +618,31 @@ export const OrderCard = React.memo(function OrderCard({
           );
         }}
       />
+
+      {ownFleetModalMode ? (
+        <div onClick={(e) => e.stopPropagation()}>
+          <OwnFleetOrderModal
+            isOpen={Boolean(ownFleetModalMode)}
+            mode={ownFleetModalMode}
+            orderId={order.id}
+            orderCode={order.code}
+            customerName={order.customerName}
+            paymentMode={order.paymentMode}
+            amount={order.amount}
+            initialRiderName={riderName || undefined}
+            onClose={() => setOwnFleetModalMode(null)}
+            onConfirmPickup={async (id, payload) => {
+              await ownFleetPickup(id, payload);
+            }}
+            onConfirmDispatch={async (id, payload) => {
+              await ownFleetOutForDelivery(id, payload);
+            }}
+            onConfirmDeliver={async (id, payload) => {
+              await ownFleetDeliver(id, payload);
+            }}
+          />
+        </div>
+      ) : null}
     </article>
   );
 });

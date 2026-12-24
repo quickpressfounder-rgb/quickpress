@@ -68,6 +68,8 @@ export type BusinessRegistrationPayload = {
   experience?: string;
   pickupRadiusKm?: number;
   deliveryRadiusKm?: number;
+  deliveryFleetMode?: "quickpress_fleet" | "partner_own_fleet" | string;
+  usesOwnRiders?: boolean;
   weeklyOff?: string;
   emergencyClosing?: string;
   accountHolder?: string;
@@ -207,6 +209,9 @@ export type PartnerOrder = {
   bagTag?: string;
   garmentVerification?: GarmentVerification;
   doorstepPiecesVerified?: boolean;
+  deliveryFleetMode?: "quickpress_fleet" | "partner_own_fleet" | string;
+  usesOwnRiders?: boolean;
+  partnerSelfDeliveryPayout?: number;
 };
 
 export type PartnerServiceRate = {
@@ -332,6 +337,8 @@ export type PartnerProfile = {
   ownerPhoto?: string;
   hasPendingApproval?: boolean;
   pendingChangesCount?: number;
+  deliveryFleetMode?: "quickpress_fleet" | "partner_own_fleet" | string;
+  usesOwnRiders?: boolean;
 };
 
 export type BusinessSettings = {
@@ -341,6 +348,8 @@ export type BusinessSettings = {
   expressDelivery: boolean;
   pickupRadiusKm: number;
   deliveryRadiusKm?: number;
+  deliveryFleetMode?: "quickpress_fleet" | "partner_own_fleet" | string;
+  usesOwnRiders?: boolean;
   servicePincodes?: string[];
   sectors?: string[];
   openingTime: string;

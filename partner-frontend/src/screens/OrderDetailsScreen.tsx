@@ -42,6 +42,7 @@ import {
 } from "../components/orders/order-actions";
 import { SwipeSlider } from "../components/ui/SwipeSlider";
 import { OrderActionBar } from "../components/orders/OrderActionBar";
+import { OwnFleetOrderModal, type OwnFleetModalMode } from "../components/orders/OwnFleetOrderModal";
 import { InvoiceSheet } from "../components/orders/OrderSheets";
 import { OrderDetailSkeleton } from "../components/orders/OrderSkeletons";
 import { OrderSlaCountdown } from "../components/orders/OrderSlaCountdown";
@@ -113,7 +114,7 @@ function normalizeRemoteOrder(remote: any): ManagedOrder {
           : rawStatus === "out_for_delivery" ||
             rawStatus === "delivery_otp_pending" ||
             rawStatus === "dispatch_otp_verified"
-            ? "ready"
+            ? "out_for_delivery"
             : rawStatus === "ready_for_delivery" ||
               rawStatus === "ready" ||
               rawStatus === "packed" ||
@@ -214,6 +215,10 @@ function normalizeRemoteOrder(remote: any): ManagedOrder {
     assignedRider: remote?.assignedRider || remote?.rider || remote?.riderName || null,
     isExpress: Boolean(remote?.isExpress),
     partnerExpressBonus: Number(remote?.partnerExpressBonus || 0),
+    deliveryFleetMode:
+      remote?.deliveryFleetMode || (remote?.usesOwnRiders ? "partner_own_fleet" : "quickpress_fleet"),
+    usesOwnRiders: Boolean(remote?.usesOwnRiders || remote?.deliveryFleetMode === "partner_own_fleet"),
+    partnerSelfDeliveryPayout: Number(remote?.partnerSelfDeliveryPayout || 0),
     garmentDefects: defects,
     hasDefectsReported: Boolean(remote?.hasDefectsReported || defects.length > 0),
   };
@@ -289,6 +294,9 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     confirmHandover,
     confirmedHandoverIds,
     extendOrderTime,
+    ownFleetPickup,
+    ownFleetOutForDelivery,
+    ownFleetDeliver,
   } = usePartnerOrders();
   const { handleAction, sheetNode, overlay, busy } = useOrderActionHandler();
 
@@ -302,6 +310,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   const [menuOpen, setMenuOpen] = useState(false);
   const [handoverBusy, setHandoverBusy] = useState(false);
   const [extendingEta, setExtendingEta] = useState(false);
+  const [ownFleetModalMode, setOwnFleetModalMode] = useState<OwnFleetModalMode | null>(null);
 
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -380,6 +389,16 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
         estimatedReadyAt: (matchedOrder as any).estimatedReadyAt ?? (fetchedOrder as any).estimatedReadyAt,
         prepTimeMinutes: (matchedOrder as any).prepTimeMinutes ?? (fetchedOrder as any).prepTimeMinutes,
         dispatchOtp: (matchedOrder as any).dispatchOtp || (fetchedOrder as any).dispatchOtp || "",
+        deliveryFleetMode:
+          (matchedOrder as any).deliveryFleetMode ?? (fetchedOrder as any).deliveryFleetMode,
+        usesOwnRiders: Boolean(
+          (matchedOrder as any).usesOwnRiders ?? (fetchedOrder as any).usesOwnRiders
+        ),
+        partnerSelfDeliveryPayout: Number(
+          (matchedOrder as any).partnerSelfDeliveryPayout ??
+            (fetchedOrder as any).partnerSelfDeliveryPayout ??
+            0
+        ),
         partnerHandoverConfirmed:
           (matchedOrder as any).partnerHandoverConfirmed ?? (fetchedOrder as any).partnerHandoverConfirmed,
       } as ManagedOrder;
@@ -410,6 +429,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     (order?.stage as string) === "rejected" ||
     (order as any)?.status === "cancelled" ||
     order?.cancelReason
+  );
+
+  const isOwnFleetOrder = Boolean(
+    (order as any)?.usesOwnRiders || (order as any)?.deliveryFleetMode === "partner_own_fleet"
   );
 
   const rawRider =
@@ -451,12 +474,17 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   );
 
   const isReadyStage = Boolean(
-    order && (order.stage === "ready" || (order.stage as string) === "ready_for_delivery")
+    order &&
+    (order.stage === "ready" || (order.stage as string) === "ready_for_delivery") &&
+    !["out_for_delivery", "delivery_otp_pending", "dispatch_otp_verified"].includes(rawStatus)
   );
   const isOutForDeliveryStage = Boolean(
     order &&
     ((order.stage as string) === "out_for_delivery" ||
-      (order.stage as string) === "dispatch_otp_verified")
+      (order.stage as string) === "dispatch_otp_verified" ||
+      rawStatus === "out_for_delivery" ||
+      rawStatus === "delivery_otp_pending" ||
+      rawStatus === "dispatch_otp_verified")
   );
   const isCompletedStage = Boolean(
     order &&
@@ -909,6 +937,31 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       </div>
                     </div>
                   ) : isReadyStage ? (
+                    isOwnFleetOrder ? (
+                      <div className="rounded-2xl border border-[#DDE5ED] bg-emerald-50/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-2.5">
+                          <Bike className="size-4.5 text-[#05AC5F] shrink-0 mt-0.5" />
+                          <div>
+                            <p className="text-xs font-bold text-[#0C0C0C]">
+                              {t("Ready for Store Delivery", "Ready for Store Delivery")}
+                            </p>
+                            <p className="text-[11px] font-medium text-slate-600 mt-0.5">
+                              {t(
+                                "Dispatch your store's rider to customer doorstep. Delivery completes via Customer Delivery OTP.",
+                                "Dispatch your store's rider to customer doorstep. Delivery completes via Customer Delivery OTP."
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setOwnFleetModalMode("dispatch")}
+                          className="shrink-0 rounded-full bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
+                        >
+                          {t("Send Store Rider", "Send Store Rider")}
+                        </button>
+                      </div>
+                    ) : (
                     <div className="rounded-2xl border border-[#DDE5ED] bg-emerald-50/40 p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0C0C0C]">
@@ -957,7 +1010,32 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         )}
                       </p>
                     </div>
+                    )
                   ) : isOutForDeliveryStage ? (
+                    isOwnFleetOrder ? (
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <Bike className="size-4.5 text-emerald-700 shrink-0" />
+                          <div>
+                            <p className="text-xs font-bold text-slate-950">
+                              {t("Out for Delivery (Own Store Rider)", "Out for Delivery (Own Store Rider)")}
+                            </p>
+                            <p className="text-[11px] text-slate-600 mt-0.5">
+                              {riderName
+                                ? `${t("Store Rider", "Store Rider")} ${riderName} ${t("is delivering to customer. Enter Customer Delivery OTP once handed over.", "is delivering to customer. Enter Customer Delivery OTP once handed over.")}`
+                                : t("Enter the 4-digit Customer Delivery OTP upon doorstep drop-off.", "Enter the 4-digit Customer Delivery OTP upon doorstep drop-off.")}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setOwnFleetModalMode("deliver")}
+                          className="shrink-0 rounded-full bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
+                        >
+                          {t("Verify Delivery (OTP)", "Verify Delivery (OTP)")}
+                        </button>
+                      </div>
+                    ) : (
                     <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 flex items-center gap-3">
                       <Bike className="size-4.5 text-blue-600 shrink-0" />
                       <div>
@@ -971,6 +1049,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         </p>
                       </div>
                     </div>
+                    )
                   ) : isCompletedStage ? (
                     <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
@@ -1062,6 +1141,30 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                           onComplete={handleConfirmShopHandover}
                         />
                       </div>
+                    </div>
+                  ) : isOwnFleetOrder ? (
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <Bike className="size-4 text-zinc-800 shrink-0" />
+                        <div>
+                          <p className="text-xs font-bold text-zinc-950">
+                            {t("Store's Own Rider Pickup", "Store's Own Rider Pickup")}
+                          </p>
+                          <p className="text-[11px] text-zinc-500 mt-0.5">
+                            {t(
+                              "Collect garments using your store rider and verify Customer Pickup OTP to begin cleaning.",
+                              "Collect garments using your store rider and verify Customer Pickup OTP to begin cleaning."
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setOwnFleetModalMode("pickup")}
+                        className="shrink-0 rounded-full bg-zinc-950 hover:bg-zinc-800 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
+                      >
+                        {t("Verify Pickup (OTP)", "Verify Pickup (OTP)")}
+                      </button>
                     </div>
                   ) : (
                     <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1237,6 +1340,16 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         <span className="text-slate-500 font-medium">{t("Discount", "Discount")}</span>
                         <span className="font-mono font-semibold text-emerald-700 tabular-nums">
                           -{inr(charges.discount)}
+                        </span>
+                      </div>
+                    ) : null}
+                    {isOwnFleetOrder && Number((order as any)?.partnerSelfDeliveryPayout || 0) > 0 ? (
+                      <div className="flex justify-between">
+                        <span className="text-emerald-700 font-semibold">
+                          {t("Own-Fleet Delivery Payout", "Own-Fleet Delivery Payout")}
+                        </span>
+                        <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                          +{inr(Number((order as any).partnerSelfDeliveryPayout))}
                         </span>
                       </div>
                     ) : null}
@@ -1545,6 +1658,33 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
             />
           </div>
         </div>
+      ) : null}
+
+      {order && ownFleetModalMode ? (
+        <OwnFleetOrderModal
+          isOpen={Boolean(ownFleetModalMode)}
+          mode={ownFleetModalMode}
+          orderId={order.id}
+          orderCode={order.code}
+          customerName={order.customerName}
+          paymentMode={order.paymentMode}
+          amount={charges.total || order.amount}
+          initialRiderName={riderName || undefined}
+          initialRiderPhone={riderPhone || undefined}
+          onClose={() => setOwnFleetModalMode(null)}
+          onConfirmPickup={async (id, payload) => {
+            await ownFleetPickup(id, payload);
+            await loadRemoteOrder();
+          }}
+          onConfirmDispatch={async (id, payload) => {
+            await ownFleetOutForDelivery(id, payload);
+            await loadRemoteOrder();
+          }}
+          onConfirmDeliver={async (id, payload) => {
+            await ownFleetDeliver(id, payload);
+            await loadRemoteOrder();
+          }}
+        />
       ) : null}
 
       <Toaster />

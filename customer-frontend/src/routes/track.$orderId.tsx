@@ -87,8 +87,10 @@ export const Route = createFileRoute("/track/$orderId")({
 
 function LiveOrderSlaTracker({ detail }: { detail: any }) {
   const status = (detail?.status || "").toLowerCase();
+  const isOwnFleet = Boolean(detail?.usesOwnRiders || detail?.deliveryFleetMode === "partner_own_fleet");
   const isPartnerPending = ["placed", "pending_partner_acceptance", "new", "order_created"].includes(status);
   const isRiderPending =
+    !isOwnFleet &&
     ["partner_accepted", "rider_searching", "pickup_rider_assigned", "rider_assigned"].includes(status) &&
     (!detail?.rider?.name ||
       detail?.rider?.name === "Rider not assigned yet" ||
@@ -1064,6 +1066,7 @@ function TrackOrderScreen() {
                 );
 
                 if (!isAssigned) {
+                  const isOwnFleet = Boolean(detail?.usesOwnRiders || detail?.deliveryFleetMode === "partner_own_fleet");
                   return (
                     <div className="rounded-2xl border border-border bg-card p-3.5">
                       <div className="flex items-center gap-3">
@@ -1072,10 +1075,14 @@ function TrackOrderScreen() {
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="text-[13.5px] font-bold text-foreground">
-                            Finding nearest delivery captain
+                            {isOwnFleet
+                              ? "Store's Own Delivery Fleet"
+                              : "Finding nearest delivery captain"}
                           </p>
                           <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                            Assigning an available partner rider near pickup · usually 1–3 min
+                            {isOwnFleet
+                              ? `Assigned and fulfilled directly by ${detail?.partner?.name || "the store"}`
+                              : "Assigning an available partner rider near pickup · usually 1–3 min"}
                           </p>
                         </div>
                       </div>
@@ -1084,15 +1091,18 @@ function TrackOrderScreen() {
                 }
 
                 const rawAvatar = detail?.rider?.avatar || (tracking?.rider as any)?.avatar || "";
+                const isOwnFleet = Boolean(detail?.usesOwnRiders || detail?.deliveryFleetMode === "partner_own_fleet");
                 const assignedRider = {
-                  name: rName || "Delivery Captain",
+                  name: rName || (isOwnFleet ? "Store Delivery Staff" : "Delivery Captain"),
                   avatar: rawAvatar,
-                  vehicle: detail?.rider?.vehicle || tracking?.rider?.vehicle || "QuickPress Fleet",
+                  vehicle: detail?.rider?.vehicle || tracking?.rider?.vehicle || (isOwnFleet ? "Store Fleet" : "QuickPress Fleet"),
                   plate: detail?.rider?.plate || tracking?.rider?.plate || "—",
                   rating: Number(detail?.rider?.rating ?? tracking?.rider?.rating ?? 5.0),
-                  trips: (detail?.rider?.trips || tracking?.rider?.trips)
-                    ? `${detail?.rider?.trips || tracking?.rider?.trips} deliveries`
-                    : "Verified Captain",
+                  trips: isOwnFleet
+                    ? "Store Delivery Staff"
+                    : (detail?.rider?.trips || tracking?.rider?.trips)
+                      ? `${detail?.rider?.trips || tracking?.rider?.trips} deliveries`
+                      : "Verified Captain",
                   phone: String(detail?.rider?.phone || tracking?.rider?.phone || ""),
                 };
 

@@ -133,6 +133,8 @@ class CreatePartnerPayload(BaseModel):
     gstin: Optional[str] = None
     pan: Optional[str] = None
     commissionRate: Optional[float] = 18.0
+    deliveryFleetMode: Optional[str] = "quickpress_fleet"
+    usesOwnRiders: Optional[bool] = False
 
 
 class AdminPartnerUpdatePayload(BaseModel):
@@ -150,6 +152,8 @@ class AdminPartnerUpdatePayload(BaseModel):
     entityType: Optional[str] = None
     gstRegistrationType: Optional[str] = None
     gstin: Optional[str] = None
+    deliveryFleetMode: Optional[str] = None
+    usesOwnRiders: Optional[bool] = None
     experience: Optional[str] = None
     bankName: Optional[str] = None
     accountHolder: Optional[str] = None

@@ -818,6 +818,7 @@ export function BusinessRegistrationScreen() {
   });
   const [pickupRadius, setPickupRadius] = useState<number>(8);
   const [deliveryRadius, setDeliveryRadius] = useState<number>(10);
+  const [deliveryFleetMode, setDeliveryFleetMode] = useState<"quickpress_fleet" | "partner_own_fleet">("quickpress_fleet");
 
   // STEP 5: Bank Details
   const [bankName, setBankName] = useState("State Bank of India (SBI)");
@@ -1932,6 +1933,8 @@ export function BusinessRegistrationScreen() {
         experience,
         pickupRadiusKm: pickupRadius,
         deliveryRadiusKm: deliveryRadius,
+        deliveryFleetMode,
+        usesOwnRiders: deliveryFleetMode === "partner_own_fleet",
         accountHolder: cleanAccountHolder,
         bankName: effectiveBankName,
         accountNumber: cleanAcc,
@@ -3517,6 +3520,57 @@ export function BusinessRegistrationScreen() {
                       className="w-full accent-emerald-600 cursor-pointer"
                     />
                   </div>
+                </div>
+              </div>
+
+              {/* Delivery Fleet Preference */}
+              <div className="p-3.5 bg-neutral-50 border border-neutral-200 rounded-2xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-neutral-900 flex items-center gap-1.5">
+                    <Building2 className="w-4 h-4 text-emerald-600" /> Delivery Fleet Preference
+                  </p>
+                  <span className="text-[11px] font-semibold text-neutral-500">Pickup &amp; Drop</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryFleetMode("quickpress_fleet")}
+                    className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                      deliveryFleetMode === "quickpress_fleet"
+                        ? "border-[#05AC5F] bg-emerald-50/70 shadow-2xs"
+                        : "border-neutral-200 bg-white hover:border-neutral-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-neutral-950">QuickPress Fleet</span>
+                      {deliveryFleetMode === "quickpress_fleet" && (
+                        <CheckCircle2 className="w-4 h-4 text-[#05AC5F] shrink-0" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-neutral-600 mt-1 leading-relaxed">
+                      QuickPress Captains handle doorstep pickup &amp; delivery automatically.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryFleetMode("partner_own_fleet")}
+                    className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                      deliveryFleetMode === "partner_own_fleet"
+                        ? "border-[#05AC5F] bg-emerald-50/70 shadow-2xs"
+                        : "border-neutral-200 bg-white hover:border-neutral-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-neutral-950">Own Store Riders</span>
+                      {deliveryFleetMode === "partner_own_fleet" && (
+                        <CheckCircle2 className="w-4 h-4 text-[#05AC5F] shrink-0" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-neutral-600 mt-1 leading-relaxed">
+                      Your store staff picks up &amp; delivers via customer OTP. Full round-trip delivery payout settles directly to your store.
+                    </p>
+                  </button>
                 </div>
               </div>
             </div>

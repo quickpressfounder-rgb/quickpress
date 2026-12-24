@@ -149,7 +149,7 @@ LEGACY_STATUS_ALIASES = {
 TRANSITIONS: Dict[str, tuple] = {
     PLACED: (PARTNER_ACCEPTED, STORE_REJECTED, CANCELLED, PAYMENT_FAILED),
     PENDING: (PARTNER_ACCEPTED, STORE_REJECTED, CANCELLED, PAYMENT_FAILED),
-    PARTNER_ACCEPTED: (RIDER_PICKUP_ASSIGNING, PICKUP_RIDER_ASSIGNED, RIDER_ASSIGNED, RIDER_SEARCHING, CANCELLED),
+    PARTNER_ACCEPTED: (RIDER_PICKUP_ASSIGNING, PICKUP_RIDER_ASSIGNED, RIDER_ASSIGNED, RIDER_SEARCHING, PICKED_UP, AT_STORE, AT_PARTNER, STORE_DROP_CONFIRMED, PROCESSING_STARTED, PROCESSING, CANCELLED),
     RIDER_PICKUP_ASSIGNING: (PICKUP_RIDER_ASSIGNED, RIDER_ASSIGNED, RIDER_REJECTED, RIDER_TIMEOUT, CANCELLED),
     RIDER_SEARCHING: (PICKUP_RIDER_ASSIGNED, RIDER_ASSIGNED, RIDER_REJECTED, RIDER_TIMEOUT, CANCELLED),
     RIDER_REJECTED: (RIDER_PICKUP_ASSIGNING, RIDER_SEARCHING, PICKUP_RIDER_ASSIGNED, CANCELLED),
@@ -493,7 +493,11 @@ def compute_order_deadlines(order: Dict[str, Any]) -> Dict[str, Any]:
         except Exception:
             pass
 
-    if partner_accepted_at_str:
+    is_own_fleet = bool(
+        order.get("deliveryFleetMode") == "partner_own_fleet"
+        or order.get("usesOwnRiders") is True
+    )
+    if partner_accepted_at_str and not is_own_fleet:
         try:
             accepted_dt = datetime.fromisoformat(str(partner_accepted_at_str).replace("Z", "+00:00"))
             if not rider_deadline_str:
@@ -506,6 +510,9 @@ def compute_order_deadlines(order: Dict[str, Any]) -> Dict[str, Any]:
             rider_remaining = max(0, int(diff))
         except Exception:
             pass
+    elif is_own_fleet:
+        rider_deadline_str = None
+        rider_remaining = None
 
     return {
         "partnerAcceptDeadline": partner_deadline_str,
@@ -1361,6 +1368,15 @@ def to_partner_order(order: Dict[str, Any]) -> Dict[str, Any]:
 
     partner_obj = order.get("partner") or {}
     partner_id_str = str(partner_obj.get("id") or order.get("partnerId") or order.get("partner_id") or order.get("store_id") or "")
+    is_own_fleet = bool(
+        order.get("deliveryFleetMode") == "partner_own_fleet"
+        or order.get("usesOwnRiders") is True
+    )
+    own_fleet_payout_val = float(
+        order.get("partnerSelfDeliveryPayout")
+        or (order.get("financialSnapshot") or {}).get("partnerSelfDeliveryPayout")
+        or 0.0
+    )
 
     return {
         "id": order_id_of(order),
@@ -1402,23 +1418,37 @@ def to_partner_order(order: Dict[str, Any]) -> Dict[str, Any]:
         "riderName": rider_obj.get("name", "") if rider_obj else "",
         "assignedRider": rider_obj,
         "rider": rider_obj,
-        "dispatchOtp": dispatch_code
-        if status
-        in (
-            READY,
-            READY_FOR_DELIVERY,
-            COMPLETED,
-            DISPATCH_OTP_PENDING,
-            DELIVERY_RIDER_ASSIGNING,
-            DELIVERY_RIDER_ASSIGNED,
-            DELIVERY_RIDER_2_ASSIGNED,
-            DELIVERY_RIDER_ACCEPTED,
-            DELIVERY_RIDER_REASSIGNING,
-            DELIVERY_REASSIGNMENT_REQUIRED,
-        )
-        else "",
+        "dispatchOtp": ""
+        if is_own_fleet
+        else (
+            dispatch_code
+            if status
+            in (
+                READY,
+                READY_FOR_DELIVERY,
+                COMPLETED,
+                DISPATCH_OTP_PENDING,
+                DELIVERY_RIDER_ASSIGNING,
+                DELIVERY_RIDER_ASSIGNED,
+                DELIVERY_RIDER_2_ASSIGNED,
+                DELIVERY_RIDER_ACCEPTED,
+                DELIVERY_RIDER_REASSIGNING,
+                DELIVERY_REASSIGNMENT_REQUIRED,
+            )
+            else ""
+        ),
         "dispatchOtpVerified": bool((order.get("otp") or {}).get("dispatch", {}).get("verified") or order.get("dispatchOtpVerified")),
-        "dispatchOtpRequired": status in (READY, READY_FOR_DELIVERY, COMPLETED, DISPATCH_OTP_PENDING) and not bool((order.get("otp") or {}).get("dispatch", {}).get("verified") or order.get("dispatchOtpVerified")),
+        "dispatchOtpRequired": (
+            False
+            if is_own_fleet
+            else (
+                status in (READY, READY_FOR_DELIVERY, COMPLETED, DISPATCH_OTP_PENDING)
+                and not bool((order.get("otp") or {}).get("dispatch", {}).get("verified") or order.get("dispatchOtpVerified"))
+            )
+        ),
+        "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
+        "usesOwnRiders": is_own_fleet,
+        "partnerSelfDeliveryPayout": own_fleet_payout_val,
         "cancelledReason": order.get("cancelledReason"),
         "cancellationReason": order.get("cancellationReason") or order.get("cancelledReason"),
         "cancelledBy": order.get("cancelledBy"),

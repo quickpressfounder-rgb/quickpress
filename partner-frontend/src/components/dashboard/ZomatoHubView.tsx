@@ -75,6 +75,7 @@ import {
   PrintBagTagButton,
 } from "../orders/OrderQuickTools";
 import { StoreStatusConfirmModal } from "./StoreStatusConfirmModal";
+import { OwnFleetOrderModal, type OwnFleetModalMode } from "../orders/OwnFleetOrderModal";
 import { DailyAnalyticsSection } from "./DashboardInsights";
 import { useLanguage } from "@/lib/i18n";
 
@@ -139,7 +140,14 @@ export function ZomatoHubView() {
   const cachedProfile = useMemo(getCachedPartnerProfile, []);
   const cachedSummary = useMemo(getCachedDashboardSummary, []);
 
-  const { orders, refresh: refreshOrders, verifyDispatchOtp } = usePartnerOrders();
+  const {
+    orders,
+    refresh: refreshOrders,
+    verifyDispatchOtp,
+    ownFleetPickup,
+    ownFleetOutForDelivery,
+    ownFleetDeliver,
+  } = usePartnerOrders();
   const { handleAction, sheetNode, overlay } = useOrderActionHandler();
 
   // Mode state: "orders" (Live Kitchen Order Station) vs "hub" (Business Hub & Analytics)
@@ -161,6 +169,10 @@ export function ZomatoHubView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearchBar, setShowSearchBar] = useState(false);
   const [isRushHour, setIsRushHour] = useState(false);
+  const [ownFleetModal, setOwnFleetModal] = useState<{
+    order: ManagedOrder;
+    mode: OwnFleetModalMode;
+  } | null>(null);
 
   const [shopName, setShopName] = useState(() => {
     const cached = getCachedPartnerProfile();
@@ -1145,8 +1157,9 @@ export function ZomatoHubView() {
                       </div>
                     </div>
 
-                    {/* Ready state OTP input */}
-                    {order.stage === "ready" && (
+                    {/* Ready state OTP input (QuickPress Captain orders only; Own-Fleet uses Send Store Rider modal) */}
+                    {order.stage === "ready" &&
+                      !(order.usesOwnRiders || order.deliveryFleetMode === "partner_own_fleet") && (
                       <CardHandoverOtpInput
                         orderId={order.id}
                         orderCode={order.code}
@@ -1212,10 +1225,22 @@ export function ZomatoHubView() {
                           <span>{t("Delivered ✓", "Delivered ✓")}</span>
                         </button>
                       ) : order.stage === "accepted" || order.stage === "pickup_pending" ? (
-                        <div className="flex-1 flex items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 py-2.5 px-3 text-xs font-bold text-zinc-800 shadow-xs">
-                          <Bike className="size-3.5 text-zinc-700" />
-                          <span>{t("Clothes En Route", "Clothes En Route")}</span>
-                        </div>
+                        (order.usesOwnRiders || order.deliveryFleetMode === "partner_own_fleet") ? (
+                          <button
+                            type="button"
+                            onClick={() => setOwnFleetModal({ order, mode: "pickup" })}
+                            className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-zinc-950 hover:bg-zinc-800 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
+                          >
+                            <ShieldCheck className="size-3.5" />
+                            <span>{t("Verify Pickup (OTP)", "Verify Pickup (OTP)")}</span>
+                            <ArrowRight className="size-3.5" />
+                          </button>
+                        ) : (
+                          <div className="flex-1 flex items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 py-2.5 px-3 text-xs font-bold text-zinc-800 shadow-xs">
+                            <Bike className="size-3.5 text-zinc-700" />
+                            <span>{t("Clothes En Route", "Clothes En Route")}</span>
+                          </div>
+                        )
                       ) : order.stage === "at_partner" ? (
                         <button
                           type="button"
@@ -1235,16 +1260,39 @@ export function ZomatoHubView() {
                           <ArrowRight className="size-3.5" />
                         </button>
                       ) : order.stage === "ready" ? (
+                        (order.usesOwnRiders || order.deliveryFleetMode === "partner_own_fleet") ? (
+                          <button
+                            type="button"
+                            onClick={() => setOwnFleetModal({ order, mode: "dispatch" })}
+                            className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
+                          >
+                            <Bike className="size-4" />
+                            <span>{t("Send Store Rider", "Send Store Rider")}</span>
+                            <ArrowRight className="size-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedManageOrder(order);
+                              setHubDispatchOtp("");
+                            }}
+                            className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
+                          >
+                            <ShieldCheck className="size-4" />
+                            <span>{t("Handover (OTP)", "Handover (OTP)")}</span>
+                            <ArrowRight className="size-3.5" />
+                          </button>
+                        )
+                      ) : (order.usesOwnRiders || order.deliveryFleetMode === "partner_own_fleet") &&
+                        (order.stage === "out_for_delivery" || (order.stage as string) === "dispatch_otp_verified") ? (
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedManageOrder(order);
-                            setHubDispatchOtp("");
-                          }}
+                          onClick={() => setOwnFleetModal({ order, mode: "deliver" })}
                           className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
                         >
-                          <ShieldCheck className="size-4" />
-                          <span>{t("Handover (OTP)", "Handover (OTP)")}</span>
+                          <CheckCircle2 className="size-4" />
+                          <span>{t("Deliver (OTP)", "Deliver (OTP)")}</span>
                           <ArrowRight className="size-3.5" />
                         </button>
                       ) : (
@@ -2007,7 +2055,28 @@ export function ZomatoHubView() {
         isLoading={isUpdatingStatus}
       />
 
-
+      {ownFleetModal ? (
+        <OwnFleetOrderModal
+          isOpen={Boolean(ownFleetModal)}
+          mode={ownFleetModal.mode}
+          orderId={ownFleetModal.order.id}
+          orderCode={ownFleetModal.order.code}
+          customerName={ownFleetModal.order.customerName}
+          paymentMode={ownFleetModal.order.paymentMode}
+          amount={ownFleetModal.order.amount}
+          initialRiderName={ownFleetModal.order.assignedRider || undefined}
+          onClose={() => setOwnFleetModal(null)}
+          onConfirmPickup={async (id, payload) => {
+            await ownFleetPickup(id, payload);
+          }}
+          onConfirmDispatch={async (id, payload) => {
+            await ownFleetOutForDelivery(id, payload);
+          }}
+          onConfirmDeliver={async (id, payload) => {
+            await ownFleetDeliver(id, payload);
+          }}
+        />
+      ) : null}
 
       {/* Action Sheets and Overlays */}
       {sheetNode}

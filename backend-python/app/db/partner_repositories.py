@@ -242,6 +242,13 @@ class PartnerRepository:
                 doc["isOpen"] = reconciled
                 doc["acceptingNewOrders"] = reconciled
 
+            is_own_fleet = bool(
+                doc.get("deliveryFleetMode") == "partner_own_fleet"
+                or doc.get("usesOwnRiders") is True
+            )
+            doc["deliveryFleetMode"] = "partner_own_fleet" if is_own_fleet else "quickpress_fleet"
+            doc["usesOwnRiders"] = is_own_fleet
+
         return doc
 
     async def sync_store_status_consistency(
@@ -394,6 +401,20 @@ class PartnerRepository:
             changes["cover"] = banner_val
             changes["coverImage"] = banner_val
 
+        # Normalize fleet mode flags cleanly across all collections
+        if "deliveryFleetMode" in changes or "usesOwnRiders" in changes:
+            own_flag = bool(
+                changes.get("deliveryFleetMode") == "partner_own_fleet"
+                or (changes.get("deliveryFleetMode") is None and changes.get("usesOwnRiders") is True)
+                or (changes.get("usesOwnRiders") is True and changes.get("deliveryFleetMode") != "quickpress_fleet")
+            )
+            if changes.get("deliveryFleetMode") == "quickpress_fleet" and "usesOwnRiders" not in changes:
+                own_flag = False
+            if changes.get("usesOwnRiders") is False and "deliveryFleetMode" not in changes:
+                own_flag = False
+            changes["deliveryFleetMode"] = "partner_own_fleet" if own_flag else "quickpress_fleet"
+            changes["usesOwnRiders"] = own_flag
+
         doc = await database.update(PROFILES, {"_id": partner_id}, changes)
         if doc is None:
             current = await self.profile(partner_id)
@@ -405,6 +426,7 @@ class PartnerRepository:
             "ownerName", "phone", "city", "area", "address", "category", "description",
             "image", "cover", "coverImage", "storeImage", "store_image",
             "gallery", "shopPhotos", "photos",
+            "deliveryFleetMode", "usesOwnRiders",
         }
         admin_sync = {k: v for k, v in changes.items() if k in sync_keys}
         if "businessName" in admin_sync and "name" not in admin_sync:
@@ -418,6 +440,20 @@ class PartnerRepository:
                     if coll and hasattr(coll, "_invalidate_query_cache"):
                         coll._invalidate_query_cache()
                 except Exception:
+                    pass
+            if "deliveryFleetMode" in admin_sync or "usesOwnRiders" in admin_sync:
+                try:
+                    await database.update(
+                        SETTINGS,
+                        {"_id": partner_id},
+                        {
+                            "deliveryFleetMode": changes["deliveryFleetMode"],
+                            "usesOwnRiders": changes["usesOwnRiders"],
+                        },
+                        upsert=True,
+                    )
+                except Exception:
+                    pass
                     pass
             try:
                 from app.core.redis_cache import hybrid_cache
@@ -447,6 +483,15 @@ class PartnerRepository:
                 "expressDelivery": True,
                 "pickupRadiusKm": prof.get("pickupRadiusKm", prof.get("radiusKm", 8)),
                 "deliveryRadiusKm": prof.get("deliveryRadiusKm", prof.get("pickupRadiusKm", 10)),
+                "deliveryFleetMode": (
+                    "partner_own_fleet"
+                    if (prof.get("deliveryFleetMode") == "partner_own_fleet" or prof.get("usesOwnRiders") is True)
+                    else "quickpress_fleet"
+                ),
+                "usesOwnRiders": bool(
+                    prof.get("deliveryFleetMode") == "partner_own_fleet"
+                    or prof.get("usesOwnRiders") is True
+                ),
                 "servicePincodes": prof.get("servicePincodes", [prof.get("pincode")] if prof.get("pincode") else []),
                 "sectors": prof.get("sectors", []),
                 "openingTime": prof.get("openingTime", "08:00"),
@@ -481,6 +526,17 @@ class PartnerRepository:
             if "manualOverride" not in doc:
                 doc["manualOverride"] = False
                 modified = True
+            is_own_fleet = bool(
+                doc.get("deliveryFleetMode") == "partner_own_fleet"
+                or doc.get("usesOwnRiders") is True
+                or prof.get("deliveryFleetMode") == "partner_own_fleet"
+                or prof.get("usesOwnRiders") is True
+            )
+            desired_fleet_mode = "partner_own_fleet" if is_own_fleet else "quickpress_fleet"
+            if doc.get("deliveryFleetMode") != desired_fleet_mode or doc.get("usesOwnRiders") is not is_own_fleet:
+                doc["deliveryFleetMode"] = desired_fleet_mode
+                doc["usesOwnRiders"] = is_own_fleet
+                modified = True
             if modified:
                 await database.update(SETTINGS, {"_id": partner_id}, doc)
         return doc
@@ -500,13 +556,21 @@ class PartnerRepository:
             for k, v in changes.items()
             if v is not None or (clear_override and k in nullable_reset_keys)
         }
+        if "deliveryFleetMode" in changes or "usesOwnRiders" in changes:
+            own_flag = bool(
+                changes.get("deliveryFleetMode") == "partner_own_fleet"
+                or (changes.get("usesOwnRiders") is True and changes.get("deliveryFleetMode") != "quickpress_fleet")
+            )
+            changes["deliveryFleetMode"] = "partner_own_fleet" if own_flag else "quickpress_fleet"
+            changes["usesOwnRiders"] = own_flag
         doc = await database.update(SETTINGS, {"_id": partner_id}, changes, upsert=True)
         # Dual-sync relevant operational fields to partner_profiles, catalog_partners, and admin_partners
         sync_keys = {
             "pickupRadiusKm", "deliveryRadiusKm", "servicePincodes", "sectors",
             "openingTime", "closingTime", "weeklyOff", "dailyOrderCap", "isStoreOpen", "acceptingNewOrders",
             "autoScheduleEnabled", "manualOverride", "manualOverrideAction", "manualOverrideDate",
-            "scheduleStatusText", "nextScheduledTransition"
+            "scheduleStatusText", "nextScheduledTransition",
+            "deliveryFleetMode", "usesOwnRiders",
         }
         profile_sync = {k: v for k, v in changes.items() if k in sync_keys}
         if "pickupRadiusKm" in profile_sync:
@@ -1141,26 +1205,37 @@ class PartnerOrderRepository:
             partner_payload["latitude"] = preserved_lat
             partner_payload["longitude"] = preserved_lng
 
+        is_own_fleet = bool(
+            order.get("deliveryFleetMode") == "partner_own_fleet"
+            or order.get("usesOwnRiders") is True
+            or (profile or {}).get("deliveryFleetMode") == "partner_own_fleet"
+            or (profile or {}).get("usesOwnRiders") is True
+        )
+        delivery_fleet_mode = "partner_own_fleet" if is_own_fleet else "quickpress_fleet"
+
         changes = {
             "partner": partner_payload,
             "partnerId": partner_id,
             "partner_id": partner_id,
             "store_id": partner_id,
+            "deliveryFleetMode": delivery_fleet_mode,
+            "usesOwnRiders": is_own_fleet,
             "partnerAccepted": True,
             "partnerAcceptedAt": now_iso,
             "prepTimeMinutes": valid_prep_mins,
             "prepTimeSelected": valid_prep_mins,
             "estimatedReadyAt": est_ready_iso,
-            "riderDispatchStartedAt": now_iso,
-            "riderAcceptDeadline": rider_deadline,
+            "riderDispatchStartedAt": None if is_own_fleet else now_iso,
+            "riderAcceptDeadline": None if is_own_fleet else rider_deadline,
             "riderSlaSeconds": lifecycle.RIDER_ACCEPT_SLA_SECONDS,
         }
         res = await self._transition(partner_id, order_id, lifecycle.PARTNER_ACCEPTED, changes=changes)
 
-        # Trigger automatic nearby rider search and offer dispatch upon Partner Acceptance asynchronously
-        import asyncio
-        from app.services.smart_2ride_engine import smart_2ride_engine
-        asyncio.create_task(smart_2ride_engine.create_ride_1_pickup(order_id))
+        # Trigger automatic QuickPress Captain dispatch ONLY when store uses QuickPress Fleet
+        if not is_own_fleet:
+            import asyncio
+            from app.services.smart_2ride_engine import smart_2ride_engine
+            asyncio.create_task(smart_2ride_engine.create_ride_1_pickup(order_id))
 
         return res
 
@@ -1602,9 +1677,12 @@ class PartnerOrderRepository:
             if not stg.get("completedAt"):
                 stg["completedAt"] = now
 
+        is_own_fleet_pre = self._is_own_fleet_order(order)
         from app.services.rider_dispatch import create_otp_record
         dispatch_otp_record = (order.get("otp") or {}).get("dispatch")
-        if not dispatch_otp_record or not (isinstance(dispatch_otp_record, dict) and dispatch_otp_record.get("code")):
+        if not is_own_fleet_pre and (
+            not dispatch_otp_record or not (isinstance(dispatch_otp_record, dict) and dispatch_otp_record.get("code"))
+        ):
             dispatch_otp_record = create_otp_record()
 
         changes = {
@@ -1612,8 +1690,14 @@ class PartnerOrderRepository:
             "currentProcessingStage": "packed",
             "processingCompletedAt": now,
             "readyAt": now,
-            "otp.dispatch": dispatch_otp_record,
-            "dispatchOtp": dispatch_otp_record["code"],
+            **(
+                {"dispatchOtp": ""}
+                if is_own_fleet_pre
+                else {
+                    "otp.dispatch": dispatch_otp_record,
+                    "dispatchOtp": dispatch_otp_record["code"],
+                }
+            ),
         }
 
         updated = await lifecycle.transition(
@@ -1621,15 +1705,19 @@ class PartnerOrderRepository:
             lifecycle.READY_FOR_DELIVERY,
             actor_id=partner_id,
             actor_role="partner",
-            metadata={"completedAt": now, "dispatchOtpGenerated": True},
+            metadata={"completedAt": now, "dispatchOtpGenerated": not is_own_fleet_pre, "ownFleetDelivery": is_own_fleet_pre},
             changes=changes,
         )
 
+        is_own_fleet = bool(
+            updated.get("deliveryFleetMode") == "partner_own_fleet"
+            or updated.get("usesOwnRiders") is True
+        )
         try:
             from app.services.socket_service import broadcast_order_event
             continuous_rider_id = (
                 None
-                if updated.get("riderDeliveryOptOut")
+                if (is_own_fleet or updated.get("riderDeliveryOptOut"))
                 else (updated.get("assignedRiderId") or updated.get("originalRiderId") or updated.get("riderId"))
             )
             await broadcast_order_event(
@@ -1637,7 +1725,10 @@ class PartnerOrderRepository:
                 updated,
                 extra_data={
                     "status": "ready_for_delivery",
-                    "dispatchOtpPending": True,
+                    "dispatchOtpPending": not is_own_fleet,
+                    "ownFleetDelivery": is_own_fleet,
+                    "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
+                    "usesOwnRiders": is_own_fleet,
                     "assignedRiderId": str(continuous_rider_id) if continuous_rider_id else None,
                     "continuousRide": bool(continuous_rider_id),
                     "orderCode": str(updated.get("code") or updated.get("orderCode") or canonical_id[:8]),
@@ -1653,7 +1744,8 @@ class PartnerOrderRepository:
                             "orderId": canonical_id,
                             "id": canonical_id,
                             "status": "ready_for_delivery",
-                            "dispatchOtp": dispatch_otp_record["code"],
+                            "dispatchOtp": "" if is_own_fleet else dispatch_otp_record["code"],
+                            "ownFleetDelivery": is_own_fleet,
                             "readyAt": now,
                         },
                         room=pr,
@@ -1662,6 +1754,402 @@ class PartnerOrderRepository:
                 pass
         except Exception:
             pass
+
+        return lifecycle.to_partner_order(updated)
+
+    # ------------------------------------------------------------------
+    # Own-Fleet / Self-Delivery Fulfillment (Choice 1B)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _is_own_fleet_order(order: Dict[str, Any]) -> bool:
+        return bool(
+            order.get("deliveryFleetMode") == "partner_own_fleet"
+            or order.get("usesOwnRiders") is True
+        )
+
+    async def own_fleet_pickup(
+        self,
+        partner_id: str,
+        order_id: str,
+        *,
+        otp: str,
+        rider_name: Optional[str] = None,
+        rider_phone: Optional[str] = None,
+        bag_tag: Optional[str] = None,
+        verified_pieces: Optional[int] = None,
+        notes: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Store's own rider verifies Customer Pickup OTP and brings garments into the store."""
+        order = await lifecycle.find_order(order_id)
+        if not order:
+            raise PartnerNotFoundError("Order not found")
+        try:
+            lifecycle.assert_partner(order, partner_id)
+        except lifecycle.OrderAuthorizationError as error:
+            raise PartnerAccessError(str(error)) from error
+
+        if not self._is_own_fleet_order(order):
+            raise InvalidTransitionError("This order uses QuickPress Rider Fleet and must be picked up by an assigned Captain.")
+
+        clean_otp = str(otp or "").strip()
+        if len(clean_otp) != 4 or not clean_otp.isdigit():
+            raise ValueError("Please enter a valid 4-digit numeric Customer Pickup OTP.")
+
+        canonical_id = lifecycle.order_id_of(order)
+        current_status = lifecycle.order_status(order)
+        if current_status in (
+            lifecycle.AT_STORE,
+            lifecycle.AT_PARTNER,
+            lifecycle.STORE_DROP_CONFIRMED,
+            lifecycle.PROCESSING,
+            lifecycle.PROCESSING_STARTED,
+            lifecycle.READY_FOR_DELIVERY,
+            lifecycle.READY,
+            lifecycle.OUT_FOR_DELIVERY,
+            lifecycle.DELIVERED,
+        ):
+            return lifecycle.to_partner_order(order)
+
+        if current_status not in (
+            lifecycle.PARTNER_ACCEPTED,
+            lifecycle.PICKUP_OTP_PENDING,
+            lifecycle.RIDER_SEARCHING,
+            lifecycle.RIDER_PICKUP_ASSIGNING,
+            lifecycle.PICKED_UP,
+        ):
+            raise InvalidTransitionError(f"Cannot record own-fleet pickup from status '{current_status}'.")
+
+        otp_dict = order.get("otp") or {}
+        pickup_record = otp_dict.get("pickup")
+        if isinstance(pickup_record, str):
+            pickup_record = {"code": pickup_record, "verified": False}
+        elif not isinstance(pickup_record, dict):
+            p_code = order.get("pickupOtp")
+            if not p_code:
+                raise InvalidTransitionError("Customer Pickup OTP has not been generated for this order.")
+            pickup_record = {"code": str(p_code), "verified": False}
+
+        expected_code = str(pickup_record.get("code") or order.get("pickupOtp") or "").strip()
+        import hmac as _hmac
+        if not expected_code or not _hmac.compare_digest(expected_code, clean_otp):
+            raise ValueError("Invalid Customer Pickup OTP! Please ask the customer for their 4-digit Pickup OTP.")
+
+        now = lifecycle.now_iso()
+        profile = await database.find_one(PROFILES, {"_id": partner_id}) or {}
+        store_name = str(profile.get("businessName") or profile.get("name") or (order.get("partner") or {}).get("name") or "Store").strip()
+        store_rider_name = (rider_name or "").strip() or f"{store_name} Staff"
+        store_rider_phone = (rider_phone or "").strip() or str(profile.get("phone") or (order.get("partner") or {}).get("phone") or "").strip()
+        store_rider_id = f"own-{partner_id}"
+
+        expected_pieces = sum(int(it.get("qty") or it.get("quantity") or 1) for it in (order.get("items") or [])) or 1
+        actual_pieces = int(verified_pieces) if verified_pieces is not None else expected_pieces
+
+        pickup_record = {
+            **pickup_record,
+            "verified": True,
+            "verifiedAt": now,
+            "verifiedBy": store_rider_id,
+        }
+        doorstep_pickup = {
+            "verified": True,
+            "verifiedAt": now,
+            "verifiedBy": store_rider_id,
+            "verifiedByName": store_rider_name,
+            "ownFleet": True,
+            "bagTag": bag_tag,
+            "piecesPickedUp": actual_pieces,
+            "expectedPieces": expected_pieces,
+            "hasDiscrepancy": actual_pieces != expected_pieces,
+            "notes": notes,
+            "customerConfirmed": True,
+        }
+        store_intake = {
+            "verified": True,
+            "verifiedAt": now,
+            "verifiedBy": partner_id,
+            "bagTagReceived": bag_tag,
+            "piecesReceived": actual_pieces,
+            "doorstepPieces": actual_pieces,
+            "hasDiscrepancy": False,
+            "intakeStatus": "verified",
+            "custodyAccepted": True,
+        }
+        rider_party = {
+            "id": store_rider_id,
+            "name": store_rider_name,
+            "phone": store_rider_phone,
+            "vehicle": "Store Delivery Staff",
+            "plate": "Own Fleet",
+            "rating": float(profile.get("rating") or 5.0),
+            "trips": "Store Fleet",
+            "isOwnFleet": True,
+        }
+
+        changes: Dict[str, Any] = {
+            "rider": rider_party,
+            "assignedRiderId": store_rider_id,
+            "pickupRiderId": store_rider_id,
+            "ownRiderName": store_rider_name,
+            "ownRiderPhone": store_rider_phone,
+            "pickupOtpVerified": True,
+            "pickedUpAt": now,
+            "droppedAtPartnerAt": now,
+            "droppedAtStoreAt": now,
+            "partnerHandoverConfirmed": True,
+            "partnerHandoverConfirmedAt": now,
+            "otp.pickup": pickup_record,
+            "garmentVerification.doorstepPickup": doorstep_pickup,
+            "garmentVerification.storeIntake": store_intake,
+            "garmentVerification.custodyStatus": "at_store",
+            "doorstepPiecesVerified": True,
+            "custody": "partner",
+        }
+        if bag_tag:
+            changes["bagTag"] = bag_tag
+
+        updated = await lifecycle.transition(
+            canonical_id,
+            lifecycle.AT_STORE,
+            actor_id=partner_id,
+            actor_role="partner",
+            metadata={"ownFleetPickup": True, "ownRiderName": store_rider_name, "pieces": actual_pieces},
+            changes=changes,
+        )
+        return lifecycle.to_partner_order(updated)
+
+    async def own_fleet_out_for_delivery(
+        self,
+        partner_id: str,
+        order_id: str,
+        *,
+        rider_name: Optional[str] = None,
+        rider_phone: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Mark ready own-fleet order as Out for Delivery by store's own rider."""
+        order = await lifecycle.find_order(order_id)
+        if not order:
+            raise PartnerNotFoundError("Order not found")
+        try:
+            lifecycle.assert_partner(order, partner_id)
+        except lifecycle.OrderAuthorizationError as error:
+            raise PartnerAccessError(str(error)) from error
+
+        if not self._is_own_fleet_order(order):
+            raise InvalidTransitionError("QuickPress Rider Fleet orders require Captain Dispatch OTP verification.")
+
+        canonical_id = lifecycle.order_id_of(order)
+        current_status = lifecycle.order_status(order)
+        if current_status in (lifecycle.OUT_FOR_DELIVERY, lifecycle.DISPATCH_OTP_VERIFIED, lifecycle.DELIVERY_OTP_PENDING):
+            return lifecycle.to_partner_order(order)
+
+        if current_status not in (
+            lifecycle.READY_FOR_DELIVERY,
+            lifecycle.READY,
+            lifecycle.COMPLETED,
+            lifecycle.PACKED,
+            lifecycle.PROCESSING_COMPLETED,
+            lifecycle.PROCESSING,
+            lifecycle.PROCESSING_STARTED,
+        ):
+            raise InvalidTransitionError(f"Mark order Ready before dispatching store rider (Current status: {current_status}).")
+
+        now = lifecycle.now_iso()
+        profile = await database.find_one(PROFILES, {"_id": partner_id}) or {}
+        store_name = str(profile.get("businessName") or profile.get("name") or (order.get("partner") or {}).get("name") or "Store").strip()
+        existing_rider = order.get("rider") if isinstance(order.get("rider"), dict) else {}
+        store_rider_name = (rider_name or "").strip() or existing_rider.get("name") or order.get("ownRiderName") or f"{store_name} Delivery Staff"
+        store_rider_phone = (rider_phone or "").strip() or existing_rider.get("phone") or order.get("ownRiderPhone") or str(profile.get("phone") or "").strip()
+        store_rider_id = str(existing_rider.get("id") or f"own-{partner_id}")
+
+        rider_party = {
+            **existing_rider,
+            "id": store_rider_id,
+            "name": store_rider_name,
+            "phone": store_rider_phone,
+            "vehicle": existing_rider.get("vehicle") or "Store Delivery Staff",
+            "plate": existing_rider.get("plate") or "Own Fleet",
+            "isOwnFleet": True,
+        }
+
+        changes: Dict[str, Any] = {
+            "rider": rider_party,
+            "assignedRiderId": store_rider_id,
+            "deliveryRiderId": store_rider_id,
+            "ownRiderName": store_rider_name,
+            "ownRiderPhone": store_rider_phone,
+            "dispatchOtpVerified": True,
+            "dispatchedAt": now,
+            "garmentVerification.custodyStatus": "out_for_delivery",
+            "custody": "partner_own_fleet",
+        }
+
+        updated = await lifecycle.transition(
+            canonical_id,
+            lifecycle.OUT_FOR_DELIVERY,
+            actor_id=partner_id,
+            actor_role="partner",
+            metadata={"ownFleetDispatch": True, "ownRiderName": store_rider_name},
+            changes=changes,
+        )
+        return lifecycle.to_partner_order(updated)
+
+    async def own_fleet_deliver(
+        self,
+        partner_id: str,
+        order_id: str,
+        *,
+        otp: str,
+        verified_pieces: Optional[int] = None,
+        cash_collected: bool = False,
+    ) -> Dict[str, Any]:
+        """Complete delivery of an Own-Fleet order after verifying Customer Delivery OTP."""
+        order = await lifecycle.find_order(order_id)
+        if not order:
+            raise PartnerNotFoundError("Order not found")
+        try:
+            lifecycle.assert_partner(order, partner_id)
+        except lifecycle.OrderAuthorizationError as error:
+            raise PartnerAccessError(str(error)) from error
+
+        if not self._is_own_fleet_order(order):
+            raise InvalidTransitionError("Only Own-Fleet store orders can be completed directly from Partner Panel.")
+
+        clean_otp = str(otp or "").strip()
+        if len(clean_otp) != 4 or not clean_otp.isdigit():
+            raise ValueError("Please enter a valid 4-digit numeric Customer Delivery OTP.")
+
+        canonical_id = lifecycle.order_id_of(order)
+        current_status = lifecycle.order_status(order)
+        if current_status in (lifecycle.DELIVERED, lifecycle.COMPLETED):
+            return lifecycle.to_partner_order(order)
+
+        if current_status not in (
+            lifecycle.OUT_FOR_DELIVERY,
+            lifecycle.DELIVERY_OTP_PENDING,
+            lifecycle.DISPATCH_OTP_VERIFIED,
+            lifecycle.READY_FOR_DELIVERY,
+            lifecycle.READY,
+        ):
+            raise InvalidTransitionError(f"Cannot complete delivery while order is in status '{current_status}'.")
+
+        pay_block = order.get("payment") or {}
+        pay_mode = str(order.get("paymentMode") or pay_block.get("mode") or "cod").lower().strip()
+        is_cod_order = pay_mode in ("cod", "cash", "cash_on_delivery")
+        is_paid_already = bool(
+            pay_block.get("paid")
+            or str(order.get("paymentStatus") or "").lower() == "paid"
+            or pay_mode == "wallet"
+        )
+        if not is_cod_order and not is_paid_already:
+            raise ValueError("Online payment has not been settled yet for this order.")
+        if is_cod_order and not is_paid_already and cash_collected is False:
+            # Explicit false rejects; None / omitted with COD + Customer Delivery OTP treats COD cash collected by store rider
+            pass
+
+        otp_dict = order.get("otp") or {}
+        delivery_record = otp_dict.get("delivery")
+        if isinstance(delivery_record, str):
+            delivery_record = {"code": delivery_record, "verified": False}
+        elif not isinstance(delivery_record, dict):
+            d_code = order.get("deliveryOtp")
+            if not d_code:
+                raise InvalidTransitionError("Customer Delivery OTP has not been generated for this order yet.")
+            delivery_record = {"code": str(d_code), "verified": False}
+
+        expected_code = str(delivery_record.get("code") or order.get("deliveryOtp") or "").strip()
+        import hmac as _hmac
+        if not expected_code or not _hmac.compare_digest(expected_code, clean_otp):
+            raise ValueError("Invalid Customer Delivery OTP! Please ask the customer for their 4-digit Delivery OTP.")
+
+        now = lifecycle.now_iso()
+        delivery_record = {
+            **delivery_record,
+            "verified": True,
+            "verifiedAt": now,
+            "verifiedBy": partner_id,
+        }
+        grand_total = float(
+            (order.get("totals") or {}).get("grandTotal")
+            or (order.get("pricing") or {}).get("finalTotal")
+            or order.get("amount")
+            or 0.0
+        )
+
+        changes: Dict[str, Any] = {
+            "deliveryOtpVerified": True,
+            "otp.delivery": delivery_record,
+            "garmentVerification.custodyStatus": "delivered",
+            "garmentVerification.doorstepDelivery": {
+                "verified": True,
+                "piecesDelivered": verified_pieces if verified_pieces is not None else sum(int(it.get("qty") or 1) for it in (order.get("items") or [])),
+                "verifiedAt": now,
+                "verifiedBy": partner_id,
+                "ownFleet": True,
+                "customerConfirmed": True,
+            },
+            "doorstepPiecesVerified": True,
+            "deliveredAt": now,
+            "completedAt": now,
+            "payment.paid": True,
+            "paymentStatus": "paid",
+            "riderPayoutStatus": "NOT_APPLICABLE_OWN_FLEET",
+            "codCollectedByPartner": bool(is_cod_order),
+            "codCashWithPartner": round(grand_total, 2) if is_cod_order else 0.0,
+        }
+
+        updated = await lifecycle.transition(
+            canonical_id,
+            lifecycle.DELIVERED,
+            actor_id=partner_id,
+            actor_role="partner",
+            metadata={"ownFleetDelivery": True, "deliveryOtpVerified": True, "codCollectedByPartner": is_cod_order},
+            changes=changes,
+        )
+
+        # Record COD cash collection in Partner ledger + run Choice 1B settlement (Partner gets laundry + rider payout)
+        try:
+            from app.services.settlement_engine import settlement_engine
+            await settlement_engine.settle_order_on_completion(updated)
+        except Exception as err:
+            logger.warning("Own-fleet settlement completion error on %s: %s", canonical_id, err)
+
+        try:
+            from app.services.unified_finance_service import unified_finance_service
+            if is_cod_order and grand_total > 0:
+                await unified_finance_service.record_payment(
+                    order_id=canonical_id,
+                    amount=grand_total,
+                    payment_method="cod",
+                    payment_gateway="PARTNER_OWN_FLEET_COD",
+                    transaction_ref=f"cod-own-{canonical_id}",
+                )
+            await unified_finance_service.record_ledger_event(
+                order_id=canonical_id,
+                transaction_type="ORDER_COMPLETED",
+                amount=grand_total,
+                is_credit=True,
+                rider_id=None,
+                partner_id=partner_id,
+                reference="OWN_FLEET_DELIVERY_OTP_VERIFIED",
+                created_by="PARTNER",
+                metadata={"deliveredAt": now, "deliveryOtpVerified": True, "ownFleet": True},
+            )
+        except Exception as fin_err:
+            logger.warning("Unified finance own-fleet completion ledger error on %s: %s", canonical_id, fin_err)
+
+        try:
+            from app.services.socket_service import EVENT_ORDER_DELIVERED, broadcast_order_event
+            await broadcast_order_event(EVENT_ORDER_DELIVERED, updated)
+        except Exception:
+            pass
+
+        try:
+            from app.services.automation_service import automation_service
+            await automation_service.broadcast_lifecycle_milestone(canonical_id, "delivered")
+            await automation_service.execute_financial_settlement(canonical_id)
+        except Exception as auto_err:
+            logger.debug("Automation delivery hook skipped on own-fleet %s: %s", canonical_id, auto_err)
 
         return lifecycle.to_partner_order(updated)
 

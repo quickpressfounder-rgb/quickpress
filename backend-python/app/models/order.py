@@ -196,6 +196,9 @@ class OrderResponse(BaseModel):
     siblingOrderIds: List[str] = []
     partnerIndex: Optional[int] = None
     partnerCount: Optional[int] = None
+    deliveryFleetMode: str = "quickpress_fleet"
+    usesOwnRiders: bool = False
+    partnerSelfDeliveryPayout: float = 0.0
 
 
 class PlaceOrderResponse(BaseModel):

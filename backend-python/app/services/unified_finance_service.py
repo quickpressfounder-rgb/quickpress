@@ -1012,6 +1012,13 @@ class UnifiedFinanceService:
         # Derive tax profile for Option A calculator (respect explicit rule overrides if partner_doc not given)
         effective_partner_tax_doc = dict(resolved_partner_doc) if isinstance(resolved_partner_doc, dict) else {}
         item_rate_override = laundry_gst_rate if resolved_partner_doc is None else None
+        is_own_fleet = bool(
+            effective_partner_tax_doc.get("deliveryFleetMode") == "partner_own_fleet"
+            or effective_partner_tax_doc.get("usesOwnRiders") is True
+        )
+        delivery_fleet_mode = "partner_own_fleet" if is_own_fleet else "quickpress_fleet"
+        own_fleet_delivery_payout = round(float(rider_net_earnings or 0.0), 2) if is_own_fleet else 0.0
+        effective_rider_net_earnings = 0.0 if is_own_fleet else round(float(rider_net_earnings or 0.0), 2)
 
         option_a = compute_option_a_tax_and_settlement(
             items_subtotal=gross_service_value,
@@ -1024,7 +1031,9 @@ class UnifiedFinanceService:
             customer_state=customer_state,
             partner_state=partner_state,
             partner_express_bonus=partner_express_bonus,
-            rider_payout=rider_net_earnings,
+            rider_payout=effective_rider_net_earnings,
+            partner_self_delivery=is_own_fleet,
+            own_fleet_delivery_payout=own_fleet_delivery_payout,
             payment_mode=payment_mode,
             pg_fee_rate=pg_rate_cfg,
             gst_enabled=gst_enabled,
@@ -1119,6 +1128,9 @@ class UnifiedFinanceService:
             "currency": "INR",
 
             # Authoritative Settlement & Revenue Split
+            "deliveryFleetMode": delivery_fleet_mode,
+            "usesOwnRiders": is_own_fleet,
+            "partnerSelfDeliveryPayout": own_fleet_delivery_payout,
             "settlement": {
                 "platformCommission": platform_commission,
                 "commissionRate": comm_rate,
@@ -1126,8 +1138,11 @@ class UnifiedFinanceService:
                 "commissionGstRate": option_a["commissionGstRate"],
                 "partnerNetShare": partner_net_share,
                 "partnerAmount": partner_net_share,
-                "riderNetEarnings": rider_net_earnings,
-                "riderAmount": rider_net_earnings,
+                "partnerSelfDeliveryPayout": own_fleet_delivery_payout,
+                "riderNetEarnings": effective_rider_net_earnings,
+                "riderAmount": effective_rider_net_earnings,
+                "deliveryFleetMode": delivery_fleet_mode,
+                "usesOwnRiders": is_own_fleet,
                 "gatewayFee": gateway_fee,
                 "tdsRate": option_a["tdsRate"],
                 "tcsRate": option_a["tcsRate"],
@@ -1143,7 +1158,7 @@ class UnifiedFinanceService:
             "tdsDeduction": tds_deduction,
             "tcsDeduction": tcs_deduction,
             "partnerAmount": partner_net_share,
-            "riderAmount": rider_net_earnings,
+            "riderAmount": effective_rider_net_earnings,
             "gatewayFee": gateway_fee,
 
             # Immutable Snapshot & Governance Metadata
@@ -1250,9 +1265,23 @@ class UnifiedFinanceService:
         if stl_data.get("partnerNetShare") is None and pricing_data.get("partnerAmount") is None:
             partner_settlement = round(partner_settlement + partner_express_bonus, 2)
 
-        # Delivery partner fare
+        is_own_fleet_fin = bool(
+            pricing_data.get("usesOwnRiders")
+            or pricing_data.get("deliveryFleetMode") == "partner_own_fleet"
+        )
+        delivery_fleet_mode_fin = "partner_own_fleet" if is_own_fleet_fin else "quickpress_fleet"
+        own_fleet_payout_fin = float(
+            stl_data.get("partnerSelfDeliveryPayout")
+            if stl_data.get("partnerSelfDeliveryPayout") is not None
+            else (pricing_data.get("partnerSelfDeliveryPayout") or 0.0)
+        ) if is_own_fleet_fin else 0.0
+
+        # Delivery partner fare (₹0 to QuickPress rider when partner delivers via own fleet)
         actual_del_fee = float(pricing_data.get("actualDeliveryFee", 30.0))
-        rider_settlement = float(stl_data.get("riderNetEarnings") or pricing_data.get("riderAmount") or round(actual_del_fee + rider_express_bonus, 2))
+        if is_own_fleet_fin:
+            rider_settlement = 0.0
+        else:
+            rider_settlement = float(stl_data.get("riderNetEarnings") or pricing_data.get("riderAmount") or round(actual_del_fee + rider_express_bonus, 2))
 
         # QuickPress revenue (Platform Fee + Commission, Consolidated Platform Fee model)
         platform_fee = float(pricing_data.get("platformFee", 15.0))
@@ -1268,6 +1297,9 @@ class UnifiedFinanceService:
             "customerId": customer_id,
             "partnerId": partner_id,
             "riderId": rider_id,
+            "deliveryFleetMode": delivery_fleet_mode_fin,
+            "usesOwnRiders": is_own_fleet_fin,
+            "partnerSelfDeliveryPayout": own_fleet_payout_fin,
             "partnerTier": partner_tier,
             "commissionRate": comm_rate,
             "sacCode": str(pricing_data.get("sacCode") or "9997"),
@@ -1447,6 +1479,13 @@ class UnifiedFinanceService:
                     subsidy = round(subsidy + diff, 2)
 
             if is_cod:
+                ord_doc_gl = await database.find_one("customer_orders", {"_id": order_id}) or {}
+                is_own_fleet_cod = bool(
+                    (fin and (fin.get("usesOwnRiders") or fin.get("deliveryFleetMode") == "partner_own_fleet"))
+                    or ord_doc_gl.get("usesOwnRiders")
+                    or ord_doc_gl.get("deliveryFleetMode") == "partner_own_fleet"
+                    or ord_doc_gl.get("codCollectedByPartner")
+                )
                 rider_id = str(fin.get("riderId") or "pending_rider") if fin else "pending_rider"
                 await general_ledger_service.post_cod_order_collected(
                     order_id=order_id,
@@ -1462,6 +1501,8 @@ class UnifiedFinanceService:
                     commission_gst_tax=comm_gst_val,
                     tds_194o_tax=tds_val,
                     tcs_52_tax=tcs_val,
+                    platform_discount_subsidy=subsidy,
+                    collected_by_partner=is_own_fleet_cod,
                     created_by="payment_received_handler",
                 )
             else:
@@ -1798,6 +1839,8 @@ class UnifiedFinanceService:
                         "penalties": 0.0,
                         "suppliesSpend": 0.0,
                         "incentives": 0.0,
+                        "selfDeliveryPayout": 0.0,
+                        "codCashCollectedByPartner": 0.0,
                         "netSettlement": 0.0,
                     }
                 partner_settlements[p_id]["orderCount"] += 1
@@ -1806,12 +1849,17 @@ class UnifiedFinanceService:
                 gst_comm = round(comm * 0.18, 2)
                 tcs = float(o.get("tcsAmount", 0.0))
                 net = float(o.get("partnerSettlement", 0.0))
+                self_del_pay = float(o.get("partnerSelfDeliveryPayout") or 0.0)
+                is_own_cod = bool(o.get("usesOwnRiders") or o.get("deliveryFleetMode") == "partner_own_fleet") and str(o.get("paymentMode") or "").lower() in ("cod", "cash", "cash_on_delivery")
+                cash_offset = float(o.get("customerPayable") or 0.0) if is_own_cod else 0.0
 
                 partner_settlements[p_id]["grossServiceAmount"] += gross
                 partner_settlements[p_id]["totalCommission"] += comm
                 partner_settlements[p_id]["gstOnCommission"] += gst_comm
                 partner_settlements[p_id]["totalTcs"] += tcs
-                partner_settlements[p_id]["netSettlement"] += net
+                partner_settlements[p_id]["selfDeliveryPayout"] += self_del_pay
+                partner_settlements[p_id]["codCashCollectedByPartner"] += cash_offset
+                partner_settlements[p_id]["netSettlement"] += round(net - cash_offset, 2)
 
             if r_id:
                 r_prof = rider_map.get(str(r_id), {})

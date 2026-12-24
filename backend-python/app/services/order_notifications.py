@@ -546,14 +546,15 @@ async def dispatch_order_transition_notifications(
                 )
             )
 
-            # Instantly offload order offer dispatch to background worker queue
-            try:
-                from app.core.async_queue import async_task_queue
-                from app.services.smart_2ride_engine import smart_2ride_engine
+            # Instantly offload order offer dispatch to background worker queue (skip if partner uses own fleet)
+            if not (order.get("deliveryFleetMode") == "partner_own_fleet" or order.get("usesOwnRiders") is True):
+                try:
+                    from app.core.async_queue import async_task_queue
+                    from app.services.smart_2ride_engine import smart_2ride_engine
 
-                async_task_queue.enqueue(smart_2ride_engine.create_ride_1_pickup, order_id)
-            except Exception as dispatch_err:
-                print(f"[RiderDispatch] Auto dispatch on partner_accepted error: {dispatch_err}")
+                    async_task_queue.enqueue(smart_2ride_engine.create_ride_1_pickup, order_id)
+                except Exception as dispatch_err:
+                    print(f"[RiderDispatch] Auto dispatch on partner_accepted error: {dispatch_err}")
 
         # ---------------- RIDER_ASSIGNED ----------------
         elif target in ("rider_assigned", "pickup_rider_assigned"):

@@ -161,6 +161,8 @@ def compute_option_a_tax_and_settlement(
     partner_state: str = "Uttar Pradesh",
     partner_express_bonus: float = 0.0,
     rider_payout: float = 0.0,
+    partner_self_delivery: bool = False,
+    own_fleet_delivery_payout: float = 0.0,
     payment_mode: str = "online",
     pg_fee_rate: float = 0.02,
     gst_enabled: bool = True,
@@ -251,9 +253,11 @@ def compute_option_a_tax_and_settlement(
     tds_deduction = round(taxable_laundry * tds_rate, 2)
     tcs_deduction = round(taxable_laundry * tcs_rate, 2)
 
-    # Partner Net Settlement (A + B) - (C + D)
+    # Partner Net Settlement (A + B + Self-Delivery Payout) - (C + D)
     net_order_value_a = round(taxable_laundry + laundry_gst, 2)
     additions_b = round(max(0.0, float(partner_express_bonus or 0.0)), 2)
+    own_fleet_payout = round(max(0.0, float(own_fleet_delivery_payout or 0.0)), 2) if partner_self_delivery else 0.0
+    rider_payout_eff = 0.0 if partner_self_delivery else round(max(0.0, float(rider_payout or 0.0)), 2)
     deductions_c_plus_d = round(
         platform_commission
         + (comm_gst_val if commission_gst_exclusive else 0.0)
@@ -261,7 +265,7 @@ def compute_option_a_tax_and_settlement(
         + tcs_deduction,
         2,
     )
-    partner_net_share = max(0.0, round(net_order_value_a + additions_b - deductions_c_plus_d, 2))
+    partner_net_share = max(0.0, round(net_order_value_a + additions_b + own_fleet_payout - deductions_c_plus_d, 2))
 
     # Gateway & True Post-Tax Net Contribution Margin
     mode = str(payment_mode or "online").strip().lower()
@@ -281,7 +285,7 @@ def compute_option_a_tax_and_settlement(
         else svc_fees_taxable
     )
     quickpress_post_tax_margin = round(
-        net_ex_gst_commission + ex_gst_customer_fees - float(rider_payout or 0.0) - gateway_fee,
+        net_ex_gst_commission + ex_gst_customer_fees - (rider_payout_eff + own_fleet_payout) - gateway_fee,
         2,
     )
 
@@ -316,6 +320,9 @@ def compute_option_a_tax_and_settlement(
         "tcsDeduction": tcs_deduction,
         "netOrderValueA": net_order_value_a,
         "partnerNetShare": partner_net_share,
+        "partnerSelfDelivery": bool(partner_self_delivery),
+        "partnerSelfDeliveryPayout": own_fleet_payout,
+        "riderPayout": rider_payout_eff,
         "gatewayFee": gateway_fee,
         "quickpressPostTaxMargin": quickpress_post_tax_margin,
         "isInterstate": is_interstate,
