@@ -6,14 +6,29 @@ export type TicketCategory =
   | "delivery_captain"
   | "garment_damage"
   | "store_operations"
+  | "dispatch"
+  | "customer-issue"
+  | "payout"
   | "other";
 
-export type TicketStatus = "open" | "in_review" | "resolved";
+export type TicketStatus = "open" | "in-progress" | "in_review" | "resolved" | "closed";
 
-export type TicketPriority = "normal" | "high" | "urgent";
+export type TicketPriority = "low" | "normal" | "medium" | "high" | "urgent";
+
+export interface PartnerTicketReply {
+  _id?: string;
+  id?: string;
+  author: string;
+  role: string;
+  body: string;
+  attachmentUrl?: string | null;
+  photos?: string[];
+  at: string;
+}
 
 export interface SupportTicket {
-  id: string; // e.g. "TKT-8412"
+  id: string;
+  ticketNumber?: string;
   partnerId?: string;
   category: TicketCategory;
   categoryLabel: string;
@@ -23,72 +38,127 @@ export interface SupportTicket {
   description: string;
   status: TicketStatus;
   priority: TicketPriority;
+  photos?: string[];
+  attachmentUrl?: string | null;
+  replies?: PartnerTicketReply[];
+  resolvedAt?: string | null;
+  csatRating?: number | null;
+  csatFeedback?: string | null;
+  diagnosticSnapshot?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
   supportReply?: string;
   supportRepliedAt?: string;
 }
 
+export interface PartnerDiagnosticAction {
+  id: string;
+  label: string;
+  kind: "self_serve" | "escalate" | "navigate" | "phone" | "photo_claim";
+  variant?: "primary" | "secondary" | "danger";
+  actionKey?: string | null;
+  targetPath?: string | null;
+  requiresPhoto?: boolean;
+}
+
+export interface PartnerQuickDiagnoseResult {
+  issueType: string;
+  orderId?: string | null;
+  orderNumber?: string | null;
+  headline: string;
+  summary: string;
+  severity: "info" | "warning" | "urgent";
+  facts: { label: string; value: string }[];
+  canSelfResolve: boolean;
+  requiresPhoto: boolean;
+  suggestedCategory: string;
+  suggestedPriority: string;
+  quickReplies: string[];
+  actions: PartnerDiagnosticAction[];
+  snapshot: Record<string, unknown>;
+}
+
+export interface PartnerSelfServeResult {
+  ok: boolean;
+  actionKey: string;
+  title: string;
+  message: string;
+  resolved: boolean;
+  data?: Record<string, unknown>;
+}
+
 export interface OrderHelpTopic {
   id: string;
+  issueKey: string;
+  category: TicketCategory;
   title: string;
   shortDesc: string;
   suggestedAction: string;
   defaultPriority: TicketPriority;
+  requiresPhoto?: boolean;
 }
 
 export const ORDER_HELP_TOPICS: OrderHelpTopic[] = [
   {
-    id: "customer_unreachable",
-    title: "Customer Not Reachable at Doorstep",
-    shortDesc: "Delivery captain or store is unable to contact the customer for pickup/delivery handoff.",
-    suggestedAction: "Wait 10 minutes at location. Attempt call via secure relay. If unanswered, Captain returns items safely to store.",
-    defaultPriority: "high",
-  },
-  {
     id: "captain_delayed",
-    title: "Delivery Captain Delayed / Did Not Arrive",
-    shortDesc: "Pickup or delivery captain breached SLA or vehicle broke down en route.",
-    suggestedAction: "Logistics auto-reassigns to nearest secondary captain. Check live GPS or request priority reassignment.",
+    issueKey: "rider_delay",
+    category: "delivery_captain",
+    title: "Captain Delayed / No Rider Assigned",
+    shortDesc: "Pickup or delivery captain has not arrived or search is still pending.",
+    suggestedAction: "Re-trigger flash dispatch broadcast to ping nearby online captains immediately.",
     defaultPriority: "urgent",
   },
   {
-    id: "item_discrepancy",
-    title: "Garment Count / Item Discrepancy",
-    shortDesc: "Actual clothes in bag mismatch with booked item checklist or customer claimed missing piece.",
-    suggestedAction: "Pause washing immediately. Photograph bag contents and upload count verification for dispute mediation.",
+    id: "customer_unreachable",
+    issueKey: "customer_unreachable",
+    category: "customer-issue",
+    title: "Customer Unreachable / OTP Pending",
+    shortDesc: "Customer is not answering calls during pickup confirmation or bag return.",
+    suggestedAction: "Record a timestamped unreachable checkpoint to protect your store SLA.",
     defaultPriority: "high",
   },
   {
+    id: "item_discrepancy",
+    issueKey: "weight_discrepancy",
+    category: "garment_damage",
+    title: "Garment Count / Item Discrepancy",
+    shortDesc: "Clothes inside bag differ from order checklist or item is missing before wash.",
+    suggestedAction: "Pause wash and upload bag photo so support documents proof immediately.",
+    defaultPriority: "high",
+    requiresPhoto: true,
+  },
+  {
     id: "damage_stain",
-    title: "Pre-existing Stain / Fragile Fabric Warning",
-    shortDesc: "Garment has pre-existing tear, color bleed risk, or tough chemical stain before cleaning.",
-    suggestedAction: "Flag garment with customer before washing to avoid damage claim. Requires customer consent via chat/call.",
-    defaultPriority: "normal",
+    issueKey: "garment_damage",
+    category: "garment_damage",
+    title: "Pre-Existing Stain / Fabric Risk",
+    shortDesc: "Garment arrived torn, bleeding color, or with stubborn chemical stains.",
+    suggestedAction: "Upload clear counter photo to protect your store against unfair claims.",
+    defaultPriority: "high",
+    requiresPhoto: true,
   },
   {
     id: "payout_query",
-    title: "Order Settlement or Payout Discrepancy",
-    shortDesc: "Net payment credit differs from order calculation or COD cash collected discrepancy.",
-    suggestedAction: "Verify net payout ledger. Finance team audits reconciliation within 24 hours.",
+    issueKey: "payout_settlement",
+    category: "payout_finance",
+    title: "Settlement / Order Payout Check",
+    shortDesc: "Check store wallet balance, TDS/commission breakdown, or weekly bank transfer.",
+    suggestedAction: "Review real-time wallet balance and verified bank payout status.",
     defaultPriority: "normal",
   },
 ];
 
-const STORAGE_KEY = "qp_partner_support_tickets_v2";
+const STORAGE_KEY = "qp_partner_support_tickets_v3";
 
 function loadLocalTickets(): SupportTicket[] {
   if (typeof window === "undefined") return [];
   try {
-    // Purge legacy mock data
     localStorage.removeItem("qp_partner_support_tickets_v1");
+    localStorage.removeItem("qp_partner_support_tickets_v2");
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed.filter((t) => t.id !== "TKT-8412" && t.id !== "TKT-8290");
-    }
-    return [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -97,8 +167,7 @@ function loadLocalTickets(): SupportTicket[] {
 function saveLocalTickets(tickets: SupportTicket[]): void {
   if (typeof window === "undefined") return;
   try {
-    const clean = (tickets || []).filter((t) => t.id !== "TKT-8412" && t.id !== "TKT-8290");
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(tickets || []));
   } catch (err) {
     console.error("Failed to save local support tickets", err);
   }
@@ -108,14 +177,50 @@ export async function fetchPartnerTickets(): Promise<SupportTicket[]> {
   try {
     const remote = await apiGetJson<SupportTicket[]>("/api/partner/tickets");
     if (Array.isArray(remote)) {
-      const clean = remote.filter((t) => t.id !== "TKT-8412" && t.id !== "TKT-8290");
-      saveLocalTickets(clean);
-      return clean;
+      saveLocalTickets(remote);
+      return remote;
     }
   } catch {
-    // Fallback to local tickets
+    // Fallback to cached list
   }
   return loadLocalTickets();
+}
+
+export async function fetchPartnerTicketDetail(ticketId: string): Promise<SupportTicket> {
+  return apiGetJson<SupportTicket>(`/api/partner/tickets/${encodeURIComponent(ticketId)}`);
+}
+
+export async function uploadPartnerSupportPhoto(dataUrlOrHttpUrl: string): Promise<string> {
+  const res = await apiPostJson<{ url: string }>("/api/partner/tickets/upload", {
+    image: dataUrlOrHttpUrl,
+  });
+  return res.url;
+}
+
+export async function quickDiagnosePartnerIssue(params: {
+  issueType: string;
+  orderId?: string | null | undefined;
+  orderNumber?: string | null | undefined;
+}): Promise<PartnerQuickDiagnoseResult> {
+  return apiPostJson<PartnerQuickDiagnoseResult>("/api/help/quick-diagnose", {
+    role: "partner",
+    issueType: params.issueType,
+    ...(params.orderId ? { orderId: params.orderId } : {}),
+    ...(params.orderNumber ? { orderNumber: params.orderNumber } : {}),
+  });
+}
+
+export async function executePartnerSelfServe(params: {
+  actionKey: string;
+  orderId?: string | null | undefined;
+  reason?: string | undefined;
+}): Promise<PartnerSelfServeResult> {
+  return apiPostJson<PartnerSelfServeResult>("/api/help/self-serve", {
+    role: "partner",
+    actionKey: params.actionKey,
+    ...(params.orderId ? { orderId: params.orderId } : {}),
+    ...(params.reason ? { reason: params.reason } : {}),
+  });
 }
 
 export async function createPartnerTicket(payload: {
@@ -126,38 +231,49 @@ export async function createPartnerTicket(payload: {
   subject: string;
   description: string;
   priority: TicketPriority;
+  photos?: string[];
+  attachmentUrl?: string;
+  diagnosticSnapshot?: Record<string, unknown>;
 }): Promise<SupportTicket> {
-  const current = loadLocalTickets();
-  const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const now = new Date().toISOString();
-
-  let ticketToSave: SupportTicket = {
-    id: `TKT-${randomSuffix}`,
+  const res = await apiPostJson<{ ok: boolean; ticket: SupportTicket }>("/api/partner/tickets", {
     category: payload.category,
     categoryLabel: payload.categoryLabel,
     ...(payload.orderCode ? { orderCode: payload.orderCode } : {}),
     ...(payload.orderId ? { orderId: payload.orderId } : {}),
     subject: payload.subject.trim(),
     description: payload.description.trim(),
-    status: "open",
     priority: payload.priority,
-    createdAt: now,
-    updatedAt: now,
-    supportReply: "Ticket registered. QuickPress Partner Support team is reviewing your query.",
-    supportRepliedAt: now,
-  };
-
-  try {
-    const res = await apiPostJson<{ ok: boolean; ticket: SupportTicket }>("/api/partner/tickets", ticketToSave);
-    if (res?.ticket && res.ticket.id) {
-      ticketToSave = res.ticket;
-    }
-  } catch (err) {
-    console.warn("Backend ticket sync warning (saved locally):", err);
+    ...(payload.photos?.length ? { photos: payload.photos } : {}),
+    ...(payload.attachmentUrl ? { attachmentUrl: payload.attachmentUrl } : {}),
+    ...(payload.diagnosticSnapshot ? { diagnosticSnapshot: payload.diagnosticSnapshot } : {}),
+  });
+  const saved = res?.ticket;
+  if (!saved?.id) {
+    throw new Error("Could not save support ticket");
   }
+  const current = loadLocalTickets();
+  saveLocalTickets([saved, ...current.filter((t) => t.id !== saved.id)]);
+  return saved;
+}
 
-  const nextList = [ticketToSave, ...current.filter((t) => t.id !== ticketToSave.id)];
-  saveLocalTickets(nextList);
+export async function replyPartnerTicket(
+  ticketId: string,
+  payload: { body: string; attachmentUrl?: string; photos?: string[] },
+): Promise<PartnerTicketReply> {
+  const res = await apiPostJson<{ ok: boolean; message: PartnerTicketReply }>(
+    `/api/partner/tickets/${encodeURIComponent(ticketId)}/reply`,
+    payload,
+  );
+  return res.message;
+}
 
-  return ticketToSave;
+export async function resolvePartnerTicket(
+  ticketId: string,
+  payload: { rating?: number; feedback?: string },
+): Promise<SupportTicket> {
+  const res = await apiPostJson<{ ok: boolean; ticket: SupportTicket }>(
+    `/api/partner/tickets/${encodeURIComponent(ticketId)}/resolve`,
+    payload,
+  );
+  return res.ticket;
 }

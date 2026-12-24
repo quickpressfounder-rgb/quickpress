@@ -25,11 +25,17 @@ from app.models.support import (
     CreateTicketPayload,
     FaqCategoriesResponse,
     FaqListResponse,
+    QuickDiagnosePayload,
+    QuickDiagnoseResponse,
+    ResolveTicketPayload,
+    SelfServeActionPayload,
+    SelfServeActionResponse,
     SupportTicket,
     TicketListResponse,
     TicketReplyPayload,
 )
 from app.models.user import User
+from app.services.support_diagnosis_service import support_diagnosis_service
 
 router = APIRouter(tags=["help"])
 
@@ -93,3 +99,30 @@ async def reply_ticket(
         return await support_repository.reply(user, ticket_id, payload)
     except SupportError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+
+@router.post("/help/tickets/{ticket_id}/resolve", response_model=SupportTicket)
+async def resolve_ticket(
+    ticket_id: str, payload: ResolveTicketPayload, user: User = Depends(current_user)
+) -> SupportTicket:
+    try:
+        return await support_repository.resolve_ticket(user, ticket_id, payload)
+    except SupportError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+
+@router.post("/help/quick-diagnose", response_model=QuickDiagnoseResponse)
+async def quick_diagnose(
+    payload: QuickDiagnosePayload, user: User = Depends(current_user)
+) -> QuickDiagnoseResponse:
+    return await support_diagnosis_service.quick_diagnose(user, payload)
+
+
+@router.post("/help/self-serve", response_model=SelfServeActionResponse)
+async def self_serve_action(
+    payload: SelfServeActionPayload, user: User = Depends(current_user)
+) -> SelfServeActionResponse:
+    try:
+        return await support_diagnosis_service.execute_self_serve(user, payload)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error

@@ -8,13 +8,20 @@ import {
   Package,
   Search,
   Send,
+  Star,
   X,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import type { ChangeEvent, RefObject } from "react";
+import { useState, type ChangeEvent, type RefObject } from "react";
 
 import type { SupportTicket } from "@/api/customer/help-api";
 import { getStatusBadgeStyle, getTicketBucket } from "./support-utils";
+
+const QUICK_FOLLOW_UPS = [
+  "Any update on this right now?",
+  "Please arrange a callback",
+  "Thank you, my issue is resolved",
+];
 
 interface TicketChatViewProps {
   ticket: SupportTicket;
@@ -22,6 +29,7 @@ interface TicketChatViewProps {
   replyText: string;
   replyPhoto: string | null;
   sendingReply: boolean;
+  resolving?: boolean;
   previewZoomPhoto: string | null;
   chatBottomRef: RefObject<HTMLDivElement | null>;
   replyFileInputRef: RefObject<HTMLInputElement | null>;
@@ -29,7 +37,8 @@ interface TicketChatViewProps {
   onChangeReplyText: (text: string) => void;
   onReplyPhotoSelect: (e: ChangeEvent<HTMLInputElement>) => void;
   onClearReplyPhoto: () => void;
-  onSendReply: () => void;
+  onSendReply: (overrideText?: string) => void;
+  onResolveTicket?: (rating: number, feedback?: string) => void;
   onZoomPhoto: (url: string | null) => void;
 }
 
@@ -39,6 +48,7 @@ export function TicketChatView({
   replyText,
   replyPhoto,
   sendingReply,
+  resolving = false,
   previewZoomPhoto,
   chatBottomRef,
   replyFileInputRef,
@@ -47,8 +57,13 @@ export function TicketChatView({
   onReplyPhotoSelect,
   onClearReplyPhoto,
   onSendReply,
+  onResolveTicket,
   onZoomPhoto,
 }: TicketChatViewProps) {
+  const [showCsat, setShowCsat] = useState(false);
+  const [csatRating, setCsatRating] = useState(5);
+  const [csatNote, setCsatNote] = useState("");
+
   const badge = getStatusBadgeStyle(ticket.status);
   const bucket = getTicketBucket(ticket.status);
   const isSolvedOrClosed = bucket === "solved" || bucket === "closed";
@@ -58,103 +73,155 @@ export function TicketChatView({
     isSolvedOrClosed;
 
   return (
-    <main className="relative flex h-dvh flex-col overflow-hidden bg-[#fafafa] text-zinc-950 font-sans">
-      {/* Top Chat Bar */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-zinc-200/80 bg-white/95 px-4 pb-3 pt-[max(0.75rem,calc(env(safe-area-inset-top,0px)+0.5rem))] app-header-safe backdrop-blur-md shrink-0">
+    <main className="relative flex h-dvh flex-col overflow-hidden bg-[#F8F9FB] text-[#0C0C0C] font-sans">
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[#E4E7EC] bg-white px-4 pb-3 pt-[max(0.75rem,calc(env(safe-area-inset-top,0px)+0.5rem))] app-header-safe shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-800 transition-colors hover:bg-zinc-200 active:scale-95 cursor-pointer"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-[#E4E7EC] bg-[#F8F9FB] text-[#0C0C0C] transition-colors hover:bg-[#F1F4F7] active:scale-95 cursor-pointer"
             aria-label="Back to tickets"
           >
-            <ArrowLeft className="size-4.5 stroke-[2.2]" />
+            <ArrowLeft className="size-4.5 stroke-[2]" />
           </button>
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <p className="text-xs font-black tracking-tight text-zinc-950 font-mono">
+              <p className="text-xs font-bold tracking-tight text-[#0C0C0C] font-mono">
                 #{ticket.ticketNumber}
               </p>
               <span
-                className={`rounded-full border px-2 py-0.5 text-[9px] font-black uppercase ${badge.className}`}
+                className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${badge.className}`}
               >
                 {badge.label}
               </span>
             </div>
-            <p className="truncate text-[11px] font-medium text-zinc-500">
+            <p className="truncate text-[11px] font-medium text-[#667085]">
               {ticket.subject}
             </p>
           </div>
         </div>
 
-        <a
-          href={`tel:${supportPhone}`}
-          className="flex size-9 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-[#0c831f] transition-colors hover:bg-emerald-100"
-          aria-label="Call Support"
-        >
-          <Headphones className="size-4 stroke-[2.2]" />
-        </a>
+        <div className="flex items-center gap-1.5">
+          {!isSolvedOrClosed && onResolveTicket ? (
+            <button
+              type="button"
+              onClick={() => setShowCsat((v) => !v)}
+              className="flex h-8 items-center gap-1 rounded-full border border-[#DDE5ED] bg-[#ECFDF3] px-2.5 text-[11px] font-bold text-[#048A4C] transition-colors hover:bg-[#D1FADF] cursor-pointer"
+            >
+              <CheckCircle2 className="size-3.5" />
+              <span>Resolve</span>
+            </button>
+          ) : null}
+
+          <a
+            href={`tel:${supportPhone}`}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-[#DDE5ED] bg-[#ECFDF3] text-[#048A4C] transition-colors hover:bg-[#D1FADF]"
+            aria-label="Call Support"
+          >
+            <Headphones className="size-4 stroke-[2]" />
+          </a>
+        </div>
       </header>
 
-      {/* Ticket Lifecycle Progress Bar */}
-      <div className="border-b border-zinc-200/70 bg-white px-4 py-2 shrink-0">
-        <div className="mx-auto flex max-w-md items-center justify-between text-[10px] font-bold">
-          <span className="text-[#0c831f]">Raised</span>
-          <span
-            className={`mx-2 h-0.5 flex-1 rounded-full ${
-              inProgressOrDone ? "bg-[#0c831f]" : "bg-zinc-200"
-            }`}
-          />
-          <span className={inProgressOrDone ? "text-[#0c831f]" : "text-zinc-400"}>
-            {ticket.status === "awaiting-customer" ? "Awaiting Reply" : "In Progress"}
-          </span>
-          <span
-            className={`mx-2 h-0.5 flex-1 rounded-full ${
-              isSolvedOrClosed ? "bg-[#0c831f]" : "bg-zinc-200"
-            }`}
-          />
-          <span className={isSolvedOrClosed ? "text-[#0c831f]" : "text-zinc-400"}>
-            {ticket.status === "closed" ? "Closed" : "Solved"}
-          </span>
+      {/* Lifecycle Progress */}
+      <div className="border-b border-[#E4E7EC] bg-white px-4 py-2.5 shrink-0">
+        <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
+          <div className="flex items-center gap-1.5 text-[#05AC5F]">
+            <span className="size-2 rounded-full bg-[#05AC5F]" />
+            <span>Open</span>
+          </div>
+          <div className={`h-px flex-1 ${inProgressOrDone ? "bg-[#05AC5F]" : "bg-[#E4E7EC]"}`} />
+          <div className={`flex items-center gap-1.5 ${inProgressOrDone ? "text-[#05AC5F]" : "text-[#98A2B3]"}`}>
+            <span className={`size-2 rounded-full ${inProgressOrDone ? "bg-[#05AC5F]" : "bg-[#D0D5DD]"}`} />
+            <span>In Review</span>
+          </div>
+          <div className={`h-px flex-1 ${isSolvedOrClosed ? "bg-[#05AC5F]" : "bg-[#E4E7EC]"}`} />
+          <div className={`flex items-center gap-1.5 ${isSolvedOrClosed ? "text-[#05AC5F]" : "text-[#98A2B3]"}`}>
+            <span className={`size-2 rounded-full ${isSolvedOrClosed ? "bg-[#05AC5F]" : "bg-[#D0D5DD]"}`} />
+            <span>Resolved</span>
+          </div>
         </div>
       </div>
 
-      {/* Linked Order Strip */}
-      {ticket.orderNumber ? (
-        <div className="flex items-center justify-between border-b border-emerald-100 bg-emerald-50/70 px-4 py-2 text-xs font-semibold text-emerald-950 shrink-0">
-          <div className="flex items-center gap-1.5">
-            <Package className="size-3.5 text-[#0c831f]" />
-            <span>
-              Linked to Order <span className="font-mono font-black">#{ticket.orderNumber}</span>
-            </span>
+      {/* Pinned Order Ref Bar */}
+      {ticket.orderId || ticket.orderNumber ? (
+        <div className="flex items-center justify-between border-b border-[#E4E7EC] bg-[#ECFDF3]/40 px-4 py-2 shrink-0">
+          <div className="flex items-center gap-2 text-[11px] font-semibold text-[#0C0C0C]">
+            <Package className="size-3.5 text-[#05AC5F]" />
+            <span>Order #{ticket.orderNumber || ticket.orderId}</span>
           </div>
-          {ticket.orderId ? (
-            <Link
-              to="/track/$orderId"
-              params={{ orderId: ticket.orderId }}
-              className="flex items-center gap-0.5 text-[11px] font-bold text-[#0c831f] hover:underline"
-            >
-              <span>View Order</span>
-              <ExternalLink className="size-3" />
-            </Link>
-          ) : (
-            <Link
-              to="/history"
-              className="flex items-center gap-0.5 text-[11px] font-bold text-[#0c831f] hover:underline"
-            >
-              <span>View Order</span>
-              <ExternalLink className="size-3" />
-            </Link>
-          )}
+          <Link
+            to="/track/$orderId"
+            params={{ orderId: ticket.orderId || ticket.orderNumber || "" }}
+            className="flex items-center gap-1 text-[11px] font-bold text-[#05AC5F] hover:underline"
+          >
+            <span>View Order</span>
+            <ExternalLink className="size-3" />
+          </Link>
         </div>
       ) : null}
 
-      {/* Messages Stream */}
+      {/* Expandable Quick Resolve + CSAT Card */}
+      {showCsat && !isSolvedOrClosed && onResolveTicket ? (
+        <div className="border-b border-[#A6F4C5] bg-[#ECFDF3] p-3.5 shrink-0 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold text-[#065F46]">Rate support &amp; mark resolved</p>
+            <button
+              type="button"
+              onClick={() => setShowCsat(false)}
+              className="text-[#065F46] hover:text-[#0C0C0C] cursor-pointer"
+              aria-label="Close rating"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {[1, 2, 3, 4, 5].map((star) => (
+              <button
+                key={star}
+                type="button"
+                onClick={() => setCsatRating(star)}
+                className={`flex size-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+                  star <= csatRating
+                    ? "border-[#05AC5F] bg-[#05AC5F] text-white"
+                    : "border-[#DDE5ED] bg-white text-[#98A2B3]"
+                }`}
+              >
+                <Star className="size-4 fill-current" />
+              </button>
+            ))}
+            <span className="ml-1 text-[11px] font-semibold text-[#065F46]">
+              {csatRating}/5
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <input
+              value={csatNote}
+              onChange={(e) => setCsatNote(e.target.value)}
+              placeholder="Optional feedback..."
+              className="h-9 flex-1 rounded-xl border border-[#A6F4C5] bg-white px-3 text-xs text-[#0C0C0C] outline-none placeholder:text-[#98A2B3]"
+            />
+            <button
+              type="button"
+              disabled={resolving}
+              onClick={() => {
+                onResolveTicket(csatRating, csatNote);
+                setShowCsat(false);
+              }}
+              className="h-9 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-3.5 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+            >
+              {resolving ? "Saving..." : "Confirm Resolved"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Messages */}
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
-        <div className="mx-auto max-w-md rounded-2xl border border-zinc-200/80 bg-white p-3 text-center shadow-2xs">
-          <p className="text-xs font-bold text-zinc-950">{ticket.subject}</p>
-          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+        <div className="mx-auto max-w-md rounded-2xl border border-[#E4E7EC] bg-white p-3 text-center">
+          <p className="text-xs font-bold text-[#0C0C0C]">{ticket.subject}</p>
+          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#667085]">
             {ticket.categoryLabel} · Priority: {ticket.priority}
           </p>
         </div>
@@ -166,7 +233,7 @@ export function TicketChatView({
           if (isSystem) {
             return (
               <div key={msg.id} className="my-1.5 flex justify-center">
-                <div className="max-w-[85%] rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-center text-[11px] font-medium text-zinc-500">
+                <div className="max-w-[86%] rounded-xl border border-[#E4E7EC] bg-white px-3 py-1.5 text-center text-[11px] font-medium text-[#475467]">
                   {msg.body}
                 </div>
               </div>
@@ -182,16 +249,16 @@ export function TicketChatView({
             >
               <div className="flex max-w-[84%] items-end gap-2">
                 {!isCustomer ? (
-                  <div className="mb-1 flex size-6 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-[#0c831f]">
+                  <div className="mb-1 flex size-6 shrink-0 items-center justify-center rounded-full border border-[#DDE5ED] bg-[#ECFDF3] text-[#05AC5F]">
                     <Headphones className="size-3" />
                   </div>
                 ) : null}
 
                 <div
-                  className={`rounded-2xl px-3.5 py-2.5 text-xs shadow-2xs ${
+                  className={`rounded-2xl px-3.5 py-2.5 text-xs ${
                     isCustomer
-                      ? "rounded-br-xs bg-[#0c831f] text-white"
-                      : "rounded-bl-xs border border-zinc-200/80 bg-white text-zinc-900"
+                      ? "rounded-br-xs bg-[#05AC5F] text-white"
+                      : "rounded-bl-xs border border-[#E4E7EC] bg-white text-[#0C0C0C]"
                   }`}
                 >
                   {photosList.length > 0 ? (
@@ -201,7 +268,7 @@ export function TicketChatView({
                           key={pIdx}
                           type="button"
                           onClick={() => onZoomPhoto(photoUrl)}
-                          className="group relative size-20 overflow-hidden rounded-xl border border-black/10 bg-zinc-100 cursor-pointer"
+                          className="group relative size-20 overflow-hidden rounded-xl border border-black/10 bg-[#F8F9FB] cursor-pointer"
                         >
                           <img
                             src={photoUrl}
@@ -220,7 +287,7 @@ export function TicketChatView({
 
                   <div
                     className={`mt-1 flex items-center justify-end gap-1 text-[9px] ${
-                      isCustomer ? "text-emerald-100" : "text-zinc-400"
+                      isCustomer ? "text-white/80" : "text-[#98A2B3]"
                     }`}
                   >
                     <span>
@@ -242,17 +309,33 @@ export function TicketChatView({
         <div ref={chatBottomRef} />
       </div>
 
-      {/* Solved / Closed Status Notice */}
+      {/* Solved Notice & Quick Follow-up Pills */}
       {isSolvedOrClosed ? (
-        <div className="border-t border-emerald-100 bg-emerald-50/70 px-4 py-2 text-center text-[11px] font-semibold text-emerald-900 shrink-0">
-          This ticket is marked <strong>{badge.label}</strong>. Send a message below if you still need help.
+        <div className="border-t border-[#A6F4C5] bg-[#ECFDF3] px-4 py-2.5 text-center text-[11px] font-semibold text-[#065F46] shrink-0">
+          Marked <strong>{badge.label}</strong>
+          {ticket.csatRating ? ` · Rated ${ticket.csatRating}/5 ★` : ""} — Thank you for using QuickPress Care.
         </div>
-      ) : null}
+      ) : (
+        <div className="border-t border-[#E4E7EC] bg-white px-3 pt-2 pb-1 shrink-0 overflow-x-auto no-scrollbar">
+          <div className="mx-auto flex max-w-md gap-1.5">
+            {QUICK_FOLLOW_UPS.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                disabled={sendingReply}
+                onClick={() => onSendReply(chip)}
+                className="shrink-0 rounded-full border border-[#DDE5ED] bg-[#F8F9FB] px-3 py-1 text-[11px] font-semibold text-[#344054] hover:border-[#05AC5F] hover:text-[#048A4C] cursor-pointer"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
-      {/* Reply Photo Preview */}
       {replyPhoto ? (
-        <div className="flex items-center gap-2 border-t border-zinc-200 bg-white px-4 py-2 shrink-0">
-          <div className="relative size-14 overflow-hidden rounded-xl border border-zinc-200">
+        <div className="flex items-center gap-2 border-t border-[#E4E7EC] bg-white px-4 py-2 shrink-0">
+          <div className="relative size-14 overflow-hidden rounded-xl border border-[#E4E7EC]">
             <img src={replyPhoto} alt="Pending upload" className="size-full object-cover" />
             <button
               type="button"
@@ -262,12 +345,11 @@ export function TicketChatView({
               <X className="size-3" />
             </button>
           </div>
-          <p className="text-[11px] text-zinc-500">Photo attached to reply</p>
+          <p className="text-[11px] text-[#667085]">Photo attached to reply</p>
         </div>
       ) : null}
 
-      {/* Chat Input Bar */}
-      <footer className="border-t border-zinc-200/80 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] shrink-0">
+      <footer className="border-t border-[#E4E7EC] bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] shrink-0">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -284,8 +366,9 @@ export function TicketChatView({
           />
           <button
             type="button"
+            disabled={isSolvedOrClosed}
             onClick={() => replyFileInputRef.current?.click()}
-            className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 cursor-pointer"
+            className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] text-[#475467] transition-colors hover:bg-[#F1F4F7] disabled:opacity-40 cursor-pointer"
             aria-label="Attach photo"
           >
             <Camera className="size-4" />
@@ -294,15 +377,19 @@ export function TicketChatView({
           <input
             value={replyText}
             onChange={(e) => onChangeReplyText(e.target.value)}
-            placeholder="Type your reply..."
-            disabled={sendingReply}
-            className="h-10 flex-1 rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 text-xs font-medium text-zinc-950 outline-none transition-colors placeholder:text-zinc-400 focus:border-[#0c831f] focus:bg-white"
+            placeholder={
+              isSolvedOrClosed
+                ? "Conversation closed"
+                : "Type your message..."
+            }
+            disabled={sendingReply || isSolvedOrClosed}
+            className="h-10 flex-1 rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] px-3.5 text-xs font-medium text-[#0C0C0C] outline-none transition-colors placeholder:text-[#98A2B3] focus:border-[#05AC5F] focus:bg-white disabled:opacity-60"
           />
 
           <button
             type="submit"
-            disabled={sendingReply || (!replyText.trim() && !replyPhoto)}
-            className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#0c831f] text-white shadow-xs transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+            disabled={isSolvedOrClosed || sendingReply || (!replyText.trim() && !replyPhoto)}
+            className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
             aria-label="Send message"
           >
             {sendingReply ? (
@@ -314,7 +401,6 @@ export function TicketChatView({
         </form>
       </footer>
 
-      {/* Photo Zoom Modal */}
       {previewZoomPhoto ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
@@ -331,7 +417,7 @@ export function TicketChatView({
           <img
             src={previewZoomPhoto}
             alt="Zoomed attachment"
-            className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl"
+            className="max-h-[85vh] max-w-full rounded-2xl object-contain"
           />
         </div>
       ) : null}

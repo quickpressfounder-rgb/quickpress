@@ -40,6 +40,43 @@ export type TicketPriority = "low" | "medium" | "high" | "urgent";
 export type TicketStatus = "open" | "in-progress" | "awaiting-customer" | "resolved" | "closed";
 export type MessageAuthor = "customer" | "support" | "system";
 
+export type DiagnosticAction = {
+  id: string;
+  label: string;
+  kind: "self_serve" | "escalate" | "navigate" | "phone" | "photo_claim";
+  variant?: "primary" | "secondary" | "danger";
+  actionKey?: string | null;
+  targetPath?: string | null;
+  requiresPhoto?: boolean;
+};
+
+export type QuickDiagnoseResult = {
+  issueType: string;
+  orderId?: string | null;
+  orderNumber?: string | null;
+  headline: string;
+  summary: string;
+  severity: "info" | "warning" | "urgent";
+  facts: { label: string; value: string }[];
+  canSelfResolve: boolean;
+  requiresPhoto: boolean;
+  suggestedCategory: string;
+  suggestedPriority: TicketPriority;
+  quickReplies: string[];
+  actions: DiagnosticAction[];
+  snapshot: Record<string, unknown>;
+};
+
+export type SelfServeActionResult = {
+  ok: boolean;
+  actionKey: string;
+  title: string;
+  message: string;
+  resolved: boolean;
+  ticketId?: string | null;
+  data?: Record<string, unknown>;
+};
+
 export type FaqCategory = {
   id: string;
   name: string;
@@ -98,6 +135,12 @@ export type SupportTicket = {
   lastMessageAt: string | null;
   createdAt: string;
   updatedAt: string | null;
+  resolvedAt?: string | null;
+  resolvedBy?: string | null;
+  resolutionType?: string | null;
+  csatRating?: number | null;
+  csatFeedback?: string | null;
+  diagnosticSnapshot?: Record<string, unknown> | null;
   messages: TicketMessage[];
 };
 
@@ -118,6 +161,7 @@ export type CreateTicketPayload = {
   attachmentName?: string;
   attachmentUrl?: string;
   photos?: string[];
+  diagnosticSnapshot?: Record<string, unknown>;
 };
 
 /* --------------------- static presentation-only content -------------------- */
@@ -274,6 +318,12 @@ function toTicket(raw: RawTicket, index = 0): SupportTicket {
     lastMessageAt: raw.lastMessageAt ?? null,
     createdAt: raw.createdAt ?? new Date().toISOString(),
     updatedAt: raw.updatedAt ?? null,
+    resolvedAt: raw.resolvedAt ?? null,
+    resolvedBy: raw.resolvedBy ?? null,
+    resolutionType: raw.resolutionType ?? null,
+    csatRating: raw.csatRating ?? null,
+    csatFeedback: raw.csatFeedback ?? null,
+    diagnosticSnapshot: raw.diagnosticSnapshot ?? null,
     messages: (raw.messages ?? []).map((message, messageIndex) =>
       toMessage(message, messageIndex, id),
     ),
@@ -522,6 +572,7 @@ export async function createSupportTicket(payload: CreateTicketPayload): Promise
     ...(payload.attachmentName ? { attachmentName: payload.attachmentName } : {}),
     ...(payload.attachmentUrl ? { attachmentUrl: payload.attachmentUrl } : {}),
     ...(payload.photos && payload.photos.length > 0 ? { photos: payload.photos } : {}),
+    ...(payload.diagnosticSnapshot ? { diagnosticSnapshot: payload.diagnosticSnapshot } : {}),
   });
   clearCache(CACHE_KEYS.supportTickets);
   const ticket = toTicket(raw);
@@ -546,6 +597,55 @@ export async function replyToTicket(
       ...(attachmentUrl ? { attachmentUrl } : {}),
       ...(photos && photos.length > 0 ? { photos } : {}),
     },
+  );
+  clearCache(CACHE_KEYS.supportTickets);
+  writeScopedCache("ticket-detail", ticketId, raw);
+  return toTicket(raw);
+}
+
+/** POST /api/help/quick-diagnose — Live Zomato-style issue evaluation. */
+export async function quickDiagnoseSupport(params: {
+  role?: "customer" | "partner" | "rider" | undefined;
+  issueType: string;
+  orderId?: string | null | undefined;
+  orderNumber?: string | null | undefined;
+}): Promise<QuickDiagnoseResult> {
+  if (!isOnline()) throw new ApiError("offline", "Reconnect to run live order diagnostics.");
+  return apiPostJson<QuickDiagnoseResult>("/api/help/quick-diagnose", {
+    role: params.role ?? "customer",
+    issueType: params.issueType,
+    ...(params.orderId ? { orderId: params.orderId } : {}),
+    ...(params.orderNumber ? { orderNumber: params.orderNumber } : {}),
+  });
+}
+
+/** POST /api/help/self-serve — Instant verified pre-pickup cancel or dispatch broadcast. */
+export async function executeSelfServeAction(params: {
+  role?: "customer" | "partner" | "rider" | undefined;
+  actionKey: string;
+  orderId?: string | null | undefined;
+  ticketId?: string | null | undefined;
+  reason?: string | undefined;
+}): Promise<SelfServeActionResult> {
+  if (!isOnline()) throw new ApiError("offline", "Reconnect to complete this action.");
+  return apiPostJson<SelfServeActionResult>("/api/help/self-serve", {
+    role: params.role ?? "customer",
+    actionKey: params.actionKey,
+    ...(params.orderId ? { orderId: params.orderId } : {}),
+    ...(params.ticketId ? { ticketId: params.ticketId } : {}),
+    ...(params.reason ? { reason: params.reason } : {}),
+  });
+}
+
+/** POST /api/help/tickets/{ticketId}/resolve — Mark resolved & save CSAT rating. */
+export async function resolveSupportTicket(
+  ticketId: string,
+  payload: { rating?: number; feedback?: string; resolutionNote?: string },
+): Promise<SupportTicket> {
+  if (!isOnline()) throw new ApiError("offline", "Reconnect to update ticket status.");
+  const raw = await apiPostJson<RawTicket>(
+    `/api/help/tickets/${encodeURIComponent(ticketId)}/resolve`,
+    payload,
   );
   clearCache(CACHE_KEYS.supportTickets);
   writeScopedCache("ticket-detail", ticketId, raw);

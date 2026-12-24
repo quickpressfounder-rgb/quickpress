@@ -13,6 +13,7 @@ const statusListeners = new Set<(status: any) => void>();
 const orderListeners = new Set<(order: any) => void>();
 const walletListeners = new Set<(wallet: any) => void>();
 const notificationListeners = new Set<(notif: any) => void>();
+const supportListeners = new Set<(ev: any) => void>();
 
 const PRODUCTION_SOCKET_URL = "https://api.withquickpress.com";
 
@@ -234,6 +235,20 @@ export function initRiderSocket(): Socket | null {
       socket.on("admin_broadcast", handleNotifEvent);
       socket.on("notification_created", handleNotifEvent);
 
+      // Live Support Chat events
+      const handleSupportEvent = (data: any, eventName: string) => {
+        supportListeners.forEach((listener) => {
+          try {
+            listener({ ...(data || {}), __event: eventName });
+          } catch (err) {
+            console.error("[RiderSocket] Error in support listener:", err);
+          }
+        });
+      };
+      socket.on("support:message", (d) => handleSupportEvent(d, "support:message"));
+      socket.on("support_message", (d) => handleSupportEvent(d, "support_message"));
+      socket.on("support:ticket_updated", (d) => handleSupportEvent(d, "support:ticket_updated"));
+
       socket.on("disconnect", (reason) => {
         console.log("[RiderSocket] Disconnected from gateway:", reason);
       });
@@ -290,6 +305,15 @@ export function subscribeRiderNotifications(callback: (notif: any) => void): () 
 
   return () => {
     notificationListeners.delete(callback);
+  };
+}
+
+export function subscribeRiderSupport(callback: (event: any) => void): () => void {
+  supportListeners.add(callback);
+  initRiderSocket();
+
+  return () => {
+    supportListeners.delete(callback);
   };
 }
 

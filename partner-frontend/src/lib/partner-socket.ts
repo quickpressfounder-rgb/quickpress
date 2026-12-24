@@ -13,6 +13,7 @@ let socket: Socket | null = null;
 const orderListeners = new Set<(order: any) => void>();
 const statusListeners = new Set<(status: any) => void>();
 const notificationListeners = new Set<(notification: any) => void>();
+const supportListeners = new Set<(event: any) => void>();
 
 const PRODUCTION_SOCKET_URL = "https://api.withquickpress.com";
 
@@ -244,6 +245,19 @@ export function initPartnerSocket(): Socket | null {
       socket.on("partner:notification", handleNotification);
       socket.on("broadcast:notification", handleNotification);
 
+      const handleSupportEvent = (data: any, eventName: string) => {
+        supportListeners.forEach((listener) => {
+          try {
+            listener({ ...(data || {}), __event: eventName });
+          } catch (err) {
+            console.error("[PartnerSocket] Error in support listener:", err);
+          }
+        });
+      };
+      socket.on("support:message", (d) => handleSupportEvent(d, "support:message"));
+      socket.on("support_message", (d) => handleSupportEvent(d, "support_message"));
+      socket.on("support:ticket_updated", (d) => handleSupportEvent(d, "support:ticket_updated"));
+
       socket.on("disconnect", (reason) => {
         lastJoinedRoomsKey = "";
         console.log("[PartnerSocket] Disconnected from gateway:", reason);
@@ -298,5 +312,14 @@ export function subscribePartnerNotifications(callback: (notification: any) => v
 
   return () => {
     notificationListeners.delete(callback);
+  };
+}
+
+export function subscribePartnerSupport(callback: (event: any) => void): () => void {
+  supportListeners.add(callback);
+  rebindPartnerSocket();
+
+  return () => {
+    supportListeners.delete(callback);
   };
 }

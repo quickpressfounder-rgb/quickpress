@@ -1,4 +1,4 @@
-import { Image as ImageIcon, MessageSquare, Package } from "lucide-react";
+import { Image as ImageIcon, MessageSquare, Package, Star } from "lucide-react";
 
 import type { SupportTicket } from "@/api/customer/help-api";
 import {
@@ -55,8 +55,8 @@ export function TicketsListView({
               onClick={() => onChangeFilter(tab.id)}
               className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11px] transition-all cursor-pointer ${
                 active
-                  ? "bg-[#0c831f] font-black text-white shadow-2xs"
-                  : "border border-zinc-200/80 bg-white font-bold text-zinc-600 hover:border-zinc-300"
+                  ? "bg-[#05AC5F] font-bold text-white"
+                  : "border border-[#E4E7EC] bg-white font-semibold text-[#475467] hover:border-[#CBD5E1]"
               }`}
             >
               {tab.label} ({tab.count})
@@ -84,7 +84,7 @@ export function TicketsListView({
           <button
             type="button"
             onClick={onRaiseNew}
-            className="inline-flex h-10 items-center justify-center rounded-xl bg-[#0c831f] hover:bg-[#0a701a] px-5 text-xs font-black text-white shadow-xs transition-all active:scale-95 cursor-pointer"
+            className="inline-flex h-10 items-center justify-center rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-5 text-xs font-bold text-white transition-all active:scale-95 cursor-pointer"
           >
             Get Support
           </button>
@@ -100,7 +100,7 @@ export function TicketsListView({
               <article
                 key={tkt.id}
                 onClick={() => onOpenTicket(tkt)}
-                className="group cursor-pointer rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xs transition-all hover:border-[#0c831f] active:scale-[0.99]"
+                className="group cursor-pointer rounded-2xl border border-[#E4E7EC] bg-white p-4 transition-all hover:border-[#05AC5F] active:scale-[0.99]"
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="min-w-0 flex-1">
@@ -141,11 +141,17 @@ export function TicketsListView({
                   </div>
                 ) : null}
 
-                <div className="mt-3 flex items-center justify-between border-t border-zinc-100 pt-2.5 text-[11px]">
-                  <span className="font-medium text-zinc-400">
-                    {tkt.categoryLabel} · {timeLabel}
+                <div className="mt-3 flex items-center justify-between border-t border-[#F1F4F7] pt-2.5 text-[11px]">
+                  <span className="font-medium text-[#667085] flex items-center gap-1.5">
+                    <span>{tkt.categoryLabel} · {timeLabel}</span>
+                    {tkt.csatRating ? (
+                      <span className="inline-flex items-center gap-0.5 font-semibold text-[#048A4C]">
+                        <Star className="size-3 fill-[#05AC5F] text-[#05AC5F]" />
+                        {tkt.csatRating}
+                      </span>
+                    ) : null}
                   </span>
-                  <span className="font-black text-[#0c831f] group-hover:underline">
+                  <span className="font-bold text-[#05AC5F] group-hover:underline">
                     Open Chat ({tkt.messageCount}) →
                   </span>
                 </div>

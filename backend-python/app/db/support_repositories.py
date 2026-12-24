@@ -57,6 +57,7 @@ from app.models.support import (
     FaqCategoriesResponse,
     FaqCategory,
     FaqListResponse,
+    ResolveTicketPayload,
     SupportTicket,
     TicketListResponse,
     TicketLocation,
@@ -87,6 +88,12 @@ CATEGORY_LABELS: Dict[str, str] = {
     "customer-issue": "Customer Issue / Unreachable",
     "vehicle-kyc": "Vehicle / KYC / Documents",
     "app-glitch": "App Issue / Technical Bug",
+    "payout": "Payout & Settlement",
+    "cod": "COD Float & Cash",
+    "dispatch": "Rider Dispatch & Pickup",
+    "delivery": "Delivery & Handover",
+    "kyc": "Store KYC & Bank",
+    "other": "General Help",
 }
 
 FIRST_RESPONSE = (
@@ -303,6 +310,12 @@ class SupportRepository:
             lastMessageAt=_iso(document.get("last_message_at")),
             createdAt=_iso(document.get("created_at")) or "",
             updatedAt=_iso(document.get("updated_at")),
+            resolvedAt=_iso(document.get("resolved_at")),
+            resolvedBy=document.get("resolved_by"),
+            resolutionType=document.get("resolution_type"),
+            csatRating=document.get("csat_rating"),
+            csatFeedback=document.get("csat_feedback"),
+            diagnosticSnapshot=document.get("diagnostic_snapshot"),
             messages=messages,
         )
 
@@ -393,8 +406,8 @@ class SupportRepository:
             except Exception:
                 pass
 
-        # 2. If message from Customer / Rider -> Stream to Admin console & mirror in admin_support_tickets
-        elif author in ("customer", "rider"):
+        # 2. If message from Customer / Rider / Partner -> Stream to Admin console & mirror in admin_support_tickets
+        elif author in ("customer", "rider", "partner"):
             try:
                 from app.services.socket_service import sio
                 await sio.emit("admin:support_message", chat_msg_payload, room="admins")
@@ -402,14 +415,15 @@ class SupportRepository:
             except Exception:
                 pass
 
+            role_display = "Rider" if author == "rider" else ("Partner" if author == "partner" else "Customer")
             try:
                 admin_tkt = await database.collection("admin_support_tickets").find_one({"_id": ticket_id})
                 if admin_tkt:
                     existing_replies = list(admin_tkt.get("replies") or [])
                     existing_replies.append({
                         "_id": str(document["_id"]),
-                        "author": author_name or ("Captain" if author == "rider" else "Customer"),
-                        "role": "Rider" if author == "rider" else "Customer",
+                        "author": author_name or role_display,
+                        "role": role_display,
                         "body": body,
                         "at": now,
                         "attachmentName": attachment_name,
@@ -457,9 +471,11 @@ class SupportRepository:
         photo_list = list(payload.photos or ([payload.attachmentUrl] if payload.attachmentUrl else []))
         primary_photo = payload.attachmentUrl or (photo_list[0] if photo_list else None)
         loc_dict = payload.location.model_dump() if payload.location else None
-        is_rider = "rider" in str(getattr(user, "role", "") or "").lower()
-        msg_author = "rider" if is_rider else "customer"
-        role_label = "Rider" if is_rider else "Customer"
+        user_role_str = str(getattr(user, "role", "") or "").lower()
+        is_rider = "rider" in user_role_str
+        is_partner = "partner" in user_role_str
+        msg_author = "rider" if is_rider else ("partner" if is_partner else "customer")
+        role_label = "Rider" if is_rider else ("Partner" if is_partner else "Customer")
         desc_text = payload.description.strip() or payload.subject.strip()
         if payload.callbackRequested and "callback" not in desc_text.lower():
             desc_text = f"{desc_text} (Callback requested)"
@@ -480,6 +496,7 @@ class SupportRepository:
             "attachment_url": primary_photo,
             "photos": photo_list,
             "location": loc_dict,
+            "diagnostic_snapshot": payload.diagnosticSnapshot,
             "unread_count": 0,
             "created_at": now,
             "updated_at": now,
@@ -491,7 +508,7 @@ class SupportRepository:
             or getattr(user, "full_name", None)
             or getattr(user, "fullName", None)
             or getattr(user, "name", None)
-            or ("Captain" if is_rider else "You")
+            or ("Captain" if is_rider else ("Partner" if is_partner else "You"))
         )
         await self.add_message(
             ticket_id,
@@ -537,7 +554,7 @@ class SupportRepository:
                 "ticketNumber": document["ticket_number"],
                 "subject": payload.subject.strip(),
                 "description": desc_text,
-                "raisedBy": cust_name or ("Captain" if is_rider else "Customer"),
+                "raisedBy": cust_name or ("Captain" if is_rider else ("Partner" if is_partner else "Customer")),
                 "phone": user.phone or "",
                 "email": user.email or "",
                 "userId": user.id,
@@ -553,6 +570,7 @@ class SupportRepository:
                 "attachmentUrl": primary_photo,
                 "photos": photo_list,
                 "location": loc_dict,
+                "diagnosticSnapshot": payload.diagnosticSnapshot,
                 "createdAt": now,
                 "updatedAt": now,
                 "replies": [
@@ -571,6 +589,24 @@ class SupportRepository:
             })
         except Exception as e:
             logger.warning("Could not mirror ticket %s into admin_support_tickets: %s", ticket_id, e)
+
+        try:
+            from app.services.socket_service import sio
+            await sio.emit(
+                "admin:support_ticket_created",
+                {
+                    "ticketId": ticket_id,
+                    "ticketNumber": document["ticket_number"],
+                    "role": role_label,
+                    "subject": payload.subject.strip(),
+                    "priority": payload.priority,
+                    "refOrder": order_number or payload.orderId or "—",
+                    "createdAt": now,
+                },
+                room="admins",
+            )
+        except Exception:
+            pass
 
         # 3. Email ticket confirmation to user + critical escalation alert to Admin
         try:
@@ -651,13 +687,15 @@ class SupportRepository:
         elif not msg_body and has_photo:
             msg_body = "Shared a photo attachment"
 
-        is_rider = "rider" in str(getattr(user, "role", "") or "").lower()
-        msg_author = "rider" if is_rider else "customer"
+        user_role_str = str(getattr(user, "role", "") or "").lower()
+        is_rider = "rider" in user_role_str
+        is_partner = "partner" in user_role_str
+        msg_author = "rider" if is_rider else ("partner" if is_partner else "customer")
         author_name = (
             getattr(user, "display_name", None)
             or getattr(user, "full_name", None)
             or getattr(user, "name", None)
-            or ("Captain" if is_rider else "You")
+            or ("Captain" if is_rider else ("Partner" if is_partner else "You"))
         )
         await self.add_message(
             ticket.id,
@@ -670,6 +708,63 @@ class SupportRepository:
             photos=payload.photos,
             location=loc_dict,
         )
+        return await self.get_ticket(user, ticket.id)
+
+    async def resolve_ticket(
+        self, user: User, ticket_id: str, payload: ResolveTicketPayload
+    ) -> SupportTicket:
+        ticket = await self.get_ticket(user, ticket_id)
+        now = _iso(utcnow())
+        note = payload.resolutionNote.strip() or (
+            f"Marked resolved by user (Rating: {payload.rating}/5)"
+            if payload.rating
+            else "Marked resolved by user"
+        )
+        updates = {
+            "status": "resolved",
+            "resolved_at": now,
+            "resolved_by": user.id,
+            "resolution_type": "user_resolved",
+            "csat_rating": payload.rating,
+            "csat_feedback": payload.feedback.strip() or None,
+            "updated_at": now,
+            "last_message_at": now,
+        }
+        await database.collection(TICKETS).update_one({"_id": ticket.id}, {"$set": updates})
+        if ticket.status not in ("resolved", "closed"):
+            await self.add_message(
+                ticket.id,
+                user_id=user.id,
+                author="system",
+                author_name="QuickPress Support",
+                body=note,
+            )
+        try:
+            await database.collection("admin_support_tickets").update_one(
+                {"_id": ticket.id},
+                {
+                    "$set": {
+                        "status": "Resolved",
+                        "resolvedAt": now,
+                        "csatRating": payload.rating,
+                        "csatFeedback": payload.feedback.strip() or None,
+                        "updatedAt": now,
+                    }
+                },
+            )
+            from app.services.socket_service import sio
+            await sio.emit(
+                "admin:support_ticket_updated",
+                {"ticketId": ticket.id, "status": "Resolved", "csatRating": payload.rating},
+                room="admins",
+            )
+            await sio.emit(
+                "support:ticket_updated",
+                {"ticketId": ticket.id, "status": "resolved", "csatRating": payload.rating},
+                room=f"user:{user.id}",
+            )
+        except Exception:
+            pass
         return await self.get_ticket(user, ticket.id)
 
 

@@ -7733,7 +7733,7 @@ class SupportRepository:
                     "_id": str(m.get("_id")),
                     "id": str(m.get("_id")),
                     "author": m.get("author_name") or m.get("author") or "User",
-                    "role": "Admin" if author_val in ("admin", "support") else ("Rider" if author_val == "rider" else "Customer"),
+                    "role": "Admin" if author_val in ("admin", "support") else ("Rider" if author_val == "rider" else ("Partner" if author_val == "partner" else "Customer")),
                     "body": m.get("body") or "",
                     "attachmentName": m.get("attachment_name"),
                     "attachmentUrl": m.get("attachment_url") or (m.get("photos", [None])[0] if m.get("photos") else None),
@@ -8168,9 +8168,23 @@ class SupportRepository:
                     "createdAt": now,
                     "url": deep_link,
                 }
-                await sio.emit("support:message", chat_event, room=f"user:{target_uid}")
-                await sio.emit("support_message", chat_event, room=f"user:{target_uid}")
-                await sio.emit("support:ticket_updated", {"ticketId": ticket_id, "status": "in-progress"}, room=f"user:{target_uid}")
+                emit_rooms = {f"user:{target_uid}"}
+                if doc:
+                    for extra_key, prefix in (
+                        ("userId", "user"),
+                        ("user_id", "user"),
+                        ("partnerId", "partner"),
+                        ("partner_id", "partner"),
+                        ("riderId", "rider"),
+                        ("rider_id", "rider"),
+                    ):
+                        val = doc.get(extra_key)
+                        if val:
+                            emit_rooms.add(f"{prefix}:{val}")
+                for rm in emit_rooms:
+                    await sio.emit("support:message", chat_event, room=rm)
+                    await sio.emit("support_message", chat_event, room=rm)
+                    await sio.emit("support:ticket_updated", {"ticketId": ticket_id, "status": "in-progress"}, room=rm)
             except Exception as e:
                 logger.warning("Socket.IO support reply emission failed: %s", e)
 
@@ -8309,11 +8323,26 @@ class SupportRepository:
             try:
                 from app.services.socket_service import sio
                 await sio.emit("admin:support_ticket_updated", {"ticketId": ticket_id, "status": fmt_status}, room="admins")
+                emit_rooms = set()
                 if target_uid:
+                    emit_rooms.add(f"user:{target_uid}")
+                if doc:
+                    for extra_key, prefix in (
+                        ("userId", "user"),
+                        ("user_id", "user"),
+                        ("partnerId", "partner"),
+                        ("partner_id", "partner"),
+                        ("riderId", "rider"),
+                        ("rider_id", "rider"),
+                    ):
+                        val = doc.get(extra_key)
+                        if val:
+                            emit_rooms.add(f"{prefix}:{val}")
+                for rm in emit_rooms:
                     await sio.emit(
                         "support:ticket_updated",
                         {"ticketId": ticket_id, "status": fmt_status.lower()},
-                        room=f"user:{target_uid}",
+                        room=rm,
                     )
             except Exception:
                 pass

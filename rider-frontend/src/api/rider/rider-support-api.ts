@@ -95,7 +95,47 @@ export interface SupportTicket {
   messageCount?: number;
   createdAt: string;
   updatedAt?: string | null;
+  resolvedAt?: string | null;
+  csatRating?: number | null;
+  csatFeedback?: string | null;
+  diagnosticSnapshot?: Record<string, unknown> | null;
   messages?: SupportTicketMessage[];
+}
+
+export interface RiderDiagnosticAction {
+  id: string;
+  label: string;
+  kind: "self_serve" | "escalate" | "navigate" | "phone" | "photo_claim";
+  variant?: "primary" | "secondary" | "danger";
+  actionKey?: string | null;
+  targetPath?: string | null;
+  requiresPhoto?: boolean;
+}
+
+export interface RiderQuickDiagnoseResult {
+  issueType: string;
+  orderId?: string | null;
+  orderNumber?: string | null;
+  headline: string;
+  summary: string;
+  severity: "info" | "warning" | "urgent";
+  facts: { label: string; value: string }[];
+  canSelfResolve: boolean;
+  requiresPhoto: boolean;
+  suggestedCategory: string;
+  suggestedPriority: string;
+  quickReplies: string[];
+  actions: RiderDiagnosticAction[];
+  snapshot: Record<string, unknown>;
+}
+
+export interface RiderSelfServeResult {
+  ok: boolean;
+  actionKey: string;
+  title: string;
+  message: string;
+  resolved: boolean;
+  data?: Record<string, unknown>;
 }
 
 export interface CreateTicketPayload {
@@ -109,6 +149,7 @@ export interface CreateTicketPayload {
   location?: TicketLocation | null;
   callbackRequested?: boolean;
   priority?: string;
+  diagnosticSnapshot?: Record<string, unknown>;
 }
 
 /** GET /api/rider/guidelines — Dynamic guidelines and SOP from Admin Settings */
@@ -241,4 +282,43 @@ export async function uploadSupportPhoto(
   return await apiPostJson<{ url: string; field: string }>("/api/help/upload", {
     image: base64Data,
   });
+}
+
+/** POST /api/help/quick-diagnose — Live Captain trip, COD & wallet check */
+export async function quickDiagnoseRiderIssue(params: {
+  issueType: string;
+  orderId?: string | null | undefined;
+  orderNumber?: string | null | undefined;
+}): Promise<RiderQuickDiagnoseResult> {
+  return await apiPostJson<RiderQuickDiagnoseResult>("/api/help/quick-diagnose", {
+    role: "rider",
+    issueType: params.issueType,
+    ...(params.orderId ? { orderId: params.orderId } : {}),
+    ...(params.orderNumber ? { orderNumber: params.orderNumber } : {}),
+  });
+}
+
+/** POST /api/help/self-serve — Timestamped unreachable checkpoint */
+export async function executeRiderSelfServe(params: {
+  actionKey: string;
+  orderId?: string | null | undefined;
+  reason?: string | undefined;
+}): Promise<RiderSelfServeResult> {
+  return await apiPostJson<RiderSelfServeResult>("/api/help/self-serve", {
+    role: "rider",
+    actionKey: params.actionKey,
+    ...(params.orderId ? { orderId: params.orderId } : {}),
+    ...(params.reason ? { reason: params.reason } : {}),
+  });
+}
+
+/** POST /api/help/tickets/{ticketId}/resolve — Mark resolved & save CSAT rating */
+export async function resolveCaptainSupportTicket(
+  ticketId: string,
+  payload: { rating?: number; feedback?: string; resolutionNote?: string },
+): Promise<SupportTicket> {
+  return await apiPostJson<SupportTicket>(
+    `/api/help/tickets/${encodeURIComponent(ticketId)}/resolve`,
+    payload,
+  );
 }

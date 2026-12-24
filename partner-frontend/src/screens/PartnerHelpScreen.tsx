@@ -1,22 +1,27 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import {
+  AlertCircle,
   ArrowLeft,
-  ArrowRight,
   Bike,
+  Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
-  HelpCircle,
-  LifeBuoy,
+  Clock,
+  Headphones,
+  Loader2,
   Mail,
   MessageSquare,
   Package,
   PhoneCall,
   Plus,
   RefreshCw,
+  Search,
   Send,
   ShieldCheck,
   Shirt,
+  Star,
   Store,
   Wallet,
   X,
@@ -25,13 +30,22 @@ import { toast } from "sonner";
 
 import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { useLanguage } from "../lib/i18n";
+import { subscribePartnerSupport } from "../lib/partner-socket";
 import { partnerRoutes } from "../navigation/partner-routes";
 import { usePartnerOrders } from "../context/PartnerOrdersContext";
 import {
   createPartnerTicket,
+  executePartnerSelfServe,
+  fetchPartnerTicketDetail,
   fetchPartnerTickets,
   ORDER_HELP_TOPICS,
+  quickDiagnosePartnerIssue,
+  replyPartnerTicket,
+  resolvePartnerTicket,
+  uploadPartnerSupportPhoto,
   type OrderHelpTopic,
+  type PartnerDiagnosticAction,
+  type PartnerQuickDiagnoseResult,
   type SupportTicket,
   type TicketCategory,
   type TicketPriority,
@@ -39,913 +53,1174 @@ import {
 
 const FAQ_ITEMS = [
   {
-    q: "How does the store payout settlement work?",
-    a: "All completed orders delivered to customers are aggregated and settled automatically in 7-day weekly automated cycles into your registered bank account via direct IMPS/NEFT bank transfer with itemized GST, commission, and statutory tax reconciliation.",
+    q: "How does store payout settlement work?",
+    a: "Completed delivered orders aggregate automatically into weekly 7-day settlement cycles directly to your verified bank account via IMPS/NEFT with full GST, TDS, and commission ledgers.",
   },
   {
-    q: "What should I do if a customer is unreachable during doorstep delivery?",
-    a: "The delivery captain must wait a mandatory 10 minutes at the customer's address and attempt at least 2 phone calls via the secure caller relay. If still unreachable, the captain returns the clean clothes safely to your store hub.",
+    q: "What if a customer is unreachable at delivery doorstep?",
+    a: "Captains wait at the location and attempt secure caller relay calls. Log an unreachable checkpoint in Order Help so your store SLA score remains protected before return.",
   },
   {
-    q: "How do I hand over packed clothes to the arriving Delivery Captain?",
-    a: "When garments are cleaned and packed, click 'Mark Ready' in your order details. When the Delivery Captain arrives at your store, ask them for their 4-digit Dispatch Code shown on their screen. Enter it in your console to verify custody transfer.",
+    q: "How do I hand over packed orders to the Delivery Captain?",
+    a: "Mark the order Ready when packed. Verify the Captain's 4-digit Dispatch Code in your Partner console before handing over the garment bag.",
   },
   {
-    q: "What if garments received in the bag do not match the customer's booking checklist?",
-    a: "Immediately pause washing for that bag. Go to the Order-Wise Help tab in this Help Centre, select the order, and choose 'Garment Count / Item Discrepancy'. Take a quick photo of the contents. Our merchant support team will mediate with the customer.",
+    q: "What if items inside a received bag mismatch the booking count?",
+    a: "Pause wash immediately. Select the order in Help & Support, tap Garment Count / Item Discrepancy, upload a clear bag photo, and start live chat for mediated protection.",
   },
   {
-    q: "Can I temporarily pause incoming orders during peak wash rush?",
-    a: "Yes. From your top navigation bar or Outlet info page, toggle your store status from 'Online' to 'Offline' or use the Capacity Pause feature. Existing orders in progress will remain active, but new customer bookings will pause until you turn online again.",
+    q: "How do I pause new incoming orders during peak wash hours?",
+    a: "Toggle your store switch from Online to Offline from the dashboard header. Existing orders stay active while new customer orders pause.",
   },
   {
-    q: "How do I request branded QuickPress packaging bags, garment covers, and tags?",
-    a: "Raise a support ticket under 'Store Operations & Packaging Supplies' or message our Partner Supplies desk via WhatsApp. Packaging bundles are dispatched to your store within 24 hours.",
+    q: "How do I order branded packaging bags and garment tags?",
+    a: "Tap Packaging Supplies under Store & Payout help to raise a fulfillment request; refills dispatch within 24 hours.",
   },
 ];
+
+const QUICK_FOLLOW_UPS = [
+  "Captain has not arrived at store yet",
+  "Order packed and ready at counter",
+  "Need payout calculation breakdown",
+];
+
+function getTicketStatusStyle(rawStatus?: string): { label: string; className: string } {
+  const s = String(rawStatus || "open").toLowerCase();
+  if (s === "resolved" || s === "closed") {
+    return {
+      label: "Resolved",
+      className: "border-[#A6F4C5] bg-[#ECFDF3] text-[#048A4C]",
+    };
+  }
+  if (s === "in-progress" || s === "in_review") {
+    return {
+      label: "In Review",
+      className: "border-amber-200 bg-amber-50 text-amber-800",
+    };
+  }
+  return {
+    label: "Open",
+    className: "border-[#DDE5ED] bg-[#F8F9FB] text-[#0C0C0C]",
+  };
+}
 
 export function PartnerHelpScreen() {
   const { t, formatLocaleDate } = useLanguage();
   const navigate = useNavigate();
-  const { orders } = usePartnerOrders();
+  const { orders, refresh } = usePartnerOrders();
 
-  const [activeTab, setActiveTab] = useState<"order_help" | "general_help" | "tickets" | "faqs">("order_help");
+  const [activeTab, setActiveTab] = useState<"order_help" | "store_help" | "tickets" | "faqs">("order_help");
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(false);
 
-  // Order-wise help state
+  // Active Chat Ticket View
+  const [activeChatTicket, setActiveChatTicket] = useState<SupportTicket | null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [replyPhoto, setReplyPhoto] = useState<string | null>(null);
+  const [sendingReply, setSendingReply] = useState(false);
+  const [resolvingTicket, setResolvingTicket] = useState(false);
+  const [showCsatBox, setShowCsatBox] = useState(false);
+  const [csatRating, setCsatRating] = useState(5);
+  const [csatNote, setCsatNote] = useState("");
+  const [zoomPhoto, setZoomPhoto] = useState<string | null>(null);
+  const chatBottomRef = useRef<HTMLDivElement | null>(null);
+  const replyFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Guided Zomato Order & Topic Diagnosis
   const [selectedOrderCode, setSelectedOrderCode] = useState<string>("");
+  const [selectedTopic, setSelectedTopic] = useState<OrderHelpTopic>(ORDER_HELP_TOPICS[0]!);
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnosis, setDiagnosis] = useState<PartnerQuickDiagnoseResult | null>(null);
+  const [executingSelfServe, setExecutingSelfServe] = useState<string | null>(null);
+  const [selfServeBanner, setSelfServeBanner] = useState<{ title: string; message: string } | null>(null);
 
-  // Support Ticket Modal state
-  const [showTicketModal, setShowTicketModal] = useState(false);
-  const [ticketCategory, setTicketCategory] = useState<TicketCategory>("order_issue");
-  const [ticketOrderCode, setTicketOrderCode] = useState("");
-  const [ticketSubject, setTicketSubject] = useState("");
-  const [ticketDescription, setTicketDescription] = useState("");
-  const [ticketPriority, setTicketPriority] = useState<TicketPriority>("normal");
-  const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
+  // Escalation composer
+  const [issueNote, setIssueNote] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [isCreatingChat, setIsCreatingChat] = useState(false);
+  const issueFileRef = useRef<HTMLInputElement | null>(null);
 
-  // Search filter
+  // FAQ search
   const [faqSearch, setFaqSearch] = useState("");
   const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
 
-  const loadTickets = async () => {
+  const loadTickets = useCallback(async () => {
     setLoadingTickets(true);
     try {
       const data = await fetchPartnerTickets();
       setTickets(data);
     } catch {
-      toast.error(t("Failed to fetch support tickets.", "Failed to fetch support tickets."));
+      toast.error(t("Failed to load support tickets.", "Failed to load support tickets."));
     } finally {
       setLoadingTickets(false);
     }
-  };
+  }, [t]);
 
   useEffect(() => {
-    loadTickets();
-  }, []);
+    void loadTickets();
+  }, [loadTickets]);
 
-  // Default to first order if available
+  // Select first active/recent order cleanly
   useEffect(() => {
-    const firstOrder = orders[0];
-    if (!selectedOrderCode && firstOrder) {
-      setSelectedOrderCode(firstOrder.code);
+    if (!selectedOrderCode && orders.length > 0 && orders[0]?.code) {
+      setSelectedOrderCode(orders[0].code);
     }
   }, [orders, selectedOrderCode]);
 
-  const selectedOrder = useMemo(() => {
-    return orders.find(
-      (o) =>
-        o.code?.toLowerCase() === selectedOrderCode.toLowerCase() ||
-        o.id?.toLowerCase() === selectedOrderCode.toLowerCase()
-    );
-  }, [orders, selectedOrderCode]);
-
-  const handleOpenTicketForOrder = (topic?: OrderHelpTopic) => {
-    setTicketCategory("order_issue");
-    setTicketOrderCode(selectedOrder ? selectedOrder.code : selectedOrderCode);
-    if (topic) {
-      setTicketSubject(`${t(topic.title, topic.title)} · ${t("Order #", "Order #")}${selectedOrder?.code || selectedOrderCode}`);
-      setTicketDescription(`${t("Issue regarding Order #", "Issue regarding Order #")}${selectedOrder?.code || selectedOrderCode}:\n${t(topic.shortDesc, topic.shortDesc)}\n\n${t("Details:", "Details:")}\n`);
-      setTicketPriority(topic.defaultPriority);
-    } else {
-      setTicketSubject(`${t("Order Query", "Order Query")} · ${t("Order #", "Order #")}${selectedOrder?.code || selectedOrderCode}`);
-      setTicketDescription("");
-      setTicketPriority("normal");
-    }
-    setShowTicketModal(true);
-  };
-
-  const handleCreateTicket = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ticketSubject.trim() || !ticketDescription.trim()) {
-      toast.error(t("Please fill in both the ticket subject and description.", "Please fill in both the ticket subject and description."));
-      return;
-    }
-    setIsSubmittingTicket(true);
-    try {
-      const categoryLabelMap: Record<TicketCategory, string> = {
-        order_issue: t("Order Issue", "Order Issue"),
-        payout_finance: t("Payout & Finance", "Payout & Finance"),
-        delivery_captain: t("Delivery Fleet", "Delivery Fleet"),
-        garment_damage: t("Garment & Quality", "Garment & Quality"),
-        store_operations: t("Store Operations", "Store Operations"),
-        other: t("General Help", "General Help"),
-      };
-
-      const newTicket = await createPartnerTicket({
-        category: ticketCategory,
-        categoryLabel: categoryLabelMap[ticketCategory],
-        ...(ticketOrderCode ? { orderCode: ticketOrderCode } : {}),
-        subject: ticketSubject,
-        description: ticketDescription,
-        priority: ticketPriority,
-      });
-
-      setTickets((prev) => [newTicket, ...prev]);
-      toast.success(
-        t(
-          "✓ Support Ticket #{id} created! Our Merchant Ops team will respond shortly.",
-          { id: newTicket.id },
-          "✓ Support Ticket #{id} created! Our Merchant Ops team will respond shortly."
-        )
-      );
-      setShowTicketModal(false);
-      setTicketSubject("");
-      setTicketDescription("");
-      setTicketOrderCode("");
-      setActiveTab("tickets");
-    } catch {
-      toast.error(t("Failed to create support ticket. Please try again.", "Failed to create support ticket. Please try again."));
-    } finally {
-      setIsSubmittingTicket(false);
-    }
-  };
-
-  const translatedFaqs = useMemo(
+  const selectedOrder = useMemo(
     () =>
-      FAQ_ITEMS.map((item) => ({
-        q: t(item.q, item.q),
-        a: t(item.a, item.a),
-      })),
-    [t]
+      orders.find(
+        (o) =>
+          o.code?.toLowerCase() === selectedOrderCode.toLowerCase() ||
+          o.id?.toLowerCase() === selectedOrderCode.toLowerCase(),
+      ) || null,
+    [orders, selectedOrderCode],
   );
 
-  const filteredFaqs = useMemo(() => {
-    if (!faqSearch.trim()) return translatedFaqs;
-    const q = faqSearch.toLowerCase();
-    return translatedFaqs.filter((item) => item.q.toLowerCase().includes(q) || item.a.toLowerCase().includes(q));
-  }, [faqSearch, translatedFaqs]);
+  // Live Diagnosis trigger
+  const runDiagnose = useCallback(
+    async (topic: OrderHelpTopic, ordCode?: string, ordId?: string) => {
+      setDiagnosing(true);
+      setSelfServeBanner(null);
+      try {
+        const res = await quickDiagnosePartnerIssue({
+          issueType: topic.issueKey,
+          orderId: ordId || ordCode || undefined,
+          orderNumber: ordCode || undefined,
+        });
+        setDiagnosis(res);
+      } catch {
+        setDiagnosis(null);
+      } finally {
+        setDiagnosing(false);
+      }
+    },
+    [],
+  );
 
+  useEffect(() => {
+    if (activeTab === "order_help") {
+      void runDiagnose(selectedTopic, selectedOrder?.code || selectedOrderCode, selectedOrder?.id);
+    }
+  }, [activeTab, selectedTopic, selectedOrder?.code, selectedOrder?.id, selectedOrderCode, runDiagnose]);
+
+  // Real-time Socket.IO listener for incoming admin messages & ticket updates
+  useEffect(() => {
+    const unsub = subscribePartnerSupport((ev) => {
+      if (activeChatTicket?.id && (!ev?.ticketId || ev.ticketId === activeChatTicket.id)) {
+        fetchPartnerTicketDetail(activeChatTicket.id)
+          .then((fresh) => setActiveChatTicket(fresh))
+          .catch(() => {});
+      }
+      void loadTickets();
+    });
+    return unsub;
+  }, [activeChatTicket?.id, loadTickets]);
+
+  // Light polling fallback only while viewing open chat
+  useEffect(() => {
+    if (!activeChatTicket?.id) return;
+    const id = activeChatTicket.id;
+    const timer = window.setInterval(() => {
+      fetchPartnerTicketDetail(id)
+        .then((fresh) => setActiveChatTicket((curr) => (curr?.id === id ? fresh : curr)))
+        .catch(() => {});
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [activeChatTicket?.id]);
+
+  useEffect(() => {
+    if (activeChatTicket?.id) {
+      chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [activeChatTicket?.id, activeChatTicket?.replies?.length]);
+
+  const handlePhotoUploadSelection = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: "issue" | "reply",
+  ) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    Array.from(files).forEach((file) => {
+      if (!file.type.startsWith("image/")) {
+        toast.error("Please choose an image file.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          const val = reader.result;
+          if (target === "reply") {
+            setReplyPhoto(val);
+          } else {
+            setPhotos((prev) => [...prev, val].slice(0, 3));
+          }
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+    e.target.value = "";
+  };
+
+  const handleSelfServeAction = async (act: PartnerDiagnosticAction) => {
+    if (act.kind === "self_serve" && act.actionKey) {
+      setExecutingSelfServe(act.actionKey);
+      try {
+        const res = await executePartnerSelfServe({
+          actionKey: act.actionKey,
+          orderId: selectedOrder?.id || selectedOrder?.code || selectedOrderCode || null,
+          ...(issueNote.trim() ? { reason: issueNote.trim() } : {}),
+        });
+        setSelfServeBanner({ title: res.title, message: res.message });
+        toast.success(res.title);
+        void refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not complete action.");
+      } finally {
+        setExecutingSelfServe(null);
+      }
+      return;
+    }
+    if (act.kind === "photo_claim" && photos.length === 0) {
+      issueFileRef.current?.click();
+      return;
+    }
+    void handleStartLiveChat();
+  };
+
+  const handleStartLiveChat = async (override?: {
+    category?: TicketCategory;
+    categoryLabel?: string;
+    subject?: string;
+    description?: string;
+    priority?: TicketPriority;
+  }) => {
+    const requiresPhoto = Boolean(selectedTopic.requiresPhoto || diagnosis?.requiresPhoto);
+    if (!override && requiresPhoto && photos.length === 0) {
+      toast.error(t("Attach at least 1 garment/bag photo to protect your store.", "Attach at least 1 garment/bag photo to protect your store."));
+      return;
+    }
+
+    setIsCreatingChat(true);
+    try {
+      const uploadedPhotos: string[] = [];
+      for (const p of photos) {
+        try {
+          uploadedPhotos.push(await uploadPartnerSupportPhoto(p));
+        } catch {
+          uploadedPhotos.push(p);
+        }
+      }
+
+      const orderRef = selectedOrder?.code || selectedOrderCode;
+      const subject =
+        override?.subject ||
+        `${selectedTopic.title}${orderRef ? ` · #${orderRef}` : ""}`;
+      const description =
+        override?.description ||
+        issueNote.trim() ||
+        `${selectedTopic.shortDesc}${orderRef ? ` (Order #${orderRef})` : ""}`;
+
+      const created = await createPartnerTicket({
+        category: override?.category || selectedTopic.category,
+        categoryLabel: override?.categoryLabel || selectedTopic.title,
+        ...(orderRef ? { orderCode: orderRef } : {}),
+        ...(selectedOrder?.id ? { orderId: selectedOrder.id } : {}),
+        subject,
+        description,
+        priority: override?.priority || selectedTopic.defaultPriority,
+        ...(uploadedPhotos[0] ? { attachmentUrl: uploadedPhotos[0] } : {}),
+        ...(uploadedPhotos.length ? { photos: uploadedPhotos } : {}),
+        ...(diagnosis?.snapshot ? { diagnosticSnapshot: diagnosis.snapshot } : {}),
+      });
+
+      setTickets((prev) => [created, ...prev.filter((x) => x.id !== created.id)]);
+      setIssueNote("");
+      setPhotos([]);
+      setActiveChatTicket(created);
+      toast.success(`Live chat #${created.ticketNumber || created.id} started`);
+    } catch {
+      toast.error(t("Unable to start live chat right now.", "Unable to start live chat right now."));
+    } finally {
+      setIsCreatingChat(false);
+    }
+  };
+
+  const handleSendReply = async (quickText?: string) => {
+    const body = (quickText ?? replyText).trim() || (replyPhoto ? "Shared counter photo" : "");
+    if (!activeChatTicket || (!body && !replyPhoto)) return;
+
+    const pendingId = `pending-${Date.now()}`;
+    const pendingMsg = {
+      id: pendingId,
+      author: "Store Partner",
+      role: "Partner",
+      body,
+      attachmentUrl: replyPhoto,
+      photos: replyPhoto ? [replyPhoto] : [],
+      at: new Date().toISOString(),
+    };
+    const prevPhoto = replyPhoto;
+    setActiveChatTicket((curr) =>
+      curr ? { ...curr, replies: [...(curr.replies || []), pendingMsg] } : curr,
+    );
+    if (!quickText) setReplyText("");
+    setReplyPhoto(null);
+    setSendingReply(true);
+
+    try {
+      let uploadedUrl: string | undefined;
+      if (prevPhoto) {
+        try {
+          uploadedUrl = await uploadPartnerSupportPhoto(prevPhoto);
+        } catch {
+          uploadedUrl = prevPhoto;
+        }
+      }
+      await replyPartnerTicket(activeChatTicket.id, {
+        body,
+        ...(uploadedUrl ? { attachmentUrl: uploadedUrl, photos: [uploadedUrl] } : {}),
+      });
+      const fresh = await fetchPartnerTicketDetail(activeChatTicket.id);
+      setActiveChatTicket(fresh);
+      void loadTickets();
+    } catch {
+      setActiveChatTicket((curr) =>
+        curr ? { ...curr, replies: (curr.replies || []).filter((r) => (r.id || r._id) !== pendingId) } : curr,
+      );
+      toast.error("Failed to send reply");
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const handleResolveChat = async () => {
+    if (!activeChatTicket) return;
+    setResolvingTicket(true);
+    try {
+      const updated = await resolvePartnerTicket(activeChatTicket.id, {
+        rating: csatRating,
+        feedback: csatNote,
+      });
+      setActiveChatTicket(updated);
+      setShowCsatBox(false);
+      void loadTickets();
+      toast.success("Marked resolved. Thank you!");
+    } catch {
+      toast.error("Could not mark ticket resolved");
+    } finally {
+      setResolvingTicket(false);
+    }
+  };
+
+  const openTicketConversation = async (tkt: SupportTicket) => {
+    setActiveChatTicket(tkt);
+    setShowCsatBox(false);
+    try {
+      const fresh = await fetchPartnerTicketDetail(tkt.id);
+      setActiveChatTicket(fresh);
+    } catch {
+      // Keep summary card open if offline
+    }
+  };
+
+  const filteredFaqs = useMemo(() => {
+    const items = FAQ_ITEMS.map((item) => ({ q: t(item.q, item.q), a: t(item.a, item.a) }));
+    if (!faqSearch.trim()) return items;
+    const q = faqSearch.toLowerCase();
+    return items.filter((i) => i.q.toLowerCase().includes(q) || i.a.toLowerCase().includes(q));
+  }, [faqSearch, t]);
+
+  const activeOpenTicket = useMemo(
+    () =>
+      tickets.find((tkt) => {
+        const st = String(tkt.status || "").toLowerCase();
+        return st !== "resolved" && st !== "closed";
+      }),
+    [tickets],
+  );
+
+  // =========================================================================
+  // REAL-TIME CONVERSATION SCREEN (Zomato Merchant Chat Style)
+  // =========================================================================
+  if (activeChatTicket) {
+    const badge = getTicketStatusStyle(activeChatTicket.status);
+    const isResolved =
+      String(activeChatTicket.status || "").toLowerCase() === "resolved" ||
+      String(activeChatTicket.status || "").toLowerCase() === "closed";
+    const replies = activeChatTicket.replies || [];
+
+    return (
+      <PartnerLayout activeTab="profile" title="Support Chat" subtitle={`#${activeChatTicket.ticketNumber || activeChatTicket.id}`}>
+        <div className="flex h-[calc(100dvh-56px)] md:h-[calc(100vh-56px)] flex-col bg-[#F8F9FB] text-[#0C0C0C]">
+          <header className="flex items-center justify-between gap-3 border-b border-[#E4E7EC] bg-white px-4 py-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setActiveChatTicket(null)}
+                className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] text-[#0C0C0C] hover:bg-[#F1F4F7] cursor-pointer"
+                aria-label="Back to help desk"
+              >
+                <ArrowLeft className="size-4" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold font-mono text-[#0C0C0C]">
+                    #{activeChatTicket.ticketNumber || activeChatTicket.id}
+                  </span>
+                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${badge.className}`}>
+                    {badge.label}
+                  </span>
+                </div>
+                <p className="truncate text-[11px] text-[#667085]">{activeChatTicket.subject}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {!isResolved ? (
+                <button
+                  type="button"
+                  onClick={() => setShowCsatBox((v) => !v)}
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-[#DDE5ED] bg-[#ECFDF3] px-3 text-[11px] font-bold text-[#048A4C] hover:bg-[#D1FADF] cursor-pointer"
+                >
+                  <CheckCircle2 className="size-3.5" />
+                  <span>Resolve</span>
+                </button>
+              ) : null}
+              <a
+                href="tel:+919258730561"
+                className="flex size-9 items-center justify-center rounded-full border border-[#DDE5ED] bg-[#ECFDF3] text-[#048A4C]"
+                aria-label="Call Partner Support"
+              >
+                <Headphones className="size-4" />
+              </a>
+            </div>
+          </header>
+
+          {showCsatBox && !isResolved ? (
+            <div className="border-b border-[#A6F4C5] bg-[#ECFDF3] p-3.5 shrink-0 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-[#065F46]">Rate Partner Ops &amp; mark resolved</p>
+                <button type="button" onClick={() => setShowCsatBox(false)} className="text-[#065F46] cursor-pointer">
+                  <X className="size-4" />
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setCsatRating(star)}
+                    className={`flex size-8 items-center justify-center rounded-lg border cursor-pointer ${
+                      star <= csatRating
+                        ? "border-[#05AC5F] bg-[#05AC5F] text-white"
+                        : "border-[#DDE5ED] bg-white text-[#98A2B3]"
+                    }`}
+                  >
+                    <Star className="size-4 fill-current" />
+                  </button>
+                ))}
+                <span className="ml-1 text-xs font-semibold text-[#065F46]">{csatRating}/5</span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={csatNote}
+                  onChange={(e) => setCsatNote(e.target.value)}
+                  placeholder="Optional resolution note..."
+                  className="h-9 flex-1 rounded-xl border border-[#A6F4C5] bg-white px-3 text-xs outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={resolvingTicket}
+                  onClick={() => void handleResolveChat()}
+                  className="h-9 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-3.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                >
+                  {resolvingTicket ? "Saving..." : "Confirm Resolved"}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {activeChatTicket.orderCode ? (
+              <div className="mx-auto max-w-2xl rounded-xl border border-[#E4E7EC] bg-white px-3.5 py-2 flex items-center justify-between text-xs">
+                <span className="font-semibold text-[#475467]">Linked Order</span>
+                <span className="font-bold font-mono text-[#0C0C0C]">#{activeChatTicket.orderCode}</span>
+              </div>
+            ) : null}
+
+            {replies.length === 0 ? (
+              <div className="mx-auto max-w-md rounded-2xl border border-[#E4E7EC] bg-white p-4 text-center text-xs text-[#475467]">
+                <p className="font-bold text-[#0C0C0C]">{activeChatTicket.description}</p>
+                {activeChatTicket.supportReply ? (
+                  <p className="mt-2 border-t border-[#F1F4F7] pt-2 text-[#048A4C]">{activeChatTicket.supportReply}</p>
+                ) : null}
+              </div>
+            ) : (
+              replies.map((msg, idx) => {
+                const roleLower = String(msg.role || "").toLowerCase();
+                const isPartner = roleLower === "partner";
+                const isSys = roleLower === "system" || msg.author === "QuickPress Support";
+                const msgPhotos = msg.photos || (msg.attachmentUrl ? [msg.attachmentUrl] : []);
+
+                if (isSys && isResolved && String(msg.body || "").includes("Marked resolved")) {
+                  return (
+                    <div key={msg.id || msg._id || idx} className="flex justify-center">
+                      <span className="rounded-full border border-[#A6F4C5] bg-[#ECFDF3] px-3 py-1 text-[11px] font-semibold text-[#065F46]">
+                        {msg.body}
+                      </span>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={msg.id || msg._id || idx}
+                    className={`flex ${isPartner ? "justify-end" : "justify-start"}`}
+                  >
+                    <div
+                      className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs ${
+                        isPartner
+                          ? "rounded-br-xs bg-[#05AC5F] text-white"
+                          : "rounded-bl-xs border border-[#E4E7EC] bg-white text-[#0C0C0C]"
+                      }`}
+                    >
+                      {!isPartner ? (
+                        <p className="mb-0.5 text-[10px] font-bold text-[#048A4C]">
+                          {msg.author || "Partner Ops"}
+                        </p>
+                      ) : null}
+
+                      {msgPhotos.length > 0 ? (
+                        <div className="mb-2 flex flex-wrap gap-1.5">
+                          {msgPhotos.map((src, pIdx) => (
+                            <button
+                              key={pIdx}
+                              type="button"
+                              onClick={() => setZoomPhoto(src)}
+                              className="size-20 overflow-hidden rounded-xl border border-black/10 cursor-pointer"
+                            >
+                              <img src={src} alt="Store proof" className="size-full object-cover" />
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      <p className="leading-relaxed whitespace-pre-wrap">{msg.body}</p>
+                      <p className={`mt-1 text-right text-[9px] ${isPartner ? "text-white/80" : "text-[#98A2B3]"}`}>
+                        {msg.at
+                          ? new Date(msg.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+            <div ref={chatBottomRef} />
+          </div>
+
+          {!isResolved ? (
+            <div className="border-t border-[#E4E7EC] bg-white px-4 pt-2 pb-1 overflow-x-auto no-scrollbar shrink-0">
+              <div className="flex gap-1.5">
+                {QUICK_FOLLOW_UPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    disabled={sendingReply}
+                    onClick={() => void handleSendReply(chip)}
+                    className="shrink-0 rounded-full border border-[#DDE5ED] bg-[#F8F9FB] px-3 py-1 text-[11px] font-semibold text-[#344054] hover:border-[#05AC5F] cursor-pointer"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="border-t border-[#A6F4C5] bg-[#ECFDF3] px-4 py-2 text-center text-xs font-semibold text-[#065F46] shrink-0">
+              Resolved{activeChatTicket.csatRating ? ` · Rated ${activeChatTicket.csatRating}/5 ★` : ""}
+            </div>
+          )}
+
+          {replyPhoto ? (
+            <div className="flex items-center gap-2 border-t border-[#E4E7EC] bg-white px-4 py-2 shrink-0">
+              <div className="relative size-12 overflow-hidden rounded-xl border border-[#E4E7EC]">
+                <img src={replyPhoto} alt="Reply preview" className="size-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setReplyPhoto(null)}
+                  className="absolute right-0.5 top-0.5 rounded-full bg-zinc-900/80 p-0.5 text-white cursor-pointer"
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+              <span className="text-[11px] text-[#667085]">Photo ready to send</span>
+            </div>
+          ) : null}
+
+          <footer className="border-t border-[#E4E7EC] bg-white p-3 shrink-0">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSendReply();
+              }}
+              className="mx-auto flex max-w-3xl items-center gap-2"
+            >
+              <input
+                type="file"
+                ref={replyFileInputRef}
+                onChange={(e) => handlePhotoUploadSelection(e, "reply")}
+                accept="image/*"
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={isResolved}
+                onClick={() => replyFileInputRef.current?.click()}
+                className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] text-[#475467] hover:bg-[#F1F4F7] disabled:opacity-40 cursor-pointer"
+              >
+                <Camera className="size-4" />
+              </button>
+              <input
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+                disabled={sendingReply || isResolved}
+                placeholder={isResolved ? "Conversation closed" : "Reply to Partner Ops..."}
+                className="h-10 flex-1 rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] px-3.5 text-xs text-[#0C0C0C] outline-none focus:border-[#05AC5F] focus:bg-white disabled:opacity-50"
+              />
+              <button
+                type="submit"
+                disabled={isResolved || sendingReply || (!replyText.trim() && !replyPhoto)}
+                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white disabled:opacity-40 cursor-pointer"
+              >
+                {sendingReply ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              </button>
+            </form>
+          </footer>
+
+          {zoomPhoto ? (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+              onClick={() => setZoomPhoto(null)}
+            >
+              <img src={zoomPhoto} alt="Enlarged proof" className="max-h-[85vh] max-w-full rounded-2xl object-contain" />
+            </div>
+          ) : null}
+        </div>
+      </PartnerLayout>
+    );
+  }
+
+  // =========================================================================
+  // MAIN PARTNER HELP HUB (Clean Zomato Daylight Emerald UI)
+  // =========================================================================
   return (
     <PartnerLayout
       activeTab="profile"
       title={t("Help & Support", "Help & Support")}
-      subtitle={t("24/7 Partner Desk, Order Issues & Tickets", "24/7 Partner Desk, Order Issues & Tickets")}
+      subtitle={t("Merchant Desk, Live Order Help & Payouts", "Merchant Desk, Live Order Help & Payouts")}
     >
-      <div className="min-h-full bg-[#F6F7F9] pb-28 text-zinc-950">
-        {/* Clean Sticky Unified Header */}
-        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
+      <div className="min-h-full bg-[#F8F9FB] pb-28 text-[#0C0C0C]">
+        <header className="sticky top-0 md:top-14 z-30 border-b border-[#E4E7EC] bg-white">
           <div className="app-header-safe mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 pb-3 md:px-6 md:pt-3.5">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => navigate({ to: partnerRoutes.profile })}
                 aria-label="Back to Profile"
-                className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-[#F6F7F9] text-zinc-800 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
+                className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] text-[#0C0C0C] hover:bg-[#F1F4F7] cursor-pointer"
               >
                 <ArrowLeft className="size-4" />
               </button>
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h1 className="truncate text-base font-extrabold tracking-tight text-zinc-950">
-                    {t("Help & Support", "Help & Support")}
-                  </h1>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                    <span className="size-1.5 rounded-full bg-emerald-500" />
-                    24/7 Live
-                  </span>
-                </div>
+                <h1 className="truncate text-base font-bold tracking-tight text-[#0C0C0C]">
+                  {t("Partner Help Centre", "Partner Help Centre")}
+                </h1>
+                <p className="text-[11px] font-medium text-[#667085]">
+                  Avg response time under 2 minutes
+                </p>
               </div>
             </div>
 
             <button
               type="button"
               onClick={() => {
-                setTicketCategory("other");
-                setTicketOrderCode("");
-                setTicketSubject("");
-                setTicketDescription("");
-                setShowTicketModal(true);
+                setSelectedTopic(ORDER_HELP_TOPICS[0]!);
+                setActiveTab("order_help");
               }}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3.5 py-2 text-xs font-bold text-white shadow-sm active:scale-95 transition-all cursor-pointer"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
             >
               <Plus className="size-3.5" />
-              <span>{t("New Ticket", "New Ticket")}</span>
+              <span>{t("Get Help", "Get Help")}</span>
             </button>
           </div>
         </header>
 
         <div className="mx-auto max-w-4xl space-y-4 px-4 pt-4 md:px-6">
-          {/* Contact Strip (Clean Bento Cards) */}
+          {/* Active Open Ticket Banner */}
+          {activeOpenTicket ? (
+            <button
+              type="button"
+              onClick={() => void openTicketConversation(activeOpenTicket)}
+              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#A6F4C5] bg-[#ECFDF3] p-3.5 text-left transition-colors hover:bg-[#D1FADF]/60 cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#05AC5F] text-white">
+                  <MessageSquare className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#048A4C]">
+                    Active Chat · #{activeOpenTicket.ticketNumber || activeOpenTicket.id}
+                  </p>
+                  <p className="truncate text-xs font-bold text-[#0C0C0C]">
+                    {activeOpenTicket.subject}
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-xl bg-[#05AC5F] px-3 py-1.5 text-[11px] font-bold text-white">
+                Resume
+              </span>
+            </button>
+          ) : null}
+
+          {/* Contact Bento */}
           <div className="grid grid-cols-3 gap-2.5">
             <a
               href="tel:+919258730561"
-              className="rounded-[18px] border border-zinc-200/90 bg-white px-3 py-3 text-center transition-all hover:border-[#0055FF]/40 active:scale-[0.98]"
+              className="rounded-2xl border border-[#E4E7EC] bg-white px-3 py-3 text-center transition-colors hover:border-[#05AC5F]"
             >
-              <span className="mx-auto mb-1.5 flex size-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <span className="mx-auto mb-1.5 flex size-8 items-center justify-center rounded-xl border border-[#DDE5ED] bg-[#ECFDF3] text-[#05AC5F]">
                 <PhoneCall className="size-4" />
               </span>
-              <p className="text-xs font-extrabold text-zinc-950">{t("Call 24/7", "Call 24/7")}</p>
-              <p className="mt-0.5 truncate text-[10.5px] font-semibold text-emerald-700 tabular-nums">
+              <p className="text-xs font-bold text-[#0C0C0C]">Call 24/7</p>
+              <p className="mt-0.5 truncate text-[10.5px] font-medium text-[#048A4C] tabular-nums">
                 +91 92587 30561
               </p>
             </a>
 
             <a
-              href="https://wa.me/919258730561?text=Hi%20QuickPress%20Support,%20I%20need%20help%20with%20my%20partner%20store."
+              href="https://wa.me/919258730561?text=Hi%20QuickPress%20Partner%20Support"
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-[18px] border border-zinc-200/90 bg-white px-3 py-3 text-center transition-all hover:border-[#0055FF]/40 active:scale-[0.98]"
+              className="rounded-2xl border border-[#E4E7EC] bg-white px-3 py-3 text-center transition-colors hover:border-[#05AC5F]"
             >
-              <span className="mx-auto mb-1.5 flex size-8 items-center justify-center rounded-xl bg-[#0055FF]/10 text-[#0055FF]">
+              <span className="mx-auto mb-1.5 flex size-8 items-center justify-center rounded-xl border border-[#DDE5ED] bg-[#ECFDF3] text-[#05AC5F]">
                 <MessageSquare className="size-4" />
               </span>
-              <p className="text-xs font-extrabold text-zinc-950">{t("WhatsApp", "WhatsApp")}</p>
-              <p className="mt-0.5 truncate text-[10.5px] font-semibold text-zinc-500">
-                {t("Merchant Ops", "Merchant Ops")}
-              </p>
+              <p className="text-xs font-bold text-[#0C0C0C]">WhatsApp</p>
+              <p className="mt-0.5 truncate text-[10.5px] font-medium text-[#667085]">Merchant Ops</p>
             </a>
 
             <a
-              href="mailto:official.quickpress@gmail.com?subject=Partner%20Support%20Request"
-              className="rounded-[18px] border border-zinc-200/90 bg-white px-3 py-3 text-center transition-all hover:border-[#0055FF]/40 active:scale-[0.98]"
+              href="mailto:official.quickpress@gmail.com?subject=Partner%20Support"
+              className="rounded-2xl border border-[#E4E7EC] bg-white px-3 py-3 text-center transition-colors hover:border-[#05AC5F]"
             >
-              <span className="mx-auto mb-1.5 flex size-8 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
+              <span className="mx-auto mb-1.5 flex size-8 items-center justify-center rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] text-[#475467]">
                 <Mail className="size-4" />
               </span>
-              <p className="text-xs font-extrabold text-zinc-950">{t("Email Desk", "Email Desk")}</p>
-              <p className="mt-0.5 truncate text-[10.5px] font-semibold text-zinc-500">
-                official.quickpress
-              </p>
+              <p className="text-xs font-bold text-[#0C0C0C]">Email Desk</p>
+              <p className="mt-0.5 truncate text-[10.5px] font-medium text-[#667085]">official.quickpress</p>
             </a>
           </div>
 
-          {/* Segmented Pill Tab Bar */}
-          <div className="flex flex-nowrap items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white p-1 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setActiveTab("order_help")}
-              className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs transition-all cursor-pointer ${
-                activeTab === "order_help"
-                  ? "bg-[#0055FF] text-white font-bold shadow-sm"
-                  : "text-zinc-600 font-semibold hover:text-zinc-950"
-              }`}
-            >
-              <Package className="size-3.5 shrink-0" />
-              <span>{t("Order Issues", "Order Issues")}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("general_help")}
-              className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs transition-all cursor-pointer ${
-                activeTab === "general_help"
-                  ? "bg-[#0055FF] text-white font-bold shadow-sm"
-                  : "text-zinc-600 font-semibold hover:text-zinc-950"
-              }`}
-            >
-              <Store className="size-3.5 shrink-0" />
-              <span>{t("Guides", "Guides")}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("tickets")}
-              className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs transition-all cursor-pointer ${
-                activeTab === "tickets"
-                  ? "bg-[#0055FF] text-white font-bold shadow-sm"
-                  : "text-zinc-600 font-semibold hover:text-zinc-950"
-              }`}
-            >
-              <LifeBuoy className="size-3.5 shrink-0" />
-              <span className="tabular-nums">
-                {t("Tickets", "Tickets")} ({tickets.length})
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("faqs")}
-              className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs transition-all cursor-pointer ${
-                activeTab === "faqs"
-                  ? "bg-[#0055FF] text-white font-bold shadow-sm"
-                  : "text-zinc-600 font-semibold hover:text-zinc-950"
-              }`}
-            >
-              <HelpCircle className="size-3.5 shrink-0" />
-              <span>{t("FAQs", "FAQs")}</span>
-            </button>
+          {/* Segmented Tabs */}
+          <div className="flex items-center gap-1 rounded-2xl border border-[#E4E7EC] bg-white p-1 overflow-x-auto no-scrollbar">
+            {[
+              { id: "order_help", label: "Order Help", icon: Package },
+              { id: "store_help", label: "Store & Payout", icon: Store },
+              { id: "tickets", label: `Chats (${tickets.length})`, icon: MessageSquare },
+              { id: "faqs", label: "FAQs", icon: Clock },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id as typeof activeTab)}
+                  className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs transition-colors cursor-pointer ${
+                    active
+                      ? "bg-[#05AC5F] text-white font-bold"
+                      : "text-[#475467] font-semibold hover:text-[#0C0C0C]"
+                  }`}
+                >
+                  <Icon className="size-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* ========================================================================= */}
-          {/* TAB 1: ORDER-WISE HELP                                                    */}
-          {/* ========================================================================= */}
-          {activeTab === "order_help" && (
+          {/* TAB 1: Zomato Order-First Live Diagnosis + Instant Chat */}
+          {activeTab === "order_help" ? (
             <div className="space-y-4">
-              {/* Order Selector Sheet */}
-              <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
-                    {t("Select Order", "Select Order")}
-                  </h2>
-                  {selectedOrder && (
-                    <Link
-                      to={partnerRoutes.orderDetails}
-                      params={{ orderId: selectedOrder.id }}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#0055FF] hover:underline"
-                    >
-                      <span>{t("Order Details", "Order Details")}</span>
-                      <ArrowRight className="size-3.5" />
-                    </Link>
-                  )}
+              {/* Order Selector */}
+              <section className="rounded-2xl border border-[#E4E7EC] bg-white p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#667085]">
+                    1. Select Order
+                  </p>
+                  <span className="text-[11px] font-medium text-[#667085]">
+                    {orders.length} order(s) loaded
+                  </span>
                 </div>
+                <select
+                  value={selectedOrderCode}
+                  onChange={(e) => setSelectedOrderCode(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] px-3 text-xs font-semibold text-[#0C0C0C] outline-none focus:border-[#05AC5F]"
+                >
+                  <option value="">General Store / Non-order Issue</option>
+                  {orders.slice(0, 15).map((ord) => (
+                    <option key={ord.id} value={ord.code}>
+                      #{ord.code} · {ord.customerName} · ₹{ord.amount ?? ord.total ?? 0} · {ord.stage}
+                    </option>
+                  ))}
+                </select>
+              </section>
 
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-                  {orders.length === 0 ? (
-                    <span className="text-xs text-zinc-400">
-                      {t("No active orders found", "No active orders found")}
-                    </span>
-                  ) : (
-                    orders.slice(0, 12).map((o) => (
+              {/* Topic Grid */}
+              <section className="space-y-2">
+                <p className="px-1 text-xs font-bold uppercase tracking-wider text-[#667085]">
+                  2. Choose Issue Type
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {ORDER_HELP_TOPICS.map((topic) => {
+                    const active = selectedTopic.id === topic.id;
+                    return (
                       <button
-                        key={o.id}
+                        key={topic.id}
                         type="button"
-                        onClick={() => setSelectedOrderCode(o.code)}
-                        className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold border transition-all cursor-pointer tabular-nums ${
-                          selectedOrderCode === o.code
-                            ? "border-[#0055FF] bg-[#0055FF] text-white shadow-xs"
-                            : "border-zinc-200 bg-[#F6F7F9] text-zinc-700 hover:bg-zinc-100"
+                        onClick={() => setSelectedTopic(topic)}
+                        className={`rounded-2xl border p-3.5 text-left transition-colors cursor-pointer ${
+                          active
+                            ? "border-2 border-[#05AC5F] bg-[#ECFDF3]/40"
+                            : "border-[#E4E7EC] bg-white hover:border-[#CBD5E1]"
                         }`}
                       >
-                        #{o.code}
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-[#0C0C0C]">{topic.title}</p>
+                          {topic.requiresPhoto ? (
+                            <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              Photo Proof
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 text-[11px] leading-relaxed text-[#475467]">
+                          {topic.shortDesc}
+                        </p>
                       </button>
-                    ))
-                  )}
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Live Diagnosis & Self-Serve Card */}
+              {selfServeBanner ? (
+                <section className="rounded-2xl border border-[#A6F4C5] bg-[#ECFDF3] p-4 space-y-1.5">
+                  <div className="flex items-center gap-2 text-[#048A4C]">
+                    <CheckCircle2 className="size-4.5" />
+                    <p className="text-xs font-bold">{selfServeBanner.title}</p>
+                  </div>
+                  <p className="text-xs text-[#065F46]">{selfServeBanner.message}</p>
+                </section>
+              ) : diagnosing ? (
+                <section className="rounded-2xl border border-[#E4E7EC] bg-white p-4 flex items-center gap-3">
+                  <Loader2 className="size-4.5 animate-spin text-[#05AC5F]" />
+                  <div>
+                    <p className="text-xs font-bold text-[#0C0C0C]">Checking dispatch &amp; store ledger...</p>
+                    <p className="text-[11px] text-[#667085]">Inspecting active riders, OTP logs, and wallet status</p>
+                  </div>
+                </section>
+              ) : diagnosis ? (
+                <section className="rounded-2xl border border-[#E4E7EC] bg-white p-4 space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-[#DDE5ED] bg-[#ECFDF3] text-[#05AC5F]">
+                      <AlertCircle className="size-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[#0C0C0C]">{diagnosis.headline}</p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#475467]">
+                        {diagnosis.summary}
+                      </p>
+                    </div>
+                  </div>
+
+                  {diagnosis.facts.length > 0 ? (
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] p-2.5">
+                      {diagnosis.facts.map((f, i) => (
+                        <div key={i}>
+                          <p className="text-[10px] text-[#667085]">{f.label}</p>
+                          <p className="truncate text-[11px] font-bold text-[#0C0C0C]">{f.value}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {diagnosis.actions.some((a) => a.kind === "self_serve") ? (
+                    <div className="flex flex-wrap gap-2">
+                      {diagnosis.actions
+                        .filter((a) => a.kind === "self_serve")
+                        .map((act) => (
+                          <button
+                            key={act.id}
+                            type="button"
+                            disabled={Boolean(executingSelfServe)}
+                            onClick={() => void handleSelfServeAction(act)}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DDE5ED] bg-[#ECFDF3] hover:bg-[#D1FADF] px-3.5 text-xs font-bold text-[#048A4C] cursor-pointer disabled:opacity-50"
+                          >
+                            {executingSelfServe === act.actionKey ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <RefreshCw className="size-3.5" />
+                            )}
+                            <span>{act.label}</span>
+                          </button>
+                        ))}
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+
+              {/* Photo Proof & Instant Chat Start */}
+              <section className="rounded-2xl border border-[#E4E7EC] bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-[#0C0C0C]">
+                    3.{" "}
+                    {selectedTopic.requiresPhoto || diagnosis?.requiresPhoto
+                      ? "Counter / Bag Photo Proof (Required)"
+                      : "Attach Photo & Note (Optional)"}
+                  </p>
+                  {selectedTopic.requiresPhoto || diagnosis?.requiresPhoto ? (
+                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                      Required
+                    </span>
+                  ) : null}
                 </div>
 
-                {selectedOrder ? (
-                  <div className="rounded-2xl border border-[#dbe4ff] bg-gradient-to-br from-[#f4f7ff] to-white p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#0055FF] text-white">
-                        <Package className="size-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-extrabold text-zinc-950 tabular-nums">
-                            #{selectedOrder.code}
-                          </span>
-                          <span className="rounded-full bg-white border border-zinc-200 px-2 py-0.5 text-[10px] font-bold text-zinc-700 capitalize">
-                            {selectedOrder.stage}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-[11.5px] font-medium text-zinc-600 tabular-nums">
-                          {selectedOrder.customerName} · ₹{selectedOrder.amount}
-                          {selectedOrder.services?.length ? ` · ${selectedOrder.services.join(", ")}` : ""}
-                        </p>
-                      </div>
-                    </div>
+                <input
+                  type="file"
+                  ref={issueFileRef}
+                  onChange={(e) => handlePhotoUploadSelection(e, "issue")}
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                />
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      {selectedOrder.customerPhone && (
-                        <a
-                          href={`tel:${selectedOrder.customerPhone.replace(/\s/g, "")}`}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
-                        >
-                          <PhoneCall className="size-3.5" />
-                          <span>{t("Call", "Call")}</span>
-                        </a>
-                      )}
+                <div className="flex flex-wrap gap-2">
+                  {photos.map((p, idx) => (
+                    <div key={idx} className="relative size-16 overflow-hidden rounded-xl border border-[#E4E7EC]">
+                      <img src={p} alt="Counter proof" className="size-full object-cover" />
                       <button
                         type="button"
-                        onClick={() => handleOpenTicketForOrder()}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                        onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                        className="absolute right-0.5 top-0.5 rounded-full bg-zinc-900/80 p-0.5 text-white cursor-pointer"
                       >
-                        <Plus className="size-3.5" />
-                        <span>{t("Raise Ticket", "Raise Ticket")}</span>
+                        <X className="size-3" />
                       </button>
                     </div>
-                  </div>
-                ) : null}
-              </div>
-
-              {/* Quick Topic List Card (Clean Rows, Zero Description Bloat) */}
-              <div>
-                <h2 className="px-0.5 pb-2 text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
-                  {t("Quick Issue Pathways", "Quick Issue Pathways")}
-                </h2>
-                <div className="overflow-hidden rounded-[20px] border border-zinc-200/90 bg-white divide-y divide-zinc-100">
-                  {ORDER_HELP_TOPICS.map((topic) => (
-                    <button
-                      key={topic.id}
-                      type="button"
-                      onClick={() => handleOpenTicketForOrder(topic)}
-                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 cursor-pointer"
-                    >
-                      <span className="truncate text-[13px] font-bold text-zinc-950">
-                        {t(topic.title, topic.title)}
-                      </span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold capitalize ${
-                            topic.defaultPriority === "urgent"
-                              ? "bg-rose-50 text-rose-700"
-                              : topic.defaultPriority === "high"
-                                ? "bg-amber-50 text-amber-700"
-                                : "bg-zinc-100 text-zinc-600"
-                          }`}
-                        >
-                          {topic.defaultPriority}
-                        </span>
-                        <ChevronRight className="size-4 text-zinc-400" />
-                      </div>
-                    </button>
                   ))}
+                  {photos.length < 3 ? (
+                    <button
+                      type="button"
+                      onClick={() => issueFileRef.current?.click()}
+                      className="flex size-16 flex-col items-center justify-center rounded-xl border border-dashed border-[#05AC5F] bg-[#ECFDF3]/50 text-[#048A4C] cursor-pointer"
+                    >
+                      <Camera className="size-4" />
+                      <span className="mt-1 text-[10px] font-bold">Add Photo</span>
+                    </button>
+                  ) : null}
                 </div>
-              </div>
 
-              {/* 3-Column Escalation Shortcuts */}
-              <div className="grid gap-3 sm:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTicketCategory("delivery_captain");
-                    setTicketOrderCode(selectedOrder?.code || "");
-                    setTicketSubject(`${t("Delivery Captain Query", "Delivery Captain Query")}${selectedOrder?.code ? ` · #${selectedOrder.code}` : ""}`);
-                    setTicketDescription(t("Captain coordination inquiry:", "Captain coordination inquiry:"));
-                    setShowTicketModal(true);
-                  }}
-                  className="rounded-[18px] border border-zinc-200/90 bg-white p-4 text-left hover:border-[#0055FF]/40 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="flex size-8 items-center justify-center rounded-xl bg-[#0055FF]/10 text-[#0055FF]">
-                      <Bike className="size-4" />
-                    </span>
-                    <ChevronRight className="size-4 text-zinc-400" />
-                  </div>
-                  <p className="mt-2.5 text-[13px] font-bold text-zinc-950">
-                    {t("Captain Dispatch", "Captain Dispatch")}
-                  </p>
-                </button>
+                <textarea
+                  value={issueNote}
+                  onChange={(e) => setIssueNote(e.target.value)}
+                  rows={2}
+                  placeholder="Share specific details for Partner Operations..."
+                  className="w-full rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] p-3 text-xs text-[#0C0C0C] outline-none focus:border-[#05AC5F] focus:bg-white"
+                />
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setTicketCategory("garment_damage");
-                    setTicketOrderCode(selectedOrder?.code || "");
-                    setTicketSubject(`${t("Garment Care Query", "Garment Care Query")}${selectedOrder?.code ? ` · #${selectedOrder.code}` : ""}`);
-                    setTicketDescription(t("Garment inspection / discrepancy details:", "Garment inspection / discrepancy details:"));
-                    setShowTicketModal(true);
-                  }}
-                  className="rounded-[18px] border border-zinc-200/90 bg-white p-4 text-left hover:border-[#0055FF]/40 transition-colors cursor-pointer"
+                  disabled={isCreatingChat}
+                  onClick={() => void handleStartLiveChat()}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-xs font-bold text-white cursor-pointer disabled:opacity-50"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="flex size-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                      <Shirt className="size-4" />
-                    </span>
-                    <ChevronRight className="size-4 text-zinc-400" />
-                  </div>
-                  <p className="mt-2.5 text-[13px] font-bold text-zinc-950">
-                    {t("Garment & Stains", "Garment & Stains")}
-                  </p>
+                  {isCreatingChat ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      <span>Starting Live Partner Chat...</span>
+                    </>
+                  ) : (
+                    <span>Start Live Chat with Partner Desk →</span>
+                  )}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTicketCategory("payout_finance");
-                    setTicketOrderCode(selectedOrder?.code || "");
-                    setTicketSubject(`${t("Settlement Query", "Settlement Query")}${selectedOrder?.code ? ` · #${selectedOrder.code}` : ""}`);
-                    setTicketDescription(t("Audit net payout breakdown:", "Audit net payout breakdown:"));
-                    setShowTicketModal(true);
-                  }}
-                  className="rounded-[18px] border border-zinc-200/90 bg-white p-4 text-left hover:border-[#0055FF]/40 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="flex size-8 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
-                      <Wallet className="size-4" />
-                    </span>
-                    <ChevronRight className="size-4 text-zinc-400" />
-                  </div>
-                  <p className="mt-2.5 text-[13px] font-bold text-zinc-950">
-                    {t("Billing & Payout", "Billing & Payout")}
-                  </p>
-                </button>
-              </div>
+              </section>
             </div>
-          )}
+          ) : null}
 
-          {/* ========================================================================= */}
-          {/* TAB 2: STORE & OPERATIONAL GUIDES                                         */}
-          {/* ========================================================================= */}
-          {activeTab === "general_help" && (
-            <div className="grid gap-3.5 md:grid-cols-2">
-              <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                    <Wallet className="size-4.5" />
-                  </span>
-                  <h3 className="text-[13px] font-extrabold text-zinc-950">
-                    {t("Payouts, Bank & GST", "Payouts, Bank & GST")}
-                  </h3>
-                </div>
-                <div className="space-y-2 text-xs text-zinc-600">
-                  <div className="rounded-xl bg-[#F6F7F9] p-3">
-                    <p className="font-bold text-zinc-950">{t("7-Day Weekly Cycles", "7-Day Weekly Cycles")}</p>
-                    <p className="mt-0.5">{t("Delivered orders settle weekly to your verified bank via IMPS/NEFT.", "Delivered orders settle weekly to your verified bank via IMPS/NEFT.")}</p>
-                  </div>
-                  <div className="rounded-xl bg-[#F6F7F9] p-3">
-                    <p className="font-bold text-zinc-950">{t("PDF & Excel Audit Statements", "PDF & Excel Audit Statements")}</p>
-                    <p className="mt-0.5">{t("Download double-entry settlement statements & monthly GST invoices from Earnings.", "Download double-entry settlement statements & monthly GST invoices from Earnings.")}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTicketCategory("payout_finance");
-                    setTicketSubject(t("Payout Settlement Query", "Payout Settlement Query"));
-                    setTicketDescription(t("Please assist with my store payout / bank settlement query:", "Please assist with my store payout / bank settlement query:"));
-                    setShowTicketModal(true);
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0055FF]/10 hover:bg-[#0055FF]/15 py-2.5 text-xs font-bold text-[#0055FF] cursor-pointer"
-                >
-                  <span>{t("Raise Payout Query", "Raise Payout Query")}</span>
-                  <ArrowRight className="size-3.5" />
-                </button>
-              </div>
-
-              <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-[#0055FF]/10 text-[#0055FF]">
-                    <Bike className="size-4.5" />
-                  </span>
-                  <h3 className="text-[13px] font-extrabold text-zinc-950">
-                    {t("Delivery Fleet & OTP", "Delivery Fleet & OTP")}
-                  </h3>
-                </div>
-                <div className="space-y-2 text-xs text-zinc-600">
-                  <div className="rounded-xl bg-[#F6F7F9] p-3">
-                    <p className="font-bold text-zinc-950">{t("4-Digit Dispatch OTP", "4-Digit Dispatch OTP")}</p>
-                    <p className="mt-0.5">{t("Always verify the captain's 4-digit code before handing over packed garments.", "Always verify the captain's 4-digit code before handing over packed garments.")}</p>
-                  </div>
-                  <div className="rounded-xl bg-[#F6F7F9] p-3">
-                    <p className="font-bold text-zinc-950">{t("Continuous Captain Delivery SOP", "Continuous Captain Delivery SOP")}</p>
-                    <p className="mt-0.5">{t("Same Captain returns for doorstep delivery once ready; standby captains auto-assign on Captain opt-out.", "Same Captain returns for doorstep delivery once ready; standby captains auto-assign on Captain opt-out.")}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTicketCategory("delivery_captain");
-                    setTicketSubject(t("Fleet Dispatch Assistance", "Fleet Dispatch Assistance"));
-                    setTicketDescription(t("Please assist with delivery captain dispatch / logistics query:", "Please assist with delivery captain dispatch / logistics query:"));
-                    setShowTicketModal(true);
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0055FF]/10 hover:bg-[#0055FF]/15 py-2.5 text-xs font-bold text-[#0055FF] cursor-pointer"
-                >
-                  <span>{t("Contact Logistics", "Contact Logistics")}</span>
-                  <ArrowRight className="size-3.5" />
-                </button>
-              </div>
-
-              <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
-                    <Shirt className="size-4.5" />
-                  </span>
-                  <h3 className="text-[13px] font-extrabold text-zinc-950">
-                    {t("Garment Care & Supplies", "Garment Care & Supplies")}
-                  </h3>
-                </div>
-                <div className="space-y-2 text-xs text-zinc-600">
-                  <div className="rounded-xl bg-[#F6F7F9] p-3">
-                    <p className="font-bold text-zinc-950">{t("Quality Standards", "Quality Standards")}</p>
-                    <p className="mt-0.5">{t("Formal shirts require crisp collar steam pressing; silks wrapped in tissue.", "Formal shirts require crisp collar steam pressing; silks wrapped in tissue.")}</p>
-                  </div>
-                  <div className="rounded-xl bg-[#F6F7F9] p-3">
-                    <p className="font-bold text-zinc-950">{t("Official Packaging Bags", "Official Packaging Bags")}</p>
-                    <p className="mt-0.5">{t("Order subsidized QuickPress laundry bags and garment tags in bundles of 250.", "Order subsidized QuickPress laundry bags and garment tags in bundles of 250.")}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTicketCategory("garment_damage");
-                    setTicketSubject(t("Packaging Supplies Request", "Packaging Supplies Request"));
-                    setTicketDescription(t("Request for packaging materials or quality assistance:", "Request for packaging materials or quality assistance:"));
-                    setShowTicketModal(true);
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0055FF]/10 hover:bg-[#0055FF]/15 py-2.5 text-xs font-bold text-[#0055FF] cursor-pointer"
-                >
-                  <span>{t("Request Supplies", "Request Supplies")}</span>
-                  <ArrowRight className="size-3.5" />
-                </button>
-              </div>
-
-              <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
-                    <Store className="size-4.5" />
-                  </span>
-                  <h3 className="text-[13px] font-extrabold text-zinc-950">
-                    {t("Store Operations & Holidays", "Store Operations & Holidays")}
-                  </h3>
-                </div>
-                <div className="space-y-2 text-xs text-zinc-600">
-                  <div className="rounded-xl bg-[#F6F7F9] p-3">
-                    <p className="font-bold text-zinc-950">{t("Peak Rush Buffer", "Peak Rush Buffer")}</p>
-                    <p className="mt-0.5">{t("Toggle store offline or enable +30m rush buffer during peak laundry loads.", "Toggle store offline or enable +30m rush buffer during peak laundry loads.")}</p>
-                  </div>
-                  <div className="rounded-xl bg-[#F6F7F9] p-3">
-                    <p className="font-bold text-zinc-950">{t("Timings & Weekly Off", "Timings & Weekly Off")}</p>
-                    <p className="mt-0.5">{t("Manage pickup hours, slot capacity and weekly holidays from Profile or Shop.", "Manage pickup hours, slot capacity and weekly holidays from Profile or Shop.")}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate({ to: partnerRoutes.profile })}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0055FF]/10 hover:bg-[#0055FF]/15 py-2.5 text-xs font-bold text-[#0055FF] cursor-pointer"
-                >
-                  <span>{t("Open Store Profile", "Open Store Profile")}</span>
-                  <ArrowRight className="size-3.5" />
-                </button>
-              </div>
+          {/* TAB 2: Store Operations & Payouts */}
+          {activeTab === "store_help" ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[
+                {
+                  category: "payout_finance" as TicketCategory,
+                  label: "Store Payout & Weekly Settlement",
+                  desc: "Check 7-day settlement status, GST/TDS deduction slips, or bank update.",
+                  icon: Wallet,
+                  priority: "high" as TicketPriority,
+                },
+                {
+                  category: "delivery_captain" as TicketCategory,
+                  label: "Delivery Captain & Pickup Escalation",
+                  desc: "Report late pickup, handover OTP issues, or fleet coordination.",
+                  icon: Bike,
+                  priority: "urgent" as TicketPriority,
+                },
+                {
+                  category: "store_operations" as TicketCategory,
+                  label: "Packaging Bags & Garment Tags Supply",
+                  desc: "Request QuickPress eco bags, QR tags, and counter branding refills.",
+                  icon: Shirt,
+                  priority: "normal" as TicketPriority,
+                },
+                {
+                  category: "other" as TicketCategory,
+                  label: "Menu Pricing, Timings & Account Help",
+                  desc: "Update store catalogue pricing, operating hours, or bank KYC.",
+                  icon: ShieldCheck,
+                  priority: "normal" as TicketPriority,
+                },
+              ].map((card) => {
+                const Icon = card.icon;
+                return (
+                  <button
+                    key={card.label}
+                    type="button"
+                    onClick={() =>
+                      void handleStartLiveChat({
+                        category: card.category,
+                        categoryLabel: card.label,
+                        subject: card.label,
+                        description: card.desc,
+                        priority: card.priority,
+                      })
+                    }
+                    className="flex items-start gap-3 rounded-2xl border border-[#E4E7EC] bg-white p-4 text-left transition-colors hover:border-[#05AC5F] cursor-pointer"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#DDE5ED] bg-[#ECFDF3] text-[#05AC5F]">
+                      <Icon className="size-4.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[#0C0C0C]">{card.label}</p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#475467]">{card.desc}</p>
+                      <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#05AC5F]">
+                        <span>Open Live Chat</span>
+                        <ChevronRight className="size-3.5" />
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          )}
+          ) : null}
 
-          {/* ========================================================================= */}
-          {/* TAB 3: SUPPORT TICKETS LIST                                               */}
-          {/* ========================================================================= */}
-          {activeTab === "tickets" && (
-            <div className="space-y-3.5">
-              <div className="flex items-center justify-between px-0.5">
-                <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
-                  {t("Support Tickets", "Support Tickets")} ({tickets.length})
-                </h2>
-
+          {/* TAB 3: Ticket / Conversation History */}
+          {activeTab === "tickets" ? (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#667085]">
+                  Support Conversations
+                </p>
                 <button
                   type="button"
-                  onClick={loadTickets}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                  onClick={() => void loadTickets()}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#05AC5F] cursor-pointer"
                 >
-                  <RefreshCw className={`size-3.5 ${loadingTickets ? "animate-spin text-[#0055FF]" : ""}`} />
-                  <span>{t("Refresh", "Refresh")}</span>
+                  <RefreshCw className={`size-3.5 ${loadingTickets ? "animate-spin" : ""}`} />
+                  <span>Refresh</span>
                 </button>
               </div>
 
               {tickets.length === 0 ? (
-                <div className="rounded-[20px] border border-zinc-200/90 bg-white p-10 text-center space-y-2">
-                  <LifeBuoy className="size-9 text-zinc-300 mx-auto" />
-                  <h3 className="text-sm font-extrabold text-zinc-950">{t("No support tickets", "No support tickets")}</h3>
-                  <p className="text-xs text-zinc-500">
-                    {t("All store operations are running smoothly.", "All store operations are running smoothly.")}
+                <div className="rounded-2xl border border-[#E4E7EC] bg-white p-8 text-center space-y-2">
+                  <p className="text-sm font-bold text-[#0C0C0C]">No support chats yet</p>
+                  <p className="text-xs text-[#667085]">
+                    Select any order in Order Help to start a live chat with Partner Support.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {tickets.map((ticket) => (
-                    <div
-                      key={ticket.id}
-                      className="rounded-[20px] border border-zinc-200/90 bg-white p-4 space-y-2.5"
+                tickets.map((tkt) => {
+                  const badge = getTicketStatusStyle(tkt.status);
+                  return (
+                    <button
+                      key={tkt.id}
+                      type="button"
+                      onClick={() => void openTicketConversation(tkt)}
+                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E4E7EC] bg-white p-4 text-left transition-colors hover:border-[#05AC5F] cursor-pointer"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-xs font-extrabold text-[#0055FF] bg-[#0055FF]/10 px-2 py-0.5 rounded-lg tabular-nums">
-                              #{ticket.id}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold font-mono text-[#0C0C0C]">
+                            #{tkt.ticketNumber || tkt.id}
+                          </span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${badge.className}`}>
+                            {badge.label}
+                          </span>
+                          {tkt.orderCode ? (
+                            <span className="rounded-md border border-[#E4E7EC] bg-[#F8F9FB] px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#475467]">
+                              #{tkt.orderCode}
                             </span>
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${
-                                ticket.status === "resolved"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : ticket.status === "in_review"
-                                    ? "bg-blue-50 text-[#0055FF] border-blue-200"
-                                    : "bg-amber-50 text-amber-800 border-amber-200"
-                              }`}
-                            >
-                              {ticket.status === "resolved"
-                                ? t("Resolved", "Resolved")
-                                : ticket.status === "in_review"
-                                  ? t("In Review", "In Review")
-                                  : t("Open", "Open")}
-                            </span>
-                            {ticket.orderCode && (
-                              <span className="rounded-md bg-[#F6F7F9] px-2 py-0.5 text-[10.5px] font-bold text-zinc-700 tabular-nums">
-                                #{ticket.orderCode}
-                              </span>
-                            )}
-                          </div>
-                          <h4 className="mt-2 text-[13px] font-extrabold text-zinc-950">{ticket.subject}</h4>
-                          <p className="mt-1 text-xs text-zinc-600 leading-relaxed whitespace-pre-line">
-                            {ticket.description}
-                          </p>
+                          ) : null}
                         </div>
-
-                        <span className="text-[11px] font-medium text-zinc-400 shrink-0 tabular-nums">
-                          {formatLocaleDate(ticket.createdAt, {
-                            day: "numeric",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
+                        <p className="truncate text-xs font-bold text-[#0C0C0C]">{tkt.subject}</p>
+                        <p className="text-[11px] text-[#667085]">
+                          {tkt.categoryLabel} · {formatLocaleDate ? formatLocaleDate(tkt.createdAt) : tkt.createdAt.slice(0, 10)}
+                        </p>
                       </div>
-
-                      {ticket.supportReply && (
-                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs">
-                          <div className="flex items-center gap-1.5 font-bold text-emerald-900">
-                            <ShieldCheck className="size-3.5 text-emerald-600" />
-                            <span>{t("Merchant Ops Reply", "Merchant Ops Reply")}</span>
-                          </div>
-                          <p className="mt-1 text-emerald-900 leading-relaxed">{ticket.supportReply}</p>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                      <span className="shrink-0 text-xs font-bold text-[#05AC5F]">
+                        Open Chat →
+                      </span>
+                    </button>
+                  );
+                })
               )}
             </div>
-          )}
+          ) : null}
 
-          {/* ========================================================================= */}
-          {/* TAB 4: MERCHANT FAQS ACCORDION                                            */}
-          {/* ========================================================================= */}
-          {activeTab === "faqs" && (
-            <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 space-y-3.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-100">
-                <h2 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
-                  {t("Partner FAQs", "Partner FAQs")}
-                </h2>
-                <div className="w-full sm:w-64">
-                  <input
-                    type="text"
-                    placeholder={t("Search FAQs...", "Search FAQs...")}
-                    value={faqSearch}
-                    onChange={(e) => setFaqSearch(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2 text-xs font-medium text-zinc-950 placeholder:text-zinc-400 focus:border-[#0055FF] focus:bg-white focus:outline-none"
-                  />
-                </div>
+          {/* TAB 4: FAQs */}
+          {activeTab === "faqs" ? (
+            <div className="rounded-2xl border border-[#E4E7EC] bg-white p-4 space-y-3">
+              <div className="flex h-10 items-center gap-2 rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] px-3">
+                <Search className="size-4 text-[#98A2B3]" />
+                <input
+                  value={faqSearch}
+                  onChange={(e) => setFaqSearch(e.target.value)}
+                  placeholder="Search partner policies, payouts, OTP handover..."
+                  className="w-full bg-transparent text-xs outline-none placeholder:text-[#98A2B3]"
+                />
               </div>
 
-              <div className="divide-y divide-zinc-100">
+              <div className="divide-y divide-[#F1F4F7]">
                 {filteredFaqs.map((faq, idx) => {
-                  const isOpen = expandedFaq === idx;
+                  const open = expandedFaq === idx;
                   return (
-                    <div key={idx} className="py-3 first:pt-0 last:pb-0">
+                    <div key={idx} className="py-3 first:pt-1 last:pb-0">
                       <button
                         type="button"
-                        onClick={() => setExpandedFaq(isOpen ? null : idx)}
-                        className="w-full flex items-center justify-between text-left text-[13px] font-bold text-zinc-950 hover:text-[#0055FF] cursor-pointer"
+                        onClick={() => setExpandedFaq(open ? null : idx)}
+                        className="flex w-full items-center justify-between gap-2 text-left text-xs font-bold text-[#0C0C0C] cursor-pointer"
                       >
-                        <span className="pr-4">{faq.q}</span>
-                        <ChevronDown
-                          className={`size-4 shrink-0 text-zinc-400 transition-transform ${isOpen ? "rotate-180 text-[#0055FF]" : ""}`}
-                        />
+                        <span>{faq.q}</span>
+                        <ChevronDown className={`size-4 shrink-0 text-[#98A2B3] transition-transform ${open ? "rotate-180 text-[#05AC5F]" : ""}`} />
                       </button>
-                      {isOpen && (
-                        <p className="mt-2.5 text-xs text-zinc-600 leading-relaxed bg-[#F6F7F9] p-3 rounded-xl">
-                          {faq.a}
-                        </p>
-                      )}
+                      {open ? <p className="mt-1.5 text-xs leading-relaxed text-[#475467]">{faq.a}</p> : null}
                     </div>
                   );
                 })}
               </div>
             </div>
-          )}
+          ) : null}
         </div>
-
-        {/* Raise Support Ticket Modal */}
-        {showTicketModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-xs">
-            <div className="w-full max-w-lg rounded-[26px] border border-zinc-200/90 bg-white p-5 sm:p-6 shadow-2xl space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex size-8 items-center justify-center rounded-xl bg-[#0055FF]/10 text-[#0055FF]">
-                    <LifeBuoy className="size-4.5" />
-                  </span>
-                  <h3 className="text-sm font-extrabold text-zinc-950">
-                    {t("Raise Support Ticket", "Raise Support Ticket")}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowTicketModal(false)}
-                  className="flex size-8 items-center justify-center rounded-full bg-[#F6F7F9] text-zinc-500 hover:text-zinc-950 cursor-pointer"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-
-              <form onSubmit={handleCreateTicket} className="space-y-3.5 text-xs">
-                <div>
-                  <label className="block font-bold text-zinc-600 mb-1">{t("Issue Category", "Issue Category")}</label>
-                  <select
-                    value={ticketCategory}
-                    onChange={(e) => setTicketCategory(e.target.value as TicketCategory)}
-                    className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] focus:outline-none"
-                  >
-                    <option value="order_issue">{t("Active Order Issue", "Active Order Issue")}</option>
-                    <option value="payout_finance">{t("Bank Payout & Settlement", "Bank Payout & Settlement")}</option>
-                    <option value="delivery_captain">{t("Delivery Captain / Logistics", "Delivery Captain / Logistics")}</option>
-                    <option value="garment_damage">{t("Garment Care, Stains & Damage", "Garment Care, Stains & Damage")}</option>
-                    <option value="store_operations">{t("Store Operations & Packaging", "Store Operations & Packaging")}</option>
-                    <option value="other">{t("General Merchant Support", "General Merchant Support")}</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-zinc-600 mb-1">
-                    {t("Related Order Code", "Related Order Code")} <span className="font-normal text-zinc-400">({t("Optional", "Optional")})</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder={t("e.g. QP-4040", "e.g. QP-4040")}
-                    value={ticketOrderCode}
-                    onChange={(e) => setTicketOrderCode(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-zinc-600 mb-1">{t("Subject", "Subject")}</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder={t("Brief summary of the issue...", "Brief summary of the issue...")}
-                    value={ticketSubject}
-                    onChange={(e) => setTicketSubject(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-zinc-600 mb-1">{t("Details", "Details")}</label>
-                  <textarea
-                    rows={4}
-                    required
-                    placeholder={t("Describe what happened and what action is required...", "Describe what happened and what action is required...")}
-                    value={ticketDescription}
-                    onChange={(e) => setTicketDescription(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] p-3 text-xs text-zinc-950 focus:bg-white focus:border-[#0055FF] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-zinc-600 mb-1.5">{t("Urgency", "Urgency")}</label>
-                  <div className="flex items-center gap-2">
-                    {(["normal", "high", "urgent"] as TicketPriority[]).map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => setTicketPriority(p)}
-                        className={`rounded-full px-3.5 py-1.5 text-xs font-bold capitalize border cursor-pointer transition-colors ${
-                          ticketPriority === p
-                            ? "border-[#0055FF] bg-[#0055FF] text-white"
-                            : "border-zinc-200 bg-[#F6F7F9] text-zinc-700 hover:bg-zinc-100"
-                        }`}
-                      >
-                        {t(p, p)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="pt-2 flex items-center justify-end gap-2 border-t border-zinc-100">
-                  <button
-                    type="button"
-                    onClick={() => setShowTicketModal(false)}
-                    className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-                  >
-                    {t("Cancel", "Cancel")}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSubmittingTicket}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-5 py-2 text-xs font-bold text-white disabled:bg-zinc-300 active:scale-95 transition-all cursor-pointer"
-                  >
-                    {isSubmittingTicket ? (
-                      <span className="size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    ) : (
-                      <Send className="size-3.5" />
-                    )}
-                    <span>{t("Submit Ticket", "Submit Ticket")}</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
       </div>
     </PartnerLayout>
   );

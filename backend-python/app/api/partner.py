@@ -2518,12 +2518,14 @@ async def list_support_tickets(
     user: Optional[User] = Depends(optional_user),
 ) -> List[dict]:
     partner_id = "partner_demo_1"
+    user_id = user.id if user else ""
     if user:
         try:
             partner_id = await partner_repository.resolve_partner_id(user)
         except Exception:
             partner_id = user.id
-    docs = await database.find_sorted("partner_support_tickets", {"partnerId": partner_id}, sort=[("createdAt", -1)])
+    query = {"$or": [{"partnerId": partner_id}, *([{"userId": user_id}] if user_id else [])]}
+    docs = await database.find_sorted("partner_support_tickets", query, sort=[("createdAt", -1)])
     clean_docs = []
     for d in (docs or []):
         item = dict(d)
@@ -2533,6 +2535,37 @@ async def list_support_tickets(
     return clean_docs
 
 
+@public_router.get("/tickets/{ticket_id}")
+@router.get("/tickets/{ticket_id}")
+async def get_partner_ticket(
+    ticket_id: str,
+    user: Optional[User] = Depends(optional_user),
+) -> dict:
+    doc = await database.find_one("partner_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    item = dict(doc)
+    item["_id"] = str(item.get("_id") or ticket_id)
+    item.setdefault("id", item["_id"])
+    return item
+
+
+@public_router.post("/tickets/upload")
+@router.post("/tickets/upload")
+async def upload_partner_support_photo(
+    body: dict,
+    user: Optional[User] = Depends(optional_user),
+) -> dict:
+    from app.core.cloudinary import upload_image
+
+    image_data = str(body.get("image") or "").strip()
+    if not image_data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Image payload is required")
+    uid = user.id if user else "partner"
+    url = await upload_image(image_data, kind="support_ticket", public_id=f"{uid}-phelp-{uuid.uuid4().hex[:8]}")
+    return {"url": url, "field": "attachmentUrl"}
+
+
 @public_router.post("/tickets")
 @router.post("/tickets")
 async def create_support_ticket(
@@ -2540,29 +2573,96 @@ async def create_support_ticket(
     user: Optional[User] = Depends(optional_user),
 ) -> dict:
     partner_id = "partner_demo_1"
+    user_id = user.id if user else partner_id
+    p_name = "Store Partner"
+    p_phone = ""
     if user:
+        p_name = user.display_name or user.name or "Store Partner"
+        p_phone = user.phone or ""
         try:
             partner_id = await partner_repository.resolve_partner_id(user)
         except Exception:
             partner_id = user.id
     now = datetime.now(timezone.utc).isoformat()
-    ticket_id = body.get("id") or f"TKT-{int(datetime.now(timezone.utc).timestamp()) % 10000:04d}"
+    ticket_id = body.get("id") or f"TKT-PTR-{int(datetime.now(timezone.utc).timestamp()) % 10000:04d}-{uuid.uuid4().hex[:4].upper()}"
+    subject = str(body.get("subject") or "Partner Support Request").strip()
+    desc = str(body.get("description") or "").strip() or subject
+    photos = list(body.get("photos") or ([body["attachmentUrl"]] if body.get("attachmentUrl") else []))
+    primary_photo = body.get("attachmentUrl") or (photos[0] if photos else None)
+    initial_msg = {
+        "_id": f"msg-{uuid.uuid4().hex[:8]}",
+        "author": p_name,
+        "role": "Partner",
+        "body": desc,
+        "attachmentUrl": primary_photo,
+        "photos": photos,
+        "at": now,
+    }
+    sys_ack = {
+        "_id": f"msg-{uuid.uuid4().hex[:8]}",
+        "author": "QuickPress Support",
+        "role": "Support",
+        "body": "Merchant ticket received. Partner Operations Desk will respond in this live chat under 2 minutes.",
+        "at": now,
+    }
     ticket_doc = {
+        "_id": ticket_id,
         "id": ticket_id,
+        "ticketNumber": ticket_id,
         "partnerId": partner_id,
+        "userId": user_id,
+        "partnerName": p_name,
+        "phone": p_phone,
         "category": body.get("category", "other"),
         "categoryLabel": body.get("categoryLabel", "General Help"),
         "orderCode": body.get("orderCode"),
-        "subject": body.get("subject", "").strip(),
-        "description": body.get("description", "").strip(),
-        "priority": body.get("priority", "normal"),
+        "refOrder": body.get("orderCode") or "—",
+        "subject": subject,
+        "description": desc,
+        "priority": body.get("priority", "medium"),
         "status": "open",
+        "role": "Partner",
+        "photos": photos,
+        "attachmentUrl": primary_photo,
+        "diagnosticSnapshot": body.get("diagnosticSnapshot"),
         "createdAt": now,
         "updatedAt": now,
-        "supportReply": "Ticket received. Fleet Ops & Merchant Support team will contact you within 5 minutes.",
+        "supportReply": sys_ack["body"],
         "supportRepliedAt": now,
+        "replies": [initial_msg, sys_ack],
     }
     await database.collection("partner_support_tickets").insert_one(ticket_doc)
+
+    try:
+        await database.collection("admin_notifications").insert_one({
+            "_id": f"notif-{uuid.uuid4().hex[:12]}",
+            "type": "support_ticket",
+            "title": f"Partner Support: {subject[:60]}",
+            "message": f"{p_name} raised #{ticket_id}: {desc[:90]}",
+            "category": "support",
+            "priority": str(body.get("priority") or "medium").capitalize(),
+            "ticketId": ticket_id,
+            "ticketNumber": ticket_id,
+            "read": False,
+            "createdAt": now,
+        })
+        from app.services.socket_service import sio
+        await sio.emit(
+            "admin:support_ticket_created",
+            {
+                "ticketId": ticket_id,
+                "ticketNumber": ticket_id,
+                "role": "Partner",
+                "subject": subject,
+                "priority": body.get("priority", "medium"),
+                "refOrder": body.get("orderCode") or "—",
+                "createdAt": now,
+            },
+            room="admins",
+        )
+    except Exception:
+        pass
+
     if "_id" in ticket_doc:
         ticket_doc["_id"] = str(ticket_doc["_id"])
     return {"ok": True, "ticket": ticket_doc}
@@ -2578,14 +2678,20 @@ async def reply_partner_ticket(
     p_name = user.display_name or user.name if user else "Store Partner"
     now = datetime.now(timezone.utc).isoformat()
     msg_body = (body.get("body") or "").strip()
-    if not msg_body:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message body is required")
+    photos = list(body.get("photos") or ([body["attachmentUrl"]] if body.get("attachmentUrl") else []))
+    primary_photo = body.get("attachmentUrl") or (photos[0] if photos else None)
+    if not msg_body and not primary_photo:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message body or attachment is required")
+    if not msg_body and primary_photo:
+        msg_body = "Shared a store photo attachment"
 
     new_msg = {
         "_id": f"msg-{uuid.uuid4().hex[:8]}",
         "author": p_name,
         "role": "Partner",
         "body": msg_body,
+        "attachmentUrl": primary_photo,
+        "photos": photos,
         "at": now,
     }
 
@@ -2601,7 +2707,76 @@ async def reply_partner_ticket(
         {"_id": actual_id},
         {"replies": replies, "status": "open", "updatedAt": now},
     )
+    try:
+        from app.services.socket_service import sio
+        await sio.emit(
+            "admin:support_message",
+            {
+                "ticketId": str(actual_id),
+                "ticketNumber": doc.get("ticketNumber") or str(actual_id),
+                "author": p_name,
+                "authorName": p_name,
+                "role": "Partner",
+                "body": msg_body,
+                "attachmentUrl": primary_photo,
+                "photos": photos,
+                "at": now,
+                "createdAt": now,
+            },
+            room="admins",
+        )
+    except Exception:
+        pass
     return {"ok": True, "message": new_msg}
+
+
+@public_router.post("/tickets/{ticket_id}/resolve")
+@router.post("/tickets/{ticket_id}/resolve")
+async def resolve_partner_ticket(
+    ticket_id: str,
+    body: dict,
+    user: Optional[User] = Depends(optional_user),
+) -> dict:
+    doc = await database.find_one("partner_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    now = datetime.now(timezone.utc).isoformat()
+    rating = body.get("rating")
+    feedback = str(body.get("feedback") or "").strip() or None
+    replies = list(doc.get("replies") or [])
+    if str(doc.get("status") or "").lower() not in ("resolved", "closed"):
+        replies.append({
+            "_id": f"msg-{uuid.uuid4().hex[:8]}",
+            "author": "QuickPress Support",
+            "role": "Support",
+            "body": f"Marked resolved by Store Partner" + (f" (Rating: {rating}/5)" if rating else ""),
+            "at": now,
+        })
+    actual_id = doc["_id"]
+    updates = {
+        "status": "resolved",
+        "resolvedAt": now,
+        "csatRating": rating,
+        "csatFeedback": feedback,
+        "replies": replies,
+        "updatedAt": now,
+    }
+    await database.update("partner_support_tickets", {"_id": actual_id}, updates)
+    try:
+        from app.services.socket_service import sio
+        await sio.emit(
+            "admin:support_ticket_updated",
+            {"ticketId": str(actual_id), "status": "Resolved", "csatRating": rating},
+            room="admins",
+        )
+        p_id = doc.get("partnerId")
+        u_id = doc.get("userId")
+        for rm in {f"partner:{p_id}" if p_id else "", f"user:{u_id}" if u_id else "", f"user:{p_id}" if p_id else ""}:
+            if rm:
+                await sio.emit("support:ticket_updated", {"ticketId": str(actual_id), "status": "resolved", "csatRating": rating}, room=rm)
+    except Exception:
+        pass
+    return {"ok": True, "ticket": {**doc, **updates, "_id": str(actual_id)}}
 
 
 

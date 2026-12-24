@@ -12,8 +12,8 @@ import {
   Scale,
   Search,
   ShieldCheck,
-  Sparkles,
   Store,
+  Tag,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -28,16 +28,20 @@ import { useRealtimeEvent } from "@/shared/hooks/use-realtime";
 import { playOrderBellNotificationSound } from "@/lib/order-success-sound";
 import {
   createSupportTicket,
+  executeSelfServeAction,
   fetchFaqList,
   fetchSupportContact,
   fetchTicket,
   fetchTickets,
+  quickDiagnoseSupport,
   readCachedFaqs,
   readCachedTickets,
   replyToTicket,
+  resolveSupportTicket,
   uploadSupportPhoto,
   TICKET_CATEGORY_OPTIONS,
   type FaqList,
+  type QuickDiagnoseResult,
   type SupportTicket,
   type TicketCategory,
 } from "@/api/customer/help-api";
@@ -87,19 +91,29 @@ function HelpScreen() {
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [tickets, setTickets] = useState<SupportTicket[]>(() => readCachedTickets()?.items ?? []);
 
-  // Ticket Creation Form
-  const [category, setCategory] = useState<TicketCategory>("wash-quality");
+  // Ticket Creation & Live Diagnosis
+  const [selectedIssueKey, setSelectedIssueKey] = useState<string>("delay");
+  const [category, setCategory] = useState<TicketCategory>("delay");
   const [subReason, setSubReason] = useState("");
   const [description, setDescription] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnosis, setDiagnosis] = useState<QuickDiagnoseResult | null>(null);
+  const [executingSelfServe, setExecutingSelfServe] = useState<string | null>(null);
+  const [selfServeBanner, setSelfServeBanner] = useState<{
+    title: string;
+    message: string;
+    resolved: boolean;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Live Chat
   const [replyText, setReplyText] = useState("");
   const [replyPhoto, setReplyPhoto] = useState<string | null>(null);
   const [sendingReply, setSendingReply] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [previewZoomPhoto, setPreviewZoomPhoto] = useState<string | null>(null);
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
   const replyFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -152,7 +166,18 @@ function HelpScreen() {
     refreshTickets();
   }, [refreshTickets]);
 
-  // Poll active ticket chat every 4s
+  // Deep-link ?ticketId= support (from push notifications)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tid = new URLSearchParams(window.location.search).get("ticketId");
+    if (tid) {
+      fetchTicket(tid, { forceRefresh: true })
+        .then((t) => setActiveTicket(t))
+        .catch(() => {});
+    }
+  }, []);
+
+  // Poll active ticket chat every 8s as fallback
   useEffect(() => {
     if (!activeTicket?.id) return;
     const interval = setInterval(() => {
@@ -161,46 +186,113 @@ function HelpScreen() {
           setActiveTicket((curr) => (curr && curr.id === fresh.id ? fresh : curr));
         })
         .catch(() => {});
-    }, 4000);
+    }, 8000);
     return () => clearInterval(interval);
   }, [activeTicket?.id]);
 
-  // Real-time WebSocket support messages
-  useRealtimeEvent(["support:message", "support_message"], (payload: any) => {
-    if (activeTicket?.id && (payload?.ticketId === activeTicket.id || !payload?.ticketId)) {
-      playOrderBellNotificationSound();
-      fetchTicket(activeTicket.id, { forceRefresh: true })
-        .then((fresh) => setActiveTicket(fresh))
-        .catch(() => {});
-    }
-    refreshTickets();
-  });
+  // Real-time WebSocket support messages & resolution events
+  useRealtimeEvent(
+    ["support:message", "support_message", "support:ticket_updated"],
+    (payload: any) => {
+      if (activeTicket?.id && (payload?.ticketId === activeTicket.id || !payload?.ticketId)) {
+        playOrderBellNotificationSound();
+        fetchTicket(activeTicket.id, { forceRefresh: true })
+          .then((fresh) => setActiveTicket(fresh))
+          .catch(() => {});
+      }
+      refreshTickets();
+    },
+  );
 
-  // Auto-scroll chat only when ticket ID changes or new messages arrive (never on 4s background poll)
+  // Auto-scroll chat only when ticket ID changes or new messages arrive
   useEffect(() => {
     if (activeTicket?.id) {
       chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [activeTicket?.id, activeTicket?.messages?.length]);
 
+  const runDiagnose = useCallback(
+    async (issueKey: string, ord: OrderRecord | null) => {
+      setDiagnosing(true);
+      setSelfServeBanner(null);
+      try {
+        const res = await quickDiagnoseSupport({
+          role: "customer",
+          issueType: issueKey,
+          orderId: ord?.orderId || ord?.id || null,
+          orderNumber: ord?.id || null,
+        });
+        setDiagnosis(res);
+      } catch {
+        setDiagnosis(null);
+      } finally {
+        setDiagnosing(false);
+      }
+    },
+    [],
+  );
+
   // Open Dedicated Order Support View
   const openOrderSupport = (order: OrderRecord) => {
+    const isActive = !["delivered", "cancelled"].includes(String(order.status || "").toLowerCase());
+    const defaultIssue = isActive ? "delay" : "wash-quality";
+    const defaultCat: TicketCategory = isActive ? "delay" : "wash-quality";
     setSelectedOrder(order);
-    setCategory("wash-quality");
+    setSelectedIssueKey(defaultIssue);
+    setCategory(defaultCat);
     setSubReason("");
     setDescription("");
     setPhotos([]);
+    setDiagnosis(null);
+    setSelfServeBanner(null);
     setOrderSupportOpen(true);
+    void runDiagnose(defaultIssue, order);
   };
 
   // Open General Topic Support View
   const openTopicSupport = (topicCategory: TicketCategory) => {
     setSelectedOrder(null);
+    setSelectedIssueKey(topicCategory);
     setCategory(topicCategory);
     setSubReason("");
     setDescription("");
     setPhotos([]);
+    setDiagnosis(null);
+    setSelfServeBanner(null);
     setOrderSupportOpen(true);
+    void runDiagnose(topicCategory, null);
+  };
+
+  const handleSelectIssue = (issueKey: string, ticketCategory: TicketCategory) => {
+    setSelectedIssueKey(issueKey);
+    setCategory(ticketCategory);
+    setSubReason("");
+    void runDiagnose(issueKey, selectedOrder);
+  };
+
+  const handleRunSelfServe = async (actionKey: string) => {
+    setExecutingSelfServe(actionKey);
+    try {
+      const res = await executeSelfServeAction({
+        role: "customer",
+        actionKey,
+        orderId: selectedOrder?.orderId || selectedOrder?.id || null,
+        ...(subReason || description.trim() ? { reason: subReason || description.trim() } : {}),
+      });
+      setSelfServeBanner({
+        title: res.title,
+        message: res.message,
+        resolved: res.resolved,
+      });
+      toast.success(res.title);
+      fetchOrderHistory()
+        .then((records) => setOrders(records.slice(0, 6)))
+        .catch(() => {});
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Unable to complete action right now.");
+    } finally {
+      setExecutingSelfServe(null);
+    }
   };
 
   // Open Tickets Tab filtered by bucket
@@ -248,8 +340,11 @@ function HelpScreen() {
   };
 
   // Submit new ticket
-  const handleCreateTicket = async () => {
-    const isPhotoCompulsory = category === "wash-quality" || category === "missing-garment";
+  const handleCreateTicket = async (overrideDescription?: string) => {
+    const isPhotoCompulsory =
+      category === "wash-quality" ||
+      category === "missing-garment" ||
+      Boolean(diagnosis?.requiresPhoto);
     if (isPhotoCompulsory && photos.length === 0) {
       toast.error("Please attach at least 1 garment photo so we can verify the issue.");
       return;
@@ -267,8 +362,9 @@ function HelpScreen() {
       ? `${catLabel}: ${subReason}`
       : `${catLabel}${selectedOrder ? ` (#${selectedOrder.id})` : ""}`;
 
-    const finalDescription = description.trim()
-      ? description.trim()
+    const baseDesc = (overrideDescription ?? description).trim();
+    const finalDescription = baseDesc
+      ? baseDesc
       : subReason
         ? `Issue reported: ${subReason}. Reference: ${selectedOrder?.id || "General inquiry"}.`
         : "Customer requested assistance via QuickPress Support.";
@@ -292,13 +388,14 @@ function HelpScreen() {
         category,
         subject: finalSubject,
         description: finalDescription,
-        priority: isPhotoCompulsory ? "high" : "medium",
+        priority: isPhotoCompulsory ? "high" : diagnosis?.suggestedPriority || "medium",
         ...(selectedOrder ? { orderId: selectedOrder.orderId || selectedOrder.id } : {}),
         ...(uploadedUrls[0] ? { attachmentUrl: uploadedUrls[0] } : {}),
         ...(uploadedUrls.length > 0 ? { photos: uploadedUrls } : {}),
+        ...(diagnosis?.snapshot ? { diagnosticSnapshot: diagnosis.snapshot } : {}),
       });
 
-      toast.success(`Ticket #${ticket.ticketNumber} created!`);
+      toast.success(`Live chat #${ticket.ticketNumber} opened!`);
       refreshTickets();
       setDescription("");
       setPhotos([]);
@@ -313,20 +410,40 @@ function HelpScreen() {
     }
   };
 
-  // Send live chat reply
-  const handleSendReply = async () => {
-    if (!activeTicket || (!replyText.trim() && !replyPhoto)) return;
+  // Send live chat reply with optimistic append
+  const handleSendReply = async (overrideText?: string) => {
+    const bodyText = (overrideText ?? replyText).trim() || (replyPhoto ? "Uploaded photo proof" : "");
+    if (!activeTicket || (!bodyText && !replyPhoto)) return;
+
+    const pendingMsgId = `pending-${Date.now()}`;
+    const optimisticMsg = {
+      id: pendingMsgId,
+      ticketId: activeTicket.id,
+      author: "customer" as const,
+      authorName: "You",
+      body: bodyText,
+      attachmentName: null,
+      attachmentUrl: replyPhoto,
+      photos: replyPhoto ? [replyPhoto] : [],
+      createdAt: new Date().toISOString(),
+    };
+    const prevPhoto = replyPhoto;
+    setActiveTicket((curr) =>
+      curr ? { ...curr, messages: [...(curr.messages || []), optimisticMsg] } : curr,
+    );
+    if (!overrideText) setReplyText("");
+    setReplyPhoto(null);
+
     setSendingReply(true);
     try {
       let uploadedUrl: string | undefined;
-      if (replyPhoto) {
+      if (prevPhoto) {
         try {
-          uploadedUrl = await uploadSupportPhoto(replyPhoto);
+          uploadedUrl = await uploadSupportPhoto(prevPhoto);
         } catch {
-          uploadedUrl = replyPhoto;
+          uploadedUrl = prevPhoto;
         }
       }
-      const bodyText = replyText.trim() || "Uploaded photo proof";
       const updated = await replyToTicket(
         activeTicket.id,
         bodyText,
@@ -335,13 +452,34 @@ function HelpScreen() {
         uploadedUrl ? [uploadedUrl] : undefined,
       );
       setActiveTicket(updated);
-      setReplyText("");
-      setReplyPhoto(null);
       refreshTickets();
     } catch (cause) {
+      setActiveTicket((curr) =>
+        curr
+          ? { ...curr, messages: (curr.messages || []).filter((m) => m.id !== pendingMsgId) }
+          : curr,
+      );
       toast.error(cause instanceof Error ? cause.message : "Failed to send message.");
     } finally {
       setSendingReply(false);
+    }
+  };
+
+  const handleResolveTicket = async (rating: number, feedback?: string) => {
+    if (!activeTicket) return;
+    setResolving(true);
+    try {
+      const updated = await resolveSupportTicket(activeTicket.id, {
+        rating,
+        feedback: feedback || "",
+      });
+      setActiveTicket(updated);
+      refreshTickets();
+      toast.success("Marked resolved. Thank you for rating!");
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Unable to resolve ticket.");
+    } finally {
+      setResolving(false);
     }
   };
 
@@ -373,6 +511,7 @@ function HelpScreen() {
         replyText={replyText}
         replyPhoto={replyPhoto}
         sendingReply={sendingReply}
+        resolving={resolving}
         previewZoomPhoto={previewZoomPhoto}
         chatBottomRef={chatBottomRef}
         replyFileInputRef={replyFileInputRef}
@@ -380,7 +519,8 @@ function HelpScreen() {
         onChangeReplyText={setReplyText}
         onReplyPhotoSelect={handleReplyPhotoSelect}
         onClearReplyPhoto={() => setReplyPhoto(null)}
-        onSendReply={() => void handleSendReply()}
+        onSendReply={(overrideText) => void handleSendReply(overrideText)}
+        onResolveTicket={(rating, fb) => void handleResolveTicket(rating, fb)}
         onZoomPhoto={setPreviewZoomPhoto}
       />
     );
@@ -393,23 +533,26 @@ function HelpScreen() {
         order={selectedOrder}
         existingOrderTickets={existingOrderTickets}
         supportPhone={contact.phone}
+        selectedIssueKey={selectedIssueKey}
         category={category}
         subReason={subReason}
         description={description}
         photos={photos}
         submitting={submitting}
         uploadingPhotos={uploadingPhotos}
+        diagnosing={diagnosing}
+        diagnosis={diagnosis}
+        executingSelfServe={executingSelfServe}
+        selfServeBanner={selfServeBanner}
         fileInputRef={fileInputRef}
         onBack={() => setOrderSupportOpen(false)}
-        onSelectCategory={(cat) => {
-          setCategory(cat);
-          setSubReason("");
-        }}
+        onSelectIssue={handleSelectIssue}
         onSelectSubReason={setSubReason}
         onChangeDescription={setDescription}
         onPhotoSelect={handlePhotoSelect}
         onRemovePhoto={(idx) => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
-        onSubmit={() => void handleCreateTicket()}
+        onRunSelfServe={(actionKey) => void handleRunSelfServe(actionKey)}
+        onSubmit={(overrideDesc) => void handleCreateTicket(overrideDesc)}
         onOpenTicket={(tkt) => {
           setOrderSupportOpen(false);
           setActiveTicket(tkt);
@@ -419,10 +562,11 @@ function HelpScreen() {
   }
 
   const visibleFaqs = faqList?.items ?? [];
+  const latestActiveTicket = tickets.find((t) => getTicketBucket(t.status) === "active");
 
   // VIEW 3: MAIN SUPPORT HUB
   return (
-    <main className="relative min-h-screen overflow-x-clip bg-[#fafafa] pb-28 text-zinc-950 font-sans">
+    <main className="relative min-h-screen overflow-x-clip bg-[#F8F9FB] pb-28 text-[#0C0C0C] font-sans">
       <div className="relative mx-auto w-full max-w-md">
         <ScreenTopBar
           title="Help & Support"
@@ -474,6 +618,32 @@ function HelpScreen() {
 
         {hubTab === "help" ? (
           <div className="px-4 pt-4 space-y-5">
+            {/* Active Support Conversation Banner */}
+            {latestActiveTicket ? (
+              <button
+                type="button"
+                onClick={() => setActiveTicket(latestActiveTicket)}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#A6F4C5] bg-[#ECFDF3] p-3.5 text-left transition-colors hover:bg-[#D1FADF]/60 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#05AC5F] text-white">
+                    <MessageSquare className="size-4.5 stroke-[2]" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#048A4C]">
+                      Active Support Chat · #{latestActiveTicket.ticketNumber}
+                    </p>
+                    <p className="truncate text-xs font-bold text-[#0C0C0C]">
+                      {latestActiveTicket.subject}
+                    </p>
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-xl bg-[#05AC5F] px-3 py-1.5 text-[11px] font-bold text-white">
+                  Resume
+                </span>
+              </button>
+            ) : null}
+
             {/* Ticket Status Summary Strip */}
             <section className="grid grid-cols-3 gap-2">
               <button
@@ -612,12 +782,12 @@ function HelpScreen() {
                 <button
                   type="button"
                   onClick={() => openTopicSupport("general")}
-                  className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 text-left shadow-2xs transition-colors hover:border-[#0c831f] cursor-pointer space-y-2"
+                  className="rounded-2xl border border-[#E4E7EC] bg-white p-3.5 text-left transition-colors hover:border-[#05AC5F] cursor-pointer space-y-2"
                 >
-                  <span className="flex size-8 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-[#0c831f]">
-                    <Sparkles className="size-4 stroke-[2.2]" />
+                  <span className="flex size-8 items-center justify-center rounded-xl border border-[#DDE5ED] bg-[#ECFDF3] text-[#05AC5F]">
+                    <Tag className="size-4 stroke-[2]" />
                   </span>
-                  <p className="text-xs font-black text-zinc-950">Quick+ &amp; Offers</p>
+                  <p className="text-xs font-bold text-[#0C0C0C]">Quick+ &amp; Offers</p>
                 </button>
 
                 <button

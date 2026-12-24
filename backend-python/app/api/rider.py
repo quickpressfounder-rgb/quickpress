@@ -2645,7 +2645,11 @@ async def get_rider_tickets(
             r_id = user.id
     if not r_id:
         return []
-    docs = await database.find_sorted("rider_support_tickets", {"$or": [{"riderId": r_id}, {"userId": r_id}]}, sort=[("createdAt", -1)])
+    docs = await database.find_sorted(
+        "rider_support_tickets",
+        {"$or": [{"riderId": r_id}, {"userId": r_id}, *([{"userId": user.id}] if user and user.id else [])]},
+        sort=[("createdAt", -1)],
+    )
     clean_docs = []
     for d in (docs or []):
         item = dict(d)
@@ -2655,6 +2659,21 @@ async def get_rider_tickets(
     return clean_docs
 
 
+@public_router.get("/tickets/{ticket_id}")
+@router.get("/tickets/{ticket_id}")
+async def get_rider_ticket(
+    ticket_id: str,
+    user: Optional[User] = Depends(optional_user),
+) -> dict:
+    doc = await database.find_one("rider_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    item = dict(doc)
+    item["_id"] = str(item.get("_id") or ticket_id)
+    item.setdefault("id", item["_id"])
+    return item
+
+
 @public_router.post("/tickets")
 @router.post("/tickets")
 async def create_rider_ticket(
@@ -2662,6 +2681,7 @@ async def create_rider_ticket(
     user: Optional[User] = Depends(optional_user),
 ) -> dict:
     r_id = ""
+    u_id = user.id if user else ""
     r_name = "Fleet Captain"
     r_phone = ""
     if user:
@@ -2673,37 +2693,86 @@ async def create_rider_ticket(
         r_phone = user.phone or ""
 
     now = datetime.now(timezone.utc).isoformat()
-    ticket_id = body.get("id") or f"TKT-RDR-{int(datetime.now(timezone.utc).timestamp()) % 10000:04d}"
+    ticket_id = body.get("id") or f"TKT-RDR-{int(datetime.now(timezone.utc).timestamp()) % 10000:04d}-{uuid.uuid4().hex[:4].upper()}"
+    subject = str(body.get("subject") or "Captain Support Request").strip()
+    desc = str(body.get("description") or "").strip() or subject
+    photos = list(body.get("photos") or ([body["attachmentUrl"]] if body.get("attachmentUrl") else []))
+    primary_photo = body.get("attachmentUrl") or (photos[0] if photos else None)
+    location = body.get("location")
     initial_msg = {
         "_id": f"msg-{uuid.uuid4().hex[:8]}",
         "author": r_name,
         "role": "Rider",
-        "body": body.get("description", "").strip() or body.get("subject", "").strip(),
+        "body": desc,
+        "attachmentUrl": primary_photo,
+        "photos": photos,
+        "location": location,
+        "at": now,
+    }
+    sys_ack = {
+        "_id": f"msg-{uuid.uuid4().hex[:8]}",
+        "author": "QuickPress Support",
+        "role": "Support",
+        "body": "Trip ticket received. Fleet Ops command center responds in this live chat under 2 minutes.",
         "at": now,
     }
     ticket_doc = {
         "_id": ticket_id,
         "id": ticket_id,
-        "riderId": r_id,
-        "userId": r_id,
+        "ticketNumber": ticket_id,
+        "riderId": r_id or u_id,
+        "userId": u_id or r_id,
         "riderName": r_name,
         "phone": r_phone,
         "category": body.get("category", "delivery"),
         "categoryLabel": body.get("categoryLabel", "Delivery / Dispatch"),
         "orderCode": body.get("orderCode") or body.get("orderId"),
         "refOrder": body.get("orderCode") or body.get("orderId") or "—",
-        "subject": body.get("subject", "").strip() or "Captain Support Request",
-        "description": body.get("description", "").strip(),
-        "priority": body.get("priority", "normal"),
+        "subject": subject,
+        "description": desc,
+        "priority": body.get("priority", "medium"),
         "status": "open",
         "role": "Rider",
+        "photos": photos,
+        "attachmentUrl": primary_photo,
+        "location": location,
+        "diagnosticSnapshot": body.get("diagnosticSnapshot"),
         "createdAt": now,
         "updatedAt": now,
-        "supportReply": "Ticket received. Fleet Ops command center will reach out within 5 minutes.",
+        "supportReply": sys_ack["body"],
         "supportRepliedAt": now,
-        "replies": [initial_msg],
+        "replies": [initial_msg, sys_ack],
     }
     await database.insert("rider_support_tickets", ticket_doc)
+    try:
+        await database.collection("admin_notifications").insert_one({
+            "_id": f"notif-{uuid.uuid4().hex[:12]}",
+            "type": "support_ticket",
+            "title": f"Captain Support: {subject[:60]}",
+            "message": f"{r_name} raised #{ticket_id}: {desc[:90]}",
+            "category": "support",
+            "priority": str(body.get("priority") or "medium").capitalize(),
+            "ticketId": ticket_id,
+            "ticketNumber": ticket_id,
+            "read": False,
+            "createdAt": now,
+        })
+        from app.services.socket_service import sio
+        await sio.emit(
+            "admin:support_ticket_created",
+            {
+                "ticketId": ticket_id,
+                "ticketNumber": ticket_id,
+                "role": "Rider",
+                "subject": subject,
+                "priority": body.get("priority", "medium"),
+                "refOrder": body.get("orderCode") or body.get("orderId") or "—",
+                "createdAt": now,
+            },
+            room="admins",
+        )
+    except Exception:
+        pass
     return {"ok": True, "ticket": ticket_doc}
 
 
@@ -2717,14 +2786,24 @@ async def reply_rider_ticket(
     r_name = user.display_name or user.name if user else "Fleet Captain"
     now = datetime.now(timezone.utc).isoformat()
     msg_body = (body.get("body") or "").strip()
-    if not msg_body:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message body is required")
+    photos = list(body.get("photos") or ([body["attachmentUrl"]] if body.get("attachmentUrl") else []))
+    primary_photo = body.get("attachmentUrl") or (photos[0] if photos else None)
+    location = body.get("location")
+    if not msg_body and not primary_photo and not location:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Message body, photo, or location is required")
+    if not msg_body and location:
+        msg_body = location.get("address") or "Shared live captain location"
+    elif not msg_body and primary_photo:
+        msg_body = "Shared a photo attachment"
 
     new_msg = {
         "_id": f"msg-{uuid.uuid4().hex[:8]}",
         "author": r_name,
         "role": "Rider",
         "body": msg_body,
+        "attachmentUrl": primary_photo,
+        "photos": photos,
+        "location": location,
         "at": now,
     }
 
@@ -2740,7 +2819,77 @@ async def reply_rider_ticket(
         {"_id": actual_id},
         {"replies": replies, "status": "open", "updatedAt": now},
     )
+    try:
+        from app.services.socket_service import sio
+        await sio.emit(
+            "admin:support_message",
+            {
+                "ticketId": str(actual_id),
+                "ticketNumber": doc.get("ticketNumber") or str(actual_id),
+                "author": r_name,
+                "authorName": r_name,
+                "role": "Rider",
+                "body": msg_body,
+                "attachmentUrl": primary_photo,
+                "photos": photos,
+                "location": location,
+                "at": now,
+                "createdAt": now,
+            },
+            room="admins",
+        )
+    except Exception:
+        pass
     return {"ok": True, "message": new_msg}
+
+
+@public_router.post("/tickets/{ticket_id}/resolve")
+@router.post("/tickets/{ticket_id}/resolve")
+async def resolve_rider_ticket(
+    ticket_id: str,
+    body: dict,
+    user: Optional[User] = Depends(optional_user),
+) -> dict:
+    doc = await database.find_one("rider_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    now = datetime.now(timezone.utc).isoformat()
+    rating = body.get("rating")
+    feedback = str(body.get("feedback") or "").strip() or None
+    replies = list(doc.get("replies") or [])
+    if str(doc.get("status") or "").lower() not in ("resolved", "closed"):
+        replies.append({
+            "_id": f"msg-{uuid.uuid4().hex[:8]}",
+            "author": "QuickPress Support",
+            "role": "Support",
+            "body": f"Marked resolved by Captain" + (f" (Rating: {rating}/5)" if rating else ""),
+            "at": now,
+        })
+    actual_id = doc["_id"]
+    updates = {
+        "status": "resolved",
+        "resolvedAt": now,
+        "csatRating": rating,
+        "csatFeedback": feedback,
+        "replies": replies,
+        "updatedAt": now,
+    }
+    await database.update("rider_support_tickets", {"_id": actual_id}, updates)
+    try:
+        from app.services.socket_service import sio
+        await sio.emit(
+            "admin:support_ticket_updated",
+            {"ticketId": str(actual_id), "status": "Resolved", "csatRating": rating},
+            room="admins",
+        )
+        r_id = doc.get("riderId")
+        u_id = doc.get("userId")
+        for rm in {f"rider:{r_id}" if r_id else "", f"user:{u_id}" if u_id else "", f"user:{r_id}" if r_id else ""}:
+            if rm:
+                await sio.emit("support:ticket_updated", {"ticketId": str(actual_id), "status": "resolved", "csatRating": rating}, room=rm)
+    except Exception:
+        pass
+    return {"ok": True, "ticket": {**doc, **updates, "_id": str(actual_id)}}
 
 
 @router.get("/verification-status")
