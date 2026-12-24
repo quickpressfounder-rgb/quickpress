@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Bell,
+  BookOpen,
   ChevronDown,
   Clock,
   Globe,
@@ -21,6 +22,10 @@ import { toast } from "sonner";
 
 import { partnerRoutes } from "../../navigation/partner-routes";
 import { useLanguage } from "../../lib/i18n";
+import {
+  dispatchPartnerTutorial,
+  PARTNER_TUTORIAL_LAUNCH_KEY,
+} from "../tutorial/PartnerSpotlightTour";
 import { fetchPartnerUnreadCount, isStoreStatusNotification } from "@/api/partner/partner-profile-api";
 import { subscribePartnerNotifications } from "../../lib/partner-socket";
 import { playPartnerOrderAlertChime } from "../../lib/partner-order-alert-sound";
@@ -195,6 +200,7 @@ export function PartnerDesktopTopBar({
             type="button"
             role="switch"
             aria-checked={isOnline}
+            data-tour="partner-online-toggle"
             onClick={() => setStatusDropdownOpen((prev) => !prev)}
             className={`flex items-center gap-2 rounded-full border pl-1.5 pr-2.5 py-1 text-xs font-bold transition-all cursor-pointer shadow-2xs ${isOnline
               ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/70"
@@ -344,6 +350,27 @@ export function PartnerDesktopTopBar({
                   <HelpCircle className="size-4 text-zinc-500" />
                   <span>{t("Help Centre & Tickets", "Help Centre & Tickets")}</span>
                 </Link>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDropdownOpen(false);
+                    if (
+                      typeof window !== "undefined" &&
+                      window.location.pathname !== partnerRoutes.dashboard &&
+                      window.location.pathname !== "/"
+                    ) {
+                      window.sessionStorage.setItem(PARTNER_TUTORIAL_LAUNCH_KEY, "spotlight");
+                      navigate({ to: partnerRoutes.dashboard });
+                    } else {
+                      dispatchPartnerTutorial("spotlight");
+                    }
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-[#048A4C] hover:bg-[#ECFDF3] transition-colors cursor-pointer text-left"
+                >
+                  <BookOpen className="size-4 text-[#05AC5F]" />
+                  <span>{t("Store Guide (5 Steps)", "Store Guide (5 Steps)")}</span>
+                </button>
 
                 <button
                   type="button"

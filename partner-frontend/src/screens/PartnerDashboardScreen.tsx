@@ -72,6 +72,7 @@ import { usePartnerContext } from "../context/PartnerContext";
 import { useLanguage } from "../lib/i18n";
 import { isOrderMatchingTab } from "../data/partner-orders-mock";
 import { hasActiveSessionToken } from "@/api/core/session-store";
+import { PartnerSpotlightTour } from "../components/tutorial/PartnerSpotlightTour";
 
 const STATUS_TO_LIVE: Record<string, LiveOrder["status"]> = {
   new: "pending",
@@ -1316,6 +1317,9 @@ export function PartnerDashboardScreen() {
         currentOnline={isOnline}
         onConfirm={handleConfirmToggleOnline}
         isLoading={isUpdatingStatus}
+      />
+      <PartnerSpotlightTour
+        suppressAutoStart={Boolean(zomatoStageCounts.new > 0 || showStatusConfirmModal)}
       />
       <Toaster />
     </PartnerLayout>

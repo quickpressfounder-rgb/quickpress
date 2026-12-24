@@ -3,10 +3,12 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpen,
   Camera,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Compass,
   FileText,
   Headphones,
   Loader2,
@@ -47,6 +49,10 @@ import { subscribeRiderSupport } from "../lib/rider-socket";
 import { playSuccessChime, triggerHaptic } from "../lib/captain-audio";
 import { useLanguage } from "../lib/i18n";
 import { RiderBottomNav } from "../components/RiderBottomNav";
+import {
+  CAPTAIN_TUTORIAL_LAUNCH_KEY,
+  CaptainTutorialCardsModal,
+} from "../components/tutorial/CaptainSpotlightTour";
 
 export type HelpSubTab = "quick" | "my-tickets" | "faq" | "ticket" | "chat";
 
@@ -278,6 +284,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
   // FAQs
   const [faqSearchQuery, setFaqSearchQuery] = useState("");
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [showTutorialModal, setShowTutorialModal] = useState(false);
 
   const persistTickets = useCallback((items: SupportTicket[]) => {
     setTicketsList(items);
@@ -1262,6 +1269,49 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
           </button>
         ) : null}
 
+        {/* Interactive Duty Tutorial Launcher */}
+        <div className="bg-white border border-[#DDE5ED] rounded-2xl p-3.5 space-y-2.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#DDE5ED] bg-[#ECFDF3] text-[#05AC5F]">
+              <BookOpen className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-[#0C0C0C]">{t("Duty Operations Tutorial (5 Steps)")}</p>
+              <p className="text-[11px] text-[#667085] truncate">
+                {t("Go Online, 150m Geofence, 3-Step OTPs & 0% Wallet")}
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                setShowTutorialModal(true);
+              }}
+              className="h-9 rounded-xl border border-[#DDE5ED] bg-[#F8F9FB] hover:bg-[#ECFDF3] text-xs font-bold text-[#0C0C0C] cursor-pointer"
+            >
+              {t("5-Step Guide")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                try {
+                  window.sessionStorage.setItem(CAPTAIN_TUTORIAL_LAUNCH_KEY, "spotlight");
+                } catch {
+                  // ignore storage errors
+                }
+                navigate({ to: "/dashboard" });
+              }}
+              className="h-9 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Compass className="size-3.5" />
+              <span>{t("Live Tour")}</span>
+            </button>
+          </div>
+        </div>
+
         {/* Clean Segmented Tabs */}
         <div className="grid grid-cols-3 gap-1 rounded-2xl border border-[#E4E7EC] bg-white p-1">
           {[
@@ -1561,6 +1611,19 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
 
       <RiderBottomNav active="profile" />
       {issueSheetModal}
+      <CaptainTutorialCardsModal
+        isOpen={showTutorialModal}
+        onClose={() => setShowTutorialModal(false)}
+        onStartLiveTour={() => {
+          setShowTutorialModal(false);
+          try {
+            window.sessionStorage.setItem(CAPTAIN_TUTORIAL_LAUNCH_KEY, "spotlight");
+          } catch {
+            // ignore storage errors
+          }
+          navigate({ to: "/dashboard" });
+        }}
+      />
     </div>
   );
 };

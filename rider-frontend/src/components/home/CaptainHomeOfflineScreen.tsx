@@ -133,7 +133,7 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
         </div>
 
         {/* Interactive Swipe to Go Online */}
-        <div className="w-full max-w-xs pt-1">
+        <div data-tour="captain-go-online" className="w-full max-w-xs pt-1">
           <SwipeSlider
             variant="green"
             label={loading ? t("Going Online...") : t("Swipe to Go Online")}
@@ -173,6 +173,7 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
+            data-tour="captain-wallet"
             onClick={() => {
               triggerHaptic(20);
               navigate({ to: "/wallet" });
@@ -245,6 +246,7 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
 
           <button
             type="button"
+            data-tour="captain-help"
             onClick={() => {
               triggerHaptic(20);
               navigate({ to: "/help" });

@@ -73,6 +73,7 @@ export function PartnerSidebar({
       label: t("Live Orders", "Live Orders"),
       icon: ShoppingBag,
       to: partnerRoutes.orders,
+      tourId: "partner-orders-nav",
       badge: activeOrdersCount > 0 ? activeOrdersCount : undefined,
       badgeColor: "bg-rose-500 text-white",
       isActive: pathname === partnerRoutes.orders || pathname.startsWith("/orders/") || pathname === "/",
@@ -96,6 +97,7 @@ export function PartnerSidebar({
       label: t("Wallet & Payouts", "Wallet & Payouts"),
       icon: Wallet,
       to: partnerRoutes.earnings,
+      tourId: "partner-wallet-nav",
       isActive: pathname === partnerRoutes.earnings || pathname === partnerRoutes.wallet,
     },
     {
@@ -157,6 +159,7 @@ export function PartnerSidebar({
             <Link
               key={item.id}
               to={item.to}
+              data-tour={"tourId" in item ? item.tourId : undefined}
               title={collapsed ? item.label : undefined}
               className={`group flex items-center justify-between rounded-xl px-3 py-2.5 text-xs transition-all cursor-pointer ${active
                 ? "bg-[#5B63D3]/10 text-[#5B63D3] font-black shadow-2xs border border-[#5B63D3]/20"

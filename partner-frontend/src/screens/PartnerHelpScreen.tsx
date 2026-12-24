@@ -4,11 +4,13 @@ import {
   AlertCircle,
   ArrowLeft,
   Bike,
+  BookOpen,
   Camera,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
+  Compass,
   Headphones,
   Loader2,
   Mail,
@@ -33,6 +35,10 @@ import { useLanguage } from "../lib/i18n";
 import { subscribePartnerSupport } from "../lib/partner-socket";
 import { partnerRoutes } from "../navigation/partner-routes";
 import { usePartnerOrders } from "../context/PartnerOrdersContext";
+import {
+  PARTNER_TUTORIAL_LAUNCH_KEY,
+  PartnerTutorialCardsModal,
+} from "../components/tutorial/PartnerSpotlightTour";
 import {
   createPartnerTicket,
   executePartnerSelfServe,
@@ -110,6 +116,7 @@ export function PartnerHelpScreen() {
   const { orders, refresh } = usePartnerOrders();
 
   const [activeTab, setActiveTab] = useState<"order_help" | "store_help" | "tickets" | "faqs">("order_help");
+  const [showTutorialModal, setShowTutorialModal] = useState(false);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(false);
 
@@ -823,6 +830,47 @@ export function PartnerHelpScreen() {
             </a>
           </div>
 
+          {/* Store Operations Tutorial Launcher */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DDE5ED] bg-white px-4 py-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#DDE5ED] bg-[#ECFDF3] text-[#05AC5F]">
+                <BookOpen className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#0C0C0C]">
+                  {t("Store Operations Guide (5 Steps)", "Store Operations Guide (5 Steps)")}
+                </p>
+                <p className="truncate text-[11px] text-[#667085]">
+                  {t("Online switch, 3-min accept SLA, OTP handover & weekly payouts", "Online switch, 3-min accept SLA, OTP handover & weekly payouts")}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowTutorialModal(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#DDE5ED] bg-[#F8F9FB] hover:bg-[#ECFDF3] px-3 text-[11px] font-bold text-[#0C0C0C] cursor-pointer"
+              >
+                <span>{t("5-Step Cards", "5-Step Cards")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    window.sessionStorage.setItem(PARTNER_TUTORIAL_LAUNCH_KEY, "spotlight");
+                  } catch {
+                    // ignore storage errors
+                  }
+                  navigate({ to: partnerRoutes.dashboard });
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-3 text-[11px] font-bold text-white cursor-pointer"
+              >
+                <Compass className="size-3.5" />
+                <span>{t("Live Tour", "Live Tour")}</span>
+              </button>
+            </div>
+          </div>
+
           {/* Segmented Tabs */}
           <div className="flex items-center gap-1 rounded-2xl border border-[#E4E7EC] bg-white p-1 overflow-x-auto no-scrollbar">
             {[
@@ -1222,6 +1270,20 @@ export function PartnerHelpScreen() {
           ) : null}
         </div>
       </div>
+
+      <PartnerTutorialCardsModal
+        isOpen={showTutorialModal}
+        onClose={() => setShowTutorialModal(false)}
+        onStartLiveTour={() => {
+          setShowTutorialModal(false);
+          try {
+            window.sessionStorage.setItem(PARTNER_TUTORIAL_LAUNCH_KEY, "spotlight");
+          } catch {
+            // ignore storage errors
+          }
+          navigate({ to: partnerRoutes.dashboard });
+        }}
+      />
     </PartnerLayout>
   );
 }

@@ -78,6 +78,7 @@ import { StoreStatusConfirmModal } from "./StoreStatusConfirmModal";
 import { OwnFleetOrderModal, type OwnFleetModalMode } from "../orders/OwnFleetOrderModal";
 import { DailyAnalyticsSection } from "./DashboardInsights";
 import { useLanguage } from "@/lib/i18n";
+import { dispatchPartnerTutorial } from "../tutorial/PartnerSpotlightTour";
 
 function getStageTimelineIndex(stage: string): number {
   switch (stage) {
@@ -583,6 +584,7 @@ export function ZomatoHubView() {
               type="button"
               role="switch"
               aria-checked={isOnline}
+              data-tour="partner-online-toggle"
               onClick={() => setShowStatusConfirmModal(true)}
               className={`flex items-center gap-1.5 rounded-full pl-1.5 pr-2.5 py-1 text-xs font-black transition-all active:scale-95 cursor-pointer shadow-xs border ${
                 isOnline
@@ -694,7 +696,10 @@ export function ZomatoHubView() {
         )}
 
         {/* Top Mode Segment Switcher: Orders Station vs Business Hub */}
-        <div className="mt-2.5 flex items-center p-1 rounded-xl bg-zinc-100 border border-zinc-200">
+        <div
+          data-tour="partner-mode-switch"
+          className="mt-2.5 flex items-center p-1 rounded-xl bg-zinc-100 border border-zinc-200"
+        >
           <button
             type="button"
             onClick={() => handleSwitchMode("orders")}
@@ -1785,13 +1790,13 @@ export function ZomatoHubView() {
                     type="button"
                     onClick={() => {
                       setShowExploreMoreDrawer(false);
-                      navigate({ to: partnerRoutes.help });
+                      dispatchPartnerTutorial("cards");
                     }}
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
-                    <BookOpen className="size-5 text-black" />
+                    <BookOpen className="size-5 text-[#05AC5F]" />
                     <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
-                      {t("Learning", "Learning")}
+                      {t("Store Guide", "Store Guide")}
                     </span>
                   </button>
                   <button

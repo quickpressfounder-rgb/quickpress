@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   ArrowLeft,
   BadgeCheck,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   Download,
@@ -37,6 +38,7 @@ import {
 import { apiGetJson } from "../api/core/transport";
 import { triggerHaptic } from "../lib/captain-audio";
 import { useLanguage } from "../lib/i18n";
+import { CaptainTutorialCardsModal } from "../components/tutorial/CaptainSpotlightTour";
 
 interface CaptainGuidelinesScreenProps {
   onBack: () => void;
@@ -52,6 +54,7 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
   const [searchQuery, setSearchQuery] = useState("");
   const [openSopIdx, setOpenSopIdx] = useState<number>(0);
   const [openConductIdx, setOpenConductIdx] = useState<number>(0);
+  const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const [privacyDoc, setPrivacyDoc] = useState<PublicLegalDoc | null>(null);
   const [loadingDoc, setLoadingDoc] = useState(false);
   const [guidelinesData, setGuidelinesData] = useState<CaptainGuidelinesResponse | null>(null);
@@ -596,12 +599,23 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
           </div>
         )}
 
-        {/* 4. Bottom Support CTA Card */}
+        {/* 4. Bottom Tutorial & Support CTA Card */}
         <div className="rounded-3xl border border-zinc-200/90 bg-white p-4 shadow-xs space-y-2 text-center">
-          <p className="text-xs font-black text-zinc-900">{t("Have questions about policy or guidelines?")}</p>
+          <p className="text-xs font-black text-zinc-900">{t("Need a quick walkthrough or policy help?")}</p>
           <p className="text-[11px] text-zinc-500">
             {t("Our Fleet Operations Team is available 24/7 to support you.")}
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(20);
+              setIsTutorialOpen(true);
+            }}
+            className="w-full py-2.5 bg-[#05AC5F] hover:bg-[#048A4C] text-white font-black text-xs rounded-xl shadow-xs active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer mt-1"
+          >
+            <BookOpen className="size-4" />
+            <span>{t("Open Interactive Duty Tutorial (5 Steps)")}</span>
+          </button>
           {onOpenSupport && (
             <button
               type="button"
@@ -617,6 +631,11 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
           )}
         </div>
       </div>
+
+      <CaptainTutorialCardsModal
+        isOpen={isTutorialOpen}
+        onClose={() => setIsTutorialOpen(false)}
+      />
     </div>
   );
 };

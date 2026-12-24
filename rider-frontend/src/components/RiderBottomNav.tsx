@@ -142,6 +142,7 @@ export function RiderBottomNav({ active = "dashboard", ordersBadgeCount }: Rider
         {/* 2. Trips / Orders Tab (Zero Black Fill · Clean Emerald Active State) */}
         <Link
           to="/orders"
+          data-tour="captain-orders-nav"
           preload="intent"
           preloadDelay={0}
           onPointerDown={() => void router.preloadRoute({ to: "/orders" as any }).catch(() => undefined)}

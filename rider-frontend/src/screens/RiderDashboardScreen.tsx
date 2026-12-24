@@ -18,6 +18,7 @@ import { CaptainHomeOfflineScreen } from "../components/home/CaptainHomeOfflineS
 import { CaptainOnlineMapView } from "../components/map/CaptainOnlineMapView";
 import { CaptainRateCardModal } from "../components/home/CaptainRateCardModal";
 import { CaptainReferralModal } from "../components/layout/CaptainReferralModal";
+import { CaptainSpotlightTour } from "../components/tutorial/CaptainSpotlightTour";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 import { formatCaptainId } from "../lib/format-ids";
 import { useLanguage } from "../lib/i18n";
@@ -489,6 +490,9 @@ export function RiderDashboardScreen() {
       <CaptainReferralModal
         isOpen={isReferralModalOpen}
         onClose={() => setIsReferralModalOpen(false)}
+      />
+      <CaptainSpotlightTour
+        suppressAutoStart={Boolean(isOnline || pendingOrdersCount > 0 || savedActiveOrder)}
       />
     </div>
   );

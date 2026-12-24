@@ -35,6 +35,10 @@ import { CaptainRateCardModal } from "../components/home/CaptainRateCardModal";
 import { CaptainReferralModal } from "../components/layout/CaptainReferralModal";
 import { CaptainGuidelinesModal } from "../components/support/CaptainGuidelinesModal";
 import { RiderBottomNav } from "../components/RiderBottomNav";
+import {
+  CAPTAIN_TUTORIAL_LAUNCH_KEY,
+  CaptainTutorialCardsModal,
+} from "../components/tutorial/CaptainSpotlightTour";
 
 export function RiderMenuScreen() {
   const navigate = useNavigate();
@@ -56,6 +60,7 @@ export function RiderMenuScreen() {
   const [isRateCardOpen, setIsRateCardOpen] = useState(false);
   const [isReferralOpen, setIsReferralOpen] = useState(false);
   const [isGuidelinesOpen, setIsGuidelinesOpen] = useState(false);
+  const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const [isLanguageOpen, setIsLanguageOpen] = useState(false);
 
   // Load initial cached values for instant 0ms hydration
@@ -610,6 +615,23 @@ export function RiderMenuScreen() {
               type="button"
               onClick={() => {
                 triggerHaptic(20);
+                setIsTutorialOpen(true);
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-[#ECFDF3] border border-[#DDE5ED] text-[#05AC5F]">
+                  <BookOpen className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("Interactive Duty Tutorial")}</span>
+              </div>
+              <ChevronRight className="size-4 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
                 setIsGuidelinesOpen(true);
               }}
               className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
@@ -682,6 +704,19 @@ export function RiderMenuScreen() {
       <CaptainGuidelinesModal
         isOpen={isGuidelinesOpen}
         onClose={() => setIsGuidelinesOpen(false)}
+      />
+      <CaptainTutorialCardsModal
+        isOpen={isTutorialOpen}
+        onClose={() => setIsTutorialOpen(false)}
+        onStartLiveTour={() => {
+          setIsTutorialOpen(false);
+          try {
+            window.sessionStorage.setItem(CAPTAIN_TUTORIAL_LAUNCH_KEY, "spotlight");
+          } catch {
+            // ignore storage errors
+          }
+          navigate({ to: "/dashboard" });
+        }}
       />
     </div>
   );

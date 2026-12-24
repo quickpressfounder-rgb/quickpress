@@ -109,6 +109,13 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
             <button
               key={tab.id}
               type="button"
+              data-tour={
+                tab.id === "orders"
+                  ? "partner-orders-nav"
+                  : tab.id === "earnings"
+                    ? "partner-wallet-nav"
+                    : undefined
+              }
               aria-label={label}
               title={label}
               onClick={() => handleTabClick(tab)}
