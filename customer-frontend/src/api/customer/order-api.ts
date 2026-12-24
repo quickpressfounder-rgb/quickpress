@@ -196,7 +196,10 @@ export function toTracking(order: Order): TrackingData {
     order?.partner?.image && order.partner.image !== "store-1" && !order.partner.image.includes("store-1")
       ? order.partner.image
       : store1;
-  const addressLine = order?.address ? `${order.address.line || ""}, ${order.address.city || ""}` : "Doorstep Delivery";
+  const a = (order as any)?.deliveryAddress || order?.address;
+  const addressLine = a
+    ? [a.label ? `[${a.label}]` : "", a.line || "", a.city || ""].filter(Boolean).join(", ").replace(/^\[([^\]]+)\],\s*/, "$1 · ")
+    : "Doorstep Delivery";
 
   return {
     orderId: String(order?.code || order?.id || ""),
@@ -532,6 +535,8 @@ export type OrderDetail = {
   statusLabel: string;
   zomatoStage: ZomatoOperationalStage;
   placedAt: string;
+  createdAt?: string;
+  deliveredAt?: string | null;
   partner: {
     id: string;
     name: string;
@@ -548,6 +553,16 @@ export type OrderDetail = {
   delivery: { date: string; slot: string };
   deliveryEstimate: string;
   address: {
+    label: string;
+    line: string;
+    city: string;
+    phone: string;
+    latitude?: number;
+    longitude?: number;
+    lat?: number;
+    lng?: number;
+  };
+  deliveryAddress?: {
     label: string;
     line: string;
     city: string;
@@ -612,7 +627,13 @@ export function toOrderDetail(order: Order): OrderDetail {
     canonicalStatus,
     statusLabel: getUnifiedStatusLabel(order?.status, (order as any)?.canonicalStatus, (order as any)?.statusLabel),
     zomatoStage: getZomatoStageForStatus(order?.status, (order as any)?.canonicalStatus),
-    placedAt: order?.createdAt ? `${fmtDate(order.createdAt)}, ${fmtTime(order.createdAt)}` : "Recently",
+    placedAt: (order as any)?.placedAt
+      ? `${fmtDate((order as any).placedAt)}, ${fmtTime((order as any).placedAt)}`
+      : order?.createdAt
+        ? `${fmtDate(order.createdAt)}, ${fmtTime(order.createdAt)}`
+        : "Recently",
+    createdAt: order?.createdAt || (order as any)?.placedAt || "",
+    deliveredAt: (order as any)?.deliveredAt || null,
     partner: (() => {
       const pLatRaw = (partner as any)?.latitude ?? (partner as any)?.lat;
       const pLngRaw = (partner as any)?.longitude ?? (partner as any)?.lng;
@@ -632,13 +653,21 @@ export function toOrderDetail(order: Order): OrderDetail {
       };
     })(),
     rider: {
-      assigned: Boolean(rider && (rider.id || rider.name || (rider as any).phone)),
+      assigned: Boolean(
+        rider &&
+          ((rider as any).assigned === true ||
+            rider.id ||
+            (rider.phone && String(rider.phone).trim().length > 0) ||
+            (rider.name &&
+              !rider.name.toLowerCase().includes("not assigned") &&
+              !rider.name.toLowerCase().includes("assigning")))
+      ),
       id: String(rider?.id || ""),
       name: rider?.name ?? "Rider not assigned yet",
       vehicle: rider?.vehicle ?? (rider as any)?.vehicleType ?? "QuickPress Fleet",
       plate: rider?.plate ?? (rider as any)?.vehicleNumber ?? "—",
       phone: rider?.phone ?? "",
-      avatar: (rider as any)?.avatar || (rider as any)?.photo || (rider as any)?.image || "",
+      avatar: (rider as any)?.avatar || (rider as any)?.photo || ((rider as any)?.image && String((rider as any).image)) || "",
       rating: Number(rider?.rating || 0),
       trips: rider?.trips ?? "—",
       latitude: (rider as any)?.latitude !== undefined ? Number((rider as any).latitude) : ((rider as any)?.lat !== undefined ? Number((rider as any).lat) : null),
@@ -658,6 +687,21 @@ export function toOrderDetail(order: Order): OrderDetail {
         line: address.line || "Doorstep Delivery",
         city: address.city || "",
         phone: address.phone || "",
+        ...(aLat !== undefined && Number.isFinite(aLat) ? { latitude: aLat, lat: aLat } : {}),
+        ...(aLng !== undefined && Number.isFinite(aLng) ? { longitude: aLng, lng: aLng } : {}),
+      };
+    })(),
+    deliveryAddress: (() => {
+      const dAddr = (order as any)?.deliveryAddress || address;
+      const aLatRaw = (dAddr as any)?.latitude ?? (dAddr as any)?.lat;
+      const aLngRaw = (dAddr as any)?.longitude ?? (dAddr as any)?.lng;
+      const aLat = aLatRaw !== undefined && aLatRaw !== null ? Number(aLatRaw) : undefined;
+      const aLng = aLngRaw !== undefined && aLngRaw !== null ? Number(aLngRaw) : undefined;
+      return {
+        label: dAddr?.label || address.label || "Home",
+        line: dAddr?.line || address.line || "Doorstep Delivery",
+        city: dAddr?.city || address.city || "",
+        phone: dAddr?.phone || address.phone || "",
         ...(aLat !== undefined && Number.isFinite(aLat) ? { latitude: aLat, lat: aLat } : {}),
         ...(aLng !== undefined && Number.isFinite(aLng) ? { longitude: aLng, lng: aLng } : {}),
       };

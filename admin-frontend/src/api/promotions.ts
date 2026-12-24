@@ -26,6 +26,8 @@ export interface AdminBanner {
   id: string;
   title: string;
   subtitle: string;
+  sponsorName?: string;
+  imageUrl?: string;
   badge: string;
   badgeColor: string;
   theme: string;
@@ -33,7 +35,7 @@ export interface AdminBanner {
   ctaText: string;
   ctaLink: string;
   actionType: "reward_scratch" | "external_link" | "google_form" | "internal_route";
-  audience: "riders" | "customers" | "partners" | "all";
+  audience: "order_tracking" | "riders" | "customers" | "partners" | "all";
   priority: number;
   isActive: boolean;
   createdAt?: string;

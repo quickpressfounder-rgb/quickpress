@@ -207,8 +207,12 @@ class OrderRepository:
                 "speed": (rider_loc or {}).get("speed") or (rider_dict or {}).get("speed"),
                 "updatedAt": (rider_loc or {}).get("updatedAt") or data.get("updatedAt"),
             }
+        if isinstance(rider_dict, dict) and (rider_dict.get("id") or rider_dict.get("name")):
+            r_name_raw = str(rider_dict.get("name") or "").strip().lower()
+            if rider_dict.get("id") or (r_name_raw and "assign" not in r_name_raw and "not assigned" not in r_name_raw):
+                rider_dict["assigned"] = True
 
-        # Ensure address latitude and longitude are preserved
+        # Ensure address & deliveryAddress coordinates/fallback are preserved
         addr = data.get("address")
         if isinstance(addr, dict):
             if addr.get("latitude") is None and addr.get("lat") is not None:
@@ -219,6 +223,18 @@ class OrderRepository:
                 addr["lat"] = float(addr["latitude"])
             if addr.get("lng") is None and addr.get("longitude") is not None:
                 addr["lng"] = float(addr["longitude"])
+        del_addr = data.get("deliveryAddress")
+        if not isinstance(del_addr, dict) and isinstance(addr, dict):
+            data["deliveryAddress"] = dict(addr)
+        elif isinstance(del_addr, dict):
+            if del_addr.get("latitude") is None and del_addr.get("lat") is not None:
+                del_addr["latitude"] = float(del_addr["lat"])
+            if del_addr.get("longitude") is None and del_addr.get("lng") is not None:
+                del_addr["longitude"] = float(del_addr["lng"])
+            if del_addr.get("lat") is None and del_addr.get("latitude") is not None:
+                del_addr["lat"] = float(del_addr["latitude"])
+            if del_addr.get("lng") is None and del_addr.get("longitude") is not None:
+                del_addr["lng"] = float(del_addr["longitude"])
 
         # Ensure partner latitude and longitude are preserved
         partner_d = data.get("partner")
@@ -374,6 +390,24 @@ class OrderRepository:
             or (document.get("deliveryRider") or {}).get("id")
             or (document.get("pickupRider") or {}).get("id")
         )
+        if not rider_id:
+            try:
+                oid = str(document.get("_id") or document.get("id") or "")
+                if oid:
+                    rides = await database.find_many("rides", {"orderId": oid}) or []
+                    active_ride = next(
+                        (
+                            r for r in reversed(rides)
+                            if r.get("riderId") and str(r.get("status") or "").upper() not in ("CANCELLED", "EXPIRED")
+                        ),
+                        None,
+                    )
+                    if active_ride:
+                        rider_id = str(active_ride["riderId"])
+                        if isinstance(active_ride.get("rider"), dict):
+                            rider_party = active_ride["rider"]
+            except Exception:
+                pass
         if not rider_id and not (isinstance(rider_party, dict) and (rider_party.get("name") or rider_party.get("phone"))):
             return
 
@@ -381,6 +415,7 @@ class OrderRepository:
             from app.services.rider_dispatch import resolve_real_rider_party
             resolved = await resolve_real_rider_party(rider_party or rider_id)
             if resolved:
+                resolved["assigned"] = True
                 document["rider"] = resolved
                 document["riderId"] = resolved["id"]
                 document["rider_id"] = resolved["id"]
@@ -1184,6 +1219,7 @@ class OrderRepository:
                         grandTotal=round(cust_payable),
                     ).model_dump(),
                     "address": address.model_dump(),
+                    "deliveryAddress": (payload.deliveryAddress or address).model_dump(),
                     "pickup": pickup.model_dump(),
                     "delivery": delivery.model_dump(),
                     "payment": OrderPayment(

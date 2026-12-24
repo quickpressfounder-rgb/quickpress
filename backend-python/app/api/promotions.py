@@ -65,14 +65,16 @@ class StoryPayload(BaseModel):
 class BannerPayload(BaseModel):
     title: str = Field(..., min_length=2)
     subtitle: str = ""
-    badge: str = "OFFER"
-    badgeColor: str = "#FFC107"
+    sponsorName: str = ""
+    imageUrl: Optional[str] = ""
+    badge: str = "Sponsored"
+    badgeColor: str = "#05AC5F"
     theme: str = "blue_mystery"
-    rewardAmount: float = 10.0
-    ctaText: str = "Tap to earn"
+    rewardAmount: float = 0.0
+    ctaText: str = "Explore"
     ctaLink: str = ""
-    actionType: str = "reward_scratch"  # reward_scratch, external_link, google_form, internal_route
-    audience: str = "riders"  # riders, customers, partners, all
+    actionType: str = "external_link"  # reward_scratch, external_link, google_form, internal_route
+    audience: str = "order_tracking"  # order_tracking, riders, customers, partners, all
     priority: int = 1
     isActive: bool = True
 
@@ -107,7 +109,10 @@ async def get_public_stories(audience: Optional[str] = Query("riders")):
     try:
         query: Dict[str, Any] = {"isActive": True}
         if audience and audience != "all":
-            query["$or"] = [{"audience": audience}, {"audience": "all"}]
+            if audience == "order_tracking":
+                query["$or"] = [{"audience": "order_tracking"}, {"audience": "customers"}, {"audience": "all"}]
+            else:
+                query["$or"] = [{"audience": audience}, {"audience": "all"}]
 
         docs = await database.find_many("promotions_stories", query)
         docs = docs or []
@@ -124,7 +129,10 @@ async def get_public_banners(audience: Optional[str] = Query("riders")):
     try:
         query: Dict[str, Any] = {"isActive": True}
         if audience and audience != "all":
-            query["$or"] = [{"audience": audience}, {"audience": "all"}]
+            if audience == "order_tracking":
+                query["$or"] = [{"audience": "order_tracking"}, {"audience": "customers"}, {"audience": "all"}]
+            else:
+                query["$or"] = [{"audience": audience}, {"audience": "all"}]
 
         docs = await database.find_many("promotions_banners", query)
         docs = docs or []

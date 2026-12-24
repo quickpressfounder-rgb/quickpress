@@ -79,11 +79,7 @@ export function LiveDeliveryMap({
   const prevRawRiderRef = useRef<{ lat: number; lng: number } | null>(null);
 
   const [mapReady, setMapReady] = useState(false);
-  const [layer, setLayer] = useState<RiderMapLayerType>(() =>
-    typeof document !== "undefined" && document.documentElement.classList.contains("dark")
-      ? "night"
-      : "roadmap"
-  );
+  const [layer, setLayer] = useState<RiderMapLayerType>("roadmap");
 
   const defaultCenter = { lat: 27.813, lng: 78.647 };
 
@@ -423,49 +419,65 @@ export function LiveDeliveryMap({
     }
   };
 
+  const liveDistanceKm =
+    riderLocation?.lat && riderLocation?.lng && destinationLocation?.lat && destinationLocation?.lng
+      ? getDistanceKm(riderLocation.lat, riderLocation.lng, destinationLocation.lat, destinationLocation.lng)
+      : storeLocation?.lat && storeLocation?.lng && destinationLocation?.lat && destinationLocation?.lng
+        ? getDistanceKm(storeLocation.lat, storeLocation.lng, destinationLocation.lat, destinationLocation.lng)
+        : null;
+
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-2xl border border-border/80 bg-[#F6F8FA] shadow-sm select-none ${heightClassName}`}
+      className={`relative w-full overflow-hidden bg-[#F6F8FA] select-none ${heightClassName}`}
     >
       <div ref={mapContainerRef} className="absolute inset-0 size-full z-0" />
 
+      {liveDistanceKm !== null ? (
+        <div className="pointer-events-none absolute bottom-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-[#DDE5ED] bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#0C0C0C]">
+          <span className="size-2 rounded-full bg-[#05AC5F]" />
+          <span>
+            {riderLocation?.lat ? `${liveDistanceKm} km away` : `${liveDistanceKm} km route`}
+          </span>
+        </div>
+      ) : null}
+
       {showControls ? (
-        <div className="absolute top-3 right-3 z-10 flex flex-col gap-1.5">
+        <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleRecenter}
-            className="flex size-8.5 items-center justify-center rounded-xl bg-background/95 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
+            className="flex size-8 items-center justify-center rounded-full border border-[#DDE5ED] bg-white/95 text-[#05AC5F] hover:bg-white active:scale-95 transition-transform cursor-pointer"
             title="Recenter Full Route"
             aria-label="Recenter Full Route"
           >
-            <Crosshair className="size-4 text-[#05AC5F]" />
+            <Crosshair className="size-3.5" />
           </button>
           <button
             type="button"
             onClick={() => setLayer((p) => (p === "night" ? "roadmap" : "night"))}
-            className="flex size-8.5 items-center justify-center rounded-xl bg-background/95 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
-            title="Toggle Night Mode"
-            aria-label="Toggle Night Mode"
+            className="flex size-8 items-center justify-center rounded-full border border-[#DDE5ED] bg-white/95 text-[#475467] hover:bg-white active:scale-95 transition-transform cursor-pointer"
+            title="Toggle Night Map"
+            aria-label="Toggle Night Map"
           >
-            {layer === "night" ? <Sun className="size-4 text-amber-500" /> : <Moon className="size-4 text-indigo-500" />}
+            {layer === "night" ? <Sun className="size-3.5 text-amber-500" /> : <Moon className="size-3.5" />}
           </button>
           <button
             type="button"
             onClick={() => ctrlRef.current?.map.zoomIn({ duration: 220 })}
-            className="flex size-8.5 items-center justify-center rounded-xl bg-background/95 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
+            className="flex size-8 items-center justify-center rounded-full border border-[#DDE5ED] bg-white/95 text-[#0C0C0C] hover:bg-white active:scale-95 transition-transform cursor-pointer"
             title="Zoom in"
             aria-label="Zoom in"
           >
-            <ZoomIn className="size-4" />
+            <ZoomIn className="size-3.5" />
           </button>
           <button
             type="button"
             onClick={() => ctrlRef.current?.map.zoomOut({ duration: 220 })}
-            className="flex size-8.5 items-center justify-center rounded-xl bg-background/95 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
+            className="flex size-8 items-center justify-center rounded-full border border-[#DDE5ED] bg-white/95 text-[#0C0C0C] hover:bg-white active:scale-95 transition-transform cursor-pointer"
             title="Zoom out"
             aria-label="Zoom out"
           >
-            <ZoomOut className="size-4" />
+            <ZoomOut className="size-3.5" />
           </button>
         </div>
       ) : null}

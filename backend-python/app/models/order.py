@@ -94,6 +94,7 @@ class OrderPartnerParty(OrderParty):
 
 
 class OrderRiderParty(OrderParty):
+    assigned: bool = False
     vehicle: str = ""
     plate: str = ""
     rating: float = 0
@@ -126,6 +127,7 @@ class PlaceOrderPayload(BaseModel):
     items: List[OrderLine] = []
     addressId: Optional[str] = None
     address: Optional[OrderAddress] = None
+    deliveryAddress: Optional[OrderAddress] = None
     partnerId: Optional[str] = None
     serviceLabel: Optional[str] = None
     pickup: OrderPickup = OrderPickup()
@@ -162,6 +164,7 @@ class OrderResponse(BaseModel):
     items: List[OrderLine] = []
     totals: OrderTotals = OrderTotals()
     address: OrderAddress = OrderAddress()
+    deliveryAddress: Optional[OrderAddress] = None
     pickup: OrderPickup = OrderPickup()
     delivery: OrderDelivery = OrderDelivery()
     payment: OrderPayment = OrderPayment()
@@ -170,6 +173,7 @@ class OrderResponse(BaseModel):
     cancelledReason: Optional[str] = None
     cancellationReason: Optional[str] = None
     placedAt: Optional[str] = None
+    deliveredAt: Optional[str] = None
     partnerAcceptedAt: Optional[str] = None
     partnerAcceptDeadline: Optional[str] = None
     partnerSlaSeconds: Optional[int] = 300

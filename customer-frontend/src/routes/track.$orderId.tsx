@@ -2,12 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BadgeCheck,
-  Check,
   ChevronRight,
   Clock,
-  Download,
-  ExternalLink,
-  FileText,
   Headphones,
   HelpCircle,
   Loader2,
@@ -16,23 +12,17 @@ import {
   MessageCircle,
   Minimize2,
   Navigation,
-  Package,
   Phone,
-  Receipt,
-  RotateCcw,
   ShieldCheck,
   Star,
   Truck,
-  X,
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { apiGetJson } from "@/api/core/transport";
-import { fetchBanners, type Banner } from "@/api/customer/services/banner-service";
-import { ZomatoRatingBadge } from "@/components/common/ZomatoRatingBadge";
+import { fetchTrackingAds, type TrackingAdBanner } from "@/api/customer/services/banner-service";
 import { useCustomerOrderRealtime } from "@/shared/hooks/use-customer-realtime";
-import { GoogleMapView, type MapPoint } from "@/shared/ui/google-map";
 import { LiveDeliveryMap } from "@/components/map/LiveDeliveryMap";
 import { playOrderBellNotificationSound } from "@/lib/order-success-sound";
 
@@ -41,9 +31,7 @@ import {
   CANCEL_REASONS,
   cancelOrderWithReason,
   fetchActiveOrders,
-  fetchMyOrders,
   fetchOrderDetail,
-  fetchTracking,
   toTracking,
   updateOrderDeliveryPreferences,
   type OrderDetail,
@@ -51,7 +39,6 @@ import {
 } from "@/api/customer/order-api";
 import { CustomerDefectConsentCard } from "@/components/orders/CustomerDefectConsentCard";
 import { fetchOrderDefects } from "@/api/customer/defect-api";
-import { downloadOrderInvoicePdfBlob } from "@/api/customer/invoice-api";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 import { formatOrderTime } from "@/shared/utils/order-mappers";
 import { ScratchCard } from "@/components/rewards/ScratchCard";
@@ -242,7 +229,7 @@ function LiveOrderSlaTracker({ detail }: { detail: any }) {
           </span>
         </div>
         <p className="mt-2 text-[11.5px] font-medium text-sky-900/85 dark:text-sky-200/85 leading-relaxed">
-          Store accepted! Finding the nearest available delivery captain. If not confirmed within 2 minutes, order is automatically cancelled & refunded.
+          Store accepted. Assigning a nearby Captain in your pickup zone. If not confirmed within 2 minutes, order is automatically cancelled and refunded.
         </p>
       </div>
     );
@@ -264,8 +251,8 @@ function TrackOrderScreen() {
   const [cancelReason, setCancelReason] = useState<string>(CANCEL_REASONS[0]);
   const [cancelling, setCancelling] = useState(false);
   const [mapViewMode, setMapViewMode] = useState<"default" | "expanded" | "minimized">("default");
-  const [trackingBanners, setTrackingBanners] = useState<Banner[]>([]);
-  const [adDismissed, setAdDismissed] = useState(false);
+  const [trackingAds, setTrackingAds] = useState<TrackingAdBanner[]>([]);
+  const [adExpanded, setAdExpanded] = useState(true);
   const [selectedInstructions, setSelectedInstructions] = useState<string[]>([]);
   const [selectedTip, setSelectedTip] = useState<number>(0);
   const [savingPref, setSavingPref] = useState(false);
@@ -330,12 +317,12 @@ function TrackOrderScreen() {
     }
   };
 
-  // Capture real-time customer GPS location for live map if address coordinates are missing
+  // Load Admin tracking revenue ads & customer GPS fallback
   useEffect(() => {
-    void fetchBanners()
+    void fetchTrackingAds()
       .then((res) => {
         if (Array.isArray(res) && res.length > 0) {
-          setTrackingBanners(res);
+          setTrackingAds(res);
         }
       })
       .catch(() => {});
@@ -692,9 +679,9 @@ function TrackOrderScreen() {
                 <button
                   type="button"
                   onClick={() => navigate({ to: "/home" })}
-                  className="rounded-full bg-gradient-to-r from-brand-green to-primary px-6 py-3.5 text-sm font-black tracking-tight text-background shadow-cta transition-transform duration-300 active:scale-[0.96]"
+                  className="rounded-full bg-[#05AC5F] hover:bg-[#048A4C] px-6 py-3.5 text-sm font-bold tracking-tight text-white transition-transform duration-300 active:scale-[0.96] cursor-pointer"
                 >
-                  Go to Home & Place Order ➔
+                  Go to Home &amp; Place Order →
                 </button>
               </div>
             </div>
@@ -743,10 +730,93 @@ function TrackOrderScreen() {
                 </div>
               </div>
             )}
-            {/* Edge-to-Edge Live Blinkit-Style Map (Expand / Compact / Minimize) */}
+            {/* Top Revenue Ad Section (Smooth Animated Minimize & Maximize, configured from Admin Console) */}
+            {trackingAds.length > 0 ? (() => {
+              const activeAd = trackingAds[0]!;
+              const adHref = activeAd.ctaLink || "/services";
+              const openAd = () => {
+                if (adHref.startsWith("http")) {
+                  window.open(adHref, "_blank", "noopener,noreferrer");
+                } else {
+                  void navigate({ to: adHref as any });
+                }
+              };
+              return (
+                <section className="border-b border-[#E5E7EB] bg-white px-3.5 py-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="shrink-0 rounded-md border border-[#E5E7EB] bg-[#F4F6F8] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#475467]">
+                        {activeAd.badge || "Sponsored"}
+                      </span>
+                      <p className="truncate text-xs font-bold text-[#0C0C0C]">
+                        {adExpanded ? (activeAd.sponsorName || activeAd.title) : activeAd.title}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAdExpanded((prev) => !prev)}
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F8F9FB] px-2.5 text-[11px] font-bold text-[#0C0C0C] transition-colors hover:bg-[#F1F4F7] cursor-pointer"
+                    >
+                      {adExpanded ? (
+                        <>
+                          <Minimize2 className="size-3" />
+                          <span>Minimize</span>
+                        </>
+                      ) : (
+                        <>
+                          <Maximize2 className="size-3" />
+                          <span>Expand</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div
+                    className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      adExpanded ? "mt-2.5 grid-rows-[1fr] opacity-100" : "mt-0 grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={openAd}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") openAd();
+                        }}
+                        className="flex items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F8F9FB] p-3 transition-colors hover:border-[#05AC5F] cursor-pointer"
+                      >
+                        {activeAd.imageUrl ? (
+                          <img
+                            src={activeAd.imageUrl}
+                            alt={activeAd.title}
+                            className="size-14 shrink-0 rounded-xl object-cover border border-[#E5E7EB]"
+                          />
+                        ) : (
+                          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#0C831F] text-xs font-bold text-white">
+                            AD
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] font-bold text-[#0C0C0C]">{activeAd.title}</p>
+                          {activeAd.subtitle ? (
+                            <p className="mt-0.5 line-clamp-2 text-[11px] text-[#475467]">{activeAd.subtitle}</p>
+                          ) : null}
+                        </div>
+                        <span className="shrink-0 rounded-xl bg-[#05AC5F] px-3 py-1.5 text-[11px] font-bold text-white">
+                          {activeAd.ctaText || "Open"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              );
+            })() : null}
+
+            {/* Edge-to-Edge Live Blinkit-Style Customised Map */}
             {mapViewMode !== "minimized" ? (
-              <section className="relative border-b border-border bg-muted">
-                <div className={`relative transition-all duration-300 ${mapViewMode === "expanded" ? "h-[340px]" : "h-56"}`}>
+              <section className="relative border-b border-[#E5E7EB] bg-[#F6F8FA]">
+                <div className={`relative transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${mapViewMode === "expanded" ? "h-[360px]" : "h-60"}`}>
                   {(() => {
                     const riderLat = live?.riderLocation?.lat ?? polledRiderLoc?.lat ?? Number((detail as any)?.riderLocation?.lat ?? (detail as any)?.riderLocation?.latitude ?? (detail?.rider as any)?.location?.latitude ?? (detail?.rider as any)?.latitude);
                     const riderLng = live?.riderLocation?.lng ?? polledRiderLoc?.lng ?? Number((detail as any)?.riderLocation?.lng ?? (detail as any)?.riderLocation?.longitude ?? (detail?.rider as any)?.location?.longitude ?? (detail?.rider as any)?.longitude);
@@ -756,8 +826,9 @@ function TrackOrderScreen() {
                     const partnerLng = Number((detail?.partner as any)?.longitude ?? (detail?.partner as any)?.lng ?? (detail?.partner as any)?.location?.longitude);
                     const hasPartnerLocation = Boolean(partnerLat && partnerLng && !isNaN(partnerLat) && !isNaN(partnerLng));
 
-                    const custLat = Number((detail?.address as any)?.latitude ?? (detail?.address as any)?.lat);
-                    const custLng = Number((detail?.address as any)?.longitude ?? (detail?.address as any)?.lng);
+                    const targetAddr = detail?.deliveryAddress || detail?.address;
+                    const custLat = Number((targetAddr as any)?.latitude ?? (targetAddr as any)?.lat ?? (detail?.address as any)?.latitude ?? (detail?.address as any)?.lat);
+                    const custLng = Number((targetAddr as any)?.longitude ?? (targetAddr as any)?.lng ?? (detail?.address as any)?.longitude ?? (detail?.address as any)?.lng);
                     const hasCustLocation = Boolean(custLat && custLng && !isNaN(custLat) && !isNaN(custLng));
 
                     const effectiveCustLat = hasCustLocation ? custLat : (deviceLocation?.lat ?? partnerLat ?? 28.5355);
@@ -770,7 +841,7 @@ function TrackOrderScreen() {
                         lat: riderLat,
                         lng: riderLng,
                         heading: riderHeading,
-                        label: "Delivery Captain (Live)",
+                        label: detail?.rider?.name || "Delivery Captain",
                       }
                       : null;
 
@@ -781,8 +852,8 @@ function TrackOrderScreen() {
                     const custCoord = {
                       lat: effectiveCustLat,
                       lng: effectiveCustLng,
-                      label: "Your Delivery Location",
-                      sublabel: (detail?.address as any)?.street || (detail?.address as any)?.line || "Doorstep Delivery",
+                      label: targetAddr?.label || "Delivery Location",
+                      sublabel: targetAddr?.line || "Doorstep Delivery",
                     };
 
                     const rawStatus = (detail?.status || "").toLowerCase();
@@ -797,8 +868,8 @@ function TrackOrderScreen() {
                         destinationLocation={activeDestination}
                         storeLocation={partnerCoord}
                         phase={phaseMode}
-                        heightClassName={mapViewMode === "expanded" ? "h-[340px]" : "h-56"}
-                        showControls={false}
+                        heightClassName={mapViewMode === "expanded" ? "h-[360px]" : "h-60"}
+                        showControls={true}
                       />
                     );
                   })()}
@@ -811,7 +882,7 @@ function TrackOrderScreen() {
                     onClick={() =>
                       setMapViewMode((prev) => (prev === "expanded" ? "default" : "expanded"))
                     }
-                    className="flex h-8 items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white/95 px-3 text-[11px] font-bold text-zinc-900 shadow-sm transition-colors hover:bg-white"
+                    className="flex h-8 items-center gap-1.5 rounded-full border border-[#DDE5ED] bg-white/95 px-3 text-[11px] font-bold text-[#0C0C0C] transition-colors hover:bg-white cursor-pointer"
                   >
                     {mapViewMode === "expanded" ? (
                       <>
@@ -828,7 +899,7 @@ function TrackOrderScreen() {
                   <button
                     type="button"
                     onClick={() => setMapViewMode("minimized")}
-                    className="flex h-8 items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white/95 px-3 text-[11px] font-bold text-zinc-900 shadow-sm transition-colors hover:bg-white"
+                    className="flex h-8 items-center gap-1.5 rounded-full border border-[#DDE5ED] bg-white/95 px-3 text-[11px] font-bold text-[#0C0C0C] transition-colors hover:bg-white cursor-pointer"
                   >
                     <Minimize2 className="size-3.5" />
                     <span>Minimize</span>
@@ -836,17 +907,17 @@ function TrackOrderScreen() {
                 </div>
               </section>
             ) : (
-              <div className="flex items-center justify-between gap-3 border-b border-border bg-white px-4 py-2.5 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white px-4 py-2.5">
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-foreground">Live delivery map hidden</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {cancelled ? "Order cancelled" : `${eta} min ETA · Tap to view live route`}
+                  <p className="text-xs font-bold text-[#0C0C0C]">Live delivery map minimized</p>
+                  <p className="text-[11px] text-[#667085]">
+                    {cancelled ? "Order cancelled" : `${eta} min ETA · Tap to view Blinkit map`}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setMapViewMode("default")}
-                  className="shrink-0 rounded-xl border border-[#bbf7d0] bg-[#eefaf0] px-3 py-1.5 text-[11px] font-bold text-[#0c831f]"
+                  className="shrink-0 rounded-xl border border-[#A6F4C5] bg-[#ECFDF3] px-3 py-1.5 text-[11px] font-bold text-[#048A4C] cursor-pointer"
                 >
                   Show Map
                 </button>
@@ -854,73 +925,6 @@ function TrackOrderScreen() {
             )}
 
             <div className="space-y-3 px-3.5 pt-3">
-              {/* Targeted Promo / Ad Banner Slot */}
-              {!adDismissed ? (() => {
-                const activeAd = trackingBanners[0];
-                const adTitle = activeAd?.title || "Save ₹49 on every pickup";
-                const adSubtitle = activeAd?.subtitle || "Free express wash & ₹0 delivery with Quick+";
-                const adCta = activeAd?.cta || "Explore";
-                const adHref = activeAd?.redirectUrl || "/membership";
-                return (
-                  <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
-                    {activeAd?.image ? (
-                      <img
-                        src={activeAd.image}
-                        alt={adTitle}
-                        className="size-12 shrink-0 rounded-xl object-cover border border-border/60"
-                      />
-                    ) : (
-                      <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#0c831f] text-sm font-extrabold text-white">
-                        Q+
-                      </div>
-                    )}
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => {
-                        if (adHref.startsWith("http")) {
-                          window.open(adHref, "_blank", "noopener,noreferrer");
-                        } else {
-                          void navigate({ to: adHref as any });
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          void navigate({ to: (adHref.startsWith("http") ? "/membership" : adHref) as any });
-                        }
-                      }}
-                      className="min-w-0 flex-1 cursor-pointer"
-                    >
-                      <p className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">
-                        {activeAd?.eyebrow || "QuickPress Offer"}
-                      </p>
-                      <p className="truncate text-[13px] font-bold text-foreground">{adTitle}</p>
-                      <p className="truncate text-[11px] text-muted-foreground">{adSubtitle}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (adHref.startsWith("http")) {
-                          window.open(adHref, "_blank", "noopener,noreferrer");
-                        } else {
-                          void navigate({ to: adHref as any });
-                        }
-                      }}
-                      className="shrink-0 rounded-xl border border-[#bbf7d0] bg-[#eefaf0] px-3 py-1.5 text-[11px] font-bold text-[#0c831f]"
-                    >
-                      {adCta}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Dismiss promotion"
-                      onClick={() => setAdDismissed(true)}
-                      className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  </div>
-                );
-              })() : null}
 
               {/* Live Order SLA Guarantee Tracker */}
               <LiveOrderSlaTracker detail={detail} />
@@ -999,18 +1003,18 @@ function TrackOrderScreen() {
 
               if (isPickupPending && detail?.otp?.pickup) {
                 return (
-                  <section className="mt-6">
-                    <div className="relative overflow-hidden rounded-3xl border-2 border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent p-5 shadow-sm">
+                  <section className="mt-4">
+                    <div className="rounded-2xl border border-[#A6F4C5] bg-[#ECFDF3] p-4">
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-[13px] font-bold text-foreground">Pickup Verification OTP</p>
-                          <p className="text-[11.5px] text-muted-foreground">Share with captain at pickup</p>
+                          <p className="text-[13px] font-bold text-[#0C0C0C]">Pickup Verification OTP</p>
+                          <p className="text-[11.5px] text-[#065F46]">Share with captain at pickup</p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {detail.otp.pickup.split("").map((digit, idx) => (
                             <span
                               key={idx}
-                              className="flex h-9.5 w-8.5 items-center justify-center rounded-lg border border-border bg-muted/50 font-mono text-base font-extrabold text-foreground"
+                              className="flex h-9.5 w-8.5 items-center justify-center rounded-lg border border-[#DDE5ED] bg-white font-mono text-base font-extrabold text-[#0C0C0C]"
                             >
                               {digit}
                             </span>
@@ -1024,18 +1028,18 @@ function TrackOrderScreen() {
 
               if (isDeliveryPending && detail?.otp?.delivery) {
                 return (
-                  <section className="mt-6">
-                    <div className="relative overflow-hidden rounded-3xl border-2 border-blue-500/30 bg-gradient-to-br from-blue-500/10 via-blue-500/5 to-transparent p-5 shadow-sm">
+                  <section className="mt-4">
+                    <div className="rounded-2xl border border-[#DDE5ED] bg-white p-4">
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-[13px] font-bold text-foreground">Delivery Verification OTP</p>
-                          <p className="text-[11.5px] text-muted-foreground">Share with captain at handover</p>
+                          <p className="text-[13px] font-bold text-[#0C0C0C]">Delivery Verification OTP</p>
+                          <p className="text-[11.5px] text-[#475467]">Share with captain at handover</p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {detail.otp.delivery.split("").map((digit, idx) => (
                             <span
                               key={idx}
-                              className="flex h-9.5 w-8.5 items-center justify-center rounded-lg border border-border bg-muted/50 font-mono text-base font-extrabold text-foreground"
+                              className="flex h-9.5 w-8.5 items-center justify-center rounded-lg border border-[#E4E7EC] bg-[#F8F9FB] font-mono text-base font-extrabold text-[#0C0C0C]"
                             >
                               {digit}
                             </span>
@@ -1050,13 +1054,16 @@ function TrackOrderScreen() {
               return null;
             })()}
 
-            {/* Rider card */}
-            <section className="mt-6">
-              <SectionHeading title="Your rider" />
+            {/* Delivery Captain Details Card */}
+            <section className="mt-4">
+              <SectionHeading title="Delivery captain" />
               {(() => {
                 const rName = detail?.rider?.name || tracking?.rider?.name;
+                const isOwnFleet = Boolean(detail?.usesOwnRiders || detail?.deliveryFleetMode === "partner_own_fleet");
                 const isAssigned = Boolean(
                   detail?.rider?.assigned ||
+                  detail?.rider?.id ||
+                  (detail?.rider?.phone && String(detail.rider.phone).trim().length > 0) ||
                   (rName &&
                     rName !== "Rider not assigned yet" &&
                     rName !== "Assigning rider" &&
@@ -1066,23 +1073,22 @@ function TrackOrderScreen() {
                 );
 
                 if (!isAssigned) {
-                  const isOwnFleet = Boolean(detail?.usesOwnRiders || detail?.deliveryFleetMode === "partner_own_fleet");
                   return (
-                    <div className="rounded-2xl border border-border bg-card p-3.5">
+                    <div className="mt-2 rounded-2xl border border-[#E5E7EB] bg-white p-4">
                       <div className="flex items-center gap-3">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-[#0c831f]">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#DDE5ED] bg-[#ECFDF3] text-[#05AC5F]">
                           <Navigation className="size-4.5" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-[13.5px] font-bold text-foreground">
+                          <p className="text-[13.5px] font-bold text-[#0C0C0C]">
                             {isOwnFleet
-                              ? "Store's Own Delivery Fleet"
-                              : "Finding nearest delivery captain"}
+                              ? `${detail?.partner?.name || "Store"} Delivery Staff`
+                              : `Dispatching Captain in ${detail?.partner?.city || "your zone"}`}
                           </p>
-                          <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                          <p className="mt-0.5 text-[11.5px] text-[#475467]">
                             {isOwnFleet
-                              ? `Assigned and fulfilled directly by ${detail?.partner?.name || "the store"}`
-                              : "Assigning an available partner rider near pickup · usually 1–3 min"}
+                              ? `Assigned directly by ${detail?.partner?.name || "partner store"} · ${detail?.partner?.phone || "Verified fleet"}`
+                              : `Store: ${tracking.storeName} · Captain name, rating, vehicle & call button update here immediately on acceptance.`}
                           </p>
                         </div>
                       </div>
@@ -1091,27 +1097,27 @@ function TrackOrderScreen() {
                 }
 
                 const rawAvatar = detail?.rider?.avatar || (tracking?.rider as any)?.avatar || "";
-                const isOwnFleet = Boolean(detail?.usesOwnRiders || detail?.deliveryFleetMode === "partner_own_fleet");
                 const assignedRider = {
                   name: rName || (isOwnFleet ? "Store Delivery Staff" : "Delivery Captain"),
                   avatar: rawAvatar,
-                  vehicle: detail?.rider?.vehicle || tracking?.rider?.vehicle || (isOwnFleet ? "Store Fleet" : "QuickPress Fleet"),
+                  vehicle: detail?.rider?.vehicle || tracking?.rider?.vehicle || (isOwnFleet ? "Store Fleet" : "Two-Wheeler"),
                   plate: detail?.rider?.plate || tracking?.rider?.plate || "—",
                   rating: Number(detail?.rider?.rating ?? tracking?.rider?.rating ?? 5.0),
                   trips: isOwnFleet
                     ? "Store Delivery Staff"
-                    : (detail?.rider?.trips || tracking?.rider?.trips)
+                    : (detail?.rider?.trips || tracking?.rider?.trips) &&
+                        detail?.rider?.trips !== "—"
                       ? `${detail?.rider?.trips || tracking?.rider?.trips} deliveries`
                       : "Verified Captain",
                   phone: String(detail?.rider?.phone || tracking?.rider?.phone || ""),
                 };
 
                 return (
-                  <div className="rounded-2xl border border-border bg-card p-3.5">
+                  <div className="mt-2 rounded-2xl border border-[#E5E7EB] bg-white p-3.5">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
                         {assignedRider.avatar ? (
-                          <div className="relative size-11 shrink-0 overflow-hidden rounded-full border border-border bg-muted">
+                          <div className="relative size-11 shrink-0 overflow-hidden rounded-full border border-[#E5E7EB] bg-[#F8F9FB]">
                             <img
                               src={assignedRider.avatar}
                               alt={assignedRider.name}
@@ -1122,25 +1128,30 @@ function TrackOrderScreen() {
                                 if (fallback) (fallback as HTMLElement).classList.remove("hidden");
                               }}
                             />
-                            <span className="avatar-fallback hidden size-full items-center justify-center bg-muted text-sm font-bold text-foreground">
+                            <span className="avatar-fallback hidden size-full items-center justify-center bg-[#F8F9FB] text-sm font-bold text-[#0C0C0C]">
                               {assignedRider.name.charAt(0)}
                             </span>
                           </div>
                         ) : (
-                          <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-sm font-bold text-foreground">
+                          <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#DDE5ED] bg-[#ECFDF3] text-sm font-bold text-[#048A4C]">
                             {assignedRider.name.charAt(0)}
                           </span>
                         )}
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <p className="truncate text-[14px] font-bold text-foreground">
+                            <p className="truncate text-[14px] font-bold text-[#0C0C0C]">
                               {assignedRider.name}
                             </p>
-                            <BadgeCheck className="size-3.5 shrink-0 text-[#0c831f]" />
+                            <BadgeCheck className="size-3.5 shrink-0 text-[#05AC5F]" />
                           </div>
-                          <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
-                            {assignedRider.rating > 0 ? `${assignedRider.rating.toFixed(1)} rating` : "Captain"}{" "}
-                            {assignedRider.plate && assignedRider.plate !== "—" ? `· ${assignedRider.plate}` : ""}
+                          <p className="mt-0.5 truncate text-[11.5px] text-[#475467]">
+                            {assignedRider.rating > 0 ? `${assignedRider.rating.toFixed(1)}★ · ` : ""}
+                            {assignedRider.trips}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11px] font-medium text-[#667085]">
+                            {assignedRider.vehicle}
+                            {assignedRider.plate && assignedRider.plate !== "—" ? ` · ${assignedRider.plate}` : ""}
+                            {assignedRider.phone ? ` · ${assignedRider.phone}` : ""}
                           </p>
                         </div>
                       </div>
@@ -1156,14 +1167,14 @@ function TrackOrderScreen() {
                           target="_blank"
                           rel="noreferrer"
                           aria-label="Message captain"
-                          className="flex size-9.5 items-center justify-center rounded-full border border-border bg-background text-foreground transition-colors hover:bg-muted"
+                          className="flex size-9.5 items-center justify-center rounded-full border border-[#E5E7EB] bg-[#F8F9FB] text-[#0C0C0C] transition-colors hover:bg-[#F1F4F7]"
                         >
                           <MessageCircle className="size-4" />
                         </a>
                         <a
                           href={assignedRider.phone ? `tel:${assignedRider.phone.replace(/[^0-9+]/g, "")}` : "#"}
                           aria-label="Call captain"
-                          className="flex size-9.5 items-center justify-center rounded-full bg-[#0c831f] text-white transition-colors hover:bg-[#096617]"
+                          className="flex size-9.5 items-center justify-center rounded-full bg-[#05AC5F] text-white transition-colors hover:bg-[#048A4C]"
                         >
                           <Phone className="size-4" />
                         </a>
@@ -1378,47 +1389,6 @@ function TrackOrderScreen() {
                       </span>
                     </div>
                   ) : null}
-
-                  {/* Tax Invoice View & Direct PDF Download — available after delivery */}
-                  {detail.status !== "cancelled" ? (
-                    <div className="mt-3 pt-2.5 border-t border-dashed border-border flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
-                        <FileText className="size-3.5 shrink-0 text-brand-green" />
-                        <span className="truncate">Official Tax Invoice</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {(detail.status === "delivered" || detail.status === "completed") ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const invKey = detail.code || orderId;
-                              void downloadOrderInvoicePdfBlob(invKey, `QuickPress-${invKey}.pdf`)
-                                .then(() => toast.success("Invoice PDF downloaded!"))
-                                .catch((err) => toast.error(err instanceof Error ? err.message : "Could not download PDF"));
-                            }}
-                            className="inline-flex items-center gap-1 rounded-xl bg-[#05AC5F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#048A4C] active:scale-95 transition-all shadow-xs"
-                          >
-                            <Download className="size-3.5" />
-                            <span>PDF</span>
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const invKey = detail.code || orderId;
-                            void navigate({
-                              to: "/invoices/$invoiceId",
-                              params: { invoiceId: invKey },
-                            });
-                          }}
-                          className="inline-flex items-center gap-1 rounded-xl bg-brand-green/10 px-3 py-1.5 text-xs font-black text-brand-green hover:bg-brand-green/20 active:scale-95 transition-all shadow-xs"
-                        >
-                          <Receipt className="size-3.5" />
-                          <span>View Bill</span>
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
                 </div>
               </section>
             ) : null}
@@ -1459,49 +1429,71 @@ function TrackOrderScreen() {
               </section>
             ) : null}
 
-            {/* Pickup & Delivery Schedule */}
-            {detail?.pickup || detail?.delivery ? (
-              <section className="mt-6">
-                <SectionHeading title="Scheduled time slots" />
-                <div className="card-soft mt-3 grid grid-cols-2 gap-2.5 border border-border p-3.5">
-                  <div className="rounded-2xl bg-muted/50 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Pickup Slot
-                    </p>
-                    <p className="mt-1 text-xs font-black text-foreground">
-                      {detail.pickup?.date || "Today"}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {detail.pickup?.slot || "Standard Slot"}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl bg-muted/50 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Delivery Est.
-                    </p>
-                    <p className="mt-1 text-xs font-black text-foreground">
-                      {detail.delivery?.date || "Scheduled"}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {detail.delivery?.slot || "Standard Slot"}
-                    </p>
-                  </div>
+            {/* Order Time & Delivery Time */}
+            <section className="mt-5">
+              <SectionHeading title="Scheduled time" />
+              <div className="mt-2.5 grid grid-cols-2 gap-2.5 rounded-2xl border border-[#E5E7EB] bg-white p-3.5">
+                <div className="rounded-xl border border-[#F1F4F7] bg-[#F8F9FB] p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">
+                    Order Time
+                  </p>
+                  <p className="mt-1 text-xs font-bold text-[#0C0C0C]">
+                    {detail?.placedAt || "Just placed"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#667085]">
+                    {detail?.pickup?.slot || "Express pickup"}
+                  </p>
                 </div>
-              </section>
-            ) : null}
-
-            {/* Delivery address */}
-            <section className="mt-6">
-              <SectionHeading title="Delivery address" />
-              <div className="card-soft mt-3 flex items-start gap-3 border border-border p-4">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-muted text-foreground">
-                  <MapPin className="size-4" />
-                </span>
-                <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground">
-                  {tracking.address}
-                </p>
+                <div className="rounded-xl border border-[#F1F4F7] bg-[#F8F9FB] p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">
+                    Delivery Time
+                  </p>
+                  <p className="mt-1 text-xs font-bold text-[#0C0C0C]">
+                    {detail?.deliveredAt
+                      ? formatOrderTime(detail.deliveredAt)
+                      : detail?.delivery?.date || "Scheduled"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#667085]">
+                    {detail?.deliveredAt
+                      ? "Delivered"
+                      : detail?.delivery?.slot || "Estimated return window"}
+                  </p>
+                </div>
               </div>
             </section>
+
+            {/* Checkout Delivery Address directly below Schedule */}
+            {(() => {
+              const delAddr = detail?.deliveryAddress || detail?.address;
+              const labelTxt = delAddr?.label || "Delivery Address";
+              const fullLine = [delAddr?.line, delAddr?.city].filter(Boolean).join(", ") || tracking.address;
+              const contactPhone = delAddr?.phone || "";
+              return (
+                <section className="mt-4">
+                  <SectionHeading title="Delivery address" />
+                  <div className="mt-2.5 flex items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#DDE5ED] bg-[#ECFDF3] text-[#05AC5F]">
+                      <MapPin className="size-4.5" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-md border border-[#E5E7EB] bg-[#F8F9FB] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0C0C0C]">
+                          {labelTxt}
+                        </span>
+                        {contactPhone ? (
+                          <span className="text-[11px] font-semibold text-[#475467] font-mono">
+                            {contactPhone}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-xs font-semibold leading-relaxed text-[#0C0C0C]">
+                        {fullLine}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              );
+            })()}
 
             {/* Partner + support */}
             <section className="mt-6 space-y-2.5">

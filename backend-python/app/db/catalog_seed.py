@@ -13,7 +13,7 @@ from app.db.master_service_catalog import MASTER_CATEGORIES, MASTER_SERVICES
 BANNERS: List[Dict[str, Any]] = [
     {
         "_id": "b1",
-        "eyebrow": "Limited period",
+        "eyebrow": "Member offer",
         "title": "30% OFF",
         "subtitle": "On your first three laundry pickups",
         "cta": "Claim offer",

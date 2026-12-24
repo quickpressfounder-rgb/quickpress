@@ -57,29 +57,49 @@ class CatalogRepository:
         cached = await hybrid_cache.get("catalog:banners")
         if cached is not None and isinstance(cached, list):
             try:
-                return [BannerResponse(**item) for item in cached]
+                return [
+                    BannerResponse(
+                        **{
+                            **item,
+                            "eyebrow": "Member offer"
+                            if str(item.get("eyebrow") or "").strip().lower() == "limited period"
+                            else str(item.get("eyebrow") or ""),
+                            "badge": "Member offer"
+                            if str(item.get("badge") or "").strip().lower() == "limited period"
+                            else str(item.get("badge") or ""),
+                        }
+                    )
+                    for item in cached
+                ]
             except Exception:
                 pass
 
         docs = await database.find_many("banners", sort_key="priority")
         if not docs:
             docs = SEED.get("banners", [])
-        result = [
-            BannerResponse(
-                id=str(d.get("_id") or d.get("id") or "b1"),
-                eyebrow=str(d.get("eyebrow") or d.get("badge") or d.get("tagline") or ""),
-                badge=str(d.get("badge") or d.get("eyebrow") or ""),
-                title=str(d.get("title") or "QuickPress Laundry"),
-                subtitle=str(d.get("subtitle") or d.get("description") or ""),
-                cta=str(d.get("cta") or d.get("buttonText") or "Explore"),
-                image=d.get("image") or d.get("imageUrl"),
-                tone=str(d.get("tone") or "primary"),
-                redirectUrl=d.get("redirectUrl") or d.get("actionUrl") or "/home",
-                actionUrl=d.get("actionUrl") or d.get("redirectUrl") or "/home",
-                priority=int(d.get("priority") or 99),
+        result = []
+        for d in docs:
+            eyebrow_val = str(d.get("eyebrow") or d.get("badge") or d.get("tagline") or "")
+            badge_val = str(d.get("badge") or d.get("eyebrow") or "")
+            if eyebrow_val.strip().lower() == "limited period":
+                eyebrow_val = "Member offer"
+            if badge_val.strip().lower() == "limited period":
+                badge_val = "Member offer"
+            result.append(
+                BannerResponse(
+                    id=str(d.get("_id") or d.get("id") or "b1"),
+                    eyebrow=eyebrow_val,
+                    badge=badge_val,
+                    title=str(d.get("title") or "QuickPress Laundry"),
+                    subtitle=str(d.get("subtitle") or d.get("description") or ""),
+                    cta=str(d.get("cta") or d.get("buttonText") or "Explore"),
+                    image=d.get("image") or d.get("imageUrl"),
+                    tone=str(d.get("tone") or "primary"),
+                    redirectUrl=d.get("redirectUrl") or d.get("actionUrl") or "/home",
+                    actionUrl=d.get("actionUrl") or d.get("redirectUrl") or "/home",
+                    priority=int(d.get("priority") or 99),
+                )
             )
-            for d in docs
-        ]
         await hybrid_cache.set("catalog:banners", [b.model_dump() for b in result], ttl_seconds=600)
         return result
 

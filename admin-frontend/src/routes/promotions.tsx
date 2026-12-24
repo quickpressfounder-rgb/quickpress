@@ -279,16 +279,18 @@ export function PromotionsPage() {
   // --- Banner Handlers ---
   const handleOpenCreateBanner = () => {
     setEditingBanner({
-      title: "Tap to earn",
-      subtitle: "Guaranteed instant cash reward for active duty!",
-      badge: "CAPTAIN REWARD",
-      badgeColor: "#FFC107",
-      theme: "blue_mystery",
-      rewardAmount: 10,
-      ctaText: "Tap to earn",
-      ctaLink: "",
-      actionType: "reward_scratch",
-      audience: "riders",
+      title: "",
+      subtitle: "",
+      sponsorName: "QuickPress Partner Ad",
+      imageUrl: "",
+      badge: "Sponsored",
+      badgeColor: "#05AC5F",
+      theme: "emerald",
+      rewardAmount: 0,
+      ctaText: "Explore",
+      ctaLink: "/services",
+      actionType: "external_link",
+      audience: "order_tracking",
       priority: banners.length + 1,
       isActive: true,
     });
@@ -993,24 +995,45 @@ export function PromotionsPage() {
                   key={banner._id || banner.id || idx}
                   className="bg-white rounded-3xl border border-zinc-200/90 p-5 shadow-sm space-y-4 hover:shadow-md transition"
                 >
-                  <div className="flex items-center justify-between">
-                    <span
-                      style={{ backgroundColor: banner.badgeColor || "#FFC107" }}
-                      className="text-[10px] font-black text-black px-2 py-0.5 rounded-full"
-                    >
-                      {banner.badge || "OFFER"}
-                    </span>
-                    <span className="text-xs text-zinc-500 font-bold">Reward: ₹{banner.rewardAmount}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        style={{ backgroundColor: banner.badgeColor || "#05AC5F" }}
+                        className="text-[10px] font-black text-white px-2 py-0.5 rounded-full"
+                      >
+                        {banner.badge || "Sponsored"}
+                      </span>
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 border border-zinc-200">
+                        {banner.audience === "order_tracking" ? "Order Tracking Ad" : banner.audience}
+                      </span>
+                    </div>
+                    {banner.sponsorName ? (
+                      <span className="text-[11px] text-zinc-500 font-semibold truncate max-w-[130px]">
+                        {banner.sponsorName}
+                      </span>
+                    ) : null}
                   </div>
 
-                  {/* Banner Graphic Simulation */}
-                  <div className="p-4 rounded-2xl bg-gradient-to-r from-[#0B2579] to-[#08184C] text-white space-y-2">
-                    <h4 className="text-base font-black">{banner.title}</h4>
-                    <p className="text-xs text-blue-100">{banner.subtitle}</p>
-                    <div className="pt-2 flex justify-center">
-                      <span className="px-5 py-1.5 rounded-full bg-amber-400 text-black text-xs font-black shadow-xs">
-                        {banner.ctaText}
-                      </span>
+                  {/* Banner Visual Card */}
+                  <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50">
+                    {banner.imageUrl ? (
+                      <img
+                        src={banner.imageUrl}
+                        alt={banner.title}
+                        className="h-28 w-full object-cover"
+                      />
+                    ) : null}
+                    <div className="p-3.5 space-y-1">
+                      <h4 className="text-sm font-bold text-zinc-950">{banner.title}</h4>
+                      <p className="text-xs text-zinc-600 line-clamp-2">{banner.subtitle}</p>
+                      <div className="pt-1.5 flex items-center justify-between">
+                        <span className="text-[10px] font-mono text-zinc-500 truncate max-w-[160px]">
+                          {banner.ctaLink || "/services"}
+                        </span>
+                        <span className="px-3 py-1 rounded-lg bg-[#05AC5F] text-white text-[11px] font-bold">
+                          {banner.ctaText || "Open"}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -2226,6 +2249,175 @@ export function PromotionsPage() {
                   className="px-5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 disabled:opacity-60 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer"
                 >
                   {savingSeoPage ? "Syncing to Googlebot..." : "Save & Update Live SEO"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* REVENUE AD / OFFER BANNER MODAL */}
+        {isBannerModalOpen && editingBanner && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <div className="w-full max-w-xl bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-4 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
+                <div>
+                  <h3 className="text-base font-bold text-zinc-950">
+                    {editingBanner._id || editingBanner.id ? "Edit Revenue Ad / Banner" : "Create Order Tracking Revenue Ad"}
+                  </h3>
+                  <p className="text-[11px] text-zinc-500">
+                    Appears in Customer Order Tracking (Minimize/Maximize card) &amp; App Placements
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsBannerModalOpen(false)}
+                  className="p-1.5 text-zinc-400 hover:text-zinc-900 rounded-lg cursor-pointer"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold text-zinc-700 block mb-1">Placement / Audience *</label>
+                    <select
+                      value={editingBanner.audience || "order_tracking"}
+                      onChange={(e) =>
+                        setEditingBanner({ ...editingBanner, audience: e.target.value as AdminBanner["audience"] })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 font-semibold"
+                    >
+                      <option value="order_tracking">Order Tracking Revenue Ad</option>
+                      <option value="customers">Customer App General</option>
+                      <option value="riders">Rider App Drawer</option>
+                      <option value="partners">Partner App</option>
+                      <option value="all">All Apps</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-bold text-zinc-700 block mb-1">Sponsor / Brand Label</label>
+                    <input
+                      type="text"
+                      value={editingBanner.sponsorName || ""}
+                      onChange={(e) => setEditingBanner({ ...editingBanner, sponsorName: e.target.value })}
+                      placeholder="e.g. Sponsored · Tide / HDFC / Local Brand"
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 font-medium"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-700 block mb-1">Ad Headline *</label>
+                  <input
+                    type="text"
+                    value={editingBanner.title || ""}
+                    onChange={(e) => setEditingBanner({ ...editingBanner, title: e.target.value })}
+                    placeholder="e.g. Flat 20% Cashback on HDFC Cards"
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-700 block mb-1">Subtitle / Offer Copy</label>
+                  <input
+                    type="text"
+                    value={editingBanner.subtitle || ""}
+                    onChange={(e) => setEditingBanner({ ...editingBanner, subtitle: e.target.value })}
+                    placeholder="e.g. Tap to view sponsored partner deal"
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 font-medium"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-700 block mb-1">Banner / Ad Creative Image URL</label>
+                  <input
+                    type="url"
+                    value={editingBanner.imageUrl || ""}
+                    onChange={(e) => setEditingBanner({ ...editingBanner, imageUrl: e.target.value })}
+                    placeholder="https://res.cloudinary.com/.../ad-banner.jpg"
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 font-mono text-[11px]"
+                  />
+                  {editingBanner.imageUrl ? (
+                    <img
+                      src={editingBanner.imageUrl}
+                      alt="Ad preview"
+                      className="mt-2 h-24 w-full rounded-xl object-cover border border-zinc-200"
+                    />
+                  ) : null}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold text-zinc-700 block mb-1">CTA Button Text</label>
+                    <input
+                      type="text"
+                      value={editingBanner.ctaText || ""}
+                      onChange={(e) => setEditingBanner({ ...editingBanner, ctaText: e.target.value })}
+                      placeholder="Explore / Shop Now"
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-zinc-700 block mb-1">Tag / Badge</label>
+                    <input
+                      type="text"
+                      value={editingBanner.badge || ""}
+                      onChange={(e) => setEditingBanner({ ...editingBanner, badge: e.target.value })}
+                      placeholder="Sponsored"
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 font-semibold"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold text-zinc-700 block mb-1">Destination URL (External or /route)</label>
+                    <input
+                      type="text"
+                      value={editingBanner.ctaLink || ""}
+                      onChange={(e) => setEditingBanner({ ...editingBanner, ctaLink: e.target.value })}
+                      placeholder="https://sponsor-site.com or /services"
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 font-mono text-[11px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-zinc-700 block mb-1">Display Priority</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingBanner.priority ?? 1}
+                      onChange={(e) => setEditingBanner({ ...editingBanner, priority: Number(e.target.value || 1) })}
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 font-semibold"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 pt-1 font-bold text-zinc-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editingBanner.isActive !== false}
+                    onChange={(e) => setEditingBanner({ ...editingBanner, isActive: e.target.checked })}
+                    className="size-4 rounded text-[#05AC5F]"
+                  />
+                  <span>Active (Show live on Order Tracking page)</span>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setIsBannerModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-zinc-300 text-zinc-700 hover:bg-zinc-100 font-bold text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveBanner}
+                  className="px-5 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs cursor-pointer"
+                >
+                  {editingBanner._id || editingBanner.id ? "Save Ad Changes" : "Publish Revenue Ad"}
                 </button>
               </div>
             </div>
