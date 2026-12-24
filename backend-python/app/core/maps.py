@@ -483,6 +483,19 @@ def _seconds(value: Any) -> int:
     return 0
 
 
+def _extract_street_name(instruction_text: str) -> str:
+    text = (instruction_text or "").strip()
+    if not text:
+        return ""
+    for sep in (" onto ", " on ", " toward ", " towards "):
+        idx = text.lower().find(sep)
+        if idx != -1:
+            candidate = text[idx + len(sep) :].split("\n")[0].strip(" .,-")
+            if candidate:
+                return candidate[:90]
+    return ""
+
+
 async def _osrm_route(
     origin: Tuple[float, float],
     destination: Tuple[float, float],
@@ -503,20 +516,35 @@ async def _osrm_route(
                 dur_s = int(r.get("duration", 0))
                 steps: List[Dict[str, Any]] = []
                 for leg in r.get("legs", []):
-                    for st in leg.get("steps", []):
+                    leg_steps = leg.get("steps", [])
+                    for idx, st in enumerate(leg_steps):
                         maneuver = st.get("maneuver", {})
                         m_type = maneuver.get("type", "turn")
                         modifier = maneuver.get("modifier", "")
+                        street = str(st.get("name") or "").strip()
                         instruction = f"{m_type} {modifier}".strip() if modifier else m_type
-                        if st.get("name"):
-                            instruction += f" onto {st['name']}"
-                        steps.append(
-                            {
-                                "instruction": instruction,
-                                "maneuver": f"{m_type}-{modifier}".strip("-"),
-                                "distanceMeters": int(st.get("distance", 0)),
-                            }
+                        if street:
+                            instruction += f" onto {street}"
+                        loc = maneuver.get("location") or []
+                        next_loc = (
+                            (leg_steps[idx + 1].get("maneuver", {}).get("location") or [])
+                            if idx + 1 < len(leg_steps)
+                            else []
                         )
+                        step_item: Dict[str, Any] = {
+                            "instruction": instruction,
+                            "maneuver": f"{m_type}-{modifier}".strip("-"),
+                            "distanceMeters": int(st.get("distance", 0)),
+                            "streetName": street,
+                            "polyline": str(st.get("geometry") or ""),
+                        }
+                        if isinstance(loc, list) and len(loc) >= 2:
+                            step_item["startLat"] = float(loc[1])
+                            step_item["startLng"] = float(loc[0])
+                        if isinstance(next_loc, list) and len(next_loc) >= 2:
+                            step_item["endLat"] = float(next_loc[1])
+                            step_item["endLng"] = float(next_loc[0])
+                        steps.append(step_item)
                 return {
                     "polyline": r.get("geometry", ""),
                     "distanceMeters": dist_m,
@@ -524,7 +552,7 @@ async def _osrm_route(
                     "durationSeconds": dur_s,
                     "etaMinutes": max(1, round(dur_s / 60)),
                     "trafficDelayMinutes": 0,
-                    "steps": steps[:25],
+                    "steps": steps[:60],
                 }
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Route not available")
 
@@ -553,7 +581,8 @@ async def compute_route(
                 "X-Goog-FieldMask": (
                     "routes.duration,routes.staticDuration,routes.distanceMeters,"
                     "routes.polyline.encodedPolyline,routes.legs.steps.navigationInstruction,"
-                    "routes.legs.steps.distanceMeters"
+                    "routes.legs.steps.distanceMeters,routes.legs.steps.startLocation,"
+                    "routes.legs.steps.endLocation,routes.legs.steps.polyline.encodedPolyline"
                 ),
             },
         )
@@ -570,13 +599,23 @@ async def compute_route(
                 instruction = step.get("navigationInstruction", {})
                 if not instruction:
                     continue
-                steps.append(
-                    {
-                        "instruction": instruction.get("instructions", ""),
-                        "maneuver": instruction.get("maneuver", ""),
-                        "distanceMeters": int(step.get("distanceMeters", 0)),
-                    }
-                )
+                instr_text = str(instruction.get("instructions", "") or "")
+                start_ll = (step.get("startLocation") or {}).get("latLng") or {}
+                end_ll = (step.get("endLocation") or {}).get("latLng") or {}
+                step_item: Dict[str, Any] = {
+                    "instruction": instr_text,
+                    "maneuver": instruction.get("maneuver", ""),
+                    "distanceMeters": int(step.get("distanceMeters", 0)),
+                    "streetName": _extract_street_name(instr_text),
+                    "polyline": str(((step.get("polyline") or {}).get("encodedPolyline")) or ""),
+                }
+                if start_ll.get("latitude") is not None and start_ll.get("longitude") is not None:
+                    step_item["startLat"] = float(start_ll["latitude"])
+                    step_item["startLng"] = float(start_ll["longitude"])
+                if end_ll.get("latitude") is not None and end_ll.get("longitude") is not None:
+                    step_item["endLat"] = float(end_ll["latitude"])
+                    step_item["endLng"] = float(end_ll["longitude"])
+                steps.append(step_item)
         return {
             "polyline": route.get("polyline", {}).get("encodedPolyline", ""),
             "distanceMeters": distance_meters,
@@ -584,7 +623,7 @@ async def compute_route(
             "durationSeconds": duration,
             "etaMinutes": max(1, round(duration / 60)),
             "trafficDelayMinutes": max(0, round((duration - static_duration) / 60)),
-            "steps": steps[:25],
+            "steps": steps[:60],
         }
     except Exception as e:
         logger.warning("Google Routes API failed (%s), falling back to OSRM road-to-road route", e)

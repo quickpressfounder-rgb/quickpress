@@ -49,6 +49,12 @@ class RouteStep(BaseModel):
     instruction: str = ""
     maneuver: str = ""
     distanceMeters: int = 0
+    startLat: Optional[float] = None
+    startLng: Optional[float] = None
+    endLat: Optional[float] = None
+    endLng: Optional[float] = None
+    streetName: str = ""
+    polyline: str = ""
 
 
 class RouteResult(BaseModel):

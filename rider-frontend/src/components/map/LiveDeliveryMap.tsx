@@ -367,8 +367,9 @@ export function LiveDeliveryMap({
 
           ctrl.setRoutes({
             coords: polylineCoords,
-            lineColor: phase === "delivery" ? "#2563EB" : "#00C853",
-            casingColor: phase === "delivery" ? "#1E3A8A" : "#064E3B",
+            lineColor: phase === "delivery" ? "#2563EB" : "#05AC5F",
+            casingColor: "#FFFFFF",
+            showDirectionArrows: true,
           });
           hasRouteDrawnRef.current = true;
         }

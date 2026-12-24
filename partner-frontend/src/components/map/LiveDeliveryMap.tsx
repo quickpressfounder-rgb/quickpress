@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Crosshair, ExternalLink, Navigation, ZoomIn, ZoomOut } from "lucide-react";
+import { Crosshair, Moon, Sun, ZoomIn, ZoomOut } from "lucide-react";
+import { computeRoute, decodePolyline } from "@/api/core/maps-api";
+import {
+  createBlinkitMap,
+  createCaptainPuckElement,
+  createDestinationPinElement,
+  type MapLibreController,
+  type RiderMapLayerType,
+} from "@/lib/maplibre-engine";
 
 export type MapCoordinate = {
   lat: number;
@@ -40,18 +48,19 @@ export function LiveDeliveryMap({
   phase = "pickup",
   heightClassName = "h-72",
   showControls = true,
-  onOpenNavigation,
 }: LiveDeliveryMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapInstanceRef = useRef<any>(null);
-  const markersRef = useRef<{ [key: string]: any }>({});
-  const polylineRef = useRef<any>(null);
+  const ctrlRef = useRef<MapLibreController | null>(null);
+  const markersRef = useRef<{ rider?: any; dest?: any; store?: any }>({});
+  const lastRouteKeyRef = useRef("");
+  const hasFittedRef = useRef(false);
 
   const [mapReady, setMapReady] = useState(false);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   const [etaMins, setEtaMins] = useState<number | null>(null);
+  const [layer, setLayer] = useState<RiderMapLayerType>("roadmap");
 
-  const defaultCenter = { lat: 28.6139, lng: 77.2090 };
+  const defaultCenter = { lat: 27.813, lng: 78.647 };
 
   useEffect(() => {
     const fromLoc = riderLocation || storeLocation;
@@ -59,8 +68,7 @@ export function LiveDeliveryMap({
     if (fromLoc && toLoc && fromLoc !== toLoc) {
       const dist = getDistanceKm(fromLoc.lat, fromLoc.lng, toLoc.lat, toLoc.lng);
       setDistanceKm(dist);
-      const eta = Math.max(2, Math.round((dist / 20) * 60));
-      setEtaMins(eta);
+      setEtaMins(Math.max(2, Math.round((dist / 20) * 60)));
     } else {
       setDistanceKm(null);
       setEtaMins(null);
@@ -68,207 +76,166 @@ export function LiveDeliveryMap({
   }, [riderLocation, destinationLocation, storeLocation]);
 
   useEffect(() => {
-    let isMounted = true;
+    let mounted = true;
+    if (typeof window === "undefined" || !mapContainerRef.current) return;
 
-    async function initMap() {
-      if (typeof window === "undefined" || !mapContainerRef.current) return;
-
-      const L = (await import("leaflet")).default;
-      await import("leaflet/dist/leaflet.css");
-
-      if (!isMounted || !mapContainerRef.current) return;
-
-      if (!mapInstanceRef.current) {
-        const initialCenter = storeLocation || riderLocation || destinationLocation || defaultCenter;
-
-        const map = L.map(mapContainerRef.current, {
-          center: [initialCenter.lat, initialCenter.lng],
-          zoom: 15,
-          zoomControl: false,
-          attributionControl: false,
-        });
-
-        // Crisp Google Roadmap Layer (No watermark, crisp street view)
-        L.tileLayer("https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
-          maxZoom: 20,
-          subdomains: ["mt0", "mt1", "mt2", "mt3"],
-        }).addTo(map);
-
-        mapInstanceRef.current = map;
-        setMapReady(true);
+    const initialCenter = storeLocation || riderLocation || destinationLocation || defaultCenter;
+    void createBlinkitMap(mapContainerRef.current, {
+      center: { lat: initialCenter.lat, lng: initialCenter.lng },
+      zoom: 15,
+      pitch: 24,
+      layer,
+    }).then((ctrl) => {
+      if (!mounted) {
+        ctrl.destroy();
+        return;
       }
-    }
-
-    void initMap();
+      ctrlRef.current = ctrl;
+      setMapReady(true);
+    });
 
     return () => {
-      isMounted = false;
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-      }
+      mounted = false;
+      markersRef.current.rider?.remove?.();
+      markersRef.current.dest?.remove?.();
+      markersRef.current.store?.remove?.();
+      markersRef.current = {};
+      ctrlRef.current?.destroy();
+      ctrlRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (!mapReady || !mapInstanceRef.current) return;
+    ctrlRef.current?.setLayer(layer);
+  }, [layer]);
+
+  useEffect(() => {
+    const ctrl = ctrlRef.current;
+    if (!mapReady || !ctrl) return;
+    const { map, ml } = ctrl;
+    let cancelled = false;
 
     void (async () => {
-      const L = (await import("leaflet")).default;
-      const map = mapInstanceRef.current;
-      const bounds: any[] = [];
+      const bounds = new (ml as any).LngLatBounds();
+      let pointsCount = 0;
 
-      // 1. Rider Marker
-      if (riderLocation && riderLocation.lat && riderLocation.lng) {
-        bounds.push([riderLocation.lat, riderLocation.lng]);
-
-        const riderIcon = L.divIcon({
-          className: "custom-rider-icon",
-          html: `
-            <div style="position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;">
-              <span style="position: absolute; width: 42px; height: 42px; border-radius: 9999px; background-color: #34d399; opacity: 0.6; animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;"></span>
-              <div style="position: relative; display: flex; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 9999px; background-color: #065f46; color: white; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3); border: 2.5px solid white;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/>
-                  <path d="M12 17.5V14l-3-3 4-3 2 3h2"/>
-                </svg>
-              </div>
-            </div>
-          `,
-          iconSize: [44, 44],
-          iconAnchor: [22, 22],
-        });
-
-        if (markersRef.current["rider"]) {
-          markersRef.current["rider"].setLatLng([riderLocation.lat, riderLocation.lng]);
+      if (riderLocation?.lat && riderLocation?.lng) {
+        if (!markersRef.current.rider) {
+          markersRef.current.rider = new (ml as any).Marker({
+            element: createCaptainPuckElement(),
+          })
+            .setLngLat([riderLocation.lng, riderLocation.lat])
+            .addTo(map);
         } else {
-          markersRef.current["rider"] = L.marker([riderLocation.lat, riderLocation.lng], {
-            icon: riderIcon,
-            zIndexOffset: 1000,
-          }).addTo(map);
-          markersRef.current["rider"].bindPopup(
-            `<b>${riderLocation.label || "Assigned Captain"}</b><br/>Live Position`
-          );
+          markersRef.current.rider.setLngLat([riderLocation.lng, riderLocation.lat]);
         }
+        bounds.extend([riderLocation.lng, riderLocation.lat]);
+        pointsCount++;
       }
 
-      // 2. Store Marker (Partner Store)
-      if (storeLocation && storeLocation.lat && storeLocation.lng) {
-        bounds.push([storeLocation.lat, storeLocation.lng]);
-
-        const storeIcon = L.divIcon({
-          className: "custom-store-icon",
-          html: `
-            <div style="position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;">
-              <div style="position: relative; display: flex; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 9999px; background-color: #4f46e5; color: white; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3); border: 2.5px solid white;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>
-                </svg>
-              </div>
-            </div>
-          `,
-          iconSize: [40, 40],
-          iconAnchor: [20, 20],
-        });
-
-        if (markersRef.current["store"]) {
-          markersRef.current["store"].setLatLng([storeLocation.lat, storeLocation.lng]);
+      if (storeLocation?.lat && storeLocation?.lng) {
+        if (!markersRef.current.store) {
+          markersRef.current.store = new (ml as any).Marker({
+            element: createDestinationPinElement("store", storeLocation.label || "Store Hub"),
+            anchor: "bottom",
+          })
+            .setLngLat([storeLocation.lng, storeLocation.lat])
+            .addTo(map);
         } else {
-          markersRef.current["store"] = L.marker([storeLocation.lat, storeLocation.lng], {
-            icon: storeIcon,
-          }).addTo(map);
-          markersRef.current["store"].bindPopup(
-            `<b>${storeLocation.label || "Your Laundry Store"}</b><br/>Pickup Hub`
-          );
+          markersRef.current.store.setLngLat([storeLocation.lng, storeLocation.lat]);
         }
+        bounds.extend([storeLocation.lng, storeLocation.lat]);
+        pointsCount++;
       }
 
-      // 3. Customer Destination Marker
-      if (destinationLocation && destinationLocation.lat && destinationLocation.lng) {
-        bounds.push([destinationLocation.lat, destinationLocation.lng]);
-
-        const destIcon = L.divIcon({
-          className: "custom-dest-icon",
-          html: `
-            <div style="position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px;">
-              <div style="position: relative; display: flex; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 9999px; background-color: #d97706; color: white; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3); border: 2.5px solid white;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-                </svg>
-              </div>
-            </div>
-          `,
-          iconSize: [40, 40],
-          iconAnchor: [20, 20],
-        });
-
-        if (markersRef.current["dest"]) {
-          markersRef.current["dest"].setLatLng([destinationLocation.lat, destinationLocation.lng]);
+      if (destinationLocation?.lat && destinationLocation?.lng) {
+        if (!markersRef.current.dest) {
+          markersRef.current.dest = new (ml as any).Marker({
+            element: createDestinationPinElement("customer", destinationLocation.label || "Customer"),
+            anchor: "bottom",
+          })
+            .setLngLat([destinationLocation.lng, destinationLocation.lat])
+            .addTo(map);
         } else {
-          markersRef.current["dest"] = L.marker(
-            [destinationLocation.lat, destinationLocation.lng],
-            { icon: destIcon }
-          ).addTo(map);
-          markersRef.current["dest"].bindPopup(
-            `<b>${destinationLocation.label || "Customer Destination"}</b>`
-          );
+          markersRef.current.dest.setLngLat([destinationLocation.lng, destinationLocation.lat]);
         }
+        bounds.extend([destinationLocation.lng, destinationLocation.lat]);
+        pointsCount++;
       }
 
-      // 4. Route Polyline
       const p1 = riderLocation || storeLocation;
       const p2 = destinationLocation || storeLocation;
-      if (p1 && p2 && p1 !== p2) {
-        const routePoints: [number, number][] = [
-          [p1.lat, p1.lng],
-          [p2.lat, p2.lng],
-        ];
-
-        if (polylineRef.current) {
-          polylineRef.current.setLatLngs(routePoints);
-        } else {
-          polylineRef.current = L.polyline(routePoints, {
-            color: "#4f46e5",
-            weight: 4,
-            opacity: 0.85,
-            dashArray: "8, 8",
-            lineCap: "round",
-          }).addTo(map);
+      if (p1?.lat && p1?.lng && p2?.lat && p2?.lng && (Math.abs(p1.lat - p2.lat) > 0.0002 || Math.abs(p1.lng - p2.lng) > 0.0002)) {
+        const key = `${p1.lat.toFixed(3)},${p1.lng.toFixed(3)}->${p2.lat.toFixed(3)},${p2.lng.toFixed(3)}`;
+        if (lastRouteKeyRef.current !== key) {
+          lastRouteKeyRef.current = key;
+          let coords: [number, number][] = [
+            [p1.lat, p1.lng],
+            [p2.lat, p2.lng],
+          ];
+          try {
+            const res = await computeRoute(
+              { latitude: p1.lat, longitude: p1.lng },
+              { latitude: p2.lat, longitude: p2.lng },
+              "TWO_WHEELER"
+            );
+            if (cancelled) return;
+            if (res?.polyline) {
+              const decoded = decodePolyline(res.polyline);
+              if (decoded.length > 1) {
+                coords = decoded.map((pt) => [pt.latitude, pt.longitude]);
+                setDistanceKm(Number(res.distanceKm.toFixed(1)));
+                setEtaMins(res.etaMinutes);
+              }
+            }
+          } catch { }
+          ctrl.setRoutes({
+            coords,
+            lineColor: "#05AC5F",
+            casingColor: "#FFFFFF",
+            showDirectionArrows: true,
+          });
         }
       }
 
-      if (bounds.length > 1) {
-        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
-      } else if (bounds.length === 1) {
-        map.setView(bounds[0], 15);
+      if (!hasFittedRef.current && pointsCount > 0) {
+        hasFittedRef.current = true;
+        if (pointsCount > 1) {
+          try {
+            map.fitBounds(bounds, { padding: 44, maxZoom: 16, duration: 700 });
+          } catch { }
+        } else {
+          const single = storeLocation || riderLocation || destinationLocation || defaultCenter;
+          map.flyTo({ center: [single.lng, single.lat], zoom: 15.5, duration: 600 });
+        }
       }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [mapReady, riderLocation, destinationLocation, storeLocation]);
 
   const handleRecenter = () => {
-    if (!mapInstanceRef.current) return;
-    const focus = storeLocation || riderLocation || defaultCenter;
-    mapInstanceRef.current.flyTo([focus.lat, focus.lng], 16, { animate: true, duration: 1 });
+    const focus = storeLocation || riderLocation || destinationLocation || defaultCenter;
+    ctrlRef.current?.map.flyTo({ center: [focus.lng, focus.lat], zoom: 16, pitch: 24, duration: 750 });
   };
 
-  const handleZoomIn = () => mapInstanceRef.current?.zoomIn();
-  const handleZoomOut = () => mapInstanceRef.current?.zoomOut();
-
   return (
-    <div className={`relative w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm select-none ${heightClassName}`}>
+    <div className={`relative w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#F6F8FA] shadow-sm select-none ${heightClassName}`}>
       <div ref={mapContainerRef} className="absolute inset-0 size-full z-0" />
 
-      {/* Floating Telemetry Badge */}
       <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1.5">
         <div className="flex items-center gap-2 rounded-xl bg-white/95 backdrop-blur-md px-3 py-1.5 shadow-md border border-slate-200 text-xs">
-          <span className="flex size-2 rounded-full bg-indigo-500" />
-          <span className="font-bold text-slate-800">
+          <span className="flex size-2 rounded-full bg-[#05AC5F]" />
+          <span className="font-bold text-slate-900">
             {phase === "pickup" ? "Captain Arriving" : "Captain Delivering"}
           </span>
           {distanceKm !== null ? (
             <>
               <span className="text-slate-300">·</span>
-              <span className="font-black text-indigo-700">{distanceKm} km</span>
+              <span className="font-black text-[#048A4C]">{distanceKm} km</span>
             </>
           ) : null}
           {etaMins !== null ? (
@@ -288,11 +255,19 @@ export function LiveDeliveryMap({
             className="flex size-8 items-center justify-center rounded-xl bg-white/95 backdrop-blur-md text-slate-700 shadow-md border border-slate-200 hover:bg-slate-50 active:scale-95 transition-transform cursor-pointer"
             title="Recenter"
           >
-            <Crosshair className="size-4 text-indigo-700" />
+            <Crosshair className="size-4 text-[#05AC5F]" />
           </button>
           <button
             type="button"
-            onClick={handleZoomIn}
+            onClick={() => setLayer((p) => (p === "night" ? "roadmap" : "night"))}
+            className="flex size-8 items-center justify-center rounded-xl bg-white/95 backdrop-blur-md text-slate-700 shadow-md border border-slate-200 hover:bg-slate-50 active:scale-95 transition-transform cursor-pointer"
+            title="Toggle Night View"
+          >
+            {layer === "night" ? <Sun className="size-4 text-amber-500" /> : <Moon className="size-4 text-indigo-500" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => ctrlRef.current?.map.zoomIn({ duration: 220 })}
             className="flex size-8 items-center justify-center rounded-xl bg-white/95 backdrop-blur-md text-slate-700 shadow-md border border-slate-200 hover:bg-slate-50 active:scale-95 transition-transform cursor-pointer"
             title="Zoom in"
           >
@@ -300,7 +275,7 @@ export function LiveDeliveryMap({
           </button>
           <button
             type="button"
-            onClick={handleZoomOut}
+            onClick={() => ctrlRef.current?.map.zoomOut({ duration: 220 })}
             className="flex size-8 items-center justify-center rounded-xl bg-white/95 backdrop-blur-md text-slate-700 shadow-md border border-slate-200 hover:bg-slate-50 active:scale-95 transition-transform cursor-pointer"
             title="Zoom out"
           >

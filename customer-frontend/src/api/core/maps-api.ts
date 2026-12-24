@@ -63,7 +63,17 @@ export type PlaceDetails = {
   pincode: string;
 };
 
-export type RouteStep = { instruction: string; maneuver: string; distanceMeters: number };
+export type RouteStep = {
+  instruction: string;
+  maneuver: string;
+  distanceMeters: number;
+  startLat?: number | null;
+  startLng?: number | null;
+  endLat?: number | null;
+  endLng?: number | null;
+  streetName?: string;
+  polyline?: string;
+};
 
 export type RouteResult = {
   polyline: string;

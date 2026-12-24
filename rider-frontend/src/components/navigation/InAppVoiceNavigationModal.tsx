@@ -20,11 +20,12 @@ import {
 import {
   voiceNavEngine,
   fetchStreetRoute,
-  calculateBearing,
-  distancePointToPolylineMeters,
+  createNavigationTrackerState,
+  smoothNavHeading,
   getDistanceKm,
   type ManeuverType,
   type NavigationStep,
+  type NavigationTrackerState,
   type VoiceLanguage,
 } from "../../lib/voice-navigation-engine";
 import { riderLocationEngine } from "../../lib/rider-location-service";
@@ -77,6 +78,9 @@ export function InAppVoiceNavigationModal({
 
   const prevRiderPosRef = useRef<{ lat: number; lng: number } | null>(null);
   const lastRerouteAtRef = useRef<number>(0);
+  const trackerRef = useRef<NavigationTrackerState>(createNavigationTrackerState());
+  const speedKmhRef = useRef<number>(0);
+  const gpsHeadingRef = useRef<number | null>(null);
   const routeStatsRef = useRef<{
     totalDistanceKm: number;
     totalDurationMins: number;
@@ -98,6 +102,9 @@ export function InAppVoiceNavigationModal({
   const [currentStreet, setCurrentStreet] = useState<string>("");
   const [distanceKm, setDistanceKm] = useState<number>(0);
   const [distanceMeters, setDistanceMeters] = useState<number>(0);
+  const [turnDistanceMeters, setTurnDistanceMeters] = useState<number>(0);
+  const [upcomingTurns, setUpcomingTurns] = useState<NavigationStep[]>([]);
+  const [showTurnsList, setShowTurnsList] = useState<boolean>(false);
   const [etaMinutes, setEtaMinutes] = useState<number>(2);
   const [trafficDelayMins, setTrafficDelayMins] = useState<number>(0);
   const [isArrived, setIsArrived] = useState<boolean>(false);
@@ -120,15 +127,17 @@ export function InAppVoiceNavigationModal({
     }
     if (isCameraLockedRef.current && mapCtrlRef.current) {
       try {
+        const directM = getDistanceKm(pos.lat, pos.lng, targetCoords.lat, targetCoords.lng) * 1000;
+        const nearDest = directM <= 95;
         mapCtrlRef.current.map.jumpTo({
           center: [pos.lng, pos.lat],
           bearing: heading,
-          pitch: 50,
-          zoom: 17.6,
+          pitch: nearDest ? 55 : 50,
+          zoom: nearDest ? 18.6 : 17.6,
         });
       } catch { }
     }
-  }, []);
+  }, [targetCoords.lat, targetCoords.lng]);
 
   const smoothlyMoveMarker = useCallback(
     (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 650) => {
@@ -164,44 +173,59 @@ export function InAppVoiceNavigationModal({
     if (!isOpen) return;
     return riderLocationEngine.subscribe((loc) => {
       if (typeof loc.speed === "number" && loc.speed >= 0) {
-        setSpeedKmh(Math.round(loc.speed * 3.6));
+        const kmh = Math.round(loc.speed * 3.6);
+        speedKmhRef.current = kmh;
+        setSpeedKmh(kmh);
       } else {
+        speedKmhRef.current = 0;
         setSpeedKmh(0);
       }
       if (typeof loc.heading === "number" && loc.heading > 0) {
-        setBearing(Math.round(loc.heading));
+        gpsHeadingRef.current = Math.round(loc.heading);
       }
     });
   }, [isOpen]);
 
-  const drawRouteOnMap = useCallback((coords: [number, number][], fitOverview = false) => {
-    const ctrl = mapCtrlRef.current;
-    if (!ctrl || coords.length < 2) return;
+  const drawRouteOnMap = useCallback(
+    (
+      coords: [number, number][],
+      fitOverview = false,
+      completedCoords?: [number, number][],
+      turnHighlight?: { lat: number; lng: number } | null
+    ) => {
+      const ctrl = mapCtrlRef.current;
+      if (!ctrl || coords.length < 2) return;
 
-    ctrl.setRoutes({
-      coords,
-      lineColor: "#10B981",
-      casingColor: "#064E3B",
-    });
+      ctrl.setRoutes({
+        coords,
+        completedCoords,
+        turnHighlight,
+        lineColor: "#05AC5F",
+        casingColor: "#FFFFFF",
+        showDirectionArrows: true,
+      });
 
-    if (fitOverview) {
-      const bounds = new (ctrl.ml as any).LngLatBounds();
-      coords.forEach(([lat, lng]) => bounds.extend([lng, lat]));
-      try {
-        ctrl.map.fitBounds(bounds, {
-          padding: { top: 150, bottom: 200, left: 36, right: 36 },
-          pitch: 0,
-          bearing: 0,
-          maxZoom: 17,
-          duration: 700,
-        });
-      } catch { }
-    }
-  }, []);
+      if (fitOverview) {
+        const bounds = new (ctrl.ml as any).LngLatBounds();
+        coords.forEach(([lat, lng]) => bounds.extend([lng, lat]));
+        try {
+          ctrl.map.fitBounds(bounds, {
+            padding: { top: 150, bottom: 200, left: 36, right: 36 },
+            pitch: 0,
+            bearing: 0,
+            maxZoom: 17,
+            duration: 700,
+          });
+        } catch { }
+      }
+    },
+    []
+  );
 
   const loadStreetRoute = useCallback(
     async (origin: { lat: number; lng: number }, announceStart: boolean) => {
       const routeData = await fetchStreetRoute(origin, targetCoords, targetName);
+      trackerRef.current = createNavigationTrackerState();
       setRouteCoordinates(routeData.coordinates);
       setRouteSteps(routeData.steps);
       setDistanceKm(routeData.totalDistanceKm);
@@ -223,13 +247,28 @@ export function InAppVoiceNavigationModal({
         voiceNavEngine.speak(startPrompt, true);
       }
 
-      const progress = voiceNavEngine.evaluateProgress(origin, targetCoords, targetName, routeData.steps);
+      const progress = voiceNavEngine.evaluateRouteProgress(
+        origin,
+        targetCoords,
+        targetName,
+        routeData.coordinates,
+        routeData.steps,
+        trackerRef.current,
+        speedKmhRef.current || 24
+      );
       setCurrentManeuver(progress.currentManeuver);
       setCurrentInstruction(progress.instruction);
       setNextTurnText(progress.nextTurnText || "");
+      setTurnDistanceMeters(progress.turnDistanceMeters);
+      setUpcomingTurns(progress.upcomingSteps);
       setCurrentStreet(progress.streetName || targetAddress);
       setIsArrived(progress.isArrived);
-      drawRouteOnMap(routeData.coordinates, false);
+      drawRouteOnMap(
+        progress.remainingCoords.length >= 2 ? progress.remainingCoords : routeData.coordinates,
+        false,
+        progress.completedCoords,
+        progress.turnHighlight
+      );
     },
     [targetCoords, targetName, targetAddress, language, drawRouteOnMap]
   );
@@ -293,31 +332,43 @@ export function InAppVoiceNavigationModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, targetCoords.lat, targetCoords.lng]);
 
-  // Move marker, evaluate turns, keep ETA synced, and auto re-route if >40m off polyline
+  // Move marker cleanly along snapped road, evaluate monotonic turns, trim route, and reroute if >45m off polyline
   useEffect(() => {
     if (!isOpen || !riderCoords) return;
 
-    const prevPos = prevRiderPosRef.current;
-    let nextHeading = bearing;
-    if (prevPos && (prevPos.lat !== riderCoords.lat || prevPos.lng !== riderCoords.lng)) {
-      const movedMeters = getDistanceKm(prevPos.lat, prevPos.lng, riderCoords.lat, riderCoords.lng) * 1000;
-      if (movedMeters >= 3) {
-        const calcB = calculateBearing(prevPos.lat, prevPos.lng, riderCoords.lat, riderCoords.lng);
-        if (calcB !== 0) {
-          nextHeading = calcB;
-          setBearing(calcB);
-        }
-      }
+    const nextHeading = smoothNavHeading(
+      prevRiderPosRef.current,
+      riderCoords,
+      bearing,
+      speedKmhRef.current,
+      gpsHeadingRef.current
+    );
+    if (nextHeading !== bearing) {
+      setBearing(nextHeading);
     }
     prevRiderPosRef.current = riderCoords;
-    smoothlyMoveMarker(riderCoords, nextHeading);
 
-    const progress = voiceNavEngine.evaluateProgress(riderCoords, targetCoords, targetName, routeSteps);
+    const progress = voiceNavEngine.evaluateRouteProgress(
+      riderCoords,
+      targetCoords,
+      targetName,
+      routeCoordinates,
+      routeSteps,
+      trackerRef.current,
+      speedKmhRef.current || 24
+    );
+
+    const displayPos = progress.offRouteMeters <= 32 ? progress.snappedPos : riderCoords;
+    smoothlyMoveMarker(displayPos, nextHeading);
+
+    if (progress.arrivedJustNow) {
+      triggerHaptic([80, 40, 80]);
+    }
 
     let effectiveEta = progress.etaMinutes;
     let effectiveDistKm = progress.distanceKm;
     const stats = routeStatsRef.current;
-    if (stats && stats.totalDistanceKm > 0 && progress.distanceMeters > 35) {
+    if (stats && stats.totalDistanceKm > 0 && progress.distanceMeters > 45 && routeCoordinates.length < 2) {
       const directInitial = Math.max(0.1, stats.totalDistanceKm);
       const ratio = Math.min(1.15, progress.distanceKm / directInitial);
       effectiveEta = Math.max(1, Math.round(stats.totalDurationMins * ratio));
@@ -326,18 +377,28 @@ export function InAppVoiceNavigationModal({
 
     setDistanceKm(effectiveDistKm);
     setDistanceMeters(progress.distanceMeters);
+    setTurnDistanceMeters(progress.turnDistanceMeters);
     setEtaMinutes(effectiveEta);
     setCurrentManeuver(progress.currentManeuver);
     setCurrentInstruction(progress.instruction);
     setNextTurnText(progress.nextTurnText || "");
+    setUpcomingTurns(progress.upcomingSteps);
     setCurrentStreet(progress.streetName || targetAddress);
     setIsArrived(progress.isArrived);
     riderLocationEngine.reportNavEta(effectiveEta, effectiveDistKm);
 
+    if (routeCoordinates.length >= 2) {
+      drawRouteOnMap(
+        progress.remainingCoords.length >= 2 ? progress.remainingCoords : routeCoordinates,
+        false,
+        progress.completedCoords,
+        progress.turnHighlight
+      );
+    }
+
     if (routeCoordinates.length >= 2 && !progress.isArrived) {
-      const offRouteMeters = distancePointToPolylineMeters(riderCoords, routeCoordinates);
       const now = Date.now();
-      if (offRouteMeters > 40 && now - lastRerouteAtRef.current > 10000) {
+      if (progress.offRouteMeters > 45 && now - lastRerouteAtRef.current > 8500) {
         lastRerouteAtRef.current = now;
         setIsRerouting(true);
         const rerouteMsg = language.startsWith("hi")
@@ -361,6 +422,7 @@ export function InAppVoiceNavigationModal({
     language,
     smoothlyMoveMarker,
     loadStreetRoute,
+    drawRouteOnMap,
   ]);
 
   const handleToggleTheme = () => {
@@ -453,7 +515,11 @@ export function InAppVoiceNavigationModal({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="text-xl font-extrabold tabular-nums">
-                  {distanceMeters > 1000 ? `${distanceKm} km` : `${distanceMeters} m`}
+                  {isArrived
+                    ? t("Arrived")
+                    : turnDistanceMeters >= 1000
+                      ? `${(turnDistanceMeters / 1000).toFixed(1)} km`
+                      : `${turnDistanceMeters || distanceMeters} m`}
                 </span>
                 {isRerouting && (
                   <span className="px-2 py-0.5 rounded-full bg-[#F8CB46] text-zinc-950 text-[10px] font-extrabold uppercase">
@@ -476,10 +542,32 @@ export function InAppVoiceNavigationModal({
             </button>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#086217] text-white text-[11px] font-extrabold shadow-md max-w-full">
+          <button
+            type="button"
+            onClick={() => upcomingTurns.length > 1 && setShowTurnsList((p) => !p)}
+            className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#086217] text-white text-[11px] font-extrabold shadow-md max-w-full cursor-pointer"
+          >
             <span className="opacity-80 shrink-0">{t("Then")}</span>
             <span className="truncate">{nextTurnText || targetAddress}</span>
-          </div>
+          </button>
+
+          {showTurnsList && upcomingTurns.length > 0 && (
+            <div className="pointer-events-auto rounded-2xl bg-white/95 backdrop-blur-md border border-zinc-200 shadow-xl p-2.5 space-y-1.5 text-zinc-900">
+              {upcomingTurns.slice(0, 3).map((st, idx) => (
+                <div
+                  key={st.id || idx}
+                  className="flex items-center justify-between gap-2 text-[11.5px] font-bold px-2 py-1 rounded-lg bg-zinc-50"
+                >
+                  <span className="truncate text-zinc-900">
+                    {language.startsWith("hi") ? st.instructionHi : st.instructionEn}
+                  </span>
+                  <span className="text-zinc-500 font-mono shrink-0 tabular-nums">
+                    {st.distanceMeters >= 1000 ? `${(st.distanceMeters / 1000).toFixed(1)}km` : `${st.distanceMeters}m`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Left Bottom Speedometer Circle */}

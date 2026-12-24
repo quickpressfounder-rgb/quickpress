@@ -75,7 +75,7 @@ import {
 import { InAppVoiceNavigationModal } from "../navigation/InAppVoiceNavigationModal";
 import {
   fetchStreetRoute,
-  calculateBearing,
+  smoothNavHeading,
   distancePointToPolylineMeters,
   getDistanceKm,
   voiceNavEngine,
@@ -1713,11 +1713,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         if (routeData.totalDistanceMeters > 0) setDistanceMeters(routeData.totalDistanceMeters);
 
         if (routeData.steps && routeData.steps.length > 0) {
-          const s0 = routeData.steps[0]!;
-          setNextTurnManeuver(s0.maneuver);
-          setNextTurnDistanceM(s0.distanceMeters);
+          const sNext =
+            routeData.steps.find((s) => s.maneuver !== "depart") || routeData.steps[0]!;
+          setNextTurnManeuver(sNext.maneuver);
+          setNextTurnDistanceM(sNext.distanceMeters);
           setNextStepText(routeData.steps[1]?.instructionEn || routeData.steps[1]?.instructionHi || "");
-          setNextTurnInstruction(s0.instructionEn || s0.instructionHi);
+          setNextTurnInstruction(sNext.instructionEn || sNext.instructionHi);
         }
 
         const showDashedPreview =
@@ -1727,10 +1728,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           validGeo(customerCoords) &&
           validGeo(storeCoords);
 
+        const nextTurnPt =
+          (routeData.steps.find((s) => s.maneuver !== "depart") || routeData.steps[0])?.coordinate || null;
+
         ctrl.setRoutes({
           coords: points,
-          lineColor: isStoreDrop ? "#2563EB" : "#10B981",
-          casingColor: isStoreDrop ? "#1E3A8A" : "#064E3B",
+          lineColor: isStoreDrop ? "#2563EB" : "#05AC5F",
+          casingColor: "#FFFFFF",
+          turnHighlight: nextTurnPt,
+          showDirectionArrows: true,
           secondaryDashedCoords: showDashedPreview
             ? [
               [customerCoords.lat, customerCoords.lng],
@@ -1777,24 +1783,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     if (!validCap) return;
 
     if (prevCaptainPosRef.current) {
-      const moved = getDistanceKm(
-        prevCaptainPosRef.current.lat,
-        prevCaptainPosRef.current.lng,
-        validCap.lat,
-        validCap.lng
+      captainBearingRef.current = smoothNavHeading(
+        prevCaptainPosRef.current,
+        validCap,
+        captainBearingRef.current
       );
-      if (moved >= 0.004) {
-        const b = calculateBearing(
-          prevCaptainPosRef.current.lat,
-          prevCaptainPosRef.current.lng,
-          validCap.lat,
-          validCap.lng
-        );
-        if (b !== 0) {
-          captainBearingRef.current = b;
-        }
-        prevCaptainPosRef.current = validCap;
-      }
+      prevCaptainPosRef.current = validCap;
     } else {
       prevCaptainPosRef.current = validCap;
     }

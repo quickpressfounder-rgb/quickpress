@@ -1,6 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { Crosshair, Layers, Moon, Sun, ZoomIn, ZoomOut } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Crosshair, Moon, Sun, ZoomIn, ZoomOut } from "lucide-react";
 import { computeRoute, decodePolyline } from "@/api/core/maps-api";
+import {
+  createBlinkitMap,
+  createCaptainPuckElement,
+  createDestinationPinElement,
+  lerpAngle,
+  snapAndSplitPolyline,
+  type MapLibreController,
+  type RiderMapLayerType,
+} from "@/lib/maplibre-engine";
 
 export type MapCoordinate = {
   lat: number;
@@ -22,7 +31,7 @@ export type LiveDeliveryMapProps = {
   onOpenNavigation?: () => void;
 };
 
-// Calculate Haversine distance in Kilometres
+// Haversine distance in Kilometres
 export function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -37,32 +46,15 @@ export function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: nu
   return Number((R * c).toFixed(1));
 }
 
-// Map Tile Themes
-type MapTheme = "voyager" | "dark" | "google";
-
-const TILE_CONFIGS: Record<MapTheme, { url: string; subdomains: string[]; maxZoom: number; attribution: string }> = {
-  // Google Roadmap Muted Light Theme (zero API-key-required watermark tiles)
-  voyager: {
-    url: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-    subdomains: ["mt0", "mt1", "mt2", "mt3"],
-    maxZoom: 20,
-    attribution: "&copy; Google Maps",
-  },
-  // Google Roadmap with Dark Tile CSS Filter for Night Mode
-  dark: {
-    url: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-    subdomains: ["mt0", "mt1", "mt2", "mt3"],
-    maxZoom: 20,
-    attribution: "&copy; Google Maps",
-  },
-  // Classic High-Res Google Roadmap
-  google: {
-    url: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-    subdomains: ["mt0", "mt1", "mt2", "mt3"],
-    maxZoom: 20,
-    attribution: "&copy; Google Maps",
-  },
-};
+function calculateBearingDeg(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const toDeg = (r: number) => (r * 180) / Math.PI;
+  const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
+  const x =
+    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
 
 export function LiveDeliveryMap({
   riderLocation,
@@ -73,399 +65,394 @@ export function LiveDeliveryMap({
   showControls = true,
 }: LiveDeliveryMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapInstanceRef = useRef<any>(null);
-  const tileLayerRef = useRef<any>(null);
+  const ctrlRef = useRef<MapLibreController | null>(null);
   const markersRef = useRef<{ rider?: any; dest?: any; store?: any }>({});
-  const polylineRef = useRef<any>(null);
-  const glowPolylineRef = useRef<any>(null);
+
+  const fullRouteRef = useRef<[number, number][]>([]);
+  const lastSegHintRef = useRef<number>(0);
+  const lastRouteFetchRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const hasInitialFitRef = useRef(false);
-  const lastRouteFetchKeyRef = useRef<string>("");
+
+  const animatedRiderPosRef = useRef<{ lat: number; lng: number } | null>(null);
+  const animatedHeadingRef = useRef<number>(0);
+  const animFrameRef = useRef<number | null>(null);
+  const prevRawRiderRef = useRef<{ lat: number; lng: number } | null>(null);
 
   const [mapReady, setMapReady] = useState(false);
-  const [distanceKm, setDistanceKm] = useState<number | null>(null);
-  const [etaMins, setEtaMins] = useState<number | null>(null);
-  const [currentTheme, setCurrentTheme] = useState<MapTheme>("google");
+  const [layer, setLayer] = useState<RiderMapLayerType>(() =>
+    typeof document !== "undefined" && document.documentElement.classList.contains("dark")
+      ? "night"
+      : "roadmap"
+  );
 
-  // Default coordinate if no rider or destination coordinates are available
-  const defaultCenter = { lat: 28.6139, lng: 77.209 };
+  const defaultCenter = { lat: 27.813, lng: 78.647 };
 
-  // Auto-detect theme based on system / HTML class
-  useEffect(() => {
-    if (typeof document !== "undefined" && document.documentElement.classList.contains("dark")) {
-      setCurrentTheme("dark");
-    } else {
-      setCurrentTheme("google");
-    }
-  }, []);
+  // Smooth 60FPS scooter interpolation (Blinkit live tracking feel)
+  const animateRiderMarker = useCallback(
+    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 750) => {
+      const marker = markersRef.current.rider;
+      if (!marker) return;
 
-  // Calculate distance & ETA whenever positions update
-  useEffect(() => {
-    if (riderLocation && destinationLocation) {
-      const dist = getDistanceKm(
-        riderLocation.lat,
-        riderLocation.lng,
-        destinationLocation.lat,
-        destinationLocation.lng
-      );
-      setDistanceKm(dist);
-      const eta = Math.max(2, Math.round((dist / 22) * 60));
-      setEtaMins(eta);
-    } else {
-      setDistanceKm(null);
-      setEtaMins(null);
-    }
-  }, [riderLocation, destinationLocation]);
-
-  // Initialize Leaflet map with CartoDB Voyager theme
-  useEffect(() => {
-    let isMounted = true;
-
-    async function initMap() {
-      if (typeof window === "undefined" || !mapContainerRef.current) return;
-
-      const L = (await import("leaflet")).default;
-      await import("leaflet/dist/leaflet.css");
-
-      if (!isMounted || !mapContainerRef.current) return;
-
-      if (!mapInstanceRef.current) {
-        const initialCenter = destinationLocation || riderLocation || defaultCenter;
-
-        const map = L.map(mapContainerRef.current, {
-          center: [initialCenter.lat, initialCenter.lng],
-          zoom: 15,
-          zoomControl: false,
-          attributionControl: false,
-        });
-
-        // Google Roadmap Layer (dark-filtered in night mode)
-        const themeConfig = TILE_CONFIGS[currentTheme];
-        const tileLayer = L.tileLayer(themeConfig.url, {
-          maxZoom: themeConfig.maxZoom,
-          subdomains: themeConfig.subdomains,
-          attribution: themeConfig.attribution,
-          className: currentTheme === "dark" ? "qp-dark-map-tiles" : "",
-        }).addTo(map);
-
-        tileLayerRef.current = tileLayer;
-        mapInstanceRef.current = map;
-        setMapReady(true);
+      if (!animatedRiderPosRef.current) {
+        animatedRiderPosRef.current = { ...targetPos };
+        animatedHeadingRef.current = targetHeading;
+        marker.setLngLat([targetPos.lng, targetPos.lat]);
+        marker.setRotation(targetHeading);
+        return;
       }
-    }
 
-    void initMap();
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      const startPos = { ...animatedRiderPosRef.current };
+      const startHeading = animatedHeadingRef.current;
+      const startTime = performance.now();
+
+      const frame = (now: number) => {
+        const t = Math.min(1, (now - startTime) / durationMs);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const lat = startPos.lat + (targetPos.lat - startPos.lat) * ease;
+        const lng = startPos.lng + (targetPos.lng - startPos.lng) * ease;
+        const heading = lerpAngle(startHeading, targetHeading, ease);
+        animatedRiderPosRef.current = { lat, lng };
+        animatedHeadingRef.current = heading;
+        try {
+          marker.setLngLat([lng, lat]);
+          marker.setRotation(heading);
+        } catch { }
+        if (t < 1) {
+          animFrameRef.current = requestAnimationFrame(frame);
+        } else {
+          animFrameRef.current = null;
+        }
+      };
+
+      animFrameRef.current = requestAnimationFrame(frame);
+    },
+    []
+  );
+
+  // Initialize MapLibre Blinkit Vector Map
+  useEffect(() => {
+    let mounted = true;
+    if (typeof window === "undefined" || !mapContainerRef.current) return;
+
+    const initialCenter = riderLocation || destinationLocation || storeLocation || defaultCenter;
+    void createBlinkitMap(mapContainerRef.current, {
+      center: { lat: initialCenter.lat, lng: initialCenter.lng },
+      zoom: 15.2,
+      pitch: 28,
+      layer,
+    }).then((ctrl) => {
+      if (!mounted) {
+        ctrl.destroy();
+        return;
+      }
+      ctrlRef.current = ctrl;
+      setMapReady(true);
+    });
 
     return () => {
-      isMounted = false;
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-        tileLayerRef.current = null;
-      }
+      mounted = false;
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      markersRef.current.rider?.remove?.();
+      markersRef.current.dest?.remove?.();
+      markersRef.current.store?.remove?.();
+      markersRef.current = {};
+      ctrlRef.current?.destroy();
+      ctrlRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Handle tile theme switch
   useEffect(() => {
-    if (!mapReady || !mapInstanceRef.current || !tileLayerRef.current) return;
+    ctrlRef.current?.setLayer(layer);
+  }, [layer]);
+
+  // Sync Markers + Snapped Progressive Blinkit Route Ribbon
+  useEffect(() => {
+    const ctrl = ctrlRef.current;
+    if (!mapReady || !ctrl) return;
+    const { map, ml } = ctrl;
+    let cancelled = false;
 
     void (async () => {
-      const L = (await import("leaflet")).default;
-      const themeConfig = TILE_CONFIGS[currentTheme];
+      const bounds = new (ml as any).LngLatBounds();
+      let pointsCount = 0;
 
-      mapInstanceRef.current.removeLayer(tileLayerRef.current);
-      const newLayer = L.tileLayer(themeConfig.url, {
-        maxZoom: themeConfig.maxZoom,
-        subdomains: themeConfig.subdomains,
-        attribution: themeConfig.attribution,
-        className: currentTheme === "dark" ? "qp-dark-map-tiles" : "",
-      }).addTo(mapInstanceRef.current);
-
-      newLayer.bringToBack();
-      tileLayerRef.current = newLayer;
-    })();
-  }, [currentTheme, mapReady]);
-
-  // Update Markers & Snapped Road Polyline when coordinates change
-  useEffect(() => {
-    if (!mapReady || !mapInstanceRef.current) return;
-
-    void (async () => {
-      const L = (await import("leaflet")).default;
-      const map = mapInstanceRef.current;
-      const bounds: any[] = [];
-
-      // -------------------------------------------------------------
-      // 1. Rider Marker (Blinkit/Zomato 3D Isometric Delivery Scooter)
-      // -------------------------------------------------------------
-      if (riderLocation && riderLocation.lat && riderLocation.lng) {
-        bounds.push([riderLocation.lat, riderLocation.lng]);
-
-        const heading = (riderLocation as any)?.heading || 0;
-        const rotateTransform = heading ? `transform: rotate(${heading}deg);` : "";
-        const riderName = riderLocation.label || "Delivery Captain";
-        const speedKmph = (riderLocation as any)?.speed;
-
-        const riderIcon = L.divIcon({
-          className: "custom-zomato-rider-marker",
-          html: `
-            <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; height: 44px;">
-              <!-- Delivery Scooter Container with Directional Rotation -->
-              <div class="zomato-scooter-disc" style="${rotateTransform}">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <!-- Electric Scooter Body -->
-                  <circle cx="6" cy="18" r="3.5" fill="#047857" stroke="#ffffff" stroke-width="1.8"/>
-                  <circle cx="18" cy="18" r="3.5" fill="#047857" stroke="#ffffff" stroke-width="1.8"/>
-                  <path d="M6 18H10L14 8H18" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                  <!-- QuickPress Delivery Box -->
-                  <rect x="3.5" y="7.5" width="6.5" height="6.5" rx="1.5" fill="#10b981" stroke="#ffffff" stroke-width="1.5"/>
-                  <!-- Front Shield & Light -->
-                  <path d="M14 8L16 5H18.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
-                  <circle cx="19" cy="6" r="1.2" fill="#fbbf24"/>
-                </svg>
-              </div>
-            </div>
-          `,
-          iconSize: [64, 64],
-          iconAnchor: [32, 42],
-        });
-
-        if (markersRef.current.rider) {
-          markersRef.current.rider.setIcon(riderIcon);
-          markersRef.current.rider.setLatLng([riderLocation.lat, riderLocation.lng]);
+      // 1. Destination Pin
+      if (destinationLocation?.lat && destinationLocation?.lng) {
+        if (!markersRef.current.dest) {
+          markersRef.current.dest = new (ml as any).Marker({
+            element: createDestinationPinElement("customer", destinationLocation.label || "Doorstep"),
+            anchor: "bottom",
+          })
+            .setLngLat([destinationLocation.lng, destinationLocation.lat])
+            .addTo(map);
         } else {
-          markersRef.current.rider = L.marker([riderLocation.lat, riderLocation.lng], {
-            icon: riderIcon,
-            zIndexOffset: 1200,
-          }).addTo(map);
-          markersRef.current.rider.bindPopup(
-            `<b>${riderName}</b><br/>En Route to Doorstep`
-          );
+          markersRef.current.dest.setLngLat([destinationLocation.lng, destinationLocation.lat]);
         }
+        bounds.extend([destinationLocation.lng, destinationLocation.lat]);
+        pointsCount++;
+      } else if (markersRef.current.dest) {
+        markersRef.current.dest.remove();
+        markersRef.current.dest = undefined;
       }
 
-      // -------------------------------------------------------------
-      // 2. Destination Marker (Blinkit/Zomato Smart Doorstep Pin)
-      // -------------------------------------------------------------
-      if (destinationLocation && destinationLocation.lat && destinationLocation.lng) {
-        bounds.push([destinationLocation.lat, destinationLocation.lng]);
-
-        const destLabel = destinationLocation.label || "Your Doorstep";
-
-        const destIcon = L.divIcon({
-          className: "custom-zomato-dest-marker",
-          html: `
-            <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 56px; height: 60px;">
-              <!-- Floating Destination Pill -->
-              <div class="zomato-dest-pill">
-                <span>📍 ${destLabel}</span>
-              </div>
-
-              <!-- Base Concentric Target Ring -->
-              <span class="zomato-dest-target-pulse"></span>
-
-              <!-- Amber Teardrop Pin with House Silhouette -->
-              <div class="zomato-dest-pin-disc">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-                  <polyline points="9 22 9 12 15 12 15 22"/>
-                </svg>
-              </div>
-            </div>
-          `,
-          iconSize: [56, 60],
-          iconAnchor: [28, 52],
-        });
-
-        if (markersRef.current.dest) {
-          markersRef.current.dest.setLatLng([destinationLocation.lat, destinationLocation.lng]);
+      // 2. Store Hub Pin (show if distinct from destination)
+      const storeDistinct = Boolean(
+        storeLocation?.lat &&
+          storeLocation?.lng &&
+          (!destinationLocation ||
+            getDistanceKm(
+              storeLocation.lat,
+              storeLocation.lng,
+              destinationLocation.lat,
+              destinationLocation.lng
+            ) > 0.04)
+      );
+      if (storeDistinct && storeLocation) {
+        if (!markersRef.current.store) {
+          markersRef.current.store = new (ml as any).Marker({
+            element: createDestinationPinElement("store", storeLocation.label || "Store Hub"),
+            anchor: "bottom",
+          })
+            .setLngLat([storeLocation.lng, storeLocation.lat])
+            .addTo(map);
         } else {
-          markersRef.current.dest = L.marker(
-            [destinationLocation.lat, destinationLocation.lng],
-            { icon: destIcon, zIndexOffset: 1000 }
-          ).addTo(map);
-          markersRef.current.dest.bindPopup(
-            `<b>${destLabel}</b><br/>${destinationLocation.sublabel || "Delivery Destination"}`
-          );
+          markersRef.current.store.setLngLat([storeLocation.lng, storeLocation.lat]);
         }
+        bounds.extend([storeLocation.lng, storeLocation.lat]);
+        pointsCount++;
+      } else if (markersRef.current.store) {
+        markersRef.current.store.remove();
+        markersRef.current.store = undefined;
       }
 
-      // -------------------------------------------------------------
-      // 3. Store Marker (QuickPress Laundromat Hub Badge)
-      // -------------------------------------------------------------
-      if (storeLocation && storeLocation.lat && storeLocation.lng) {
-        bounds.push([storeLocation.lat, storeLocation.lng]);
+      // 3. Route Polyline + Progressive Split (Origin -> Destination)
+      const routeStart = riderLocation?.lat && riderLocation?.lng ? riderLocation : storeLocation;
+      if (routeStart?.lat && routeStart?.lng && destinationLocation?.lat && destinationLocation?.lng) {
+        const key = `${routeStart.lat.toFixed(3)},${routeStart.lng.toFixed(3)}->${destinationLocation.lat.toFixed(3)},${destinationLocation.lng.toFixed(3)}`;
+        const splitCheck =
+          fullRouteRef.current.length >= 2 && riderLocation?.lat && riderLocation?.lng
+            ? snapAndSplitPolyline(
+                { lat: riderLocation.lat, lng: riderLocation.lng },
+                fullRouteRef.current,
+                lastSegHintRef.current
+              )
+            : null;
 
-        const storeLabel = storeLocation.label || "QuickPress Store Hub";
+        const needRefetch =
+          fullRouteRef.current.length < 2 ||
+          (lastRouteFetchRef.current.key !== key &&
+            (!splitCheck || splitCheck.offRouteMeters > 55) &&
+            Date.now() - lastRouteFetchRef.current.at > 8000) ||
+          Math.abs(
+            (fullRouteRef.current[fullRouteRef.current.length - 1]?.[0] ?? 0) -
+              destinationLocation.lat
+          ) > 0.0004;
 
-        const storeIcon = L.divIcon({
-          className: "custom-zomato-store-marker",
-          html: `
-            <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 52px; height: 56px;">
-              <div class="zomato-store-pill">
-                <span>🏪 ${storeLabel}</span>
-              </div>
-              <div class="zomato-store-disc">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/>
-                  <path d="M3 6h18"/>
-                  <path d="M16 10a4 4 0 0 1-8 0"/>
-                </svg>
-              </div>
-            </div>
-          `,
-          iconSize: [52, 56],
-          iconAnchor: [26, 48],
-        });
-
-        if (markersRef.current.store) {
-          markersRef.current.store.setLatLng([storeLocation.lat, storeLocation.lng]);
-        } else {
-          markersRef.current.store = L.marker([storeLocation.lat, storeLocation.lng], {
-            icon: storeIcon,
-            zIndexOffset: 800,
-          }).addTo(map);
-          markersRef.current.store.bindPopup(
-            `<b>${storeLabel}</b><br/>Laundry & Garment Care Hub`
-          );
-        }
-      }
-
-      // -------------------------------------------------------------
-      // 4. Road-Snapped Turn-by-Turn Real Polyline Route
-      // -------------------------------------------------------------
-      if (riderLocation && destinationLocation) {
-        let routeCoords: [number, number][] = [
-          [riderLocation.lat, riderLocation.lng],
-          [destinationLocation.lat, destinationLocation.lng],
-        ];
-
-        const fetchKey = `${riderLocation.lat.toFixed(3)},${riderLocation.lng.toFixed(3)}->${destinationLocation.lat.toFixed(3)},${destinationLocation.lng.toFixed(3)}`;
-
-        // Attempt road-snapped turn-by-turn routing via OSRM / Google Directions API
-        if (fetchKey !== lastRouteFetchKeyRef.current) {
-          lastRouteFetchKeyRef.current = fetchKey;
+        if (needRefetch) {
+          lastRouteFetchRef.current = { key, at: Date.now() };
           try {
             const routeResult = await computeRoute(
-              { latitude: riderLocation.lat, longitude: riderLocation.lng },
+              { latitude: routeStart.lat, longitude: routeStart.lng },
               { latitude: destinationLocation.lat, longitude: destinationLocation.lng },
               "TWO_WHEELER"
             );
+            if (cancelled) return;
             if (routeResult?.polyline) {
               const decoded = decodePolyline(routeResult.polyline);
               if (decoded && decoded.length > 1) {
-                routeCoords = decoded.map((pt) => [pt.latitude, pt.longitude]);
+                fullRouteRef.current = decoded.map((pt) => [pt.latitude, pt.longitude]);
+                lastSegHintRef.current = 0;
               }
             }
           } catch {
-            // Keep straight baseline on network hiccups
+            if (fullRouteRef.current.length < 2) {
+              fullRouteRef.current = [
+                [routeStart.lat, routeStart.lng],
+                [destinationLocation.lat, destinationLocation.lng],
+              ];
+            }
           }
         }
+      }
 
-        // Layer A: Emerald Outer Glow Casing
-        if (glowPolylineRef.current) {
-          glowPolylineRef.current.setLatLngs(routeCoords);
+      // 4. Rider Scooter Marker (road-snapped + 60FPS glide)
+      let displayRiderPos: { lat: number; lng: number } | null = null;
+      if (riderLocation?.lat && riderLocation?.lng) {
+        let heading = Number(riderLocation.heading || 0);
+        if (!heading && prevRawRiderRef.current) {
+          const movedKm = getDistanceKm(
+            prevRawRiderRef.current.lat,
+            prevRawRiderRef.current.lng,
+            riderLocation.lat,
+            riderLocation.lng
+          );
+          if (movedKm >= 0.004) {
+            heading = calculateBearingDeg(
+              prevRawRiderRef.current.lat,
+              prevRawRiderRef.current.lng,
+              riderLocation.lat,
+              riderLocation.lng
+            );
+          } else {
+            heading = animatedHeadingRef.current;
+          }
+        }
+        prevRawRiderRef.current = { lat: riderLocation.lat, lng: riderLocation.lng };
+
+        if (fullRouteRef.current.length >= 2) {
+          const split = snapAndSplitPolyline(
+            { lat: riderLocation.lat, lng: riderLocation.lng },
+            fullRouteRef.current,
+            lastSegHintRef.current
+          );
+          lastSegHintRef.current = split.segmentIndex;
+          displayRiderPos = split.offRouteMeters <= 35 ? split.snapped : { lat: riderLocation.lat, lng: riderLocation.lng };
+
+          const secondaryDashed =
+            phase === "pickup" && storeDistinct && storeLocation
+              ? ([
+                  [destinationLocation!.lat, destinationLocation!.lng],
+                  [storeLocation.lat, storeLocation.lng],
+                ] as [number, number][])
+              : undefined;
+
+          ctrl.setRoutes({
+            coords:
+              split.remainingCoords.length >= 2
+                ? split.remainingCoords
+                : fullRouteRef.current,
+            completedCoords: split.completedCoords,
+            lineColor: "#05AC5F",
+            casingColor: "#FFFFFF",
+            secondaryDashedCoords: secondaryDashed,
+            secondaryColor: "#2563EB",
+            showDirectionArrows: true,
+          });
         } else {
-          glowPolylineRef.current = L.polyline(routeCoords, {
-            color: "#10b981",
-            weight: 8,
-            opacity: 0.28,
-            lineCap: "round",
-            lineJoin: "round",
-          }).addTo(map);
+          displayRiderPos = { lat: riderLocation.lat, lng: riderLocation.lng };
         }
 
-        // Layer B: Vibrant Core Route Line
-        if (polylineRef.current) {
-          polylineRef.current.setLatLngs(routeCoords);
+        if (!markersRef.current.rider) {
+          markersRef.current.rider = new (ml as any).Marker({
+            element: createCaptainPuckElement("online", "scooter"),
+            rotationAlignment: "map",
+          })
+            .setLngLat([displayRiderPos.lng, displayRiderPos.lat])
+            .setRotation(heading)
+            .addTo(map);
+          animatedRiderPosRef.current = { ...displayRiderPos };
+          animatedHeadingRef.current = heading;
         } else {
-          polylineRef.current = L.polyline(routeCoords, {
-            color: "#059669",
-            weight: 4.5,
-            opacity: 0.95,
-            lineCap: "round",
-            lineJoin: "round",
-          }).addTo(map);
+          animateRiderMarker(displayRiderPos, heading);
+        }
+
+        bounds.extend([displayRiderPos.lng, displayRiderPos.lat]);
+        pointsCount++;
+      } else {
+        if (markersRef.current.rider) {
+          markersRef.current.rider.remove();
+          markersRef.current.rider = undefined;
+          animatedRiderPosRef.current = null;
+        }
+        if (fullRouteRef.current.length >= 2) {
+          ctrl.setRoutes({
+            coords: fullRouteRef.current,
+            lineColor: "#05AC5F",
+            casingColor: "#FFFFFF",
+            showDirectionArrows: true,
+          });
         }
       }
 
-      // Auto-Fit Bounds on initial load or first valid coordinates only
-      if (!hasInitialFitRef.current && bounds.length > 0) {
-        if (bounds.length > 1) {
-          map.fitBounds(bounds, { padding: [45, 45], maxZoom: 16 });
-        } else if (bounds.length === 1) {
-          map.setView(bounds[0], 15);
-        }
+      if (!hasInitialFitRef.current && pointsCount > 0) {
         hasInitialFitRef.current = true;
+        if (pointsCount > 1) {
+          try {
+            map.fitBounds(bounds, { padding: 52, maxZoom: 16.2, pitch: 28, duration: 750 });
+          } catch { }
+        } else {
+          const single = displayRiderPos || destinationLocation || storeLocation || defaultCenter;
+          map.flyTo({ center: [single.lng, single.lat], zoom: 15.6, pitch: 28, duration: 600 });
+        }
       }
     })();
-  }, [mapReady, riderLocation, destinationLocation, storeLocation]);
 
-  // Recenter on Full Journey / Rider / Destination
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    mapReady,
+    riderLocation?.lat,
+    riderLocation?.lng,
+    riderLocation?.heading,
+    destinationLocation?.lat,
+    destinationLocation?.lng,
+    destinationLocation?.label,
+    storeLocation?.lat,
+    storeLocation?.lng,
+    storeLocation?.label,
+    phase,
+    animateRiderMarker,
+  ]);
+
   const handleRecenter = () => {
-    if (!mapInstanceRef.current) return;
-    const map = mapInstanceRef.current;
-    const bounds: [number, number][] = [];
-    if (riderLocation && riderLocation.lat && riderLocation.lng) {
-      bounds.push([riderLocation.lat, riderLocation.lng]);
+    const ctrl = ctrlRef.current;
+    if (!ctrl) return;
+    const { map, ml } = ctrl;
+    const bounds = new (ml as any).LngLatBounds();
+    let count = 0;
+    if (riderLocation?.lat && riderLocation?.lng) {
+      bounds.extend([riderLocation.lng, riderLocation.lat]);
+      count++;
     }
-    if (destinationLocation && destinationLocation.lat && destinationLocation.lng) {
-      bounds.push([destinationLocation.lat, destinationLocation.lng]);
+    if (destinationLocation?.lat && destinationLocation?.lng) {
+      bounds.extend([destinationLocation.lng, destinationLocation.lat]);
+      count++;
     }
-    if (storeLocation && storeLocation.lat && storeLocation.lng) {
-      bounds.push([storeLocation.lat, storeLocation.lng]);
+    if (storeLocation?.lat && storeLocation?.lng) {
+      bounds.extend([storeLocation.lng, storeLocation.lat]);
+      count++;
     }
-    if (bounds.length > 1) {
-      map.flyToBounds(bounds, { padding: [45, 45], maxZoom: 16, duration: 0.8 });
-    } else if (bounds.length === 1) {
-      map.flyTo(bounds[0], 16, { animate: true, duration: 0.8 });
-    } else {
-      map.flyTo([defaultCenter.lat, defaultCenter.lng], 15, { animate: true, duration: 0.8 });
+    if (count > 1) {
+      map.fitBounds(bounds, { padding: 52, maxZoom: 16.2, pitch: 28, duration: 750 });
+    } else if (count === 1) {
+      const target = riderLocation || destinationLocation || storeLocation || defaultCenter;
+      map.flyTo({ center: [target.lng, target.lat], zoom: 16, pitch: 28, duration: 700 });
     }
-  };
-
-  const handleZoomIn = () => mapInstanceRef.current?.zoomIn();
-  const handleZoomOut = () => mapInstanceRef.current?.zoomOut();
-
-  const toggleTheme = () => {
-    setCurrentTheme((prev) => (prev === "voyager" ? "dark" : prev === "dark" ? "google" : "voyager"));
   };
 
   return (
-    <div className={`relative w-full overflow-hidden rounded-2xl border border-border/80 bg-muted shadow-sm select-none ${heightClassName}`}>
+    <div
+      className={`relative w-full overflow-hidden rounded-2xl border border-border/80 bg-[#F6F8FA] shadow-sm select-none ${heightClassName}`}
+    >
       <div ref={mapContainerRef} className="absolute inset-0 size-full z-0" />
 
-      {/* Floating Map Controls (Top Right) */}
       {showControls ? (
         <div className="absolute top-3 right-3 z-10 flex flex-col gap-1.5">
           <button
             type="button"
             onClick={handleRecenter}
-            className="flex size-8.5 items-center justify-center rounded-xl bg-background/90 dark:bg-card/90 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
+            className="flex size-8.5 items-center justify-center rounded-xl bg-background/95 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
             title="Recenter Full Route"
             aria-label="Recenter Full Route"
           >
-            <Crosshair className="size-4 text-brand-green" />
+            <Crosshair className="size-4 text-[#05AC5F]" />
           </button>
           <button
             type="button"
-            onClick={toggleTheme}
-            className="flex size-8.5 items-center justify-center rounded-xl bg-background/90 dark:bg-card/90 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
-            title={`Map Theme: ${currentTheme.toUpperCase()} (Click to toggle)`}
-            aria-label="Toggle Map Theme"
+            onClick={() => setLayer((p) => (p === "night" ? "roadmap" : "night"))}
+            className="flex size-8.5 items-center justify-center rounded-xl bg-background/95 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
+            title="Toggle Night Mode"
+            aria-label="Toggle Night Mode"
           >
-            {currentTheme === "voyager" ? (
-              <Layers className="size-4 text-emerald-600" />
-            ) : currentTheme === "dark" ? (
-              <Moon className="size-4 text-indigo-400" />
-            ) : (
-              <Sun className="size-4 text-amber-500" />
-            )}
+            {layer === "night" ? <Sun className="size-4 text-amber-500" /> : <Moon className="size-4 text-indigo-500" />}
           </button>
           <button
             type="button"
-            onClick={handleZoomIn}
-            className="flex size-8.5 items-center justify-center rounded-xl bg-background/90 dark:bg-card/90 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
+            onClick={() => ctrlRef.current?.map.zoomIn({ duration: 220 })}
+            className="flex size-8.5 items-center justify-center rounded-xl bg-background/95 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
             title="Zoom in"
             aria-label="Zoom in"
           >
@@ -473,8 +460,8 @@ export function LiveDeliveryMap({
           </button>
           <button
             type="button"
-            onClick={handleZoomOut}
-            className="flex size-8.5 items-center justify-center rounded-xl bg-background/90 dark:bg-card/90 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
+            onClick={() => ctrlRef.current?.map.zoomOut({ duration: 220 })}
+            className="flex size-8.5 items-center justify-center rounded-xl bg-background/95 backdrop-blur-md text-foreground shadow-md border border-border/60 hover:bg-muted active:scale-95 transition-transform cursor-pointer"
             title="Zoom out"
             aria-label="Zoom out"
           >
@@ -482,152 +469,6 @@ export function LiveDeliveryMap({
           </button>
         </div>
       ) : null}
-
-      {/* Blinkit / Zomato Signature CSS Cartography Styles */}
-      <style>{`
-        /* Smooth Marker Transitions */
-        .custom-zomato-rider-marker {
-          transition: transform 0.6s cubic-bezier(0.25, 1, 0.5, 1), top 0.6s ease-out, left 0.6s ease-out;
-          will-change: transform;
-        }
-
-        /* Floating Rider Pill */
-        .zomato-floating-pill {
-          position: absolute;
-          top: -24px;
-          display: flex;
-          align-items: center;
-          gap: 4px;
-          padding: 3px 8px;
-          border-radius: 9999px;
-          background: rgba(6, 78, 59, 0.92);
-          backdrop-filter: blur(8px);
-          color: white;
-          font-size: 10.5px;
-          font-weight: 800;
-          letter-spacing: -0.01em;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-          border: 1px solid rgba(255, 255, 255, 0.25);
-          white-space: nowrap;
-          z-index: 10;
-        }
-        .zomato-pill-dot {
-          width: 6px;
-          height: 6px;
-          border-radius: 9999px;
-          background: #34d399;
-          animation: ping 1.2s cubic-bezier(0, 0, 0.2, 1) infinite;
-        }
-        .zomato-pill-speed {
-          background: rgba(255, 255, 255, 0.2);
-          border-radius: 9999px;
-          padding: 0 4px;
-          font-size: 9.5px;
-          font-weight: 900;
-        }
-
-        /* Radar Pulse Waves */
-        .zomato-radar-pulse-outer {
-          position: absolute;
-          width: 52px;
-          height: 52px;
-          border-radius: 9999px;
-          background-color: #10b981;
-          opacity: 0.25;
-          animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
-        }
-        .zomato-radar-pulse-inner {
-          position: absolute;
-          width: 38px;
-          height: 38px;
-          border-radius: 9999px;
-          background-color: #34d399;
-          opacity: 0.45;
-          animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
-        }
-
-        /* 3D Scooter Disc */
-        .zomato-scooter-disc {
-          position: relative;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 36px;
-          height: 36px;
-          border-radius: 9999px;
-          background: linear-gradient(135deg, #059669, #047857);
-          border: 2.5px solid #ffffff;
-          box-shadow: 0 6px 14px rgba(4, 120, 87, 0.45);
-          transition: transform 0.4s ease-out;
-        }
-
-        /* Destination Doorstep Marker */
-        .zomato-dest-pill {
-          position: absolute;
-          top: -18px;
-          padding: 2.5px 7px;
-          border-radius: 9999px;
-          background: rgba(217, 119, 6, 0.92);
-          backdrop-filter: blur(8px);
-          color: white;
-          font-size: 10px;
-          font-weight: 800;
-          box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
-          border: 1px solid rgba(255, 255, 255, 0.3);
-          white-space: nowrap;
-        }
-        .zomato-dest-target-pulse {
-          position: absolute;
-          bottom: 2px;
-          width: 22px;
-          height: 22px;
-          border-radius: 9999px;
-          background: rgba(217, 119, 6, 0.3);
-          border: 1.5px solid #d97706;
-          animation: ping 2.5s cubic-bezier(0, 0, 0.2, 1) infinite;
-        }
-        .zomato-dest-pin-disc {
-          position: relative;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 32px;
-          height: 32px;
-          border-radius: 9999px;
-          background: linear-gradient(135deg, #f59e0b, #d97706);
-          border: 2.5px solid #ffffff;
-          box-shadow: 0 6px 14px rgba(217, 119, 6, 0.4);
-        }
-
-        /* Store Hub Marker */
-        .zomato-store-pill {
-          position: absolute;
-          top: -16px;
-          padding: 2px 6px;
-          border-radius: 9999px;
-          background: rgba(79, 70, 229, 0.9);
-          backdrop-filter: blur(8px);
-          color: white;
-          font-size: 9.5px;
-          font-weight: 800;
-          box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
-          white-space: nowrap;
-        }
-        .zomato-store-disc {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 30px;
-          height: 30px;
-          border-radius: 9999px;
-          background: linear-gradient(135deg, #6366f1, #4338ca);
-          border: 2px solid #ffffff;
-          box-shadow: 0 4px 10px rgba(79, 70, 229, 0.35);
-        }
-        .qp-dark-map-tiles {
-          filter: invert(90%) hue-rotate(180deg) brightness(95%) contrast(90%);
-        }
-      `}</style>
     </div>
   );
 }
