@@ -72,6 +72,24 @@ def haversine_distance_km(lat1: float, lon1: float, lat2: float, lon2: float) ->
     return round(r * c, 2)
 
 
+def safe_trip_distance_km(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    *,
+    order_doc: Optional[Dict[str, Any]] = None,
+    default_km: float = 2.5,
+) -> float:
+    """Compute haversine distance only when both endpoints have valid non-zero GPS coordinates."""
+    from app.core.maps import is_valid_lat_lng
+
+    if is_valid_lat_lng(lat1, lon1) and is_valid_lat_lng(lat2, lon2):
+        return max(0.5, min(50.0, haversine_distance_km(lat1, lon1, lat2, lon2)))
+    fallback = float((order_doc or {}).get("distanceKm") or default_km or 2.5)
+    return max(0.5, min(25.0, fallback))
+
+
 KNOWN_CITIES = [
     "kasganj", "noida", "greater noida", "ghaziabad", "delhi", "gurugram", "faridabad",
     "agra", "aligarh", "bareilly", "mathura", "badaun", "soron", "sahawar", "ganjdundwara", "etah"
@@ -278,24 +296,26 @@ class Smart2RideEngine:
                     "longitude": db_partner.get("longitude") or db_partner.get("lng") or pr_loc.get("longitude") or pr_loc.get("lng") or 0.0,
                 }
 
+        partner_city = str((partner or {}).get("city") or "").strip()
         p_lat = float(partner.get("latitude") or partner.get("lat") or 0.0)
         p_lng = float(partner.get("longitude") or partner.get("lng") or 0.0)
         partner_name = partner.get("name") or "QuickPress Partner Store"
         partner_phone = partner.get("phone") or ""
         drop_addr = partner.get("address") or order.get("partnerAddress") or "QuickPress Partner Store"
-        if abs(p_lat) < 0.001 and abs(p_lng) < 0.001 and drop_addr not in ("Partner Store", "QuickPress Partner Store", ""):
+        if abs(p_lat) < 0.001 and abs(p_lng) < 0.001:
             try:
-                from app.core import maps as maps_svc
-                pgeo = await maps_svc.geocode(str(drop_addr))
-                if pgeo.get("latitude") and pgeo.get("longitude"):
-                    p_lat = float(pgeo["latitude"])
-                    p_lng = float(pgeo["longitude"])
+                from app.core.maps import resolve_store_coordinates
+                resolved_p = await resolve_store_coordinates(
+                    address=(None if drop_addr in ("Partner Store", "QuickPress Partner Store") else str(drop_addr)),
+                    city=partner_city or str(addr.get("city") or order.get("city") or ""),
+                )
+                if resolved_p:
+                    p_lat, p_lng = resolved_p
             except Exception:
                 pass
 
         # Calculate trip distance and dynamic fare using Master Distance Rate Engine
-        distance_km = max(0.5, haversine_distance_km(cust_lat, cust_lng, p_lat, p_lng))
-        partner_city = str((partner or {}).get("city") or "").strip()
+        distance_km = safe_trip_distance_km(cust_lat, cust_lng, p_lat, p_lng, order_doc=order)
         city_raw = str(addr.get("city") or order.get("city") or partner_city or "")
         clean_city = extract_clean_city(city_raw) or extract_clean_city(partner_city) or normalize_city_name(city_raw) or normalize_city_name(partner_city) or ""
         
@@ -581,23 +601,25 @@ class Smart2RideEngine:
                     "longitude": db_partner.get("longitude") or db_partner.get("lng") or pr_loc.get("longitude") or pr_loc.get("lng") or 0.0,
                 }
 
+        partner_city = str((partner or {}).get("city") or "").strip()
         p_lat = float(partner.get("latitude") or partner.get("lat") or 0.0)
         p_lng = float(partner.get("longitude") or partner.get("lng") or 0.0)
         partner_name = partner.get("name") or "QuickPress Partner Store"
         partner_phone = partner.get("phone") or ""
         pickup_addr = partner.get("address") or order.get("partnerAddress") or "QuickPress Partner Store"
-        if abs(p_lat) < 0.001 and abs(p_lng) < 0.001 and pickup_addr not in ("Partner Store", "QuickPress Partner Store", ""):
+        if abs(p_lat) < 0.001 and abs(p_lng) < 0.001:
             try:
-                from app.core import maps as maps_svc
-                pgeo = await maps_svc.geocode(str(pickup_addr))
-                if pgeo.get("latitude") and pgeo.get("longitude"):
-                    p_lat = float(pgeo["latitude"])
-                    p_lng = float(pgeo["longitude"])
+                from app.core.maps import resolve_store_coordinates
+                resolved_p = await resolve_store_coordinates(
+                    address=(None if pickup_addr in ("Partner Store", "QuickPress Partner Store") else str(pickup_addr)),
+                    city=partner_city or str(addr.get("city") or order.get("city") or ""),
+                )
+                if resolved_p:
+                    p_lat, p_lng = resolved_p
             except Exception:
                 pass
 
-        distance_km = max(0.5, haversine_distance_km(p_lat, p_lng, cust_lat, cust_lng))
-        partner_city = str((partner or {}).get("city") or "").strip()
+        distance_km = safe_trip_distance_km(p_lat, p_lng, cust_lat, cust_lng, order_doc=order)
         city_raw = str(addr.get("city") or order.get("city") or partner_city or "")
         clean_city = extract_clean_city(city_raw) or extract_clean_city(partner_city) or normalize_city_name(city_raw) or normalize_city_name(partner_city) or ""
         
@@ -3313,6 +3335,17 @@ class Smart2RideEngine:
         p_lng = float(partner_info.get("lng") or partner_info.get("longitude") or 0.0)
         p_addr = str(partner_info.get("address") or "QuickPress Partner Store")
         p_name = str(partner_info.get("name") or order.get("partnerName") or "QuickPress Partner Store")
+        if abs(p_lat) < 0.001 and abs(p_lng) < 0.001:
+            try:
+                from app.core.maps import resolve_store_coordinates
+                resolved_p = await resolve_store_coordinates(
+                    address=(None if p_addr in ("Partner Store", "QuickPress Partner Store") else p_addr),
+                    city=str(partner_info.get("city") or order.get("city") or ""),
+                )
+                if resolved_p:
+                    p_lat, p_lng = resolved_p
+            except Exception:
+                pass
 
         # Customer drop details
         drop_loc = order.get("deliveryLocation") or order.get("address") or order.get("customerAddress") or {}
@@ -3333,8 +3366,8 @@ class Smart2RideEngine:
         cust_loc = order.get("pickupLocation") or order.get("customerLocation") or {}
         c_lat = float(cust_loc.get("lat") or cust_loc.get("latitude") or p_lat)
         c_lng = float(cust_loc.get("lng") or cust_loc.get("longitude") or p_lng)
-        pickup_dist_km = max(0.5, haversine_distance_km(c_lat, c_lng, p_lat, p_lng))
-        delivery_dist_km = max(0.5, haversine_distance_km(p_lat, p_lng, drop_lat, drop_lng))
+        pickup_dist_km = safe_trip_distance_km(c_lat, c_lng, p_lat, p_lng, order_doc=order)
+        delivery_dist_km = safe_trip_distance_km(p_lat, p_lng, drop_lat, drop_lng, order_doc=order)
 
         if single_rider_mode:
             rt_total = float(

@@ -686,6 +686,107 @@ def haversine_km(a: Tuple[float, float], b: Tuple[float, float]) -> float:
     return round(2 * 6371.0088 * math.asin(math.sqrt(h)), 3)
 
 
+_KNOWN_CITY_CENTROIDS: Dict[str, Tuple[float, float]] = {
+    "kasganj": (27.8083, 78.6477),
+    "delhi ncr": (28.6139, 77.2090),
+    "delhi": (28.6139, 77.2090),
+    "noida": (28.5355, 77.3910),
+    "aligarh": (27.8974, 78.0880),
+    "bengaluru": (12.9716, 77.5946),
+    "bangalore": (12.9716, 77.5946),
+}
+
+
+def is_valid_lat_lng(lat: Any, lng: Any) -> bool:
+    """Return True if lat/lng are finite terrestrial coordinates excluding (0.0, 0.0)."""
+    try:
+        if lat is None or lng is None or isinstance(lat, bool) or isinstance(lng, bool):
+            return False
+        la = float(lat)
+        lo = float(lng)
+    except (TypeError, ValueError):
+        return False
+    if not (math.isfinite(la) and math.isfinite(lo)):
+        return False
+    if abs(la) > 90.0 or abs(lo) > 180.0:
+        return False
+    return abs(la) > 0.01 or abs(lo) > 0.01
+
+
+def extract_valid_lat_lng(doc: Any) -> Optional[Tuple[float, float]]:
+    """Extract validated (lat, lng) from a dict or Pydantic/ORM object."""
+    if not doc:
+        return None
+    if isinstance(doc, dict):
+        loc = doc.get("location") if isinstance(doc.get("location"), dict) else {}
+        center = doc.get("center") if isinstance(doc.get("center"), dict) else {}
+        cand_lat = doc.get("latitude") if doc.get("latitude") is not None else doc.get("lat")
+        if cand_lat is None:
+            cand_lat = loc.get("latitude") if loc.get("latitude") is not None else loc.get("lat")
+        if cand_lat is None:
+            cand_lat = center.get("lat") if center.get("lat") is not None else center.get("latitude")
+        cand_lng = doc.get("longitude") if doc.get("longitude") is not None else doc.get("lng")
+        if cand_lng is None:
+            cand_lng = loc.get("longitude") if loc.get("longitude") is not None else loc.get("lng")
+        if cand_lng is None:
+            cand_lng = center.get("lng") if center.get("lng") is not None else center.get("longitude")
+    else:
+        cand_lat = getattr(doc, "latitude", None)
+        if cand_lat is None:
+            cand_lat = getattr(doc, "lat", None)
+        cand_lng = getattr(doc, "longitude", None)
+        if cand_lng is None:
+            cand_lng = getattr(doc, "lng", None)
+    if is_valid_lat_lng(cand_lat, cand_lng):
+        return (float(cand_lat), float(cand_lng))
+    return None
+
+
+async def resolve_store_coordinates(
+    *,
+    latitude: Any = None,
+    longitude: Any = None,
+    lat: Any = None,
+    lng: Any = None,
+    address: Optional[str] = None,
+    city: Optional[str] = None,
+) -> Optional[Tuple[float, float]]:
+    """Resolve real store coordinates: explicit pin -> address geocode -> active city hub -> known centroid."""
+    raw_lat = latitude if latitude is not None else lat
+    raw_lng = longitude if longitude is not None else lng
+    if is_valid_lat_lng(raw_lat, raw_lng):
+        return (float(raw_lat), float(raw_lng))
+
+    addr_str = ", ".join([p.strip() for p in (str(address or ""), str(city or "")) if p and p.strip()])
+    if str(address or "").strip():
+        try:
+            import asyncio
+            geo = await asyncio.wait_for(geocode(addr_str), timeout=2.5)
+            g_coords = extract_valid_lat_lng(geo)
+            if g_coords:
+                return g_coords
+        except Exception:
+            pass
+
+    city_norm = str(city or "").strip().lower()
+    if city_norm:
+        try:
+            from app.db.client import database
+            all_cities = await database.find_many("cities", {}) or []
+            for cdoc in all_cities:
+                cname = str(cdoc.get("city") or cdoc.get("name") or "").strip().lower()
+                if cname and (cname == city_norm or cname in city_norm or city_norm in cname):
+                    c_coords = extract_valid_lat_lng(cdoc)
+                    if c_coords:
+                        return c_coords
+        except Exception:
+            pass
+        for key, centroid in _KNOWN_CITY_CENTROIDS.items():
+            if key == city_norm or key in city_norm or city_norm in key:
+                return centroid
+    return None
+
+
 _ORDER_ETA_CACHE: Dict[str, Dict[str, Any]] = {}
 
 

@@ -635,6 +635,8 @@ export async function createPartner(payload: {
   usesOwnRiders?: boolean;
   deliverySubsidyOwner?: string;
   commissionRate?: number;
+  latitude?: number;
+  longitude?: number;
 }) {
   return apiPostJson<AdminPartner>("/api/admin/partners", payload);
 }

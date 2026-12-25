@@ -937,19 +937,12 @@ def compute_partner_distance_km(
     if not address_obj or not isinstance(partner_doc, dict):
         return calc_dist_km
     try:
-        from app.core.maps import haversine_km
+        from app.core.maps import extract_valid_lat_lng, haversine_km
 
-        c_lat = address_obj.get("latitude") if isinstance(address_obj, dict) else getattr(address_obj, "latitude", None)
-        if c_lat is None:
-            c_lat = address_obj.get("lat") if isinstance(address_obj, dict) else getattr(address_obj, "lat", None)
-        c_lng = address_obj.get("longitude") if isinstance(address_obj, dict) else getattr(address_obj, "longitude", None)
-        if c_lng is None:
-            c_lng = address_obj.get("lng") if isinstance(address_obj, dict) else getattr(address_obj, "lng", None)
-
-        p_lat = partner_doc.get("latitude") or partner_doc.get("lat") or ((partner_doc.get("location") or {}).get("latitude"))
-        p_lng = partner_doc.get("longitude") or partner_doc.get("lng") or ((partner_doc.get("location") or {}).get("longitude"))
-        if c_lat is not None and c_lng is not None and p_lat is not None and p_lng is not None:
-            dist = round(haversine_km((float(c_lat), float(c_lng)), (float(p_lat), float(p_lng))), 1)
+        c_coords = extract_valid_lat_lng(address_obj)
+        p_coords = extract_valid_lat_lng(partner_doc)
+        if c_coords and p_coords:
+            dist = round(haversine_km(c_coords, p_coords), 1)
             if dist > 0:
                 calc_dist_km = max(0.5, min(50.0, dist))
     except Exception:

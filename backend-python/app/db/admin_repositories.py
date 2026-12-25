@@ -2397,6 +2397,16 @@ class AdminPartnerRepository:
 
         user_id = str((existing_user or {}).get("_id") or f"usr-{partner_id.lower()}")
 
+        from app.core.maps import resolve_store_coordinates
+        store_coords = await resolve_store_coordinates(
+            latitude=data.get("latitude"),
+            longitude=data.get("longitude"),
+            lat=data.get("lat"),
+            lng=data.get("lng"),
+            address=data.get("address"),
+            city=data.get("city"),
+        )
+
         doc = {
             "_id": partner_id,
             "partnerId": partner_id,
@@ -2412,6 +2422,19 @@ class AdminPartnerRepository:
             "city": data.get("city"),
             "zone": data.get("zone") or "Main Zone",
             "address": data.get("address") or "",
+            **({
+                "latitude": store_coords[0],
+                "longitude": store_coords[1],
+                "lat": store_coords[0],
+                "lng": store_coords[1],
+                "location": {
+                    "lat": store_coords[0],
+                    "lng": store_coords[1],
+                    "latitude": store_coords[0],
+                    "longitude": store_coords[1],
+                    "address": data.get("address") or "",
+                },
+            } if store_coords else {}),
             "partnerType": partner_type,
             "parentBrandName": parent_brand,
             "franchiseNocUrl": noc_url,

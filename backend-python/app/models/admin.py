@@ -142,6 +142,10 @@ class CreatePartnerPayload(BaseModel):
     tumbleDryerVerified: Optional[bool] = False
     minimumOrderValue: Optional[float] = None
     deliverySubsidyOwner: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
 
 
 class AdminPartnerUpdatePayload(BaseModel):
@@ -178,6 +182,10 @@ class AdminPartnerUpdatePayload(BaseModel):
     weeklyOff: Optional[str] = None
     pickupRadiusKm: Optional[int] = None
     deliveryRadiusKm: Optional[int] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
     status: Optional[str] = None
     isVerified: Optional[bool] = None
 

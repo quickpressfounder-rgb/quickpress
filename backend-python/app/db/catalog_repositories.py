@@ -564,12 +564,14 @@ class CatalogRepository:
             service_names = [s.get("name") for s in active_services if s.get("name")]
             min_price = min([int(s.get("price", 0)) for s in active_services if int(s.get("price", 0)) > 0] or [49])
 
+            from app.core.maps import extract_valid_lat_lng, haversine_km, is_valid_lat_lng
+
             distance_km = float(p.get("distanceKm") or 1.5)
-            p_lat = p.get("latitude")
-            p_lng = p.get("longitude")
-            if lat is not None and lng is not None and p_lat is not None and p_lng is not None:
-                from app.core.maps import haversine_km
-                distance_km = round(haversine_km((lat, lng), (float(p_lat), float(p_lng))), 1)
+            p_coords = extract_valid_lat_lng(p)
+            p_lat = p_coords[0] if p_coords else p.get("latitude")
+            p_lng = p_coords[1] if p_coords else p.get("longitude")
+            if p_coords and is_valid_lat_lng(lat, lng):
+                distance_km = round(haversine_km((float(lat), float(lng)), p_coords), 1)
 
             reviews_count = int(p.get("reviewsCount") or 0)
             from app.services.rating_metrics_engine import rating_metrics_engine
@@ -896,8 +898,8 @@ class CatalogRepository:
             address=doc.get("address", ""),
             city=doc.get("city", "Kasganj"),
             area=doc.get("address") or doc.get("area") or doc.get("city", "Kasganj"),
-            latitude=doc.get("latitude"),
-            longitude=doc.get("longitude"),
+            latitude=doc.get("latitude") if doc.get("latitude") is not None else doc.get("lat"),
+            longitude=doc.get("longitude") if doc.get("longitude") is not None else doc.get("lng"),
             pickupRadius=f"{radius} km around {doc.get('city', 'store')}",
             deliveryRadiusKm=radius,
             workingHours=f"{settings.get('openingTime', '08:00')} – {settings.get('closingTime', '21:00')}",
@@ -1601,8 +1603,8 @@ def _partner_profile(document: Dict[str, Any]) -> PartnerProfileResponse:
         address=document.get("address", ""),
         city=card.city,
         area=card.area,
-        latitude=document.get("latitude"),
-        longitude=document.get("longitude"),
+        latitude=document.get("latitude") if document.get("latitude") is not None else document.get("lat"),
+        longitude=document.get("longitude") if document.get("longitude") is not None else document.get("lng"),
         pickupRadius=f"{radius} km around {card.area}" if radius else "Nearby areas",
         deliveryRadiusKm=radius,
         workingHours=working,

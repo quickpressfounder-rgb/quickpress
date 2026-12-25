@@ -676,6 +676,37 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
             data["is_gst_registered"] = tax_prof["isGstRegistered"]
             data["isGstRegistered"] = tax_prof["isGstRegistered"]
 
+        if any(k in data for k in ("latitude", "longitude", "lat", "lng", "address", "city")):
+            from app.core.maps import extract_valid_lat_lng, resolve_store_coordinates
+
+            explicit_coords = extract_valid_lat_lng(
+                {
+                    "latitude": data.get("latitude", data.get("lat")),
+                    "longitude": data.get("longitude", data.get("lng")),
+                }
+            )
+            if explicit_coords:
+                resolved_coords = explicit_coords
+            elif not extract_valid_lat_lng(existing):
+                resolved_coords = await resolve_store_coordinates(
+                    address=data.get("address") or existing.get("address"),
+                    city=data.get("city") or existing.get("city"),
+                )
+            else:
+                resolved_coords = None
+            if resolved_coords:
+                data["latitude"] = resolved_coords[0]
+                data["longitude"] = resolved_coords[1]
+                data["lat"] = resolved_coords[0]
+                data["lng"] = resolved_coords[1]
+                data["location"] = {
+                    "lat": resolved_coords[0],
+                    "lng": resolved_coords[1],
+                    "latitude": resolved_coords[0],
+                    "longitude": resolved_coords[1],
+                    "address": data.get("address") or existing.get("address") or "",
+                }
+
         await database.update("partner_profiles", {"_id": target_id}, data)
         await database.update("partners", {"_id": target_id}, data)
         await database.update("admin_partners", {"_id": target_id}, data)
@@ -684,6 +715,7 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
             "franchiseNocUrl", "franchiseNocVerified", "tumbleDryerVerified",
             "minimumOrderValue", "minOrderValue", "deliverySubsidyOwner",
             "gstRegistrationType", "gstin", "entityType", "isVerified", "status",
+            "latitude", "longitude", "lat", "lng", "location", "address", "city",
         )
         mirror_patch = {k: data[k] for k in sync_fields if k in data}
         if mirror_patch:

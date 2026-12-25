@@ -233,10 +233,12 @@ async def send_test_push(
     if raw_token:
         # Send directly to the specified FCM device token
         try:
+            from app.core.fcm import resolve_webpush_https_link
             from app.core.firebase import _firebase_app
             from firebase_admin import messaging
             app = _firebase_app()
             if app:
+                webpush_link = resolve_webpush_https_link(deep_link, "rider" if is_urgent else "customer")
                 msg = messaging.Message(
                     token=str(raw_token).strip(),
                     notification=messaging.Notification(title=title, body=body, image="/favicon.png"),
@@ -256,7 +258,7 @@ async def send_test_push(
                             badge="/favicon.png",
                             require_interaction=is_urgent,
                         ),
-                        fcm_options=messaging.WebpushFCMOptions(link=deep_link),
+                        fcm_options=messaging.WebpushFCMOptions(link=webpush_link),
                     ),
                 )
                 messaging.send(msg)

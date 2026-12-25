@@ -14,6 +14,24 @@ from app.db.client import database
 logger = logging.getLogger(__name__)
 
 
+def resolve_webpush_https_link(raw_url: Optional[str], role: Optional[str] = None) -> str:
+    """Resolve any deep-link path into a valid https:// URL required by Firebase WebpushFCMOptions."""
+    raw = str(raw_url or "/").strip()
+    if raw.startswith("https://"):
+        return raw
+    if raw.startswith("http://"):
+        return "https://" + raw[len("http://"):]
+    role_norm = str(role or "customer").strip().lower()
+    if role_norm == "partner":
+        origin = "https://quickpress.online"
+    elif role_norm in ("admin", "super_admin", "operations", "finance", "support"):
+        origin = "https://ops.withquickpress.com"
+    else:
+        origin = "https://app.withquickpress.com"
+    path = raw if raw.startswith("/") else f"/{raw}"
+    return f"{origin}{path}"
+
+
 async def register_fcm_token(user_id: str, fcm_token: str, device_type: str = "web") -> None:
     """Register or update an FCM token across all matching user, partner, and rider records (multi-device safe)."""
     if not user_id or not fcm_token:
@@ -178,6 +196,10 @@ async def send_fcm_push(
                     ]
                 },
             ) or []
+            if not u_list:
+                u_single = await database.find_one("users", {"_id": uid_str})
+                if u_single:
+                    u_list = [u_single]
             for u in u_list:
                 _add_doc_tokens(u)
 
@@ -327,6 +349,7 @@ async def send_fcm_push(
             )
         )
 
+    webpush_link = resolve_webpush_https_link(click_url, target_role)
     webpush_config = messaging.WebpushConfig(
         notification=messaging.WebpushNotification(
             title=title,
@@ -337,7 +360,7 @@ async def send_fcm_push(
             vibrate=[500, 200, 500, 200, 1000] if is_urgent else [200, 100, 200],
             data={"url": click_url, **clean_data},
         ),
-        fcm_options=messaging.WebpushFCMOptions(link=click_url),
+        fcm_options=messaging.WebpushFCMOptions(link=webpush_link),
     )
 
     sent_count = 0
@@ -381,6 +404,7 @@ async def send_topic_push(
     body: str,
     data: Optional[Dict[str, str]] = None,
     icon: Optional[str] = None,
+    role: Optional[str] = None,
 ) -> bool:
     """Send push notification to a subscribed topic (e.g. 'all_riders_kasganj', 'partners_kasganj')."""
     app = _firebase_app()
@@ -394,6 +418,7 @@ async def send_topic_push(
 
     clean_data: Dict[str, str] = {str(k): str(v) for k, v in (data or {}).items() if v is not None}
     click_url = clean_data.get("url") or "/"
+    webpush_link = resolve_webpush_https_link(click_url, role)
 
     notification = messaging.Notification(title=title, body=body, image=icon)
     msg = messaging.Message(
@@ -401,7 +426,7 @@ async def send_topic_push(
         notification=notification,
         data=clean_data,
         webpush=messaging.WebpushConfig(
-            fcm_options=messaging.WebpushFCMOptions(link=click_url)
+            fcm_options=messaging.WebpushFCMOptions(link=webpush_link)
         ),
     )
     try:

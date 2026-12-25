@@ -984,26 +984,7 @@ async def admin_2fa_verify(payload: dict, request: Request) -> AuthSessionRespon
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
     await record_successful_login(user.id, email, client_ip, user_agent)
-    # Reject already-revoked / replayed refresh tokens past the 60s concurrency grace window
-    old_jti = str(claims.get("jti") or "")
-    token_type = str(claims.get("type") or claims.get("typ") or "")
-    if old_jti and token_type == "refresh":
-        try:
-            active_or_grace, token_doc = await refresh_tokens.is_active_or_grace(old_jti, grace_seconds=60)
-            if token_doc is not None and not active_or_grace:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Refresh token has been revoked. Please log in again.",
-                )
-        except HTTPException:
-            raise
-        except Exception:
-            pass
-
-    return await _issue_session(
-        user,
-        rotated_token_id=(old_jti if token_type == "refresh" and old_jti else None),
-    )
+    return await _issue_session(user)
 
 
 @router.get("/admin/cf-sso", response_model=AuthSessionResponse)
@@ -1215,26 +1196,7 @@ async def admin_cf_sso_login(request: Request) -> AuthSessionResponse:
         _log.warning("Audit log staff.cf_sso_login failed: %s", exc)
 
     await record_successful_login(user.id, email, client_ip, user_agent)
-    # Reject already-revoked / replayed refresh tokens past the 60s concurrency grace window
-    old_jti = str(claims.get("jti") or "")
-    token_type = str(claims.get("type") or claims.get("typ") or "")
-    if old_jti and token_type == "refresh":
-        try:
-            active_or_grace, token_doc = await refresh_tokens.is_active_or_grace(old_jti, grace_seconds=60)
-            if token_doc is not None and not active_or_grace:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Refresh token has been revoked. Please log in again.",
-                )
-        except HTTPException:
-            raise
-        except Exception:
-            pass
-
-    return await _issue_session(
-        user,
-        rotated_token_id=(old_jti if token_type == "refresh" and old_jti else None),
-    )
+    return await _issue_session(user)
 
 
 @router.post("/staff/register")

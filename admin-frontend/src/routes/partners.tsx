@@ -507,6 +507,8 @@ function PartnersPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newCity, setNewCity] = useState("Kasganj");
   const [newAddress, setNewAddress] = useState("");
+  const [newLat, setNewLat] = useState("");
+  const [newLng, setNewLng] = useState("");
   const [newPartnerType, setNewPartnerType] = useState("independent");
   const [newParentBrand, setNewParentBrand] = useState("");
   const [newNocUrl, setNewNocUrl] = useState("");
@@ -607,6 +609,8 @@ function PartnersPage() {
       deliverySubsidyOwner?: string;
       commissionRate?: number;
       minimumOrderValue?: number;
+      latitude?: number;
+      longitude?: number;
     }) => createPartner(payload),
     onSuccess: () => {
       toast.success(`Partner Store created and linked for instant OTP login!`);
@@ -616,6 +620,8 @@ function PartnersPage() {
       setNewPhone("");
       setNewEmail("");
       setNewAddress("");
+      setNewLat("");
+      setNewLng("");
       setNewPartnerType("independent");
       setNewParentBrand("");
       setNewNocUrl("");
@@ -4477,6 +4483,29 @@ function PartnersPage() {
                 className="mt-1 bg-zinc-50 border-zinc-200"
               />
             </div>
+            <div className="col-span-2">
+              <label className="font-bold text-zinc-800">
+                Store Coordinates (Optional — auto-resolved from address/city)
+              </label>
+              <div className="grid grid-cols-2 gap-2 mt-1">
+                <Input
+                  type="number"
+                  step="any"
+                  value={newLat}
+                  onChange={(e) => setNewLat(e.target.value)}
+                  placeholder="Latitude e.g. 27.8083"
+                  className="bg-zinc-50 border-zinc-200 font-mono"
+                />
+                <Input
+                  type="number"
+                  step="any"
+                  value={newLng}
+                  onChange={(e) => setNewLng(e.target.value)}
+                  placeholder="Longitude e.g. 78.6477"
+                  className="bg-zinc-50 border-zinc-200 font-mono"
+                />
+              </div>
+            </div>
             <div>
               <label className="font-bold text-zinc-800">Partner Track *</label>
               <Select
@@ -4624,6 +4653,9 @@ function PartnersPage() {
                   deliverySubsidyOwner: newSubsidyOwner,
                   commissionRate: parseFloat(newCommissionRate) || 25,
                   minimumOrderValue: parseFloat(newMinOrderValue) || 249,
+                  ...(Number.isFinite(parseFloat(newLat)) && Number.isFinite(parseFloat(newLng))
+                    ? { latitude: parseFloat(newLat), longitude: parseFloat(newLng) }
+                    : {}),
                 });
               }}
               className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
