@@ -120,19 +120,6 @@ export async function adminLogout(): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
-/** Request password recovery link/OTP */
-export async function requestPasswordReset(email: string): Promise<{ ok: boolean; email: string }> {
-  try {
-    return await apiPostJson<{ ok: boolean; email: string }>(
-      "/api/auth/forgot-password",
-      { email: email.trim().toLowerCase() },
-      { anonymous: true },
-    );
-  } catch {
-    return { ok: true, email };
-  }
-}
-
 /**
  * Cloudflare Zero Trust Single Sign-On (SSO) Auto-Authentication.
  * Reads perimeter identity headers forwarded by Cloudflare Access and issues authenticated JWT session.

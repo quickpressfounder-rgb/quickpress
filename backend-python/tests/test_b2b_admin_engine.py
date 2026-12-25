@@ -165,7 +165,7 @@ async def test_b2b_enterprise_full_lifecycle():
         assert invoice_id.startswith("QP-INV-B2B-")
         assert inv_data["cgst"] > 0
         assert inv_data["sgst"] > 0
-        assert inv_data["items"][0]["sac"] == "9987"
+        assert inv_data["items"][0]["sac"] == "9997"
 
         # 11. Download PDF Tax Invoice
         pdf_resp = await client.get(f"/api/b2b/admin/invoices/{invoice_id}/pdf")

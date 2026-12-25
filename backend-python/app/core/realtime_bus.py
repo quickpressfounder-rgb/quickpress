@@ -13,6 +13,8 @@ import logging
 import time
 from typing import Any, AsyncGenerator, Dict, List, Optional, Set
 
+from app.core.async_locks import LoopScopedLock
+
 logger = logging.getLogger("quickpress.realtime_bus")
 
 
@@ -22,7 +24,7 @@ class RealtimeEventBus:
     def __init__(self) -> None:
         # room -> set of asyncio.Queue instances for active SSE listeners
         self._subscribers: Dict[str, Set[asyncio.Queue]] = {}
-        self._lock = asyncio.Lock()
+        self._lock = LoopScopedLock()
         self._total_dispatched = 0
 
     @property

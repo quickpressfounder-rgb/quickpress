@@ -348,6 +348,8 @@ export type PartnerProfile = {
   isOnboarded?: boolean;
   pincode?: string;
   state?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   ownerPhoto?: string;
   hasPendingApproval?: boolean;
   pendingChangesCount?: number;

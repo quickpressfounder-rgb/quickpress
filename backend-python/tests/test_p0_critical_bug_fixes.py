@@ -93,6 +93,24 @@ async def test_p0_partner_coordinates_persist_and_prevent_zero_coord_fare_spike(
     adm_h = {"Authorization": f"Bearer {adm_tok}"}
     cust_h = {"Authorization": f"Bearer {cust_tok}"}
 
+    await database.update_one(
+        "cities",
+        {"_id": f"city-kasganj-{sfx}"},
+        {
+            "$set": {
+                "_id": f"city-kasganj-{sfx}",
+                "id": f"city-kasganj-{sfx}",
+                "name": "Kasganj",
+                "city": "Kasganj",
+                "state": "Uttar Pradesh",
+                "lat": 27.8083,
+                "lng": 78.6477,
+                "status": "Live",
+            }
+        },
+        upsert=True,
+    )
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # 1. Explicit coords persisted across DB + public discovery

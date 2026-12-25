@@ -58,8 +58,8 @@ export type PartnerProfile = {
   address: string;
   city: string;
   area: string;
-  latitude: number;
-  longitude: number;
+  latitude?: number | null;
+  longitude?: number | null;
   pickupRadius: string;
   deliveryRadiusKm: number;
   workingHours: string;
@@ -163,11 +163,21 @@ export async function fetchPartnerDetail(
   options: FetchOptions = {},
 ): Promise<PartnerDetailResult> {
   try {
+    let queryStr = "";
+    try {
+      const { readLocation } = await import("./location");
+      const loc = readLocation();
+      if (loc?.latitude != null && loc?.longitude != null && (Math.abs(loc.latitude) > 0.01 || Math.abs(loc.longitude) > 0.01)) {
+        queryStr = `?lat=${encodeURIComponent(String(loc.latitude))}&lng=${encodeURIComponent(String(loc.longitude))}`;
+      }
+    } catch { }
     const raw = await apiGetJson<any>(
-      `/api/partners/${encodeURIComponent(partnerId)}`,
+      `/api/partners/${encodeURIComponent(partnerId)}${queryStr}`,
       { signal: options.signal },
     );
     const partner = raw?.partner || {};
+    const parsedLat = partner.latitude != null ? Number(partner.latitude) : null;
+    const parsedLng = partner.longitude != null ? Number(partner.longitude) : null;
     const normalized: PartnerDetailData = {
       partner: {
         ...partner,
@@ -179,17 +189,17 @@ export async function fetchPartnerDetail(
         rating: Number(partner.rating ?? 0),
         reviewCount: String(partner.reviewCount ?? "0"),
         reviewsCount: Number(partner.reviewsCount ?? 0),
-        distanceKm: Number(partner.distanceKm || 1.5),
+        distanceKm: Number(partner.distanceKm ?? 0),
         pickupEta: partner.pickupEta || "30 min",
         deliveryEta: partner.deliveryEta || "24 hrs",
         open: partner.open !== false,
         status: partner.status || "open",
         ownerName: partner.ownerName || "Store Owner",
-        address: partner.address || "Local Store Address",
+        address: partner.address || "",
         city: partner.city || "",
-        area: partner.area || partner.address || "Local Area",
-        latitude: partner.latitude != null ? Number(partner.latitude) : 28.5355,
-        longitude: partner.longitude != null ? Number(partner.longitude) : 77.3910,
+        area: partner.area || partner.address || "",
+        latitude: parsedLat != null && Number.isFinite(parsedLat) && (Math.abs(parsedLat) > 0.01 || Math.abs(parsedLng || 0) > 0.01) ? parsedLat : null,
+        longitude: parsedLng != null && Number.isFinite(parsedLng) && (Math.abs(parsedLat || 0) > 0.01 || Math.abs(parsedLng) > 0.01) ? parsedLng : null,
         pickupRadius: partner.pickupRadius || "10 km",
         deliveryRadiusKm: Number(partner.deliveryRadiusKm || 10),
         workingHours: partner.workingHours || "08:00 – 21:00",

@@ -686,17 +686,6 @@ def haversine_km(a: Tuple[float, float], b: Tuple[float, float]) -> float:
     return round(2 * 6371.0088 * math.asin(math.sqrt(h)), 3)
 
 
-_KNOWN_CITY_CENTROIDS: Dict[str, Tuple[float, float]] = {
-    "kasganj": (27.8083, 78.6477),
-    "delhi ncr": (28.6139, 77.2090),
-    "delhi": (28.6139, 77.2090),
-    "noida": (28.5355, 77.3910),
-    "aligarh": (27.8974, 78.0880),
-    "bengaluru": (12.9716, 77.5946),
-    "bangalore": (12.9716, 77.5946),
-}
-
-
 def is_valid_lat_lng(lat: Any, lng: Any) -> bool:
     """Return True if lat/lng are finite terrestrial coordinates excluding (0.0, 0.0)."""
     try:
@@ -751,7 +740,9 @@ async def resolve_store_coordinates(
     address: Optional[str] = None,
     city: Optional[str] = None,
 ) -> Optional[Tuple[float, float]]:
-    """Resolve real store coordinates: explicit pin -> address geocode -> active city hub -> known centroid."""
+    """Resolve real store coordinates: explicit pin -> address geocode -> active city DB hub -> city geocode."""
+    import asyncio
+
     raw_lat = latitude if latitude is not None else lat
     raw_lng = longitude if longitude is not None else lng
     if is_valid_lat_lng(raw_lat, raw_lng):
@@ -760,8 +751,7 @@ async def resolve_store_coordinates(
     addr_str = ", ".join([p.strip() for p in (str(address or ""), str(city or "")) if p and p.strip()])
     if str(address or "").strip():
         try:
-            import asyncio
-            geo = await asyncio.wait_for(geocode(addr_str), timeout=2.5)
+            geo = await asyncio.wait_for(geocode(addr_str), timeout=3.0)
             g_coords = extract_valid_lat_lng(geo)
             if g_coords:
                 return g_coords
@@ -772,7 +762,9 @@ async def resolve_store_coordinates(
     if city_norm:
         try:
             from app.db.client import database
-            all_cities = await database.find_many("cities", {}) or []
+            all_cities = (await database.find_many("cities", {}) or []) + (
+                await database.find_many("admin_cities", {}) or []
+            )
             for cdoc in all_cities:
                 cname = str(cdoc.get("city") or cdoc.get("name") or "").strip().lower()
                 if cname and (cname == city_norm or cname in city_norm or city_norm in cname):
@@ -781,9 +773,14 @@ async def resolve_store_coordinates(
                         return c_coords
         except Exception:
             pass
-        for key, centroid in _KNOWN_CITY_CENTROIDS.items():
-            if key == city_norm or key in city_norm or city_norm in key:
-                return centroid
+        try:
+            city_query = f"{str(city).strip()}, India"
+            geo = await asyncio.wait_for(geocode(city_query), timeout=3.0)
+            g_coords = extract_valid_lat_lng(geo)
+            if g_coords:
+                return g_coords
+        except Exception:
+            pass
     return None
 
 

@@ -566,10 +566,10 @@ class CatalogRepository:
 
             from app.core.maps import extract_valid_lat_lng, haversine_km, is_valid_lat_lng
 
-            distance_km = float(p.get("distanceKm") or 1.5)
+            distance_km = float(p.get("distanceKm") or 0.0)
             p_coords = extract_valid_lat_lng(p)
-            p_lat = p_coords[0] if p_coords else p.get("latitude")
-            p_lng = p_coords[1] if p_coords else p.get("longitude")
+            p_lat = p_coords[0] if p_coords else None
+            p_lng = p_coords[1] if p_coords else None
             if p_coords and is_valid_lat_lng(lat, lng):
                 distance_km = round(haversine_km((float(lat), float(lng)), p_coords), 1)
 
@@ -608,6 +608,8 @@ class CatalogRepository:
                 status="open" if is_open else "closed",
                 city=str(p.get("city") or "").strip(),
                 area=str(p.get("area") or p.get("address") or p.get("city") or "").strip(),
+                latitude=p_lat,
+                longitude=p_lng,
                 cover=card_cover,
                 verified=bool(p.get("isVerified", True)),
                 offerLabel=p.get("offerLabel"),
@@ -855,7 +857,13 @@ class CatalogRepository:
             )
         return res
 
-    async def partner_detail(self, partner_id: str) -> Optional[PartnerDetailResponse]:
+    async def partner_detail(
+        self,
+        partner_id: str,
+        *,
+        lat: Optional[float] = None,
+        lng: Optional[float] = None,
+    ) -> Optional[PartnerDetailResponse]:
         doc = await self.partner_document(partner_id)
         if doc is None:
             return None
@@ -879,6 +887,13 @@ class CatalogRepository:
         image = banner or logo or "store-1"
         radius = int(settings.get("pickupRadiusKm") or 8)
 
+        from app.core.maps import extract_valid_lat_lng, haversine_km, is_valid_lat_lng
+
+        p_coords = extract_valid_lat_lng(doc)
+        detail_distance_km = float(doc.get("distanceKm") or 0.0)
+        if p_coords and is_valid_lat_lng(lat, lng):
+            detail_distance_km = round(haversine_km((float(lat), float(lng)), p_coords), 1)
+
         partner_profile = PartnerProfileResponse(
             id=str(doc["_id"]),
             name=doc.get("businessName") or doc.get("name") or "QuickPress Partner",
@@ -889,7 +904,7 @@ class CatalogRepository:
             rating=summary.average if summary.total > 0 else float(doc.get("customerRating") or doc.get("rating") or 0.0),
             reviewCount=reviews_str,
             reviewsCount=reviews_count,
-            distanceKm=1.5,
+            distanceKm=detail_distance_km,
             pickupEta="30 min",
             deliveryEta="24 hrs",
             open=is_open,
@@ -898,8 +913,8 @@ class CatalogRepository:
             address=doc.get("address", ""),
             city=doc.get("city", "Kasganj"),
             area=doc.get("address") or doc.get("area") or doc.get("city", "Kasganj"),
-            latitude=doc.get("latitude") if doc.get("latitude") is not None else doc.get("lat"),
-            longitude=doc.get("longitude") if doc.get("longitude") is not None else doc.get("lng"),
+            latitude=p_coords[0] if p_coords else None,
+            longitude=p_coords[1] if p_coords else None,
             pickupRadius=f"{radius} km around {doc.get('city', 'store')}",
             deliveryRadiusKm=radius,
             workingHours=f"{settings.get('openingTime', '08:00')} – {settings.get('closingTime', '21:00')}",

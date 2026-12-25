@@ -70,6 +70,9 @@ export type ShopProfile = {
   address?: string;
   area?: string;
   city?: string;
+  pincode?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   gallery?: string[];
   logo?: string;
   logoUrl?: string;

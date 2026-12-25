@@ -40,6 +40,7 @@ async def test_delivery_sla_2min_timeout_and_rider2_reassignment():
 
     now = lifecycle.now_iso()
     pickup_otp = create_otp_record()
+    dispatch_otp = create_otp_record()
     delivery_otp = create_otp_record()
 
     order_doc = {
@@ -63,6 +64,7 @@ async def test_delivery_sla_2min_timeout_and_rider2_reassignment():
         "payment": OrderPayment(mode="cod", label="Cash on Delivery", paid=False).model_dump(),
         "otp": {
             "pickup": pickup_otp,
+            "dispatch": dispatch_otp,
             "delivery": delivery_otp,
         },
         "pickupRiderId": rider_1_id,
@@ -151,7 +153,9 @@ async def test_delivery_sla_2min_timeout_and_rider2_reassignment():
         },
     )
 
-    # 6. Rider 2 verifies delivery OTP and completes delivery
+    # 6. Mandatory Store Handover Custody Verification (Dispatch OTP) + Rider 2 Delivery OTP
+    dispatch_code = dispatch_otp["code"]
+    await smart_2ride_engine.verify_partner_dispatch_otp(order_id, dispatch_code, partner_id)
     delivery_code = delivery_otp["code"]
     verify_res = await smart_2ride_engine.verify_delivery_otp(order_id, delivery_code, rider_2_id)
     assert verify_res.get("ok") is True

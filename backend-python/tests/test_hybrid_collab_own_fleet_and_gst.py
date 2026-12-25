@@ -150,6 +150,21 @@ def hybrid_env(client, monkeypatch):
                 "longitude": 78.6420,
             }
         )
+        await database.collection("cities").update_one(
+            {"_id": f"city-kas-{suffix}"},
+            {
+                "$set": {
+                    "_id": f"city-kas-{suffix}",
+                    "id": f"city-kas-{suffix}",
+                    "city": "Kasganj",
+                    "name": "Kasganj",
+                    "lat": 27.8083,
+                    "lng": 78.6477,
+                    "status": "Live",
+                }
+            },
+            upsert=True,
+        )
         return {
             "admin": admin_user,
             "customer": cust_user,
@@ -175,6 +190,7 @@ def hybrid_env(client, monkeypatch):
                     await database.collection("order_settlements").delete_many({"orderId": oid})
                     await database.collection("general_ledger").delete_many({"reference_id": oid})
                     await database.collection("rides").delete_many({"orderId": oid})
+        await database.collection("cities").delete_many({"_id": f"city-kas-{suffix}"})
         await database.collection("customer_addresses").delete_many({"_id": addr_id})
         await database.collection("rider_profiles").delete_many({"_id": rider_id})
         await database.collection("rider_wallets").delete_many({"_id": rider_id})
@@ -217,6 +233,7 @@ def test_admin_created_collab_partner_otp_login_and_2way_commission_sync(client,
     cust_headers = _auth(hybrid_env["customer"])
     raw_phone = f"98{uuid.uuid4().int % 10**8:08d}"
     collab_email = f"CollabStore_{uuid.uuid4().hex[:5]}@Example.COM"
+    pan_a = f"ABCPX{uuid.uuid4().int % 9000 + 1000}F"
 
     create_res = client.post(
         "/api/admin/partners",
@@ -228,9 +245,11 @@ def test_admin_created_collab_partner_otp_login_and_2way_commission_sync(client,
             "email": collab_email,
             "city": "Kasganj",
             "address": "Soron Gate Market",
+            "latitude": 27.8085,
+            "longitude": 78.6455,
             "gstRegistrationType": "regular",
-            "gstin": "09ABCDE1234F1Z5",
-            "pan": "ABCDE1234F",
+            "gstin": f"09{pan_a}1Z5",
+            "pan": pan_a,
             "commissionRate": 12.0,
             "partnerType": "franchise_collab",
             "parentBrandName": "Tumbledry",
@@ -445,6 +464,7 @@ def test_composition_scheme_blocked_everywhere_and_5pct_delivery_gst_split(clien
         ),
     )
     hybrid_env["created_user_ids"].append(temp_partner_user.id)
+    comp_pan = f"ABCMX{uuid.uuid4().int % 9000 + 1000}F"
     onboard_bad = client.post(
         "/api/partner/onboarding",
         headers=_auth(temp_partner_user),
@@ -457,8 +477,8 @@ def test_composition_scheme_blocked_everywhere_and_5pct_delivery_gst_split(clien
             "address": "Market",
             "pincode": "207123",
             "gstRegistrationType": "composition",
-            "gstin": "09ABCDE1234F1Z5",
-            "pan": "ABCDE1234F",
+            "gstin": f"09{comp_pan}1Z5",
+            "pan": comp_pan,
             "aadhaar": "123412341234",
             "services": ["Wash & Fold"],
         },

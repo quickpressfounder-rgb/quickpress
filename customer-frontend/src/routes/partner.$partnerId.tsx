@@ -741,7 +741,9 @@ function PartnerDetailScreen() {
                   </div>
                   <div className="px-1">
                     <p className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Distance</p>
-                    <p className="mt-0.5 text-xs font-extrabold text-foreground">{data.partner.distanceKm} km</p>
+                    <p className="mt-0.5 text-xs font-extrabold text-foreground">
+                      {data.partner.distanceKm > 0 ? `${data.partner.distanceKm} km` : "Nearby"}
+                    </p>
                   </div>
                 </div>
 

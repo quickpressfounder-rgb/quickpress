@@ -109,7 +109,7 @@ export const PartnerCard = memo(function PartnerCard({ partner, onOpen }: Props)
             <Clock className="size-3 text-secondary" /> Delivery {partner.deliveryTime}
           </span>
           <span className="flex items-center gap-1">
-            <MapPin className="size-3 text-muted-foreground" /> {partner.distanceKm} km
+            <MapPin className="size-3 text-muted-foreground" /> {partner.distanceKm > 0 ? `${partner.distanceKm} km` : "Nearby"}
           </span>
         </div>
 

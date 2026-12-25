@@ -75,13 +75,13 @@ async def test_fcm_token_registration_and_deduplication(client):
     updated_u2 = await database.find_one("users", {"_id": user.id})
     assert updated_u2.get("fcm_tokens").count(token_1) == 1
 
-    # 3. Register 5 more tokens -> ensure capped at 5
+    # 3. Register 5 more tokens -> ensure capped at 10 multi-device tokens
     for i in range(2, 8):
         tok = f"fcm_token_device_{i}"
         await register_fcm_token(user.id, tok, "android")
 
     updated_u3 = await database.find_one("users", {"_id": user.id})
-    assert len(updated_u3.get("fcm_tokens", [])) <= 5
+    assert len(updated_u3.get("fcm_tokens", [])) <= 10
     assert "fcm_token_device_7" in updated_u3.get("fcm_tokens", [])
 
 

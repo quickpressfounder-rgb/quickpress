@@ -20,6 +20,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.core.async_locks import LoopScopedLock
 from app.db.client import database
 from app.db.partner_repositories import PROFILES, SETTINGS, partner_repository
 from app.services.socket_service import broadcast_partner_status
@@ -108,7 +109,7 @@ class PartnerAutoScheduleEngine:
     def __init__(self) -> None:
         self._running = False
         self._task: Optional[asyncio.Task] = None
-        self._lock = asyncio.Lock()
+        self._lock = LoopScopedLock()
 
     def start(self, interval_seconds: int = 20) -> None:
         """Start the background partner auto online/offline ticker."""

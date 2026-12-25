@@ -21,6 +21,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.core.async_locks import LoopScopedKeyedLocks
 from app.db.client import database
 from app.core.privacy import mask_phone
 from app.services import order_lifecycle as lifecycle
@@ -215,7 +216,7 @@ class Smart2RideEngine:
     def __init__(self) -> None:
         self._active_timers: Dict[str, asyncio.Task] = {}
         self._inflight_dispatches: set[str] = set()
-        self._ride_locks: Dict[str, asyncio.Lock] = {}
+        self._ride_locks = LoopScopedKeyedLocks()
 
     # -------------------------------------------------------------------------
     # 1. RIDE 1 CREATION (Pickup: Customer -> Partner)
@@ -236,7 +237,7 @@ class Smart2RideEngine:
             logger.info("Order %s has not been accepted by partner yet (status=%s). Cannot create Ride 1.", canonical_id, current_st)
             return None
 
-        ride_lock = self._ride_locks.setdefault(canonical_id, asyncio.Lock())
+        ride_lock = self._ride_locks.get(canonical_id)
         async with ride_lock:
             existing_done = await database.find_one(RIDES_COLLECTION, {"orderId": canonical_id, "rideType": "pickup"})
             if existing_done and existing_done.get("status") != "NO_RIDER_FOUND":
@@ -1587,7 +1588,7 @@ class Smart2RideEngine:
     # -------------------------------------------------------------------------
     async def handle_rider_accept(self, ride_id: str, rider_id: str) -> Dict[str, Any]:
         """Atomically claim the ride. Guarantees that only ONE rider can win the ride."""
-        lock = self._ride_locks.setdefault(ride_id, asyncio.Lock())
+        lock = self._ride_locks.get(ride_id)
         async with lock:
             ride = await database.find_one(RIDES_COLLECTION, {"_id": ride_id})
             if not ride:
@@ -3126,7 +3127,7 @@ class Smart2RideEngine:
         ))
 
         if is_reassigned_delivery:
-            if single_rider_mode:
+            if single_rider_mode and reassignment_pool <= 0:
                 final_delivery_payout = float((ride_2 or {}).get("deliveryLegPayout") or stored_fare)
                 payout_title = f"Reassigned Delivery Share (60%) · #{order.get('code')}"
                 reason_str = "Reassigned delivery completed successfully (60% fixed pool share)"
@@ -3195,11 +3196,16 @@ class Smart2RideEngine:
                         kind=payout_kind,
                         reference_id=ref_id,
                     )
+                ledger_base_earning = (
+                    base_delivery
+                    if (is_reassigned_delivery and transfer_amt > 0)
+                    else final_delivery_payout
+                )
                 await rider_earnings_ledger.record_entry(
                     order_id=canonical_id,
                     rider_id=rider_id,
                     trip_type="ROUND_TRIP" if (single_rider_mode and not is_reassigned_delivery) else "DELIVERY",
-                    base_earning=final_delivery_payout,
+                    base_earning=ledger_base_earning,
                     deduction=0.0,
                     deduction_percentage=0.0,
                     transfer_amount=transfer_amt,

@@ -21,6 +21,7 @@ except ImportError:
     asyncpg = None  # type: ignore
 
 from app.config import get_settings
+from app.core.async_locks import LoopScopedLock
 
 logger = logging.getLogger(__name__)
 
@@ -900,7 +901,7 @@ class SupabaseDatabase:
         self.database_url = database_url
         self._pool: Optional[asyncpg.Pool] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._pool_lock: Optional[asyncio.Lock] = None
+        self._pool_lock: LoopScopedLock = LoopScopedLock()
         self._collections: Dict[str, SupabaseCollection] = {}
         self._is_preloaded: bool = False
         self.semaphore = asyncio.Semaphore(50)
@@ -936,9 +937,6 @@ class SupabaseDatabase:
 
     async def get_pool(self) -> asyncpg.Pool:
         current_loop = asyncio.get_running_loop()
-        if self._pool_lock is None:
-            self._pool_lock = asyncio.Lock()
-
         async with self._pool_lock:
             if self._pool is None or self._loop != current_loop or self._pool._closed:
                 if self._pool is not None and not self._pool._closed:

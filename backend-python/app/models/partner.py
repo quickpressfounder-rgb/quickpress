@@ -233,6 +233,10 @@ class PartnerProfileResponse(BaseModel):
     isOnboarded: Optional[bool] = None
     pincode: Optional[str] = None
     state: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
     ownerPhoto: Optional[str] = None
     hasPendingApproval: Optional[bool] = False
     pendingChangesCount: Optional[int] = 0
@@ -274,6 +278,12 @@ class PartnerProfileUpdate(BaseModel):
     deliverySubsidyOwner: Optional[str] = None
     address: Optional[str] = None
     area: Optional[str] = None
+    pincode: Optional[str] = None
+    state: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
     logo: Optional[str] = None
     logoUrl: Optional[str] = None
     banner: Optional[str] = None

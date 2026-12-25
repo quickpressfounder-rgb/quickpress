@@ -20,6 +20,7 @@ import random
 import uuid
 from typing import Any, Dict, List, Optional
 
+from app.core.async_locks import LoopScopedKeyedLocks
 from app.db.client import database
 from app.db.wallet_repositories import wallet_repository
 from app.models.user import User, utcnow
@@ -66,14 +67,14 @@ def _points_worth_rupees(points: int, points_per_rupee: int = DEFAULT_POINTS_PER
 
 
 class LoyaltyRepository:
-    _user_locks: Dict[str, asyncio.Lock] = {}
-    _card_locks: Dict[str, asyncio.Lock] = {}
+    _user_locks = LoopScopedKeyedLocks()
+    _card_locks = LoopScopedKeyedLocks()
 
     def _user_lock(self, user_id: str) -> asyncio.Lock:
-        return self._user_locks.setdefault(str(user_id), asyncio.Lock())
+        return self._user_locks.get(str(user_id))
 
     def _card_lock(self, card_id: str) -> asyncio.Lock:
-        return self._card_locks.setdefault(str(card_id), asyncio.Lock())
+        return self._card_locks.get(str(card_id))
 
     def _normalize_config_doc(self, doc: Dict[str, Any]) -> Dict[str, Any]:
         is_active = bool(doc.get("isActive", doc.get("enabled", True)))

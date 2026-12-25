@@ -740,29 +740,29 @@ export function BusinessRegistrationScreen() {
   const [pincode, setPincode] = useState("");
   const [pincodeLoading, setPincodeLoading] = useState(false);
   const [pincodeServiceability, setPincodeServiceability] = useState<PincodeServiceabilityResult | null>(null);
-  const [pickedLatitude, setPickedLatitude] = useState<number>(() => {
+  const [pickedLatitude, setPickedLatitude] = useState<number | null>(() => {
     try {
       if (typeof window !== "undefined") {
         const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
         if (raw) {
           const d = JSON.parse(raw);
-          if (typeof d.pickedLatitude === "number" && !isNaN(d.pickedLatitude)) return d.pickedLatitude;
+          if (typeof d.pickedLatitude === "number" && !isNaN(d.pickedLatitude) && Math.abs(d.pickedLatitude) > 0.01) return d.pickedLatitude;
         }
       }
     } catch { }
-    return 27.8083;
+    return null;
   });
-  const [pickedLongitude, setPickedLongitude] = useState<number>(() => {
+  const [pickedLongitude, setPickedLongitude] = useState<number | null>(() => {
     try {
       if (typeof window !== "undefined") {
         const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
         if (raw) {
           const d = JSON.parse(raw);
-          if (typeof d.pickedLongitude === "number" && !isNaN(d.pickedLongitude)) return d.pickedLongitude;
+          if (typeof d.pickedLongitude === "number" && !isNaN(d.pickedLongitude) && Math.abs(d.pickedLongitude) > 0.01) return d.pickedLongitude;
         }
       }
     } catch { }
-    return 78.6474;
+    return null;
   });
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [openingTime, setOpeningTime] = useState("08:00");
@@ -1952,8 +1952,7 @@ export function BusinessRegistrationScreen() {
         ...(logoUrl ? { logo: logoUrl } : {}),
         ...(bannerUrl ? { banner: bannerUrl } : {}),
         gallery: galleryUrls,
-        latitude: pickedLatitude,
-        longitude: pickedLongitude,
+        ...(pickedLatitude != null && pickedLongitude != null ? { latitude: pickedLatitude, longitude: pickedLongitude } : {}),
         services: selectedServices.map((sId) => {
           const item = catalogServices.find((it) => it.id === sId) || DEFAULT_SERVICES.find((it) => it.id === sId);
           const cfg = serviceConfigs[sId];

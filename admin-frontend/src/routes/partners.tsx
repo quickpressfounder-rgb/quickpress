@@ -92,6 +92,7 @@ import {
   sendPartnerNotification,
   rejectPartner,
   createPartner,
+  geocodeStoreAddress,
   type AdminPartner,
   type Partner360Data,
   type PartnerDashboardStats,
@@ -562,6 +563,15 @@ function PartnersPage() {
   const [lightboxImage, setLightboxImage] = useState<{ src: string; title: string } | null>(null);
 
   const [showReportsEngine, setShowReportsEngine] = useState(false);
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [locAddressVal, setLocAddressVal] = useState("");
+  const [locAreaVal, setLocAreaVal] = useState("");
+  const [locCityVal, setLocCityVal] = useState("");
+  const [locPincodeVal, setLocPincodeVal] = useState("");
+  const [locLatVal, setLocLatVal] = useState("");
+  const [locLngVal, setLocLngVal] = useState("");
+  const [locGeocoding, setLocGeocoding] = useState(false);
+  const [newGeocoding, setNewGeocoding] = useState(false);
   const stats = statsQuery.data;
 
   // Partner Area-wise & Date-wise reports breakdown
@@ -754,6 +764,41 @@ function PartnersPage() {
       if (selectedId) queryClient.invalidateQueries({ queryKey: ["admin", "partners", "360", selectedId] });
     },
     onError: () => toast.error("Failed to update KYC."),
+  });
+
+  const locationMutation = useMutation({
+    mutationFn: ({
+      id,
+      address,
+      area,
+      city,
+      pincode,
+      latitude,
+      longitude,
+    }: {
+      id: string;
+      address?: string;
+      area?: string;
+      city?: string;
+      pincode?: string;
+      latitude?: number;
+      longitude?: number;
+    }) =>
+      updatePartner(id, {
+        ...(address !== undefined ? { address } : {}),
+        ...(area !== undefined ? { area } : {}),
+        ...(city !== undefined ? { city } : {}),
+        ...(pincode !== undefined ? { pincode } : {}),
+        ...(latitude !== undefined ? { latitude } : {}),
+        ...(longitude !== undefined ? { longitude } : {}),
+      }),
+    onSuccess: () => {
+      toast.success("Store location & GPS coordinates synced live!");
+      setLocationModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["admin", "partners"] });
+      if (selectedId) queryClient.invalidateQueries({ queryKey: ["admin", "partners", "360", selectedId] });
+    },
+    onError: () => toast.error("Failed to update store location."),
   });
 
   const rejectMutation = useMutation({
@@ -2005,19 +2050,53 @@ function PartnersPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {/* Facility Location Details */}
                       <div className="bg-zinc-50/60 rounded-xl border border-zinc-200/80 p-4 space-y-1">
-                        <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider pb-2 mb-1 border-b border-zinc-200/80 flex items-center gap-1.5">
-                          <MapPin className="size-3.5 text-emerald-600" />
-                          <span>Store Location &amp; Dispatch Coverage</span>
-                        </h4>
+                        <div className="flex items-center justify-between gap-2 pb-2 mb-1 border-b border-zinc-200/80">
+                          <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
+                            <MapPin className="size-3.5 text-emerald-600" />
+                            <span>Store Location &amp; Dispatch Coverage</span>
+                          </h4>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setLocAddressVal(String(profile.header.address || ""));
+                              setLocAreaVal(String(profile.header.area || ""));
+                              setLocCityVal(String(profile.header.city || ""));
+                              setLocPincodeVal(String(profile.header.pincode || ""));
+                              setLocLatVal(
+                                profile.header.latitude != null ? String(profile.header.latitude) : ""
+                              );
+                              setLocLngVal(
+                                profile.header.longitude != null ? String(profile.header.longitude) : ""
+                              );
+                              setLocationModalOpen(true);
+                            }}
+                            className="h-7 px-2.5 text-[11px] font-semibold rounded-lg border-zinc-200 bg-white hover:bg-zinc-50"
+                          >
+                            Edit Location &amp; GPS
+                          </Button>
+                        </div>
                         <DetailRow label="Business / Trade Name" value={profile.header.businessName} />
                         <DetailRow label="Facility Category" value="Commercial Laundry & Processing Hub" />
                         <DetailRow label="Street Address" value={profile.header.address || "—"} />
                         <DetailRow label="Area / Sector" value={profile.header.area || profile.header.zone || "Central Zone"} />
                         <DetailRow label="Operating City" value={profile.header.city || "—"} />
-                        <DetailRow label="Pincode" value={<span className="font-mono">{profile.header.pincode || "201301"}</span>} />
+                        <DetailRow label="Pincode" value={<span className="font-mono">{profile.header.pincode || "—"}</span>} />
+                        <DetailRow
+                          label="GPS Coordinates"
+                          value={
+                            profile.header.latitude != null && profile.header.longitude != null ? (
+                              <span className="font-mono text-emerald-700 font-bold">
+                                {Number(profile.header.latitude).toFixed(5)}, {Number(profile.header.longitude).toFixed(5)}
+                              </span>
+                            ) : (
+                              <span className="text-amber-700 font-semibold">Not Pinned (Click Edit Location &amp; GPS)</span>
+                            )
+                          }
+                        />
                         <DetailRow
                           label="Covered Pincodes"
-                          value={<span className="font-mono">{(profile.header.servicePincodes ?? []).join(", ") || profile.header.pincode || "201301"}</span>}
+                          value={<span className="font-mono">{(profile.header.servicePincodes ?? []).join(", ") || profile.header.pincode || "—"}</span>}
                         />
                       </div>
 
@@ -4063,6 +4142,146 @@ function PartnersPage() {
       </Dialog>
 
       {/* =========================================================================
+          STORE LOCATION & GPS COORDINATES MODAL
+      ========================================================================= */}
+      <Dialog open={locationModalOpen} onOpenChange={setLocationModalOpen}>
+        <DialogContent className="sm:max-w-md bg-white text-zinc-900">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 font-bold text-emerald-800">
+              <MapPin className="size-5 text-emerald-600" /> Edit Store Location &amp; GPS Pin
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 pt-2 text-xs">
+            <div>
+              <label className="font-bold text-zinc-800">Street Address</label>
+              <Input
+                value={locAddressVal}
+                onChange={(e) => setLocAddressVal(e.target.value)}
+                placeholder="Soron Gate, Near Clock Tower"
+                className="mt-1 bg-zinc-50 border-zinc-200"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold text-zinc-800">Area / Sector</label>
+                <Input
+                  value={locAreaVal}
+                  onChange={(e) => setLocAreaVal(e.target.value)}
+                  placeholder="Soron Gate"
+                  className="mt-1 bg-zinc-50 border-zinc-200"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-zinc-800">City</label>
+                <Input
+                  value={locCityVal}
+                  onChange={(e) => setLocCityVal(e.target.value)}
+                  placeholder="Kasganj"
+                  className="mt-1 bg-zinc-50 border-zinc-200"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="font-bold text-zinc-800">Pincode</label>
+                <Input
+                  value={locPincodeVal}
+                  onChange={(e) => setLocPincodeVal(e.target.value)}
+                  placeholder="207123"
+                  className="mt-1 bg-zinc-50 border-zinc-200 font-mono"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-zinc-800">Latitude</label>
+                <Input
+                  type="number"
+                  step="any"
+                  value={locLatVal}
+                  onChange={(e) => setLocLatVal(e.target.value)}
+                  placeholder="Real lat"
+                  className="mt-1 bg-zinc-50 border-zinc-200 font-mono"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-zinc-800">Longitude</label>
+                <Input
+                  type="number"
+                  step="any"
+                  value={locLngVal}
+                  onChange={(e) => setLocLngVal(e.target.value)}
+                  placeholder="Real lng"
+                  className="mt-1 bg-zinc-50 border-zinc-200 font-mono"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between pt-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={locGeocoding}
+                onClick={async () => {
+                  const q = [locAddressVal, locAreaVal, locCityVal, locPincodeVal, "India"]
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                    .join(", ");
+                  if (!q) {
+                    toast.error("Enter an address or city first.");
+                    return;
+                  }
+                  setLocGeocoding(true);
+                  try {
+                    const res = await geocodeStoreAddress(q);
+                    if (res?.latitude && res?.longitude) {
+                      setLocLatVal(String(res.latitude));
+                      setLocLngVal(String(res.longitude));
+                      if (!locPincodeVal && res.pincode) setLocPincodeVal(res.pincode);
+                      if (!locAreaVal && res.area) setLocAreaVal(res.area);
+                      if (!locCityVal && res.city) setLocCityVal(res.city);
+                      toast.success("Resolved live GPS coordinates from address!");
+                    }
+                  } catch {
+                    toast.error("Could not geocode this address. Try adding city/state.");
+                  } finally {
+                    setLocGeocoding(false);
+                  }
+                }}
+                className="text-xs font-bold border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+              >
+                {locGeocoding ? "Resolving..." : "Auto-Geocode from Address"}
+              </Button>
+            </div>
+          </div>
+          <DialogFooter className="pt-4">
+            <Button variant="outline" onClick={() => setLocationModalOpen(false)} className="text-xs font-bold">
+              Cancel
+            </Button>
+            <Button
+              disabled={locationMutation.isPending}
+              onClick={() => {
+                const parsedLat = parseFloat(locLatVal);
+                const parsedLng = parseFloat(locLngVal);
+                if (!selectedId) return;
+                locationMutation.mutate({
+                  id: selectedId,
+                  address: locAddressVal.trim(),
+                  area: locAreaVal.trim(),
+                  city: locCityVal.trim(),
+                  pincode: locPincodeVal.trim(),
+                  ...(Number.isFinite(parsedLat) && Number.isFinite(parsedLng)
+                    ? { latitude: parsedLat, longitude: parsedLng }
+                    : {}),
+                });
+              }}
+              className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+            >
+              {locationMutation.isPending ? "Saving..." : "Save Location & GPS"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* =========================================================================
           KYC UPDATE MODAL
       ========================================================================= */}
       <Dialog open={kycModalOpen} onOpenChange={setKycModalOpen}>
@@ -4484,16 +4703,48 @@ function PartnersPage() {
               />
             </div>
             <div className="col-span-2">
-              <label className="font-bold text-zinc-800">
-                Store Coordinates (Optional — auto-resolved from address/city)
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-bold text-zinc-800">
+                  Store Coordinates (Optional — auto-resolved from address/city)
+                </label>
+                <button
+                  type="button"
+                  disabled={newGeocoding}
+                  onClick={async () => {
+                    const q = [newAddress, newCity, "India"]
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                      .join(", ");
+                    if (!q) {
+                      toast.error("Enter store address or city first.");
+                      return;
+                    }
+                    setNewGeocoding(true);
+                    try {
+                      const res = await geocodeStoreAddress(q);
+                      if (res?.latitude && res?.longitude) {
+                        setNewLat(String(res.latitude));
+                        setNewLng(String(res.longitude));
+                        toast.success("Resolved live GPS coordinates!");
+                      }
+                    } catch {
+                      toast.error("Could not geocode address.");
+                    } finally {
+                      setNewGeocoding(false);
+                    }
+                  }}
+                  className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                >
+                  {newGeocoding ? "Resolving..." : "Auto-Geocode Address"}
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-2 mt-1">
                 <Input
                   type="number"
                   step="any"
                   value={newLat}
                   onChange={(e) => setNewLat(e.target.value)}
-                  placeholder="Latitude e.g. 27.8083"
+                  placeholder="Latitude"
                   className="bg-zinc-50 border-zinc-200 font-mono"
                 />
                 <Input
@@ -4501,7 +4752,7 @@ function PartnersPage() {
                   step="any"
                   value={newLng}
                   onChange={(e) => setNewLng(e.target.value)}
-                  placeholder="Longitude e.g. 78.6477"
+                  placeholder="Longitude"
                   className="bg-zinc-50 border-zinc-200 font-mono"
                 />
               </div>

@@ -20,6 +20,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.core.async_locks import LoopScopedLock
 from app.db.client import database
 from app.services import order_lifecycle as lifecycle
 from app.services.socket_service import (
@@ -45,7 +46,7 @@ class OrderTimelineEngine:
     def __init__(self) -> None:
         self._running = False
         self._task: Optional[asyncio.Task] = None
-        self._lock = asyncio.Lock()
+        self._lock = LoopScopedLock()
         self._last_active_count: int = 0
         self._wake_event: Optional[asyncio.Event] = None
 

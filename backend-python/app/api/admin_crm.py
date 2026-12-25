@@ -648,25 +648,24 @@ async def get_crm_geo_pulse(
             "placedAt": o.get("createdAt") or o.get("created_at") or now.isoformat(),
         })
 
-    # Generate Real Geographic Radar Pins for Map (Lat/Lng)
+    # Generate Real Geographic Radar Pins for Map (only entities with verified GPS coords)
+    from app.core.maps import extract_valid_lat_lng
     geo_pins: List[Dict[str, Any]] = []
 
     # 1. Partner Pins
     for idx, p in enumerate(geo_partners):
-        try:
-            lat = float(p.get("latitude") or p.get("lat") or (27.8081 + (idx * 0.004)))
-            lng = float(p.get("longitude") or p.get("lng") or (78.6475 + (idx * 0.003)))
-        except (ValueError, TypeError):
-            lat, lng = 27.8081 + (idx * 0.004), 78.6475 + (idx * 0.003)
-
+        coords = extract_valid_lat_lng(p)
+        if not coords:
+            continue
+        lat, lng = coords
         p_name = p.get("businessName") or p.get("storeName") or p.get("name") or f"Store #{idx+1}"
         geo_pins.append({
             "id": str(p.get("_id") or p.get("id") or f"prt-{idx}"),
             "type": "partner",
             "name": p_name,
             "phone": p.get("phone") or "—",
-            "city": p.get("city") or "Kasganj",
-            "pincode": p.get("pincode") or "207123",
+            "city": p.get("city") or "",
+            "pincode": p.get("pincode") or "",
             "lat": lat,
             "lng": lng,
             "status": "Online Store" if (p.get("isOnline") or p.get("isStoreOpen")) else "Store Offline",
@@ -675,12 +674,10 @@ async def get_crm_geo_pulse(
 
     # 2. Rider Pins
     for idx, r in enumerate(geo_riders):
-        try:
-            lat = float(r.get("lat") or r.get("latitude") or (27.8181 + (idx * 0.003)))
-            lng = float(r.get("lng") or r.get("longitude") or (78.6425 - (idx * 0.002)))
-        except (ValueError, TypeError):
-            lat, lng = 27.8181 + (idx * 0.003), 78.6425 - (idx * 0.002)
-
+        coords = extract_valid_lat_lng(r)
+        if not coords:
+            continue
+        lat, lng = coords
         r_name = r.get("fullName") or r.get("name") or f"Captain #{idx+1}"
         r_st = r.get("liveState") or ("Online" if r.get("isOnline") else "Offline")
         geo_pins.append({
@@ -688,8 +685,8 @@ async def get_crm_geo_pulse(
             "type": "rider",
             "name": r_name,
             "phone": r.get("phone") or "—",
-            "city": r.get("city") or "Kasganj",
-            "pincode": r.get("pincode") or "207123",
+            "city": r.get("city") or "",
+            "pincode": r.get("pincode") or "",
             "lat": lat,
             "lng": lng,
             "status": r_st,

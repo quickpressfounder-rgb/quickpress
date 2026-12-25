@@ -280,6 +280,7 @@ export function PartnerDashboardScreen() {
   const { t, language } = useLanguage();
 
   const [shop, setShop] = useState<DashboardShop | null>(null);
+  const [storeCoords, setStoreCoords] = useState<{ lat: number; lng: number; address?: string | undefined } | null>(null);
   const [summary, setSummary] = useState<DashboardSummaryCard | null>(null);
   const [quickStats, setQuickStats] = useState<QuickStat[]>([]);
   const [earnings, setEarnings] = useState<EarningsSummary | null>(null);
@@ -452,6 +453,17 @@ export function PartnerDashboardScreen() {
       ];
 
       setShop(newShop);
+      if (
+        typeof profile.latitude === "number" &&
+        typeof profile.longitude === "number" &&
+        (Math.abs(profile.latitude) > 0.01 || Math.abs(profile.longitude) > 0.01)
+      ) {
+        setStoreCoords({
+          lat: profile.latitude,
+          lng: profile.longitude,
+          address: profile.address,
+        });
+      }
       setSummary(newSummary);
       setQuickStats(newStats);
       setEarnings(earningsSummary);
@@ -1264,29 +1276,74 @@ export function PartnerDashboardScreen() {
 
             {/* Map Body */}
             <div className="p-4 space-y-3">
-              <LiveDeliveryMap
-                storeLocation={{
-                  lat: (session as any)?.lat || (session as any)?.latitude || 28.6139,
-                  lng: (session as any)?.lng || (session as any)?.longitude || 77.2090,
-                  label: session?.businessName || "My Laundry Store",
-                  sublabel: "Store Hub",
-                }}
-                destinationLocation={{
-                  lat: (trackingOrder as any)?.dropLat || (trackingOrder as any)?.latitude || ((session as any)?.lat || 28.6139) + 0.0075,
-                  lng: (trackingOrder as any)?.dropLng || (trackingOrder as any)?.longitude || ((session as any)?.lng || 77.2090) + 0.0065,
-                  label: trackingOrder.customerName,
-                  sublabel: "Customer Delivery Location",
-                }}
-                riderLocation={{
-                  lat: (trackingOrder as any)?.riderLat || ((session as any)?.lat || 28.6139) + 0.0035,
-                  lng: (trackingOrder as any)?.riderLng || ((session as any)?.lng || 77.2090) + 0.0028,
-                  label: "Assigned Captain",
-                  sublabel: "On the way to store",
-                }}
-                phase="pickup"
-                heightClassName="h-72 sm:h-80"
-                showControls={true}
-              />
+              {(() => {
+                const rawStoreLat = (session as any)?.lat ?? (session as any)?.latitude ?? storeCoords?.lat;
+                const rawStoreLng = (session as any)?.lng ?? (session as any)?.longitude ?? storeCoords?.lng;
+                const hasStore =
+                  typeof rawStoreLat === "number" &&
+                  typeof rawStoreLng === "number" &&
+                  (Math.abs(rawStoreLat) > 0.01 || Math.abs(rawStoreLng) > 0.01);
+
+                const rawDestLat = (trackingOrder as any)?.dropLat ?? (trackingOrder as any)?.pickupLat ?? (trackingOrder as any)?.customerLat ?? (trackingOrder as any)?.latitude;
+                const rawDestLng = (trackingOrder as any)?.dropLng ?? (trackingOrder as any)?.pickupLng ?? (trackingOrder as any)?.customerLng ?? (trackingOrder as any)?.longitude;
+                const hasDest =
+                  typeof rawDestLat === "number" &&
+                  typeof rawDestLng === "number" &&
+                  (Math.abs(rawDestLat) > 0.01 || Math.abs(rawDestLng) > 0.01);
+
+                const rawRiderLat = (trackingOrder as any)?.riderLat;
+                const rawRiderLng = (trackingOrder as any)?.riderLng;
+                const hasRider =
+                  typeof rawRiderLat === "number" &&
+                  typeof rawRiderLng === "number" &&
+                  (Math.abs(rawRiderLat) > 0.01 || Math.abs(rawRiderLng) > 0.01);
+
+                if (!hasStore && !hasDest && !hasRider) {
+                  return (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900">
+                      Live GPS coordinates are not available for this store or customer pin yet. Update your Store GPS location in Shop Settings or wait for captain telemetry.
+                    </div>
+                  );
+                }
+
+                return (
+                  <LiveDeliveryMap
+                    storeLocation={
+                      hasStore
+                        ? {
+                            lat: rawStoreLat,
+                            lng: rawStoreLng,
+                            label: session?.businessName || shop?.shopName || "My Laundry Store",
+                            sublabel: storeCoords?.address || "Store Hub",
+                          }
+                        : null
+                    }
+                    destinationLocation={
+                      hasDest
+                        ? {
+                            lat: rawDestLat,
+                            lng: rawDestLng,
+                            label: trackingOrder.customerName,
+                            sublabel: (trackingOrder as any)?.address || (trackingOrder as any)?.area || "Customer Location",
+                          }
+                        : null
+                    }
+                    riderLocation={
+                      hasRider
+                        ? {
+                            lat: rawRiderLat,
+                            lng: rawRiderLng,
+                            label: "Assigned Captain",
+                            sublabel: "Live GPS Telemetry",
+                          }
+                        : null
+                    }
+                    phase="pickup"
+                    heightClassName="h-72 sm:h-80"
+                    showControls={true}
+                  />
+                );
+              })()}
 
               <div className="rounded-2xl border border-slate-100 bg-slate-50 p-3 flex items-center justify-between text-xs">
                 <div>

@@ -61,10 +61,17 @@ def test_compile_or_operator():
 
 
 def test_unsupported_query_graceful_fallback():
-    # $regex cannot be translated to standard ANY/equality SQL in this compiler; must fall back to memory
-    where, params = _compile_filter(
+    # $regex compiles natively using case-insensitive PostgreSQL ~*, while unsupported $elemMatch falls back cleanly
+    where_rx, params_rx = _compile_filter(
         "customer_orders",
         {"code": {"$regex": "^ORD", "$options": "i"}}
+    )
+    assert "data->>'code' ~* $2" in (where_rx or "")
+    assert params_rx == ["customer_orders", "^ORD"]
+
+    where, params = _compile_filter(
+        "customer_orders",
+        {"items": {"$elemMatch": {"qty": 1}}}
     )
     assert where is None
     assert params == []

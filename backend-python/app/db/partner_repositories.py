@@ -23,6 +23,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional
 
+from app.core.async_locks import LoopScopedKeyedLocks
 from app.db.client import database
 from app.services import order_lifecycle as lifecycle
 
@@ -450,15 +451,51 @@ class PartnerRepository:
             changes["deliveryFleetMode"] = "partner_own_fleet" if own_flag else "quickpress_fleet"
             changes["usesOwnRiders"] = own_flag
 
+        # Resolve real store coordinates when coordinates or address/city change
+        current_prof = await database.find_one(PROFILES, {"_id": partner_id}) or {}
+        if any(k in changes for k in ("latitude", "longitude", "lat", "lng", "address", "city")):
+            from app.core.maps import extract_valid_lat_lng, resolve_store_coordinates
+
+            explicit_coords = extract_valid_lat_lng(
+                {
+                    "latitude": changes.get("latitude", changes.get("lat")),
+                    "longitude": changes.get("longitude", changes.get("lng")),
+                }
+            )
+            if explicit_coords:
+                resolved_coords = explicit_coords
+            elif not extract_valid_lat_lng(current_prof):
+                resolved_coords = await resolve_store_coordinates(
+                    address=changes.get("address") or current_prof.get("address"),
+                    city=changes.get("city") or current_prof.get("city"),
+                )
+            else:
+                resolved_coords = None
+
+            if resolved_coords:
+                changes["latitude"] = resolved_coords[0]
+                changes["longitude"] = resolved_coords[1]
+                changes["lat"] = resolved_coords[0]
+                changes["lng"] = resolved_coords[1]
+                changes["location"] = {
+                    "lat": resolved_coords[0],
+                    "lng": resolved_coords[1],
+                    "latitude": resolved_coords[0],
+                    "longitude": resolved_coords[1],
+                    "address": changes.get("address") or current_prof.get("address") or "",
+                }
+
         doc = await database.update(PROFILES, {"_id": partner_id}, changes)
         if doc is None:
             current = await self.profile(partner_id)
             doc = await database.update(PROFILES, {"_id": partner_id}, {**current, **changes}, upsert=True)
 
-        # Sync logo/banner/businessName to admin_partners, partners, and catalog_partners
+        # Sync logo/banner/businessName/location to admin_partners, partners, and catalog_partners
         sync_keys = {
             "logo", "logoUrl", "banner", "bannerUrl", "businessName", "name",
-            "ownerName", "phone", "city", "area", "address", "category", "description",
+            "ownerName", "phone", "city", "area", "address", "pincode", "state",
+            "latitude", "longitude", "lat", "lng", "location",
+            "category", "description",
             "image", "cover", "coverImage", "storeImage", "store_image",
             "gallery", "shopPhotos", "photos",
             "deliveryFleetMode", "usesOwnRiders",
@@ -489,6 +526,30 @@ class PartnerRepository:
                     )
                 except Exception:
                     pass
+            if "latitude" in admin_sync and "longitude" in admin_sync:
+                try:
+                    await database.update(
+                        SETTINGS,
+                        {"_id": partner_id},
+                        {"latitude": admin_sync["latitude"], "longitude": admin_sync["longitude"]},
+                        upsert=True,
+                    )
+                    await database.update(
+                        "live_locations",
+                        {"_id": f"partner:{partner_id}"},
+                        {
+                            "kind": "partner",
+                            "partnerId": partner_id,
+                            "latitude": admin_sync["latitude"],
+                            "longitude": admin_sync["longitude"],
+                            "lat": admin_sync["latitude"],
+                            "lng": admin_sync["longitude"],
+                            "address": admin_sync.get("address") or (doc or {}).get("address") or "",
+                            "city": admin_sync.get("city") or (doc or {}).get("city") or "",
+                        },
+                        upsert=True,
+                    )
+                except Exception:
                     pass
             try:
                 from app.core.redis_cache import hybrid_cache
@@ -2274,7 +2335,7 @@ class PartnerOrderRepository:
 
 class PartnerWalletRepository:
     def __init__(self) -> None:
-        self._partner_locks: Dict[str, asyncio.Lock] = {}
+        self._partner_locks = LoopScopedKeyedLocks()
 
     async def wallet(self, partner_id: str) -> Optional[Dict[str, Any]]:
         doc = await database.find_one(WALLETS, {"$or": [{"accountId": partner_id}, {"partnerId": partner_id}, {"_id": partner_id}]})
@@ -2314,7 +2375,7 @@ class PartnerWalletRepository:
         )
 
     async def withdraw(self, partner_id: str, amount: float) -> Dict[str, Any]:
-        lock = self._partner_locks.setdefault(partner_id, asyncio.Lock())
+        lock = self._partner_locks.get(partner_id)
         async with lock:
             wallet = await self.wallet(partner_id)
             if wallet is None:

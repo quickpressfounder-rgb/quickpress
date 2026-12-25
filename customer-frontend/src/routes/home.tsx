@@ -783,7 +783,9 @@ function HomeScreen() {
                             <p className="mt-0.5 truncate text-xs font-medium text-muted-foreground">
                               {partner.services && partner.services.length > 0
                                 ? partner.services.slice(0, 3).join(" · ")
-                                : `${partner.distanceKm} km away`}
+                                : partner.distanceKm > 0
+                                  ? `${partner.distanceKm} km away`
+                                  : partner.area || partner.city || "Nearby store"}
                             </p>
 
                             <div className="mt-2.5 flex items-center gap-3 text-xs font-medium text-muted-foreground">

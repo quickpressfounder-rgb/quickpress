@@ -21,19 +21,19 @@ async def test_home_and_catalog_caching_headers():
         resp_banners = await client.get("/api/banners")
         assert resp_banners.status_code == 200
         assert "Cache-Control" in resp_banners.headers
-        assert "public" in resp_banners.headers["Cache-Control"]
+        assert "must-revalidate" in resp_banners.headers["Cache-Control"]
 
         # 2. Categories
         resp_cat = await client.get("/api/categories")
         assert resp_cat.status_code == 200
         assert "Cache-Control" in resp_cat.headers
-        assert "public" in resp_cat.headers["Cache-Control"]
+        assert "must-revalidate" in resp_cat.headers["Cache-Control"]
 
         # 3. Services
         resp_srv = await client.get("/api/services")
         assert resp_srv.status_code == 200
         assert "Cache-Control" in resp_srv.headers
-        assert "public" in resp_srv.headers["Cache-Control"]
+        assert "must-revalidate" in resp_srv.headers["Cache-Control"]
 
         # 4. App Meta (Long Lived)
         resp_meta = await client.get("/api/app-meta")
@@ -45,7 +45,7 @@ async def test_home_and_catalog_caching_headers():
         resp_faqs = await client.get("/api/help/faqs")
         assert resp_faqs.status_code == 200
         assert "Cache-Control" in resp_faqs.headers
-        assert "public" in resp_faqs.headers["Cache-Control"]
+        assert "must-revalidate" in resp_faqs.headers["Cache-Control"]
 
         # 6. Guest Home Screen (Concurrent Parallel I/O aggregate)
         resp_home = await client.get("/api/home")
@@ -57,4 +57,4 @@ async def test_home_and_catalog_caching_headers():
         assert "partners" in data
         assert "offers" in data
         assert "Cache-Control" in resp_home.headers
-        assert "public" in resp_home.headers["Cache-Control"]
+        assert "must-revalidate" in resp_home.headers["Cache-Control"]

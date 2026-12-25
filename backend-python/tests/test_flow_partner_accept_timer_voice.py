@@ -42,6 +42,21 @@ async def test_full_partner_accept_timer_dispatch_flow():
     order_id = "test-flow-ord-101"
     partner_id = "prt-kasganj-hub"
     rider_id = "rdr-super-captain"
+    await database.collection("rider_profiles").update_one(
+        {"_id": rider_id},
+        {
+            "$set": {
+                "_id": rider_id,
+                "riderId": rider_id,
+                "fullName": "Super Captain",
+                "city": "Kasganj",
+                "isOnline": True,
+                "status": "active",
+                "isVerified": True,
+            }
+        },
+        upsert=True,
+    )
 
     # Step 1: Customer creates order (Initial state: CREATED / PENDING_PAYMENT / PLACED)
     now = lifecycle.now_iso()
@@ -50,7 +65,14 @@ async def test_full_partner_accept_timer_dispatch_flow():
         "id": order_id,
         "code": "QP101FLOW",
         "status": lifecycle.PLACED,
-        "partner": {"id": partner_id, "name": "Kasganj Hub Store", "address": "Main Market, Kasganj"},
+        "partner": {
+            "id": partner_id,
+            "name": "Kasganj Hub Store",
+            "address": "Main Market, Kasganj",
+            "city": "Kasganj",
+            "latitude": 27.8083,
+            "longitude": 78.6477,
+        },
         "customer": {"id": "usr-1", "name": "Rahul Verma", "phone": "9876543210"},
         "address": {"address": "Railway Road, Kasganj", "latitude": 27.81, "longitude": 78.64},
         "pickupLegPayout": 35.0,
@@ -104,13 +126,16 @@ async def test_full_partner_accept_timer_dispatch_flow():
     assert processing_order.get("estimatedReadyAt") is not None
     assert processing_order.get("pickupLegSettled") is True
 
-    # Check that Captain wallet was credited for Leg 1 pickup payout
+    # Check that Captain wallet was credited for exact Leg 1 pickup payout
+    order_after = await lifecycle.get_order(order_id)
+    expected_pickup_payout = float(order_after.get("pickupLegPayout") or ride_1.get("pickupLegPayout") or 35.0)
     txns = await database.find_many(
         "rider_wallet_transactions",
         {"riderId": rider_id, "orderId": order_id, "type": "ORDER_PAYOUT"}
     )
     assert len(txns) == 1
-    assert float(txns[0]["amount"]) == 35.0
+    assert expected_pickup_payout > 0.0
+    assert float(txns[0]["amount"]) == expected_pickup_payout
 
     # Step 6: Partner finishes cleaning and marks ready: generates 4-digit Dispatch OTP
     ready_order = await rider_dispatch_engine.partner_mark_ready(order_id, partner_id)

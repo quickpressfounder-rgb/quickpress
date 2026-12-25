@@ -78,6 +78,8 @@ export type Partner = {
   ratingTier?: string;
   topTags?: string[];
   servicesCount?: number;
+  area?: string;
+  city?: string;
   status?: "open" | "closed" | string;
   acceptingNewOrders?: boolean;
   gstRegistrationType?: "unregistered" | "regular" | string;

@@ -91,8 +91,12 @@ async def list_partners(
 
 
 @router.get("/partners/{partner_id}", response_model=PartnerDetailResponse)
-async def get_partner(partner_id: str) -> PartnerDetailResponse:
-    detail = await catalog.partner_detail(partner_id)
+async def get_partner(
+    partner_id: str,
+    lat: Optional[float] = Query(default=None),
+    lng: Optional[float] = Query(default=None),
+) -> PartnerDetailResponse:
+    detail = await catalog.partner_detail(partner_id, lat=lat, lng=lng)
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Partner not found")
     return detail

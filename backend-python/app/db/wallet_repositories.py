@@ -50,6 +50,7 @@ import os
 import uuid
 from typing import Any, Dict, List, Optional
 
+from app.core.async_locks import LoopScopedKeyedLocks
 from app.db.client import database
 from app.models.user import User, utcnow
 from app.models.wallet import (
@@ -128,7 +129,7 @@ def _money(value: Any) -> float:
 
 class WalletRepository:
     # ------------------------------------------------------------- wallet
-    _user_locks: Dict[str, asyncio.Lock] = {}
+    _user_locks = LoopScopedKeyedLocks()
 
     async def _wallet_document(self, user: User) -> Dict[str, Any]:
         collection = database.collection(WALLETS)
@@ -317,7 +318,7 @@ class WalletRepository:
         reference: Optional[str] = None,
         status: str = "success",
     ) -> tuple[Dict[str, Any], WalletTransaction]:
-        user_lock = self._user_locks.setdefault(user.id, asyncio.Lock())
+        user_lock = self._user_locks.get(user.id)
         async with user_lock:
             if reference:
                 existing_tx = await database.find_one(
@@ -401,7 +402,7 @@ class WalletRepository:
         method: Optional[str] = "wallet",
         reference: Optional[str] = None,
     ) -> tuple[Dict[str, Any], WalletTransaction]:
-        user_lock = self._user_locks.setdefault(user.id, asyncio.Lock())
+        user_lock = self._user_locks.get(user.id)
         async with user_lock:
             amount = self._validate_amount(amount)
             # Ensure wallet document exists

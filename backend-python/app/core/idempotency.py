@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
+from app.core.async_locks import LoopScopedLock
 from app.core.redis_limiter import _get_upstash_client, _upstash_command
 
 logger = logging.getLogger("quickpress.idempotency")
@@ -36,7 +37,7 @@ class IdempotencyEngine:
     def __init__(self) -> None:
         # In-memory fallback: key -> (expire_time, status, payload_dict)
         self._local_store: Dict[str, Dict[str, Any]] = {}
-        self._lock = asyncio.Lock()
+        self._lock = LoopScopedLock()
 
     def _format_key(self, scope: str, key: str) -> str:
         return f"{_PREFIX}{scope}:{key}"

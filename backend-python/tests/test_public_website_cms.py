@@ -14,6 +14,44 @@ from app.db.client import database
 async def ensure_seeds():
     await catalog.ensure_seed()
     await cms_repo.ensure_seed()
+    seeded_services = await catalog.services()
+    sample_slug = seeded_services[0].id if seeded_services else "wash-fold"
+    sample_name = seeded_services[0].name if seeded_services else "Wash & Fold"
+    await database.collection("admin_categories").update_one(
+        {"_id": "cat-wash-fold"},
+        {
+            "$set": {
+                "_id": "cat-wash-fold",
+                "id": "cat-wash-fold",
+                "name": "Wash & Fold",
+                "title": "Wash & Fold",
+                "slug": "wash-fold",
+                "status": "Active",
+                "sortOrder": 1,
+            }
+        },
+        upsert=True,
+    )
+    await database.collection("admin_services").update_one(
+        {"_id": sample_slug},
+        {
+            "$set": {
+                "_id": sample_slug,
+                "id": sample_slug,
+                "slug": sample_slug,
+                "name": sample_name,
+                "categoryId": "cat-wash-fold",
+                "category": "Wash & Fold",
+                "basePrice": 49,
+                "price": 49,
+                "unit": "kg",
+                "status": "Active",
+                "enabled": True,
+                "isActive": True,
+            }
+        },
+        upsert=True,
+    )
     await database.collection("admin_cities").update_one(
         {"_id": "city-kasganj"},
         {

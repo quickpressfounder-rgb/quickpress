@@ -22,6 +22,7 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 
 import httpx
 from app.config import get_settings
+from app.core.async_locks import LoopScopedLock
 from app.core.redis_limiter import _is_redis_active, _upstash_command
 
 _log = logging.getLogger("quickpress.redis_cache")
@@ -35,7 +36,7 @@ class HybridCacheEngine:
     def __init__(self) -> None:
         # L1 In-memory cache storage: key -> (expire_timestamp, json_serialized_value)
         self._l1_store: Dict[str, Tuple[float, Any]] = {}
-        self._lock = asyncio.Lock()
+        self._lock = LoopScopedLock()
 
     def _full_key(self, key: str) -> str:
         return f"{_KEY_PREFIX}{key}"

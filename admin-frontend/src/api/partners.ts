@@ -66,6 +66,8 @@ export type BackendPartnerItem = {
   address?: string;
   pincode?: string;
   area?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   aadhaar?: string;
   pan?: string;
   gstin?: string;
@@ -169,6 +171,8 @@ export type Partner360Data = {
     address?: string;
     pincode?: string;
     area?: string;
+    latitude?: number | null;
+    longitude?: number | null;
     aadhaar?: string;
     pan?: string;
     bankName?: string;
@@ -643,6 +647,18 @@ export async function createPartner(payload: {
 
 export async function updatePartner(id: string, payload: Record<string, unknown>) {
   return apiPutJson<Record<string, unknown>>(`/api/admin/partners/${encodeURIComponent(id)}`, payload);
+}
+
+/** GET /api/maps/geocode — resolve real coordinates for a store address */
+export async function geocodeStoreAddress(address: string): Promise<{
+  latitude: number;
+  longitude: number;
+  formattedAddress?: string;
+  area?: string;
+  city?: string;
+  pincode?: string;
+}> {
+  return apiGetJson(`/api/maps/geocode?address=${encodeURIComponent(address)}`);
 }
 
 export async function fetchPartner(id: string) {

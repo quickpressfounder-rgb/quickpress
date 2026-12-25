@@ -224,7 +224,8 @@ async def test_continuous_ready_emits_dispatch_otp_and_fcm_and_verify_assigns_ri
     assert ride_doc["riderId"] == "rdr-cont-1"
 
     ready_ev = next(b for b in broadcasts if b["event"] == "order.ready")
-    assert ready_ev["extra"]["dispatchOtp"] == "7788"
+    assert "dispatchOtp" not in ready_ev["extra"]
+    assert ready_ev["extra"].get("dispatchOtpPending") in (True, "true")
     assert ready_ev["extra"]["assignedRiderId"] == "rdr-cont-1"
     assert ready_ev["extra"]["continuousRide"] is True
 
@@ -234,7 +235,8 @@ async def test_continuous_ready_emits_dispatch_otp_and_fcm_and_verify_assigns_ri
     assert len(fcm_calls) >= 1
     assert fcm_calls[0]["user_ids"] == ["rdr-cont-1"]
     assert fcm_calls[0]["data"]["ring_bell"] == "true"
-    assert fcm_calls[0]["data"]["dispatchOtp"] == "7788"
+    assert "dispatchOtp" not in fcm_calls[0]["data"]
+    assert fcm_calls[0]["data"].get("dispatchOtpPending") == "true"
 
     # Partner verifies Dispatch OTP -> rider stays assigned & status flips OUT_FOR_DELIVERY
     verified = await smart_2ride_engine.verify_partner_dispatch_otp("ord-rd-1", "7788", "prt-rd-1")

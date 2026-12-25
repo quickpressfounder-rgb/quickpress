@@ -94,8 +94,8 @@ def to_admin_order_row(order: Dict[str, Any]) -> Dict[str, Any]:
 
     landmark = address.get("landmark") or ""
     pincode = address.get("pincode") or address.get("zip") or ""
-    lat = address.get("lat") or address.get("latitude") or 27.8081
-    lng = address.get("lng") or address.get("longitude") or 78.6475
+    lat = address.get("lat") if address.get("lat") is not None else address.get("latitude")
+    lng = address.get("lng") if address.get("lng") is not None else address.get("longitude")
 
     return {
         "id": str(order.get("_id") or order.get("id")),
@@ -1115,6 +1115,8 @@ class AdminPartnerRepository:
                 "address": doc.get("address") or "",
                 "pincode": doc.get("pincode") or "",
                 "area": doc.get("area") or "",
+                "latitude": doc.get("latitude") if doc.get("latitude") is not None else doc.get("lat"),
+                "longitude": doc.get("longitude") if doc.get("longitude") is not None else doc.get("lng"),
                 "aadhaar": doc.get("aadhaar") or "",
                 "pan": p_tax["pan"] or doc.get("pan") or "",
                 "entityType": p_tax["entityType"],
@@ -1572,6 +1574,8 @@ class AdminPartnerRepository:
                 "address": doc.get("address") or "",
                 "pincode": doc.get("pincode") or "",
                 "area": doc.get("area") or "",
+                "latitude": doc.get("latitude") if doc.get("latitude") is not None else doc.get("lat"),
+                "longitude": doc.get("longitude") if doc.get("longitude") is not None else doc.get("lng"),
                 "aadhaar": doc.get("aadhaar") or "",
                 "pan": p_tax["pan"] or doc.get("pan") or "",
                 "entityType": p_tax["entityType"],

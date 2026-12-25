@@ -180,13 +180,48 @@ class ReconciliationRepository:
             delivery_subsidy = float(fin.get("deliverySubsidy", 0.0))
             inflow = round(customer_payable + delivery_subsidy, 2)
 
-            partner_amount = float(fin.get("partnerAmount", fin.get("partnerNetPayout", 0.0)))
-            rider_amount = float(fin.get("riderAmount", fin.get("riderPayout", 0.0)))
-            platform_fee = float(fin.get("platformFee", fin.get("commission", 0.0)))
-            taxes = float(fin.get("totalGst", fin.get("tax", 0.0)))
-            gateway_fee = float(fin.get("gatewayFee", 0.0))
-
-            disposition = round(partner_amount + rider_amount + platform_fee + taxes + gateway_fee, 2)
+            if "partnerSettlement" in fin or "quickpressCommission" in fin:
+                partner_amount = float(fin.get("partnerSettlement") or 0.0)
+                rider_amount = float(fin.get("deliverySettlement") or 0.0)
+                laundry_gst = float(fin.get("laundryGst") or 0.0)
+                service_gst = float(
+                    fin.get("serviceGst")
+                    if fin.get("serviceGst") is not None
+                    else max(0.0, float(fin.get("totalGst") or 0.0) - laundry_gst)
+                )
+                taxes = round(
+                    service_gst
+                    + float(fin.get("commissionGst") or 0.0)
+                    + float(fin.get("tdsAmount") or 0.0)
+                    + float(fin.get("tcsAmount") or 0.0),
+                    2,
+                )
+                gateway_fee = float(fin.get("gatewayFee") or 0.0)
+                platform_gross_pool = round(
+                    float(fin.get("quickpressCommission") or 0.0)
+                    + float(fin.get("platformFee") or 0.0)
+                    + float(fin.get("handlingFee") or 0.0)
+                    + float(fin.get("convenienceFee") or 0.0)
+                    + float(fin.get("packagingFee") or 0.0)
+                    + float(fin.get("serviceCharge") or 0.0)
+                    + float(fin.get("surgeFee") or 0.0)
+                    + float(fin.get("expressFee") or 0.0)
+                    + float(fin.get("customerDeliveryFee") or 0.0)
+                    + delivery_subsidy
+                    - float(fin.get("partnerExpressBonus") or 0.0)
+                    - float(fin.get("partnerSelfDeliveryPayout") or 0.0)
+                    - rider_amount,
+                    2,
+                )
+                platform_net = round(platform_gross_pool - gateway_fee, 2)
+                disposition = round(partner_amount + rider_amount + taxes + platform_net + gateway_fee, 2)
+            else:
+                partner_amount = float(fin.get("partnerAmount", fin.get("partnerNetPayout", 0.0)))
+                rider_amount = float(fin.get("riderAmount", fin.get("riderPayout", 0.0)))
+                platform_fee = float(fin.get("platformFee", fin.get("commission", 0.0)))
+                taxes = float(fin.get("totalGst", fin.get("tax", 0.0)))
+                gateway_fee = float(fin.get("gatewayFee", 0.0))
+                disposition = round(partner_amount + rider_amount + platform_fee + taxes + gateway_fee, 2)
             delta = round(abs(inflow - disposition), 2)
 
             total_orders_audited += 1

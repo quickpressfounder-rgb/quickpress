@@ -118,6 +118,9 @@ function toShopProfile(profile: PartnerProfile): ShopProfile {
     address: profile.address || "",
     area: profile.area || "",
     city: profile.city || "",
+    pincode: profile.pincode || "",
+    latitude: profile.latitude ?? null,
+    longitude: profile.longitude ?? null,
     gallery: Array.isArray(profile.gallery) ? profile.gallery : [],
     ...(logo ? { logo, logoUrl: logo } : {}),
     ...(banner ? { banner, bannerUrl: banner, cover: banner } : {}),
@@ -307,6 +310,9 @@ export function PartnerShopProvider({ children }: { children: ReactNode }) {
     if (patch.address !== undefined) payload.address = patch.address;
     if (patch.area !== undefined) payload.area = patch.area;
     if (patch.city !== undefined) payload.city = patch.city;
+    if (patch.pincode !== undefined) payload.pincode = patch.pincode;
+    if (patch.latitude !== undefined && patch.latitude !== null) payload.latitude = patch.latitude;
+    if (patch.longitude !== undefined && patch.longitude !== null) payload.longitude = patch.longitude;
     if (patch.logo !== undefined) payload.logo = patch.logo;
     if (patch.banner !== undefined) payload.banner = patch.banner;
     if (patch.gallery !== undefined) payload.gallery = patch.gallery;
@@ -323,6 +329,9 @@ export function PartnerShopProvider({ children }: { children: ReactNode }) {
       ...(doc.profile.address || current.address ? { address: doc.profile.address || current.address } : {}),
       ...(doc.profile.area || current.area ? { area: doc.profile.area || current.area } : {}),
       ...(doc.profile.city || current.city ? { city: doc.profile.city || current.city } : {}),
+      ...(doc.profile.pincode || current.pincode ? { pincode: doc.profile.pincode || current.pincode } : {}),
+      ...(doc.profile.latitude != null ? { latitude: doc.profile.latitude } : {}),
+      ...(doc.profile.longitude != null ? { longitude: doc.profile.longitude } : {}),
       gallery: doc.profile.gallery || current.gallery || [],
     }));
   }, []);

@@ -22,6 +22,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional
 
+from app.core.async_locks import LoopScopedKeyedLocks
 from app.db.client import database
 from app.services import order_lifecycle as lifecycle
 from app.core.privacy import mask_phone
@@ -930,7 +931,7 @@ class RiderEarningsRepository:
 
 class RiderWalletRepository:
     def __init__(self) -> None:
-        self._rider_locks: Dict[str, asyncio.Lock] = {}
+        self._rider_locks = LoopScopedKeyedLocks()
 
     async def get(self, rider_id: str) -> Optional[Dict[str, Any]]:
         document = await database.find_one(WALLETS, {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"rider_id": rider_id}]})
@@ -1051,7 +1052,7 @@ class RiderWalletRepository:
         account_holder: str = "",
         upi_id: str = "",
     ) -> Dict[str, Any]:
-        lock = self._rider_locks.setdefault(rider_id, asyncio.Lock())
+        lock = self._rider_locks.get(rider_id)
         async with lock:
             wallet = await database.find_one(WALLETS, {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"rider_id": rider_id}]})
             if wallet is None:

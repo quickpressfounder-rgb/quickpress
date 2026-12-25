@@ -33,6 +33,7 @@ import {
 import { Toaster } from "@/shared/ui/sonner";
 import { PullToRefresh } from "../components/dashboard/PullToRefresh";
 import { PartnerLayout } from "../components/layout/PartnerLayout";
+import { MapPicker, type PickedLocation } from "../components/MapPicker";
 import { ShopProfileSkeleton } from "../components/shop/ShopSkeletons";
 import { ShopSuccessOverlay } from "../components/shop/ShopSuccessOverlay";
 import { PartnerShopProvider, usePartnerShop } from "../context/PartnerShopContext";
@@ -126,6 +127,7 @@ function ShopManagementContent() {
     useState<PartnerApprovalRequest | null>(null);
 
   // Editable Profile Modal Draft State
+  const [showMapPicker, setShowMapPicker] = useState(false);
   const [profileDraft, setProfileDraft] = useState({
     name: "",
     category: "Laundry & Dry Clean",
@@ -133,6 +135,11 @@ function ShopManagementContent() {
     email: "",
     gstNumber: "",
     address: "",
+    area: "",
+    city: "",
+    pincode: "",
+    latitude: null as number | null,
+    longitude: null as number | null,
     description: "",
   });
   const [savingProfile, setSavingProfile] = useState(false);
@@ -172,6 +179,11 @@ function ShopManagementContent() {
       email: profile.email || "",
       gstNumber: profile.gstNumber || "",
       address: profile.address || "",
+      area: profile.area || "",
+      city: profile.city || "",
+      pincode: profile.pincode || "",
+      latitude: profile.latitude ?? null,
+      longitude: profile.longitude ?? null,
       description: profile.description || "",
     });
   }, [profile]);
@@ -370,6 +382,12 @@ function ShopManagementContent() {
         ...(emailChanged ? { email: nextEmail } : {}),
         gstNumber: profileDraft.gstNumber.trim().toUpperCase(),
         address: profileDraft.address.trim(),
+        area: profileDraft.area.trim(),
+        city: profileDraft.city.trim(),
+        ...(profileDraft.pincode.trim() ? { pincode: profileDraft.pincode.trim() } : {}),
+        ...(profileDraft.latitude != null && profileDraft.longitude != null
+          ? { latitude: profileDraft.latitude, longitude: profileDraft.longitude }
+          : {}),
         description: profileDraft.description.trim(),
       });
       setEditModalOpen(false);
@@ -462,6 +480,9 @@ function ShopManagementContent() {
         updateProfile({
           city: coverageDraft.city.trim(),
           area: coverageDraft.area.trim(),
+          ...(profileDraft.latitude != null && profileDraft.longitude != null
+            ? { latitude: profileDraft.latitude, longitude: profileDraft.longitude }
+            : {}),
         }),
         updateOperationsConfig({
           pickupRadiusKm: coverageDraft.pickupRadiusKm,
@@ -1538,15 +1559,37 @@ function ShopManagementContent() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-zinc-500 mb-1">
-                {t("Shop Address & Landmark", "Shop Address & Landmark")}
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-[11px] font-bold text-zinc-500">
+                  {t("Shop Address & Landmark", "Shop Address & Landmark")}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowMapPicker(true)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#EEF4FF] px-2.5 py-1 text-[10.5px] font-extrabold text-[#0055FF] hover:bg-[#DCE8FF] transition-colors cursor-pointer"
+                >
+                  <MapPin className="size-3" />
+                  {profileDraft.latitude != null && profileDraft.longitude != null
+                    ? t("Update GPS Pin", "Update GPS Pin")
+                    : t("Pin Store on Map", "Pin Store on Map")}
+                </button>
+              </div>
               <input
                 type="text"
                 value={profileDraft.address}
                 onChange={(e) => setProfileDraft((p) => ({ ...p, address: e.target.value }))}
                 className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
               />
+              {profileDraft.latitude != null && profileDraft.longitude != null ? (
+                <p className="mt-1 text-[10.5px] font-mono font-bold text-emerald-700">
+                  GPS Pinned: {profileDraft.latitude.toFixed(5)}, {profileDraft.longitude.toFixed(5)}
+                  {profileDraft.pincode ? ` · PIN ${profileDraft.pincode}` : ""}
+                </p>
+              ) : (
+                <p className="mt-1 text-[10.5px] font-semibold text-amber-700">
+                  {t("GPS pin not set — tap 'Pin Store on Map' for accurate distance & dispatch.", "GPS pin not set — tap 'Pin Store on Map' for accurate distance & dispatch.")}
+                </p>
+              )}
             </div>
 
             <div>
@@ -1594,6 +1637,45 @@ function ShopManagementContent() {
             />
           </div>
         </div>
+      )}
+
+      {/* Interactive Map Picker Modal for Real GPS Coordinates */}
+      {showMapPicker && (
+        <MapPicker
+          isOpen={showMapPicker}
+          initialLat={profileDraft.latitude}
+          initialLng={profileDraft.longitude}
+          initialAddress={profileDraft.address || profileDraft.city}
+          title={t("Pin Your Store Location", "Pin Your Store Location")}
+          onClose={() => setShowMapPicker(false)}
+          onLocationPicked={(loc: PickedLocation) => {
+            setProfileDraft((p) => ({
+              ...p,
+              address: loc.formattedAddress || loc.address || p.address,
+              area: loc.area || p.area,
+              city: loc.city || p.city,
+              pincode: loc.pincode || p.pincode,
+              latitude: loc.latitude,
+              longitude: loc.longitude,
+            }));
+            setCoverageDraft((c) => ({
+              ...c,
+              city: loc.city || c.city,
+              area: loc.area || c.area,
+              servicePincodes:
+                loc.pincode && !c.servicePincodes.includes(loc.pincode)
+                  ? [...c.servicePincodes, loc.pincode]
+                  : c.servicePincodes,
+            }));
+            setShowMapPicker(false);
+            toast.success(
+              t(
+                "Store GPS coordinates captured. Save changes to sync live.",
+                "Store GPS coordinates captured. Save changes to sync live.",
+              ),
+            );
+          }}
+        />
       )}
 
       <ShopSuccessOverlay message={success} onDone={() => setSuccess(null)} />

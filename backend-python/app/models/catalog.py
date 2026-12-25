@@ -104,6 +104,8 @@ class PartnerCardResponse(BaseModel):
     status: str = "open"
     city: str = ""
     area: str = ""
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     # Sprint 2.2 — listing card extras
     cover: str = ""
     verified: bool = False

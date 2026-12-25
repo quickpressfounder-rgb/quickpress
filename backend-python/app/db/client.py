@@ -13,6 +13,7 @@ import re
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
 from app.config import get_settings
+from app.core.async_locks import LoopScopedLock
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +139,7 @@ class InMemoryCollection:
 
     def __init__(self) -> None:
         self._docs: List[Dict[str, Any]] = []
-        self._lock = asyncio.Lock()
+        self._lock = LoopScopedLock()
 
     async def find_one(self, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         async with self._lock:
@@ -398,14 +399,12 @@ class Database:
         self._memory: Dict[str, InMemoryCollection] = {}
         self._fallback_in_memory: bool = False
         self._engine: str = "in-memory"
-        self._connect_lock: Optional[asyncio.Lock] = None
+        self._connect_lock: LoopScopedLock = LoopScopedLock()
         self._candidate_urls: List[str] = []
 
     async def ensure_connected(self) -> None:
         if self._supabase is not None:
             return
-        if self._connect_lock is None:
-            self._connect_lock = asyncio.Lock()
         async with self._connect_lock:
             if self._supabase is not None:
                 return
