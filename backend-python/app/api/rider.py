@@ -703,57 +703,78 @@ async def _dispatch_captain_agreement_pdf_and_email(rider_id: str, profile_data:
 # Zomato-Style Post-Payment Agreement Endpoints (Review, Sign & Approve)
 # --------------------------------------------------------------------------
 
-@public_router.get("/agreement/details")
-@router.get("/agreement/details")
-async def get_rider_agreement_details(
-    token: Optional[str] = Query(None),
-    rider_id: Optional[str] = Query(None),
-    user: Optional[User] = Depends(optional_user),
+def _mask_secret(value: Any, visible: int = 4) -> str:
+    s = str(value or "").strip()
+    if not s:
+        return ""
+    if len(s) <= visible:
+        return "X" * len(s)
+    return ("X" * (len(s) - visible)) + s[-visible:]
+
+
+async def _find_rider_agreement_profile(
+    *,
+    token: str = "",
+    rider_id_param: str = "",
+    user: Optional[User] = None,
+    allow_public_token_only: bool = False,
 ) -> dict:
-    """Fetch applicant details and SLA clauses for Zomato-style contract execution."""
-    profile = None
     clean_token = (token or "").strip()
-    
+    profile = None
     if clean_token:
         profile = (
             await database.find_one("rider_profiles", {"agreementToken": clean_token})
             or await database.find_one("admin_riders", {"agreementToken": clean_token})
         )
-    
-    if not profile and rider_id:
-        profile = (
-            await database.find_one("rider_profiles", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]})
-            or await database.find_one("admin_riders", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]})
-        )
+    if allow_public_token_only:
+        if len(clean_token) < 12 or not profile:
+            raise HTTPException(
+                status_code=404,
+                detail="Agreement record not found or signing link has expired. Please check your invitation email.",
+            )
+        return profile
 
-    if not profile and user:
-        r_id = getattr(user, "linked_id", None) or user.id
-        profile = (
-            await database.find_one("rider_profiles", {"$or": [{"_id": r_id}, {"userId": user.id}, {"phone": user.phone}]})
-            or await database.find_one("admin_riders", {"$or": [{"_id": r_id}, {"userId": user.id}, {"phone": user.phone}]})
-        )
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
 
+    r_id = getattr(user, "linked_id", None) or user.id
+    owned_profile = (
+        await database.find_one("rider_profiles", {"$or": [{"_id": r_id}, {"userId": user.id}, {"phone": user.phone}]})
+        or await database.find_one("admin_riders", {"$or": [{"_id": r_id}, {"userId": user.id}, {"phone": user.phone}]})
+    )
+    if not profile:
+        profile = owned_profile
+    if profile and rider_id_param:
+        resolved_target = str(profile.get("riderId") or profile.get("_id") or "")
+        if rider_id_param != resolved_target and rider_id_param != str(profile.get("_id") or ""):
+            raise HTTPException(status_code=403, detail="Forbidden: cannot access another Captain's agreement.")
+    elif not profile and rider_id_param:
+        raise HTTPException(status_code=403, detail="Forbidden: cannot access another Captain's agreement.")
     if not profile:
         raise HTTPException(
             status_code=404,
-            detail="Agreement record not found or signing link has expired. Please check your invitation email.",
+            detail="Agreement record not found. Please complete onboarding first.",
         )
+    return profile
 
+
+def _format_rider_agreement_response(profile: dict, token: str = "", *, mask_pii: bool = False) -> dict:
     r_id = str(profile.get("riderId") or profile.get("_id") or "")
     full_name = profile.get("fullName") or profile.get("name") or "Delivery Captain"
-    
+    raw_acct = str(profile.get("accountNumber") or "")
+    raw_lic = str(profile.get("license") or profile.get("dlNumber") or "")
     return {
         "ok": True,
         "riderId": r_id,
         "fullName": full_name,
-        "phone": profile.get("phone") or "",
+        "phone": _mask_secret(profile.get("phone"), 4) if mask_pii else (profile.get("phone") or ""),
         "email": profile.get("email") or "",
         "city": profile.get("city") or profile.get("preferredCity") or "Operating Territory",
         "vehicleType": profile.get("vehicleType") or "Bike",
         "vehicleNumber": profile.get("vehicleNumber") or "",
-        "license": profile.get("license") or profile.get("dlNumber") or "",
+        "license": _mask_secret(raw_lic, 4) if mask_pii else raw_lic,
         "bankName": profile.get("bankName") or "",
-        "accountNumber": profile.get("accountNumber") or "",
+        "accountNumber": _mask_secret(raw_acct, 4) if mask_pii else raw_acct,
         "ifsc": profile.get("ifsc") or "",
         "kitName": profile.get("kitName") or "Standard Captain Starter Kit",
         "kitPaymentType": profile.get("kitPaymentType") or "part",
@@ -764,50 +785,17 @@ async def get_rider_agreement_details(
         "agreementApproved": bool(profile.get("agreementApproved") or profile.get("agreementSignature")),
         "agreementSignature": profile.get("agreementSignature") or profile.get("signatureUrl") or "",
         "agreementSignedAt": profile.get("agreementSignedAt"),
-        "agreementToken": profile.get("agreementToken") or clean_token,
+        "agreementToken": profile.get("agreementToken") or token,
         "agreementRef": f"QP-CAPTAIN-SLA-2026-{r_id[-6:] if len(r_id) >= 6 else '000000'}",
     }
 
 
-@public_router.post("/agreement/sign-and-approve")
-@router.post("/agreement/sign-and-approve")
-async def sign_and_approve_agreement(
-    body: dict,
-    user: Optional[User] = Depends(optional_user),
-) -> dict:
-    """Digitally sign and approve the Delivery Partner Agreement."""
-    token = str(body.get("token") or "").strip()
+async def _execute_rider_agreement_signature(profile: dict, body: dict) -> dict:
     signature_url = str(body.get("signatureUrl") or body.get("signature") or "").strip()
-    rider_id_param = str(body.get("riderId") or "").strip()
-
     if not signature_url:
         raise HTTPException(
             status_code=400,
             detail="Digital signature is required to confirm and execute agreement.",
-        )
-
-    profile = None
-    if token:
-        profile = (
-            await database.find_one("rider_profiles", {"agreementToken": token})
-            or await database.find_one("admin_riders", {"agreementToken": token})
-        )
-    if not profile and rider_id_param:
-        profile = (
-            await database.find_one("rider_profiles", {"$or": [{"_id": rider_id_param}, {"riderId": rider_id_param}]})
-            or await database.find_one("admin_riders", {"$or": [{"_id": rider_id_param}, {"riderId": rider_id_param}]})
-        )
-    if not profile and user:
-        r_id = getattr(user, "linked_id", None) or user.id
-        profile = (
-            await database.find_one("rider_profiles", {"$or": [{"_id": r_id}, {"userId": user.id}, {"phone": user.phone}]})
-            or await database.find_one("admin_riders", {"$or": [{"_id": r_id}, {"userId": user.id}, {"phone": user.phone}]})
-        )
-
-    if not profile:
-        raise HTTPException(
-            status_code=404,
-            detail="Agreement profile not found. The link may be invalid or expired.",
         )
 
     target_id = str(profile.get("riderId") or profile.get("_id"))
@@ -865,47 +853,8 @@ async def sign_and_approve_agreement(
     }
 
 
-@public_router.post("/agreement/resend-email")
-@router.post("/agreement/resend-email")
-async def resend_agreement_email(
-    body: dict,
-    user: Optional[User] = Depends(optional_user),
-) -> dict:
-    """Resend the official Zomato-style contract review & signing invitation email."""
-    token = str(body.get("token") or "").strip()
-    rider_id_param = str(body.get("riderId") or "").strip()
-    email_param = str(body.get("email") or "").strip().lower()
-
-    profile = None
-    if token:
-        profile = (
-            await database.find_one("rider_profiles", {"agreementToken": token})
-            or await database.find_one("admin_riders", {"agreementToken": token})
-        )
-    if not profile and rider_id_param:
-        profile = (
-            await database.find_one("rider_profiles", {"$or": [{"_id": rider_id_param}, {"riderId": rider_id_param}]})
-            or await database.find_one("admin_riders", {"$or": [{"_id": rider_id_param}, {"riderId": rider_id_param}]})
-        )
-    if not profile and email_param:
-        profile = (
-            await database.find_one("rider_profiles", {"email": email_param})
-            or await database.find_one("admin_riders", {"email": email_param})
-        )
-    if not profile and user:
-        r_id = getattr(user, "linked_id", None) or user.id
-        profile = (
-            await database.find_one("rider_profiles", {"$or": [{"_id": r_id}, {"userId": user.id}, {"phone": user.phone}]})
-            or await database.find_one("admin_riders", {"$or": [{"_id": r_id}, {"userId": user.id}, {"phone": user.phone}]})
-        )
-
-    if not profile:
-        raise HTTPException(
-            status_code=404,
-            detail="Rider profile not found. Please verify your registered details.",
-        )
-
-    target_email = profile.get("email") or email_param
+async def _dispatch_rider_agreement_invite(profile: dict) -> dict:
+    target_email = str(profile.get("email") or "").strip().lower()
     if not target_email or "@" not in target_email:
         raise HTTPException(
             status_code=400,
@@ -913,15 +862,14 @@ async def resend_agreement_email(
         )
 
     agreement_token = profile.get("agreementToken")
+    target_id = str(profile.get("riderId") or profile.get("_id"))
     if not agreement_token:
         agreement_token = f"ag_{uuid.uuid4().hex}"
-        target_id = str(profile.get("riderId") or profile.get("_id"))
         await database.update("rider_profiles", {"$or": [{"_id": target_id}, {"riderId": target_id}]}, {"agreementToken": agreement_token})
         await database.update("admin_riders", {"$or": [{"_id": target_id}, {"riderId": target_id}]}, {"agreementToken": agreement_token})
 
     signing_url = f"https://withquickpress.com/agreement/sign?token={agreement_token}"
     from app.core.email_service import send_rider_agreement_signing_invitation_email
-    target_id = str(profile.get("riderId") or profile.get("_id"))
     full_name = profile.get("fullName") or profile.get("name") or "Delivery Captain"
     city = profile.get("city") or profile.get("preferredCity") or "Operating Territory"
     kit_name = profile.get("kitName") or "Standard Captain Starter Kit"
@@ -942,6 +890,75 @@ async def resend_agreement_email(
         "message": f"Agreement signing link successfully dispatched to {target_email}",
         "email": target_email,
     }
+
+
+@router.get("/agreement/details")
+async def get_rider_agreement_details(
+    token: Optional[str] = Query(None),
+    rider_id: Optional[str] = Query(None),
+    user: User = Depends(current_user),
+) -> dict:
+    """Fetch authenticated Captain's own SLA agreement details (strict Role.rider RBAC)."""
+    profile = await _find_rider_agreement_profile(
+        token=token or "",
+        rider_id_param=(rider_id or "").strip(),
+        user=user,
+        allow_public_token_only=False,
+    )
+    return _format_rider_agreement_response(profile, (token or "").strip(), mask_pii=False)
+
+
+@router.post("/agreement/sign-and-approve")
+async def sign_and_approve_agreement(
+    body: dict,
+    user: User = Depends(current_user),
+) -> dict:
+    """Digitally sign and approve authenticated Captain's Delivery Partner Agreement."""
+    profile = await _find_rider_agreement_profile(
+        token=str(body.get("token") or "").strip(),
+        rider_id_param=str(body.get("riderId") or "").strip(),
+        user=user,
+        allow_public_token_only=False,
+    )
+    return await _execute_rider_agreement_signature(profile, body)
+
+
+@router.post("/agreement/resend-email")
+async def resend_agreement_email(
+    body: dict,
+    user: User = Depends(current_user),
+) -> dict:
+    """Resend Zomato-style contract invitation for authenticated Captain."""
+    profile = await _find_rider_agreement_profile(
+        token=str(body.get("token") or "").strip(),
+        rider_id_param=str(body.get("riderId") or "").strip(),
+        user=user,
+        allow_public_token_only=False,
+    )
+    return await _dispatch_rider_agreement_invite(profile)
+
+
+@public_router.get("/auth/agreement/details")
+async def get_public_rider_agreement_details(token: str = Query(..., min_length=12)) -> dict:
+    """Token-only pre-login endpoint for email agreement links (masks PII/bank fields)."""
+    profile = await _find_rider_agreement_profile(token=token, allow_public_token_only=True)
+    return _format_rider_agreement_response(profile, token.strip(), mask_pii=True)
+
+
+@public_router.post("/auth/agreement/sign-and-approve")
+async def sign_and_approve_public_agreement(body: dict) -> dict:
+    """Token-only digital signature execution for pre-login agreement email links."""
+    token = str(body.get("token") or "").strip()
+    profile = await _find_rider_agreement_profile(token=token, allow_public_token_only=True)
+    return await _execute_rider_agreement_signature(profile, body)
+
+
+@public_router.post("/auth/agreement/resend-email")
+async def resend_public_agreement_email(body: dict) -> dict:
+    """Token-only agreement email resend for pre-login email signing links."""
+    token = str(body.get("token") or "").strip()
+    profile = await _find_rider_agreement_profile(token=token, allow_public_token_only=True)
+    return await _dispatch_rider_agreement_invite(profile)
 
 
 async def _check_rider_uniqueness(
@@ -2646,7 +2663,7 @@ async def create_rider_ticket(
             r_id = await rider_profile_repository.resolve_rider_id(user)
         except Exception:
             r_id = user.id
-        r_name = user.display_name or user.name or "Fleet Captain"
+        r_name = getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Fleet Captain"
         r_phone = user.phone or ""
 
     now = datetime.now(timezone.utc).isoformat()
@@ -2740,7 +2757,7 @@ async def reply_rider_ticket(
     body: dict,
     user: Optional[User] = Depends(optional_user),
 ) -> dict:
-    r_name = user.display_name or user.name if user else "Fleet Captain"
+    r_name = (getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Fleet Captain") if user else "Fleet Captain"
     now = datetime.now(timezone.utc).isoformat()
     msg_body = (body.get("body") or "").strip()
     photos = list(body.get("photos") or ([body["attachmentUrl"]] if body.get("attachmentUrl") else []))

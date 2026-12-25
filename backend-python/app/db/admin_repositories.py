@@ -8291,7 +8291,7 @@ class SupportRepository:
         admin_user: Optional[User] = None,
     ) -> Optional[Dict[str, Any]]:
         now = now_iso()
-        admin_name = admin_user.display_name or admin_user.name if admin_user else "Lead Admin"
+        admin_name = (getattr(admin_user, "display_name", None) or getattr(admin_user, "name", None) or getattr(admin_user, "email", None) or "Lead Admin") if admin_user else "Lead Admin"
         new_msg = {
             "_id": f"msg-{uuid.uuid4().hex[:8]}",
             "author": f"{admin_name} (Internal Note)" if is_internal else f"{admin_name} (Support)",
@@ -8541,7 +8541,7 @@ class SupportRepository:
         elif "await" in new_status.lower():
             fmt_status = "Awaiting customer"
 
-        admin_name = admin_user.display_name or admin_user.name if admin_user else "Lead Admin"
+        admin_name = (getattr(admin_user, "display_name", None) or getattr(admin_user, "name", None) or getattr(admin_user, "email", None) or "Lead Admin") if admin_user else "Lead Admin"
         admin_email = getattr(admin_user, "email", "admin@quickpress.app") if admin_user else "admin@quickpress.app"
         admin_role = getattr(admin_user, "role", "Superadmin") if admin_user else "Superadmin"
         if hasattr(admin_role, "value"):

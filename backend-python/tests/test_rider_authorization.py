@@ -27,6 +27,9 @@ PUBLIC_RIDER_PATHS = {
     "/api/rider/auth/existing-numbers",
     "/api/rider/auth/registration",
     "/api/rider/auth/check-registered",
+    "/api/rider/auth/agreement/details",
+    "/api/rider/delivery-kit/config",
+    "/api/rider/delivery-kit/my-kit",
     "/api/rider/onboarding/status",
     "/api/rider/surge/zones",
     "/api/rider/surge/check-location",
@@ -137,4 +140,11 @@ def test_rider_role_is_not_blocked_by_the_guard(client):
 
 def test_public_rider_onboarding_endpoints_stay_public(client):
     assert client.get("/api/rider/auth/existing-numbers").status_code == 200
-    assert client.post("/api/rider/auth/registration", json={"payload": {}}).status_code == 200
+    # Registration stays public (not blocked with 401/403) while strict city validation rejects empty {} with 400
+    reg_empty = client.post("/api/rider/auth/registration", json={"payload": {}})
+    assert reg_empty.status_code not in (401, 403)
+    assert reg_empty.status_code == 400
+    # Public agreement endpoint strictly requires an unguessable agreementToken and rejects rider_id-only lookups
+    assert client.get("/api/rider/auth/agreement/details").status_code == 422
+    assert client.get("/api/rider/auth/agreement/details?rider_id=CAP-123").status_code == 422
+    assert client.get("/api/rider/auth/agreement/details?token=ag_nonexistent_token_123").status_code == 404

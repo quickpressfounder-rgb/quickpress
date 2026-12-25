@@ -79,33 +79,51 @@ export async function simulateAdminReject(reason?: string, riderId?: string) {
   );
 }
 
-/** GET /api/rider/agreement/details — Fetch agreement details by token or rider ID for Zomato-style signing. */
+/** GET /api/rider/auth/agreement/details or /api/rider/agreement/details — Fetch agreement details securely. */
 export async function fetchRiderAgreementDetails(token?: string, riderId?: string) {
+  const cleanToken = (token || "").trim();
   const params = new URLSearchParams();
-  if (token) params.set("token", token);
+  if (cleanToken) {
+    params.set("token", cleanToken);
+    return await apiGetJson<any>(`/api/rider/auth/agreement/details?${params.toString()}`, { anonymous: true });
+  }
   if (riderId) params.set("rider_id", riderId);
   const qStr = params.toString();
   return await apiGetJson<any>(`/api/rider/agreement/details${qStr ? `?${qStr}` : ""}`);
 }
 
-/** POST /api/rider/agreement/sign-and-approve — Digitally sign and confirm partner agreement. */
+/** POST /api/rider/auth/agreement/sign-and-approve or /api/rider/agreement/sign-and-approve — Digitally sign partner agreement. */
 export async function signAndApproveRiderAgreement(payload: {
   token?: string;
   signatureUrl: string;
   riderId?: string;
 }) {
+  if ((payload.token || "").trim()) {
+    return await apiPostJson<{ ok: boolean; message: string; agreementStatus: string }>(
+      "/api/rider/auth/agreement/sign-and-approve",
+      payload,
+      { anonymous: true }
+    );
+  }
   return await apiPostJson<{ ok: boolean; message: string; agreementStatus: string }>(
     "/api/rider/agreement/sign-and-approve",
     payload
   );
 }
 
-/** POST /api/rider/agreement/resend-email — Resend Zomato-style agreement invitation email. */
+/** POST /api/rider/auth/agreement/resend-email or /api/rider/agreement/resend-email — Resend agreement invitation email. */
 export async function resendRiderAgreementEmail(payload: {
   token?: string;
   riderId?: string;
   email?: string;
 }) {
+  if ((payload.token || "").trim()) {
+    return await apiPostJson<{ ok: boolean; message: string; email: string }>(
+      "/api/rider/auth/agreement/resend-email",
+      payload,
+      { anonymous: true }
+    );
+  }
   return await apiPostJson<{ ok: boolean; message: string; email: string }>(
     "/api/rider/agreement/resend-email",
     payload

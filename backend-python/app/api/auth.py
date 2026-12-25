@@ -991,101 +991,86 @@ async def admin_2fa_verify(payload: dict, request: Request) -> AuthSessionRespon
 async def admin_cf_sso_login(request: Request) -> AuthSessionResponse:
     """
     Cloudflare Zero Trust Single Sign-On (SSO) Auto-Authentication.
-    Reads verified perimeter identity headers passed by Cloudflare Access:
-      - CF-Access-Authenticated-User-Email
-      - CF-Access-Jwt-Assertion
-    Validates against live admin_staff database directory and issues authentic session without passwords.
+    Verifies perimeter identity cryptographically via Cloudflare Access JWT JWKS
+    in production (or verified Admin Bearer JWT), checks admin_staff allowlist,
+    and issues an authentic session without trusting spoofable query/generic headers.
     """
     from app.core.admin_security import record_successful_login
     from app.db.client import database
 
+    settings = get_settings()
+    is_prod = (settings.app_env or "development").strip().lower() in ("production", "prod")
     client_ip = request.client.host if request.client else "127.0.0.1"
     user_agent = request.headers.get("user-agent", "")
 
-    # 1. Read Cloudflare Access Authenticated Email from perimeter headers
-    cf_email = (
-        request.headers.get("cf-access-authenticated-user-email")
-        or request.headers.get("x-cf-access-authenticated-user-email")
-        or request.headers.get("x-authenticated-user-email")
-        or request.headers.get("cf_access_authenticated_user_email")
-        or request.headers.get("cf-access-user-email")
-        or request.headers.get("cf-access-user")
-        or request.headers.get("x-auth-email")
-        or request.headers.get("x-forwarded-user")
-        or request.headers.get("x-forwarded-email")
-        or request.headers.get("x-user-email")
-        or request.headers.get("x-email")
-    )
-
-    # 1b. Check Authorization Bearer header (QuickPress JWT or Cloudflare JWT)
+    cf_email: str | None = None
     auth_header = request.headers.get("authorization", "")
-    if not cf_email and auth_header.lower().startswith("bearer "):
+
+    # 1a. Accept cryptographically verified QuickPress Admin/Super-Admin Bearer JWT only
+    if auth_header.lower().startswith("bearer "):
         bearer_tok = auth_header[7:].strip()
         try:
-            payload = decode_token(bearer_tok)
+            payload = decode_token(bearer_tok, expected_type="access")
+            token_role = str(payload.get("role") or "").strip().lower()
             token_uid = payload.get("sub")
-            if token_uid:
+            if token_uid and token_role in ("admin", "super_admin", "operations", "finance", "support"):
                 cached_user = await users.by_id(token_uid)
                 if cached_user and cached_user.email:
                     cf_email = cached_user.email
         except Exception:
             pass
 
-    # If header not forwarded directly, decode JWT assertion or CF_Authorization cookie
-    if not cf_email:
-        cf_jwt = (
-            request.headers.get("cf-access-jwt-assertion")
-            or request.headers.get("x-cf-access-jwt-assertion")
-            or request.headers.get("cf-access-token")
-            or request.cookies.get("CF_Authorization")
-            or request.cookies.get("cf_authorization")
-        )
-        if not cf_jwt and auth_header.lower().startswith("bearer "):
-            cf_jwt = auth_header[7:].strip()
+    # 1b. Verify Cloudflare Zero Trust JWT assertion cryptographically via JWKS
+    cf_jwt = (
+        request.headers.get("cf-access-jwt-assertion")
+        or request.headers.get("x-cf-access-jwt-assertion")
+        or request.cookies.get("CF_Authorization")
+        or request.cookies.get("cf_authorization")
+    )
+    if not cf_email and cf_jwt:
+        import urllib.parse
+        clean_cf_jwt = urllib.parse.unquote(str(cf_jwt)).strip().strip('"').strip("'")
+        team_domain = (
+            getattr(settings, "cf_access_team_domain", "") or os.getenv("CF_ACCESS_TEAM_DOMAIN", "")
+        ).strip().rstrip("/")
+        aud = (
+            getattr(settings, "cf_access_aud", "") or os.getenv("CF_ACCESS_AUD", "")
+        ).strip()
+        if not team_domain or not aud:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Cloudflare Zero Trust verification is not configured on this server.",
+            )
+        if not team_domain.startswith("https://"):
+            team_domain = f"https://{team_domain}"
+        try:
+            import jwt as pyjwt
+            jwk_client = pyjwt.PyJWKClient(f"{team_domain}/cdn-cgi/access/certs")
+            signing_key = jwk_client.get_signing_key_from_jwt(clean_cf_jwt)
+            cf_claims = pyjwt.decode(
+                clean_cf_jwt,
+                signing_key.key,
+                algorithms=["RS256"],
+                audience=aud,
+            )
+            cand_email = cf_claims.get("email")
+            if cand_email and isinstance(cand_email, str) and "@" in cand_email:
+                cf_email = cand_email.strip().lower()
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired Cloudflare Zero Trust assertion.",
+            )
 
-        if not cf_jwt and "cookie" in request.headers:
-            for item in request.headers["cookie"].split(";"):
-                item = item.strip()
-                if item.lower().startswith("cf_authorization="):
-                    cf_jwt = item.split("=", 1)[1].strip()
-                    break
-
-        if cf_jwt:
-            try:
-                import base64
-                import json
-                import urllib.parse
-                cf_jwt = urllib.parse.unquote(cf_jwt).strip().strip('"').strip("'")
-                parts = cf_jwt.split(".")
-                if len(parts) >= 2:
-                    payload_b64 = parts[1]
-                    payload_b64 += "=" * ((4 - len(payload_b64) % 4) % 4)
-                    payload_bytes = base64.urlsafe_b64decode(payload_b64.encode("utf-8"))
-                    claims = json.loads(payload_bytes.decode("utf-8"))
-                    cand_email = (
-                        claims.get("email")
-                        or (claims.get("identity") or {}).get("email")
-                        or (claims.get("custom") or {}).get("email")
-                        or claims.get("user_email")
-                        or claims.get("preferred_username")
-                        or claims.get("common_name")
-                        or claims.get("upn")
-                    )
-                    if not cand_email and claims.get("sub") and "@" in str(claims.get("sub")):
-                        cand_email = str(claims.get("sub"))
-                    if cand_email and isinstance(cand_email, str) and "@" in cand_email:
-                        cf_email = cand_email.strip()
-            except Exception:
-                pass
+    # 1c. Strictly non-production dev/test fallback: CF-Access header ONLY (never query params / X-Email)
+    if not cf_email and not is_prod:
+        dev_cf_email = (request.headers.get("cf-access-authenticated-user-email") or "").strip()
+        if dev_cf_email and "@" in dev_cf_email:
+            cf_email = dev_cf_email
 
     # 2. Extract configured owner / super-admin emails from environment variables (Zero hardcoded emails)
     admin_env_raw = os.getenv("ADMIN_EMAILS", os.getenv("ADMIN_EMAIL", "")).strip().lower()
     configured_owner_emails = {e.strip() for e in re.split(r"[,\s;]+", admin_env_raw) if e.strip()}
-
-    # Allow query parameter or request body email for dynamic staff directory authentication
-    cand_query_email = (request.query_params.get("cf_email") or request.query_params.get("email") or "").strip().lower()
-    if not cf_email and cand_query_email:
-        cf_email = cand_query_email
 
     if not cf_email or not cf_email.strip():
         raise HTTPException(

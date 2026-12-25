@@ -2530,7 +2530,7 @@ async def create_support_ticket(
     p_name = "Store Partner"
     p_phone = ""
     if user:
-        p_name = user.display_name or user.name or "Store Partner"
+        p_name = getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Store Partner"
         p_phone = user.phone or ""
         try:
             partner_id = await partner_repository.resolve_partner_id(user)
@@ -2628,7 +2628,7 @@ async def reply_partner_ticket(
     body: dict,
     user: Optional[User] = Depends(optional_user),
 ) -> dict:
-    p_name = user.display_name or user.name if user else "Store Partner"
+    p_name = (getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Store Partner") if user else "Store Partner"
     now = datetime.now(timezone.utc).isoformat()
     msg_body = (body.get("body") or "").strip()
     photos = list(body.get("photos") or ([body["attachmentUrl"]] if body.get("attachmentUrl") else []))
@@ -3667,53 +3667,86 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
 # Zomato-Style Post-Submission Agreement Endpoints (Review, Sign & Approve)
 # --------------------------------------------------------------------------
 
-@public_router.get("/agreement/details")
-@router.get("/agreement/details")
-async def get_partner_agreement_details(
-    token: Optional[str] = Query(None),
-    partner_id: Optional[str] = Query(None),
-    user: Optional[User] = Depends(optional_user),
-) -> dict:
-    """Fetch partner store details and SLA clauses for Zomato-style contract execution."""
-    profile = None
-    clean_token = (token or "").strip()
+def _mask_partner_secret(value: Any, visible: int = 4) -> str:
+    s = str(value or "").strip()
+    if not s:
+        return ""
+    if len(s) <= visible:
+        return "X" * len(s)
+    return ("X" * (len(s) - visible)) + s[-visible:]
 
+
+async def _find_partner_agreement_profile(
+    *,
+    token: str = "",
+    partner_id_param: str = "",
+    user: Optional[User] = None,
+    allow_public_token_only: bool = False,
+) -> dict:
+    clean_token = (token or "").strip()
+    profile = None
     if clean_token:
         profile = (
             await database.find_one("partner_profiles", {"agreementToken": clean_token})
             or await database.find_one("admin_partners", {"agreementToken": clean_token})
         )
+    if allow_public_token_only:
+        if len(clean_token) < 12 or not profile:
+            raise HTTPException(
+                status_code=404,
+                detail="Merchant Agreement record not found or signing link has expired. Please check your invitation email.",
+            )
+        return profile
 
-    if not profile and partner_id:
-        profile = (
-            await database.find_one("partner_profiles", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]})
-            or await database.find_one("admin_partners", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]})
-        )
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
 
-    if not profile and user:
-        p_id = getattr(user, "linked_id", None) or getattr(user, "linked_partner_id", None) or user.id
+    role_val = user.role.value if hasattr(user.role, "value") else str(user.role)
+    if role_val not in ("partner", "admin", "super_admin"):
+        raise HTTPException(status_code=403, detail="Forbidden: partner role required.")
+
+    p_id = getattr(user, "linked_id", None) or getattr(user, "linked_partner_id", None) or user.id
+    owned_profile = (
+        await database.find_one("partner_profiles", {"$or": [{"_id": p_id}, {"userId": user.id}, {"phone": user.phone}]})
+        or await database.find_one("admin_partners", {"$or": [{"_id": p_id}, {"userId": user.id}, {"phone": user.phone}]})
+    )
+    if not profile:
+        profile = owned_profile
+    if role_val in ("admin", "super_admin") and partner_id_param:
         profile = (
-            await database.find_one("partner_profiles", {"$or": [{"_id": p_id}, {"userId": user.id}, {"phone": user.phone}]})
-            or await database.find_one("admin_partners", {"$or": [{"_id": p_id}, {"userId": user.id}, {"phone": user.phone}]})
+            await database.find_one("partner_profiles", {"$or": [{"_id": partner_id_param}, {"partnerId": partner_id_param}]})
+            or await database.find_one("admin_partners", {"$or": [{"_id": partner_id_param}, {"partnerId": partner_id_param}]})
+            or profile
         )
+    elif profile and partner_id_param:
+        resolved_target = str(profile.get("partnerId") or profile.get("_id") or "")
+        if partner_id_param != resolved_target and partner_id_param != str(profile.get("_id") or ""):
+            raise HTTPException(status_code=403, detail="Forbidden: cannot access another Partner's agreement.")
+    elif not profile and partner_id_param:
+        raise HTTPException(status_code=403, detail="Forbidden: cannot access another Partner's agreement.")
 
     if not profile:
         raise HTTPException(
             status_code=404,
-            detail="Merchant Agreement record not found or signing link has expired. Please check your invitation email.",
+            detail="Merchant Agreement record not found. Please complete store onboarding first.",
         )
+    return profile
 
+
+def _format_partner_agreement_response(profile: dict, token: str = "", *, mask_pii: bool = False) -> dict:
     p_id = str(profile.get("partnerId") or profile.get("_id") or "")
     store_name = profile.get("businessName") or profile.get("storeName") or "Store Partner"
     owner_name = profile.get("ownerName") or "Authorized Partner"
-
+    raw_pan = str(profile.get("pan") or "")
+    raw_aadhaar = str(profile.get("aadhaar") or "")
+    raw_acct = str(profile.get("accountNumber") or "")
     return {
         "ok": True,
         "partnerId": p_id,
         "storeName": store_name,
         "businessName": store_name,
         "ownerName": owner_name,
-        "phone": profile.get("phone") or profile.get("mobile") or "",
+        "phone": _mask_partner_secret(profile.get("phone") or profile.get("mobile"), 4) if mask_pii else (profile.get("phone") or profile.get("mobile") or ""),
         "email": profile.get("email") or "",
         "city": profile.get("city") or "Operating Territory",
         "state": profile.get("state") or "Uttar Pradesh",
@@ -3722,64 +3755,31 @@ async def get_partner_agreement_details(
         "pincode": profile.get("pincode") or "",
         "category": profile.get("category") or "Laundry & Dry Cleaning Specialist",
         "gstin": profile.get("gstin") or "Unregistered / Composition",
-        "pan": profile.get("pan") or "",
-        "aadhaar": profile.get("aadhaar") or "",
+        "pan": _mask_partner_secret(raw_pan, 4) if mask_pii else raw_pan,
+        "aadhaar": _mask_partner_secret(raw_aadhaar, 4) if mask_pii else raw_aadhaar,
         "bankName": profile.get("bankName") or "",
         "accountHolder": profile.get("accountHolder") or owner_name,
-        "accountNumber": profile.get("accountNumber") or "",
+        "accountNumber": _mask_partner_secret(raw_acct, 4) if mask_pii else raw_acct,
         "ifsc": profile.get("ifsc") or "",
         "commissionPct": float(profile.get("commissionRate") or 12.0),
         "agreementStatus": profile.get("agreementStatus") or ("APPROVED" if profile.get("agreementApproved") else "PENDING_SIGNATURE"),
         "agreementApproved": bool(profile.get("agreementApproved") or profile.get("isVerified")),
         "signatureUrl": profile.get("signatureUrl") or profile.get("agreementSignature") or "",
         "agreementSignedAt": profile.get("agreementSignedAt") or profile.get("signedAt"),
-        "agreementToken": profile.get("agreementToken") or clean_token,
+        "agreementToken": profile.get("agreementToken") or token,
         "agreementVersion": profile.get("agreementVersion") or "QP-SLA-2026-v4.2",
         "agreementRef": f"QP-MERCHANT-SLA-2026-{p_id[-6:] if len(p_id) >= 6 else '000000'}",
     }
 
 
-@public_router.post("/agreement/sign-and-approve")
-@router.post("/agreement/sign-and-approve")
-async def sign_and_approve_partner_agreement(
-    body: dict,
-    user: Optional[User] = Depends(optional_user),
-) -> dict:
-    """Digitally sign and execute the Master Merchant Partnership SLA Agreement."""
-    token = str(body.get("token") or "").strip()
+async def _execute_partner_agreement_signature(profile: dict, body: dict) -> dict:
     signature_url = str(body.get("signatureUrl") or body.get("signature") or "").strip()
-    partner_id_param = str(body.get("partnerId") or "").strip()
     signed_by_name = str(body.get("signedByName") or "").strip()
     agreement_version = str(body.get("agreementVersion") or "QP-SLA-2026-v4.2").strip()
-
     if not signature_url:
         raise HTTPException(
             status_code=400,
             detail="Digital signature is required to confirm and execute agreement.",
-        )
-
-    profile = None
-    if token:
-        profile = (
-            await database.find_one("partner_profiles", {"agreementToken": token})
-            or await database.find_one("admin_partners", {"agreementToken": token})
-        )
-    if not profile and partner_id_param:
-        profile = (
-            await database.find_one("partner_profiles", {"$or": [{"_id": partner_id_param}, {"partnerId": partner_id_param}]})
-            or await database.find_one("admin_partners", {"$or": [{"_id": partner_id_param}, {"partnerId": partner_id_param}]})
-        )
-    if not profile and user:
-        p_id = getattr(user, "linked_id", None) or getattr(user, "linked_partner_id", None) or user.id
-        profile = (
-            await database.find_one("partner_profiles", {"$or": [{"_id": p_id}, {"userId": user.id}, {"phone": user.phone}]})
-            or await database.find_one("admin_partners", {"$or": [{"_id": p_id}, {"userId": user.id}, {"phone": user.phone}]})
-        )
-
-    if not profile:
-        raise HTTPException(
-            status_code=404,
-            detail="Partner profile not found. The link may be invalid or expired.",
         )
 
     target_id = str(profile.get("partnerId") or profile.get("_id"))
@@ -3809,7 +3809,6 @@ async def sign_and_approve_partner_agreement(
         "updatedAt": now_iso,
     })
 
-    # Generate executed Partner Agreement PDF and dispatch via email to partner & admin
     clean_email = str(profile.get("email") or "").strip().lower()
     if clean_email:
         agreement_pdf_data = {
@@ -3835,7 +3834,6 @@ async def sign_and_approve_partner_agreement(
             from app.services.partner_agreement_pdf_generator import generate_partner_agreement_pdf
             pdf_bytes = generate_partner_agreement_pdf(agreement_pdf_data)
             agreement_id = f"agr-{target_id[:8]}-{uuid.uuid4().hex[:6]}"
-
             await database.update(
                 "partner_agreements",
                 {"partnerId": target_id},
@@ -3854,7 +3852,6 @@ async def sign_and_approve_partner_agreement(
                 },
                 upsert=True,
             )
-
             asyncio.create_task(
                 send_partner_agreement_email(
                     partner_email=clean_email,
@@ -3863,11 +3860,9 @@ async def sign_and_approve_partner_agreement(
                     agreement_pdf_bytes=pdf_bytes,
                 )
             )
-            logger.info("Executed Master Merchant Agreement PDF queued for Hostinger dispatch to %s", clean_email)
         except Exception as exc:
             logger.warning("Could not generate or email executed partner agreement PDF: %s", exc)
 
-    # Real-time socket broadcast
     try:
         from app.services.socket_service import sio, _get_partner_room_variants
         agr_payload = {
@@ -3897,47 +3892,8 @@ async def sign_and_approve_partner_agreement(
     }
 
 
-@public_router.post("/agreement/resend-email")
-@router.post("/agreement/resend-email")
-async def resend_partner_agreement_email_endpoint(
-    body: dict,
-    user: Optional[User] = Depends(optional_user),
-) -> dict:
-    """Resend the official Zomato-style merchant contract review & signing invitation email."""
-    token = str(body.get("token") or "").strip()
-    partner_id_param = str(body.get("partnerId") or "").strip()
-    email_param = str(body.get("email") or "").strip().lower()
-
-    profile = None
-    if token:
-        profile = (
-            await database.find_one("partner_profiles", {"agreementToken": token})
-            or await database.find_one("admin_partners", {"agreementToken": token})
-        )
-    if not profile and partner_id_param:
-        profile = (
-            await database.find_one("partner_profiles", {"$or": [{"_id": partner_id_param}, {"partnerId": partner_id_param}]})
-            or await database.find_one("admin_partners", {"$or": [{"_id": partner_id_param}, {"partnerId": partner_id_param}]})
-        )
-    if not profile and email_param:
-        profile = (
-            await database.find_one("partner_profiles", {"email": email_param})
-            or await database.find_one("admin_partners", {"email": email_param})
-        )
-    if not profile and user:
-        p_id = getattr(user, "linked_id", None) or getattr(user, "linked_partner_id", None) or user.id
-        profile = (
-            await database.find_one("partner_profiles", {"$or": [{"_id": p_id}, {"userId": user.id}, {"phone": user.phone}]})
-            or await database.find_one("admin_partners", {"$or": [{"_id": p_id}, {"userId": user.id}, {"phone": user.phone}]})
-        )
-
-    if not profile:
-        raise HTTPException(
-            status_code=404,
-            detail="Partner profile not found. Please verify your registered details.",
-        )
-
-    target_email = profile.get("email") or email_param
+async def _dispatch_partner_agreement_invite(profile: dict) -> dict:
+    target_email = str(profile.get("email") or "").strip().lower()
     if not target_email or "@" not in target_email:
         raise HTTPException(
             status_code=400,
@@ -3972,6 +3928,75 @@ async def resend_partner_agreement_email_endpoint(
         "message": f"Merchant agreement signing link successfully dispatched to {target_email}",
         "email": target_email,
     }
+
+
+@router.get("/agreement/details")
+async def get_partner_agreement_details(
+    token: Optional[str] = Query(None),
+    partner_id: Optional[str] = Query(None),
+    user: User = Depends(current_user),
+) -> dict:
+    """Fetch authenticated Partner's own SLA agreement details."""
+    profile = await _find_partner_agreement_profile(
+        token=token or "",
+        partner_id_param=(partner_id or "").strip(),
+        user=user,
+        allow_public_token_only=False,
+    )
+    return _format_partner_agreement_response(profile, (token or "").strip(), mask_pii=False)
+
+
+@router.post("/agreement/sign-and-approve")
+async def sign_and_approve_partner_agreement(
+    body: dict,
+    user: User = Depends(current_user),
+) -> dict:
+    """Digitally sign and execute authenticated Partner's Master Merchant Partnership SLA."""
+    profile = await _find_partner_agreement_profile(
+        token=str(body.get("token") or "").strip(),
+        partner_id_param=str(body.get("partnerId") or "").strip(),
+        user=user,
+        allow_public_token_only=False,
+    )
+    return await _execute_partner_agreement_signature(profile, body)
+
+
+@router.post("/agreement/resend-email")
+async def resend_partner_agreement_email_endpoint(
+    body: dict,
+    user: User = Depends(current_user),
+) -> dict:
+    """Resend Zomato-style merchant contract invitation for authenticated Partner."""
+    profile = await _find_partner_agreement_profile(
+        token=str(body.get("token") or "").strip(),
+        partner_id_param=str(body.get("partnerId") or "").strip(),
+        user=user,
+        allow_public_token_only=False,
+    )
+    return await _dispatch_partner_agreement_invite(profile)
+
+
+@public_router.get("/auth/agreement/details")
+async def get_public_partner_agreement_details(token: str = Query(..., min_length=12)) -> dict:
+    """Token-only pre-login endpoint for partner agreement email links (masks PII/bank fields)."""
+    profile = await _find_partner_agreement_profile(token=token, allow_public_token_only=True)
+    return _format_partner_agreement_response(profile, token.strip(), mask_pii=True)
+
+
+@public_router.post("/auth/agreement/sign-and-approve")
+async def sign_and_approve_public_partner_agreement(body: dict) -> dict:
+    """Token-only digital signature execution for pre-login partner agreement email links."""
+    token = str(body.get("token") or "").strip()
+    profile = await _find_partner_agreement_profile(token=token, allow_public_token_only=True)
+    return await _execute_partner_agreement_signature(profile, body)
+
+
+@public_router.post("/auth/agreement/resend-email")
+async def resend_public_partner_agreement_email(body: dict) -> dict:
+    """Token-only agreement email resend for pre-login partner agreement email links."""
+    token = str(body.get("token") or "").strip()
+    profile = await _find_partner_agreement_profile(token=token, allow_public_token_only=True)
+    return await _dispatch_partner_agreement_invite(profile)
 
 
 # --------------------------------------------------------------------------

@@ -95,6 +95,8 @@ class Settings(BaseSettings):
 
     # --- Admin Security & Email Service (Hostinger, Resend & Gmail SMTP) --
     admin_2fa_enabled: bool = True
+    cf_access_team_domain: str = ""
+    cf_access_aud: str = ""
     resend_api_key: str = ""
     resend_from_email: str = "QuickPress Security <onboarding@resend.dev>"
     smtp_host: str = "smtp.gmail.com"

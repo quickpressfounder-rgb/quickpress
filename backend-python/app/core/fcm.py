@@ -19,8 +19,6 @@ def resolve_webpush_https_link(raw_url: Optional[str], role: Optional[str] = Non
     raw = str(raw_url or "/").strip()
     if raw.startswith("https://"):
         return raw
-    if raw.startswith("http://"):
-        return "https://" + raw[len("http://"):]
     role_norm = str(role or "customer").strip().lower()
     if role_norm == "partner":
         origin = "https://quickpress.online"
@@ -28,7 +26,13 @@ def resolve_webpush_https_link(raw_url: Optional[str], role: Optional[str] = Non
         origin = "https://ops.withquickpress.com"
     else:
         origin = "https://app.withquickpress.com"
-    path = raw if raw.startswith("/") else f"/{raw}"
+    if raw.startswith("http://"):
+        # Upgrade plain http only when targeting a known QuickPress origin; otherwise fall back safely
+        rest = raw[len("http://"):]
+        if rest.startswith(("withquickpress.com", "app.withquickpress.com", "quickpress.online", "ops.withquickpress.com")):
+            return f"https://{rest}"
+        return f"{origin}/"
+    path = "/" + raw.lstrip("/")
     return f"{origin}{path}"
 
 

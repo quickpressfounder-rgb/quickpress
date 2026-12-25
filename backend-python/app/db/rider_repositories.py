@@ -1509,19 +1509,24 @@ class RiderAnalyticsRepository:
         avg_delivery_minutes = round(sum(durations) / len(durations), 1) if durations else 0.0
 
         total_attempted = len(completed_orders) + len(cancelled_orders)
-        completion_rate = round((len(completed_orders) / total_attempted) * 100, 1) if total_attempted > 0 else (100.0 if not period_orders else 0.0)
+        completion_rate = round((len(completed_orders) / total_attempted) * 100, 1) if total_attempted > 0 else 0.0
 
         rejected_offers = [
             o for o in all_orders
             if str(o.get("status") or "").lower() in ("rejected", "declined", "missed")
         ]
         offers_total = total_attempted + len(rejected_offers)
-        acceptance_rate = round((total_attempted / offers_total) * 100, 1) if offers_total > 0 else 100.0
+        acceptance_rate = round((total_attempted / offers_total) * 100, 1) if offers_total > 0 else 0.0
 
         revs = await database.find_many("order_reviews", {"$or": [{"riderId": rider_id}, {"assignedRiderId": rider_id}]}) or []
         ratings = [float(r.get("customerRating") or r.get("rating") or 0.0) for r in revs if (r.get("customerRating") or r.get("rating"))]
         prof = await database.find_one(PROFILES, {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}) or {}
-        avg_rating = round(sum(ratings) / len(ratings), 1) if ratings else round(float(prof.get("rating") or 5.0), 1)
+        if ratings:
+            avg_rating = round(sum(ratings) / len(ratings), 1)
+        elif total_attempted > 0 and prof.get("rating") is not None:
+            avg_rating = round(float(prof.get("rating") or 0.0), 1)
+        else:
+            avg_rating = 0.0
 
         base_fares = sum(float(o.get("baseFare") or o.get("estimatedEarning") or o.get("fare") or 0.0) for o in completed_orders)
         distance_pay = sum(float(o.get("distanceBonus") or 0.0) for o in completed_orders)

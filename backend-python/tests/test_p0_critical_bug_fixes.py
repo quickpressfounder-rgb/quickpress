@@ -223,3 +223,197 @@ async def test_p0_partner_coordinates_persist_and_prevent_zero_coord_fare_spike(
         assert ride1 is not None
         assert float(ride1["distanceKm"]) < 10.0
         assert float(ride1["roundTripTotalFare"]) < 100.0
+
+
+@pytest.mark.asyncio
+async def test_security_cf_sso_rejects_query_spoofing_and_unverified_prod_headers(monkeypatch) -> None:
+    """Ensure /api/auth/admin/cf-sso blocks query ?cf_email, spoofed X-Email, non-admin JWT & unsigned prod headers."""
+    from types import SimpleNamespace
+
+    sfx = uuid.uuid4().hex[:6]
+    staff_email = f"sec-staff-{sfx}@quickpress.online"
+    await database.update_one(
+        "admin_staff",
+        {"email": staff_email},
+        {
+            "$set": {
+                "_id": f"stf-sec-{sfx}",
+                "email": staff_email,
+                "name": "Security Admin",
+                "role": "Super Admin",
+                "permissions": ["all"],
+                "status": "Active",
+                "isVerified": True,
+            }
+        },
+        upsert=True,
+    )
+    adm_user = await user_repository.create(
+        User(
+            id=f"usr-sec-adm-{sfx}",
+            role=Role.admin,
+            email=staff_email,
+            display_name="Security Admin",
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+        )
+    )
+    cust_user = await user_repository.create(
+        User(
+            id=f"usr-sec-cust-{sfx}",
+            role=Role.customer,
+            phone=f"+9195{uuid.uuid4().int % 10**8:08d}",
+            email=staff_email,  # same email, non-admin role!
+            display_name="Cust Spoof",
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+        )
+    )
+    adm_tok, _ = create_access_token(adm_user.id, Role.admin.value)
+    cust_tok, _ = create_access_token(cust_user.id, Role.customer.value)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. URL query parameter bypass must NEVER work
+        assert (await client.get(f"/api/auth/admin/cf-sso?cf_email={staff_email}")).status_code == 401
+        assert (await client.get(f"/api/auth/admin/cf-sso?email={staff_email}")).status_code == 401
+        # 2. Generic spoofable headers must NEVER work
+        assert (await client.get("/api/auth/admin/cf-sso", headers={"X-Email": staff_email})).status_code == 401
+        assert (await client.get("/api/auth/admin/cf-sso", headers={"X-Forwarded-Email": staff_email})).status_code == 401
+        # 3. Non-admin Bearer JWT must NEVER grant Admin session even if email matches admin_staff
+        assert (
+            await client.get("/api/auth/admin/cf-sso", headers={"Authorization": f"Bearer {cust_tok}"})
+        ).status_code == 401
+
+        # 4. In production mode, unsigned CF-Access-Authenticated-User-Email alone MUST be rejected
+        monkeypatch.setattr(
+            "app.api.auth.get_settings",
+            lambda: SimpleNamespace(app_env="production", cf_access_team_domain="", cf_access_aud=""),
+        )
+        assert (
+            await client.get(
+                "/api/auth/admin/cf-sso",
+                headers={"cf-access-authenticated-user-email": staff_email},
+            )
+        ).status_code == 401
+        # Tampered/unverified CF JWT without team domain/aud MUST also fail
+        assert (
+            await client.get(
+                "/api/auth/admin/cf-sso",
+                headers={"cf-access-jwt-assertion": "eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6ImFkbWluQHF1aWNrcHJlc3Mub25saW5lIn0.sig"},
+            )
+        ).status_code == 401
+        # Valid signed QuickPress Admin JWT still succeeds cleanly in production
+        ok_prod = await client.get("/api/auth/admin/cf-sso", headers={"Authorization": f"Bearer {adm_tok}"})
+        assert ok_prod.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_security_agreement_rbac_idor_and_support_ticket_fixes() -> None:
+    """Verify Partner & Rider agreement RBAC/IDOR protection, public token masking, and ticket 500/422 fixes."""
+    sfx = uuid.uuid4().hex[:6]
+    prt_tok_val = f"ag_prt_{uuid.uuid4().hex}"
+    rid_tok_val = f"ag_rid_{uuid.uuid4().hex}"
+    prt_id = f"PRT-AGR-{sfx}"
+    rid_id = f"CAP-AGR-{sfx}"
+
+    pu = await user_repository.create(
+        User(
+            id=f"u-prt-{sfx}",
+            role=Role.partner,
+            phone=f"+9193{uuid.uuid4().int % 10**8:08d}",
+            email=f"prt-{sfx}@qp.in",
+            display_name="",  # empty display_name triggers prior user.name AttributeError
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+            linked_id=prt_id,
+        )
+    )
+    ru = await user_repository.create(
+        User(
+            id=f"u-rid-{sfx}",
+            role=Role.rider,
+            phone=f"+9192{uuid.uuid4().int % 10**8:08d}",
+            email=f"rid-{sfx}@qp.in",
+            display_name="",
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+            linked_id=rid_id,
+        )
+    )
+    cu = await user_repository.create(
+        User(
+            id=f"u-cust-{sfx}",
+            role=Role.customer,
+            phone=f"+9191{uuid.uuid4().int % 10**8:08d}",
+            email=f"cust-{sfx}@qp.in",
+            display_name="Cust",
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+        )
+    )
+    await database.insert_one(
+        "partner_profiles",
+        {
+            "_id": prt_id,
+            "partnerId": prt_id,
+            "userId": pu.id,
+            "businessName": "Test Agr Partner",
+            "phone": pu.phone,
+            "email": pu.email,
+            "pan": "ABCDE1234F",
+            "aadhaar": "123456789012",
+            "accountNumber": "987654321012",
+            "agreementToken": prt_tok_val,
+        },
+    )
+    await database.insert_one(
+        "rider_profiles",
+        {
+            "_id": rid_id,
+            "riderId": rid_id,
+            "userId": ru.id,
+            "fullName": "Test Agr Captain",
+            "phone": ru.phone,
+            "email": ru.email,
+            "license": "UP8720250001234",
+            "accountNumber": "112233445566",
+            "agreementToken": rid_tok_val,
+            "status": "approved",
+            "isVerified": True,
+        },
+    )
+
+    ph = {"Authorization": f"Bearer {create_access_token(pu.id, Role.partner.value)[0]}"}
+    rh = {"Authorization": f"Bearer {create_access_token(ru.id, Role.rider.value)[0]}"}
+    ch = {"Authorization": f"Bearer {create_access_token(cu.id, Role.customer.value)[0]}"}
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Agreement IDOR & RBAC blocks
+        assert (await client.get(f"/api/partner/agreement/details?partner_id={prt_id}")).status_code == 401
+        assert (await client.get(f"/api/partner/agreement/details?partner_id={prt_id}", headers=ch)).status_code == 403
+        assert (await client.get(f"/api/partner/agreement/details?partner_id=PRT-OTHER", headers=ph)).status_code == 403
+        assert (await client.get(f"/api/rider/agreement/details?rider_id={rid_id}")).status_code == 401
+        assert (await client.get(f"/api/rider/agreement/details?rider_id={rid_id}", headers=ch)).status_code == 403
+        assert (await client.get(f"/api/rider/agreement/details?rider_id=CAP-OTHER", headers=rh)).status_code == 403
+
+        # Public token-only agreement endpoint works cleanly AND masks full PII/bank fields
+        pub_p = await client.get(f"/api/partner/auth/agreement/details?token={prt_tok_val}")
+        assert pub_p.status_code == 200
+        assert pub_p.json()["accountNumber"].endswith("1012") and "98765432" not in pub_p.json()["accountNumber"]
+        assert pub_p.json()["aadhaar"].endswith("9012") and "12345678" not in pub_p.json()["aadhaar"]
+
+        pub_r = await client.get(f"/api/rider/auth/agreement/details?token={rid_tok_val}")
+        assert pub_r.status_code == 200
+        assert pub_r.json()["accountNumber"].endswith("5566") and "11223344" not in pub_r.json()["accountNumber"]
+
+        # Partner & Rider ticket 500s fixed when display_name empty, plus "wallet" category 201
+        assert (await client.post("/api/partner/tickets", headers=ph, json={"subject": "Pay", "category": "payout"})).status_code == 200
+        assert (await client.post("/api/rider/tickets", headers=rh, json={"subject": "Wal", "category": "wallet"})).status_code == 200
+        assert (await client.post("/api/help/tickets", headers=rh, json={"subject": "Wal", "category": "wallet", "description": "Check"})).status_code == 201

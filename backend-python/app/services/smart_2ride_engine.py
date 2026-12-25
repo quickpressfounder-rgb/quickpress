@@ -1163,7 +1163,7 @@ class Smart2RideEngine:
         city: str,
         excluded_rider_ids: List[str],
         preferred_rider_id: Optional[str] = None,
-        enforce_cod_limit: bool = False,
+        enforce_cod_limit: bool = True,
     ) -> List[Tuple[Dict[str, Any], float]]:
         """Find ONLINE, AVAILABLE riders within radius, ranked by distance to target."""
         target_city_norm = normalize_city_name(city)

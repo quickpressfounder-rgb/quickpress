@@ -679,12 +679,17 @@ export interface PartnerAgreementDetails {
 }
 
 export async function fetchPartnerAgreementDetails(token?: string, partnerId?: string): Promise<PartnerAgreementDetails> {
+  const cleanToken = (token || "").trim();
+  if (cleanToken) {
+    return await apiGetJson<PartnerAgreementDetails>("/api/partner/auth/agreement/details", {
+      params: { token: cleanToken },
+      anonymous: true,
+    });
+  }
   const params: Record<string, string> = {};
-  if (token) params["token"] = token;
   if (partnerId) params["partner_id"] = partnerId;
   return await apiGetJson<PartnerAgreementDetails>("/api/partner/agreement/details", {
     params,
-    anonymous: true,
   });
 }
 
@@ -695,9 +700,12 @@ export async function signAndApprovePartnerAgreement(payload: {
   signedByName?: string;
   agreementVersion?: string;
 }): Promise<{ ok: boolean; partnerId: string; agreementStatus: string; agreementApproved: boolean; signedAt: string; message: string }> {
-  return await apiPostJson("/api/partner/agreement/sign-and-approve", payload, {
-    anonymous: true,
-  });
+  if ((payload.token || "").trim()) {
+    return await apiPostJson("/api/partner/auth/agreement/sign-and-approve", payload, {
+      anonymous: true,
+    });
+  }
+  return await apiPostJson("/api/partner/agreement/sign-and-approve", payload);
 }
 
 export async function resendPartnerAgreementEmail(payload: {
@@ -705,9 +713,12 @@ export async function resendPartnerAgreementEmail(payload: {
   partnerId?: string;
   email?: string;
 }): Promise<{ ok: boolean; message: string; email?: string }> {
-  return await apiPostJson("/api/partner/agreement/resend-email", payload, {
-    anonymous: true,
-  });
+  if ((payload.token || "").trim()) {
+    return await apiPostJson("/api/partner/auth/agreement/resend-email", payload, {
+      anonymous: true,
+    });
+  }
+  return await apiPostJson("/api/partner/agreement/resend-email", payload);
 }
 
 export type KycDocType = "aadhaar_front" | "aadhaar_back" | "pan_card" | "cheque";

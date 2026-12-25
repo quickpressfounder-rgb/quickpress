@@ -27,10 +27,13 @@ TicketCategory = Literal[
     "vehicle-kyc",
     "app-glitch",
     "payout",
+    "payouts",
+    "wallet",
     "cod",
     "dispatch",
     "delivery",
     "kyc",
+    "app",
     "other",
 ]
 

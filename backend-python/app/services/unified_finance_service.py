@@ -692,6 +692,7 @@ class UnifiedFinanceService:
 
         # 1c. Two-way Sync: financial_rules.commission.partnerOverrides -> partner_profiles/admin_partners/partners/catalog_partners
         try:
+            from app.services.settlement_engine import invalidate_partner_finance_cache
             raw_overrides = (merged.get("commission") or {}).get("partnerOverrides") or {}
             if isinstance(raw_overrides, dict):
                 normalized_overrides: Dict[str, Any] = {}
