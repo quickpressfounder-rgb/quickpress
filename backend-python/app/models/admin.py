@@ -135,6 +135,13 @@ class CreatePartnerPayload(BaseModel):
     commissionRate: Optional[float] = 18.0
     deliveryFleetMode: Optional[str] = "quickpress_fleet"
     usesOwnRiders: Optional[bool] = False
+    partnerType: Optional[str] = "independent"
+    parentBrandName: Optional[str] = None
+    franchiseNocUrl: Optional[str] = None
+    franchiseNocVerified: Optional[bool] = False
+    tumbleDryerVerified: Optional[bool] = False
+    minimumOrderValue: Optional[float] = None
+    deliverySubsidyOwner: Optional[str] = None
 
 
 class AdminPartnerUpdatePayload(BaseModel):
@@ -154,6 +161,13 @@ class AdminPartnerUpdatePayload(BaseModel):
     gstin: Optional[str] = None
     deliveryFleetMode: Optional[str] = None
     usesOwnRiders: Optional[bool] = None
+    partnerType: Optional[str] = None
+    parentBrandName: Optional[str] = None
+    franchiseNocUrl: Optional[str] = None
+    franchiseNocVerified: Optional[bool] = None
+    tumbleDryerVerified: Optional[bool] = None
+    minimumOrderValue: Optional[float] = None
+    deliverySubsidyOwner: Optional[str] = None
     experience: Optional[str] = None
     bankName: Optional[str] = None
     accountHolder: Optional[str] = None

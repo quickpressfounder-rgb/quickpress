@@ -242,6 +242,8 @@ class MarginGuardService:
         city: Optional[str] = None,
         laundry_gst: Optional[float] = None,
         service_gst_rate: float = 0.18,
+        delivery_gst_rate: Optional[float] = None,
+        delivery_subsidy_owner: Optional[str] = None,
         gst_enabled: bool = True,
         gst_inclusive: bool = False,
         floor_inr: Optional[float] = None,
@@ -253,7 +255,10 @@ class MarginGuardService:
         `dynamicFreeDeliveryMinOrder`) AND `marginGuardSnapshot` for internal
         backend persistence ONLY.
         """
-        from app.services.marketplace_tax_service import resolve_partner_tax_profile
+        from app.services.marketplace_tax_service import (
+            resolve_delivery_subsidy_owner,
+            resolve_partner_tax_profile,
+        )
 
         floor = get_min_platform_net_earning_inr(floor_inr)
         subtotal = max(0.0, float(items_subtotal or 0.0))
@@ -351,7 +356,25 @@ class MarginGuardService:
             city=city,
             single_rider_mode=single_rider_mode,
         )
-        est_2_ride_cost = float(ride_est["est2RideCost"])
+        is_own_fleet = bool(
+            isinstance(partner_doc, dict)
+            and (
+                partner_doc.get("deliveryFleetMode") == "partner_own_fleet"
+                or partner_doc.get("usesOwnRiders") is True
+            )
+        )
+        eff_subsidy_owner = (
+            str(delivery_subsidy_owner).strip().lower()
+            if str(delivery_subsidy_owner or "").strip().lower() in ("partner", "platform")
+            else resolve_delivery_subsidy_owner(partner_doc, commission_rate=effective_comm_rate)
+        )
+        # For QuickPress Fleet OR platform-funded Choice 1B Own-Fleet, QuickPress bears ride cost;
+        # For partner-funded Own-Fleet, QuickPress rider outlay is ₹0 and delivery fee passes through to Partner.
+        own_fleet_partner_funded = bool(is_own_fleet and eff_subsidy_owner == "partner")
+        est_2_ride_cost = 0.0 if own_fleet_partner_funded else float(ride_est["est2RideCost"])
+
+        eff_del_gst_rate = float(delivery_gst_rate) if delivery_gst_rate is not None else float(service_gst_rate or 0.0)
+        eff_plat_gst_rate = float(service_gst_rate or 0.0)
 
         # Split QuickPress Plus Free-Delivery MOV Rule:
         # 0.0–5.0 km -> ₹249+ MOV; 5.0–8.0 km -> ₹399+ MOV; > 8.0 km -> Margin Guard enforces full floor.
@@ -371,7 +394,7 @@ class MarginGuardService:
         )
 
         # Converge PG fee + fee shortfall over 3 fixed-point passes so PG fee on
-        # the post-tax customer payable (0% or 18% laundry GST + 18% fee GST) never erodes ₹50 net profit.
+        # the post-tax customer payable (0% or 18% laundry GST + 5%/18% fee GST) never erodes ₹50 net profit.
         cand_del = 0.0 if eligible_for_free_delivery else b_del
         platform_fee = b_plat
         handling_fee = b_hand
@@ -383,9 +406,10 @@ class MarginGuardService:
         shortfall = 0.0
 
         for _ in range(3):
-            prelim_service_fees = cand_del + platform_fee + handling_fee + other_fees
+            plat_and_other = platform_fee + handling_fee + other_fees
+            prelim_service_fees = cand_del + plat_and_other
             prelim_svc_gst = (
-                round(prelim_service_fees * float(service_gst_rate or 0.0), 2)
+                round((cand_del * eff_del_gst_rate) + (plat_and_other * eff_plat_gst_rate), 2)
                 if (gst_enabled and not gst_inclusive)
                 else 0.0
             )
@@ -396,6 +420,21 @@ class MarginGuardService:
             total_direct_cost = round(est_2_ride_cost + est_pg_fee + loyalty_res, 2)
             required_inflow = round(total_direct_cost + floor, 2)
             shortfall = max(0.0, round(required_inflow - expected_commission_ex_gst, 2))
+
+            if own_fleet_partner_funded:
+                # Partner pays their own delivery subsidy & gets paid-delivery pass-through.
+                # QuickPress platform revenue on this leg comes from commission + platform_fee + handling_fee.
+                new_del = 0.0 if eligible_for_free_delivery else b_del
+                is_free_delivery = bool(eligible_for_free_delivery)
+                free_blocked = False
+                platform_fee = b_plat
+                req_plat_plus_hand = float(math.ceil(shortfall))
+                handling_fee = max(b_hand, max(0.0, round(req_plat_plus_hand - platform_fee, 2)))
+                if abs(new_del - cand_del) < 0.01:
+                    cand_del = new_del
+                    break
+                cand_del = new_del
+                continue
 
             # QuickPress Plus / Free Delivery Guard:
             # 1) Plus member within 8km & tiered MOV (₹249 <=5km, ₹399 5–8km) unlocks ₹0 delivery.
@@ -427,7 +466,7 @@ class MarginGuardService:
 
         customer_delivery_fee = round(cand_del, 2)
         delivery_and_handling_fee = round(customer_delivery_fee + platform_fee + handling_fee, 2)
-        delivery_subsidy = b_del if is_free_delivery else 0.0
+        delivery_subsidy = b_del if (is_free_delivery and not own_fleet_partner_funded) else 0.0
 
         # Compute dynamic safe free-delivery MOV at the active post-tax commission rate
         safe_comm_rate = effective_comm_rate if (commission_gst_exclusive or eff_comm_gst_rate <= 0.0) else (effective_comm_rate / (1.0 + eff_comm_gst_rate))
@@ -440,7 +479,8 @@ class MarginGuardService:
         elif eligible_for_free_delivery and is_free_delivery and is_member:
             dynamic_free_mov = 0.0
 
-        total_inflow = round(expected_commission_ex_gst + delivery_and_handling_fee, 2)
+        qp_retained_fees = (platform_fee + handling_fee) if own_fleet_partner_funded else delivery_and_handling_fee
+        total_inflow = round(expected_commission_ex_gst + qp_retained_fees, 2)
         projected_net_margin = round(total_inflow - total_direct_cost, 2)
         membership_subsidy_used = (
             max(0.0, round(floor - projected_net_margin, 2))

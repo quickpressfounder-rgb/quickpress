@@ -590,7 +590,15 @@ async def list_partners(
 
 @router.post("/partners")
 async def create_partner(payload: CreatePartnerPayload, user: User = Depends(current_user)):
-    res = await admin_partner_repository.create(payload.model_dump(), user.id)
+    try:
+        res = await admin_partner_repository.create(payload.model_dump(), user.id)
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+    try:
+        from app.core.redis_cache import hybrid_cache
+        await hybrid_cache.delete("finance:payouts:overview")
+    except Exception:
+        pass
     await audit_repository.log(await _actor(user), "partner.create", res.get("_id") or "", payload.model_dump())
     return res
 
@@ -607,6 +615,16 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
     target_id = existing["_id"]
     data = {k: v for k, v in payload.model_dump().items() if v is not None}
     if data:
+        if "partnerType" in data:
+            from app.services.marketplace_tax_service import VALID_PARTNER_TYPES
+            pt = str(data["partnerType"] or "independent").strip().lower()
+            data["partnerType"] = pt if pt in VALID_PARTNER_TYPES else "independent"
+        if "deliverySubsidyOwner" in data:
+            sub_o = str(data["deliverySubsidyOwner"] or "partner").strip().lower()
+            data["deliverySubsidyOwner"] = sub_o if sub_o in ("partner", "platform") else "partner"
+        if "minimumOrderValue" in data and data["minimumOrderValue"] is not None:
+            data["minimumOrderValue"] = float(data["minimumOrderValue"])
+            data["minOrderValue"] = int(round(data["minimumOrderValue"]))
         if "deliveryFleetMode" in data or "usesOwnRiders" in data:
             own_flag = bool(
                 data.get("deliveryFleetMode") == "partner_own_fleet"
@@ -615,7 +633,13 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
             data["deliveryFleetMode"] = "partner_own_fleet" if own_flag else "quickpress_fleet"
             data["usesOwnRiders"] = own_flag
         if any(k in data for k in ("entityType", "gstRegistrationType", "gstin", "pan")):
-            from app.services.marketplace_tax_service import VALID_ENTITY_TYPES, is_valid_gstin, is_valid_pan, resolve_partner_tax_profile
+            from app.services.marketplace_tax_service import (
+                VALID_ENTITY_TYPES,
+                assert_valid_gst_registration_type,
+                is_valid_gstin,
+                is_valid_pan,
+                resolve_partner_tax_profile,
+            )
 
             if "entityType" in data:
                 ent_t = str(data["entityType"] or "").strip().lower()
@@ -625,13 +649,15 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
 
             merged_tax_input = {**existing, **data}
             if "gstRegistrationType" in data:
-                reg_t = str(data["gstRegistrationType"] or "").strip().lower()
-                if reg_t not in ("unregistered", "regular", "composition"):
-                    raise HTTPException(status_code=400, detail="gstRegistrationType must be unregistered, regular, or composition.")
-                if reg_t in ("regular", "composition"):
+                try:
+                    reg_t = assert_valid_gst_registration_type(data["gstRegistrationType"])
+                except ValueError as err:
+                    raise HTTPException(status_code=400, detail=str(err))
+                data["gstRegistrationType"] = reg_t
+                if reg_t == "regular":
                     cand_gstin = str(data.get("gstin") or existing.get("gstin") or "").replace(" ", "").strip().upper()
                     if not is_valid_gstin(cand_gstin):
-                        raise HTTPException(status_code=400, detail="Valid 15-character GSTIN is required for Regular or Composition registration.")
+                        raise HTTPException(status_code=400, detail="Valid 15-character GSTIN is required for Regular GST registration.")
                     data["gstin"] = cand_gstin
             elif "gstin" in data and str(data["gstin"] or "").strip():
                 cand_gstin = str(data["gstin"]).replace(" ", "").strip().upper()
@@ -653,20 +679,25 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
         await database.update("partner_profiles", {"_id": target_id}, data)
         await database.update("partners", {"_id": target_id}, data)
         await database.update("admin_partners", {"_id": target_id}, data)
-        if "deliveryFleetMode" in data or "usesOwnRiders" in data:
-            fleet_patch = {
-                "deliveryFleetMode": data["deliveryFleetMode"],
-                "usesOwnRiders": data["usesOwnRiders"],
-            }
-            await database.update("partner_settings", {"_id": target_id}, fleet_patch)
-            await database.update("catalog_partners", {"$or": [{"_id": target_id}, {"id": target_id}]}, fleet_patch)
+        sync_fields = (
+            "deliveryFleetMode", "usesOwnRiders", "partnerType", "parentBrandName",
+            "franchiseNocUrl", "franchiseNocVerified", "tumbleDryerVerified",
+            "minimumOrderValue", "minOrderValue", "deliverySubsidyOwner",
+            "gstRegistrationType", "gstin", "entityType", "isVerified", "status",
+        )
+        mirror_patch = {k: data[k] for k in sync_fields if k in data}
+        if mirror_patch:
+            await database.update("partner_settings", {"_id": target_id}, mirror_patch, upsert=True)
+            await database.update("catalog_partners", {"$or": [{"_id": target_id}, {"id": target_id}]}, mirror_patch)
         try:
             from app.services.settlement_engine import _FINANCE_OVERVIEW_CACHE, _partner_cands
+            from app.core.redis_cache import hybrid_cache
             _FINANCE_OVERVIEW_CACHE.pop(target_id, None)
             for c in _partner_cands(target_id):
                 _FINANCE_OVERVIEW_CACHE.pop(c, None)
             for c in _partner_cands(partner_id):
                 _FINANCE_OVERVIEW_CACHE.pop(c, None)
+            await hybrid_cache.delete("finance:payouts:overview")
         except Exception:
             pass
 
@@ -795,6 +826,11 @@ async def reject_partner(partner_id: str, payload: dict | None = None, user: Use
 @router.post("/partners/{partner_id}/kyc")
 async def update_partner_kyc(partner_id: str, payload: UpdatePartnerKycPayload, user: User = Depends(current_user)):
     res = await admin_partner_repository.update_kyc(partner_id, payload.status, payload.reason, user.id)
+    try:
+        from app.core.redis_cache import hybrid_cache
+        await hybrid_cache.delete("finance:payouts:overview")
+    except Exception:
+        pass
     await audit_repository.log(await _actor(user), "partner.update_kyc", partner_id, {"status": payload.status})
     return res
 
@@ -802,6 +838,11 @@ async def update_partner_kyc(partner_id: str, payload: UpdatePartnerKycPayload, 
 @router.post("/partners/{partner_id}/commission")
 async def update_partner_commission(partner_id: str, payload: UpdatePartnerCommissionPayload, user: User = Depends(current_user)):
     res = await admin_partner_repository.update_commission(partner_id, payload.commissionRate, payload.serviceRates, user.id)
+    try:
+        from app.core.redis_cache import hybrid_cache
+        await hybrid_cache.delete("finance:payouts:overview")
+    except Exception:
+        pass
     await audit_repository.log(await _actor(user), "partner.update_commission", partner_id, {"rate": payload.commissionRate})
     return res
 

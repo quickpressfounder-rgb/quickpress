@@ -83,6 +83,11 @@ export const PartnerCard = memo(function PartnerCard({ partner, onOpen }: Props)
                 <BadgeCheck className="size-3.5 shrink-0 text-brand-green" />
               ) : null}
             </p>
+            {(partner as any)?.franchiseNocVerified && (partner as any)?.parentBrandName ? (
+              <p className="mt-0.5 truncate text-[10.5px] font-semibold text-emerald-700">
+                Authorized {(partner as any).parentBrandName} Store
+              </p>
+            ) : null}
             <p className="mt-1 truncate text-[11px] text-muted-foreground">
               {partner.services.slice(0, 3).join(" · ") || "Laundry & Dry Clean"}
             </p>

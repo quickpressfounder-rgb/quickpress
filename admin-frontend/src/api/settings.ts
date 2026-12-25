@@ -304,12 +304,12 @@ const DEFAULTS: AdminSettings = {
     minOrderValueForReferral: "199",
   },
   compliance: {
-    sacCode: "998813",
+    sacCode: "9997",
     invoicePrefix: "QP/2026-27/",
-    tdsRate: "1%",
-    cgstPercent: "2.5%",
-    sgstPercent: "2.5%",
-    igstPercent: "5%",
+    tdsRate: "0.1% (PAN) / 5% (No PAN)",
+    cgstPercent: "9%",
+    sgstPercent: "9%",
+    igstPercent: "18%",
   },
   safety: {
     highValueThreshold: "2000",

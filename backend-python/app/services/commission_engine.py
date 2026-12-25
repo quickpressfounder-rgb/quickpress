@@ -44,16 +44,19 @@ class CommissionEngine:
         overrides = comm_cfg.get("partnerOverrides") or {}
         custom_rate: Optional[float] = None
         custom_reason: Optional[str] = None
-        if partner_id:
-            pid_str = str(partner_id)
-            if pid_str in overrides:
-                entry = overrides[pid_str]
+        for pid_cand in (partner_id, str(partner_id).upper() if partner_id else None, str(partner_id).lower() if partner_id else None):
+            if pid_cand and pid_cand in overrides:
+                entry = overrides[pid_cand]
                 if isinstance(entry, dict):
-                    custom_rate = float(entry.get("rate", entry.get("commissionRate", standard_rate)))
+                    raw_val = float(entry.get("rate", entry.get("commissionRate", standard_rate)))
+                    custom_rate = (raw_val / 100.0) if raw_val > 1.0 else raw_val
                     custom_reason = entry.get("reason", "Admin Custom Override")
-                elif isinstance(entry, (int, float)):
-                    custom_rate = float(entry)
+                    break
+                if isinstance(entry, (int, float)):
+                    raw_val = float(entry)
+                    custom_rate = (raw_val / 100.0) if raw_val > 1.0 else raw_val
                     custom_reason = "Admin Custom Override"
+                    break
 
         if monthly_order_count >= gold_th:
             base_tier = "Gold"
@@ -123,6 +126,102 @@ class CommissionEngine:
             "benefits": benefits,
         }
 
+    async def resolve_partner_commission_rate(
+        self,
+        *,
+        partner_id: Optional[str] = None,
+        partner_doc: Optional[Dict[str, Any]] = None,
+        rules: Optional[Dict[str, Any]] = None,
+        explicit_rate: Optional[float] = None,
+        monthly_orders: Optional[int] = None,
+        partner_rating: Optional[float] = None,
+        partner_reviews_count: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Single shared resolver keeping Admin Partner Commission & Finance Engine overrides in 100% sync."""
+        if rules is None:
+            from app.services.unified_finance_service import unified_finance_service
+            rules = await unified_finance_service.get_active_rules()
+
+        comm_cfg = (rules or {}).get("commission", {}) or {}
+        overrides = comm_cfg.get("partnerOverrides") or {}
+
+        resolved_doc = partner_doc
+        if resolved_doc is None and partner_id:
+            resolved_doc = (
+                await database.find_one("partner_profiles", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]})
+                or await database.find_one("partners", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]})
+                or await database.find_one("admin_partners", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]})
+                or {}
+            )
+
+        candidate_ids: List[str] = []
+        for cid in (
+            partner_id,
+            (resolved_doc or {}).get("_id"),
+            (resolved_doc or {}).get("partnerId"),
+            (resolved_doc or {}).get("id"),
+        ):
+            s = str(cid or "").strip()
+            if s and s not in candidate_ids:
+                candidate_ids.append(s)
+
+        override_rate: Optional[float] = None
+        override_reason: Optional[str] = None
+        for cid in candidate_ids:
+            for key_cand in (cid, cid.upper(), cid.lower()):
+                if key_cand in overrides:
+                    entry = overrides[key_cand]
+                    if isinstance(entry, dict):
+                        raw = float(entry.get("rate", entry.get("commissionRate", 0.25)))
+                        override_rate = (raw / 100.0) if raw > 1.0 else raw
+                        override_reason = str(entry.get("reason") or "Admin Finance Rule Override")
+                    elif isinstance(entry, (int, float)):
+                        raw = float(entry)
+                        override_rate = (raw / 100.0) if raw > 1.0 else raw
+                        override_reason = "Admin Finance Rule Override"
+                    break
+            if override_rate is not None:
+                break
+
+        doc_rate: Optional[float] = None
+        if isinstance(resolved_doc, dict):
+            raw_doc_rate = resolved_doc.get("commissionRate")
+            if raw_doc_rate is None:
+                raw_doc_rate = resolved_doc.get("commissionPercent")
+            if raw_doc_rate is not None:
+                r_val = float(raw_doc_rate)
+                doc_rate = (r_val / 100.0) if r_val > 1.0 else r_val
+
+        exp_dec: Optional[float] = None
+        if explicit_rate is not None:
+            e_val = float(explicit_rate)
+            exp_dec = (e_val / 100.0) if e_val > 1.0 else e_val
+
+        eff_orders = int(monthly_orders) if monthly_orders is not None else (
+            await self.get_partner_monthly_order_count(partner_id) if partner_id else 0
+        )
+        eff_rating = float(partner_rating) if partner_rating is not None else float((resolved_doc or {}).get("rating") or 0.0)
+        eff_revs = int(partner_reviews_count) if partner_reviews_count is not None else int((resolved_doc or {}).get("reviewsCount") or 0)
+
+        tier_info = self.calculate_partner_tier(
+            eff_orders,
+            rules=rules,
+            partner_id=partner_id,
+            partner_rating=eff_rating,
+            partner_reviews_count=eff_revs,
+        )
+        custom_rate = override_rate if override_rate is not None else (doc_rate if doc_rate is not None else exp_dec)
+        if custom_rate is not None:
+            custom_rate = round(max(0.01, min(0.60, float(custom_rate))), 4)
+            tier_info = {
+                **tier_info,
+                "commissionRate": custom_rate,
+                "commissionRatePct": round(custom_rate * 100.0, 2),
+                "isCustomOverride": True,
+                "customReason": override_reason or "Partner Custom Rate",
+            }
+        return tier_info
+
     async def get_partner_monthly_order_count(self, partner_id: str) -> int:
         """Queries Supabase for total orders completed by this partner in current month."""
         try:
@@ -159,10 +258,10 @@ class CommissionEngine:
 
         monthly_orders = await self.get_partner_monthly_order_count(partner_id)
         p_rating, p_reviews_count = await self._fetch_partner_rating(partner_id)
-        tier_info = self.calculate_partner_tier(
-            monthly_orders,
-            rules=rules,
+        tier_info = await self.resolve_partner_commission_rate(
             partner_id=partner_id,
+            rules=rules,
+            monthly_orders=monthly_orders,
             partner_rating=p_rating,
             partner_reviews_count=p_reviews_count,
         )
@@ -236,109 +335,189 @@ class CommissionEngine:
         partner_name = str((order.get("partner") or {}).get("name") or order.get("partnerName") or "QuickPress Partner Store")
         
         from app.services.unified_finance_service import unified_finance_service
+        from app.services.marketplace_tax_service import (
+            compute_option_a_tax_and_settlement,
+            resolve_delivery_subsidy_owner,
+            resolve_own_fleet_delivery_payout,
+        )
         rules = await unified_finance_service.get_active_rules()
 
+        partner_prof_doc = (
+            await database.find_one("partner_profiles", {"$or": [{"_id": p_id}, {"partnerId": p_id}]})
+            or await database.find_one("partners", {"$or": [{"_id": p_id}, {"partnerId": p_id}]})
+            or await database.find_one("admin_partners", {"$or": [{"_id": p_id}, {"partnerId": p_id}]})
+            or {}
+        )
         monthly_orders = await self.get_partner_monthly_order_count(p_id)
         p_rating, p_reviews_count = await self._fetch_partner_rating(p_id)
-        tier_info = self.calculate_partner_tier(
-            monthly_orders,
-            rules=rules,
+        snap = order.get("financialSnapshot") or {}
+        explicit_snap_rate = float(snap["commissionRate"]) if snap.get("commissionRate") is not None else None
+        tier_info = await self.resolve_partner_commission_rate(
             partner_id=p_id,
+            partner_doc=partner_prof_doc,
+            rules=rules,
+            explicit_rate=explicit_snap_rate,
+            monthly_orders=monthly_orders,
             partner_rating=p_rating,
             partner_reviews_count=p_reviews_count,
         )
-        partner_comm_rate = tier_info["commissionRate"]
+        partner_comm_rate = float(tier_info["commissionRate"])
 
         # 2. Subtotals & Order Value
         items_subtotal = float(
-            (order.get("totals") or {}).get("itemsTotal")
+            snap.get("itemsSubtotal")
+            or (order.get("totals") or {}).get("itemsTotal")
             or order.get("subtotal")
             or (order.get("pricing") or {}).get("subtotal")
             or order.get("amount")
             or 149.0
         )
         grand_total = float(
-            (order.get("totals") or {}).get("grandTotal")
+            snap.get("grandTotal")
+            or (order.get("totals") or {}).get("grandTotal")
             or order.get("grand_total")
             or order.get("total")
             or (items_subtotal + 35.0)
         )
-        customer_discount = float((order.get("totals") or {}).get("discount") or order.get("discount") or 0.0)
+        customer_discount = float(
+            snap.get("discount")
+            or (order.get("totals") or {}).get("discount")
+            or order.get("discount")
+            or 0.0
+        )
 
         # 3. Partner Commission & Option A Tax Deductions using shared calculator
-        from app.services.marketplace_tax_service import resolve_partner_tax_profile
-
-        partner_prof_doc = (
-            await database.find_one("partner_profiles", {"$or": [{"_id": p_id}, {"partnerId": p_id}]})
-            or await database.find_one("partners", {"$or": [{"_id": p_id}, {"partnerId": p_id}]})
-            or {}
-        )
         enable_5l_exempt = bool((rules.get("gst") or {}).get("enableIndividual5LakhExemption", False))
-        p_tax = resolve_partner_tax_profile(
-            partner_prof_doc,
+        gst_cfg = rules.get("gst", {}) or {}
+        comm_gst_rate = float(gst_cfg.get("commissionGstRate", 0.18))
+        platform_gst_rate = float(gst_cfg.get("platformGstRate", 0.18))
+        delivery_gst_rate = float(gst_cfg.get("deliveryGstRate", platform_gst_rate))
+
+        is_own_fleet = bool(
+            order.get("deliveryFleetMode") == "partner_own_fleet"
+            or order.get("usesOwnRiders") is True
+            or partner_prof_doc.get("deliveryFleetMode") == "partner_own_fleet"
+            or partner_prof_doc.get("usesOwnRiders") is True
+        )
+        pricing = order.get("pricing") or {}
+        delivery_fee = float(
+            snap.get("deliveryFee")
+            if snap.get("deliveryFee") is not None
+            else (pricing.get("deliveryFee") or (order.get("totals") or {}).get("delivery") or 0.0)
+        )
+        handling_fee = float(
+            snap.get("platformFee")
+            if snap.get("platformFee") is not None
+            else ((order.get("totals") or {}).get("handling") or 15.0)
+        )
+        partner_express_bonus = float(order.get("partnerExpressBonus") or snap.get("partnerExpressBonus") or 0.0)
+        subsidy_owner = resolve_delivery_subsidy_owner(partner_prof_doc, commission_rate=partner_comm_rate)
+        raw_own_payout = float(
+            snap.get("partnerSelfDeliveryPayout")
+            if snap.get("partnerSelfDeliveryPayout") is not None
+            else (order.get("partnerSelfDeliveryPayout") or 0.0)
+        )
+        if is_own_fleet and snap.get("partnerSelfDeliveryPayout") is None and subsidy_owner == "platform":
+            try:
+                from app.services.distance_rate_engine import distance_rate_engine
+                d_km = float(snap.get("distanceKm") or order.get("distanceKm") or 2.5)
+                raw_own_payout = float(distance_rate_engine.calculate_round_trip_fare(distance_km=d_km).totalFare)
+            except Exception:
+                raw_own_payout = 40.0
+        own_fleet_payout = resolve_own_fleet_delivery_payout(
+            partner_self_delivery=is_own_fleet,
+            customer_delivery_fee=delivery_fee,
+            round_trip_fare=raw_own_payout,
+            delivery_subsidy_owner=subsidy_owner,
+            explicit_payout=raw_own_payout if raw_own_payout > 0.0 else None,
+        )
+
+        # 4. Captain (Rider) Payout (₹0.00 for Partner Own-Fleet orders!)
+        rider_info = order.get("rider") or {}
+        if is_own_fleet:
+            r_id = "own-fleet"
+            rider_name = str(order.get("ownFleetRiderName") or "Partner Store Fleet (Own Riders)")
+            r_rating = p_rating
+            captain_rating_tier = {"tier": "Partner Self-Delivery", "perTripBonus": 0.0, "commissionRateOverride": 0.0, "perksSummary": "Managed by Partner Store"}
+            pickup_leg_fare = 0.0
+            delivery_leg_fare = 0.0
+            rider_base_fare = 0.0
+            rider_tip = 0.0
+            captain_quality_bonus = 0.0
+            rider_comm_rate = 0.0
+            rider_commission_deduction = 0.0
+            rider_net_payout = 0.0
+        else:
+            r_id = rider_id or str(rider_info.get("id") or order.get("riderId") or order.get("rider_id") or "rider-1")
+            rider_name = str(rider_info.get("name") or order.get("riderName") or "QuickPress Captain")
+
+            rider_prof = (
+                await database.find_one(
+                    "rider_profiles",
+                    {"$or": [{"_id": r_id}, {"riderId": r_id}, {"userId": r_id}]},
+                )
+                or {}
+            )
+            r_rating = float(rider_prof.get("rating") or rider_info.get("rating") or 0.0)
+            r_rev_count = int(rider_prof.get("totalReviews") or rider_prof.get("ratingCount") or 0)
+            r_completed_trips = int(rider_prof.get("totalDeliveries") or rider_prof.get("lifetimeDeliveries") or r_rev_count)
+
+            from app.services.rating_metrics_engine import rating_metrics_engine
+            captain_rating_tier = rating_metrics_engine.compute_captain_tier(
+                r_rating,
+                reviews_count=r_rev_count,
+                completed_trips=r_completed_trips,
+            )
+
+            pickup_leg_fare = float(order.get("pickupLegPayout") or 35.0)
+            delivery_leg_fare = float(order.get("deliveryLegPayout") or 30.0)
+            rider_base_fare = round(pickup_leg_fare + delivery_leg_fare, 2)
+            rider_tip = float(order.get("tip") or order.get("tipAmount") or 0.0)
+            captain_quality_bonus = round(
+                float(order.get("qualityBonusCreditedAmount") or captain_rating_tier.get("perTripBonus") or 0.0),
+                2,
+            )
+
+            comm_cfg = rules.get("commission", {})
+            base_rider_comm = float(comm_cfg.get("riderCommissionRate", comm_cfg.get("captainCommissionRate", 0.0)))
+            rider_comm_rate = max(base_rider_comm, float(captain_rating_tier.get("commissionRateOverride") or 0.0))
+            rider_fixed_fee = float(comm_cfg.get("riderFixedFeePerTrip", 0.0))
+            rider_commission_deduction = round((rider_base_fare * rider_comm_rate) + rider_fixed_fee, 2)
+            rider_net_payout = max(0.0, round(rider_base_fare - rider_commission_deduction + rider_tip + captain_quality_bonus, 2))
+
+        opt_a = compute_option_a_tax_and_settlement(
+            items_subtotal=items_subtotal,
+            discount_amount=customer_discount,
+            customer_delivery_fee=delivery_fee,
+            customer_platform_fee=handling_fee,
+            commission_rate=partner_comm_rate,
+            partner_doc=partner_prof_doc,
+            partner_express_bonus=partner_express_bonus,
+            rider_payout=rider_net_payout,
+            partner_self_delivery=is_own_fleet,
+            own_fleet_delivery_payout=own_fleet_payout,
+            commission_gst_rate=comm_gst_rate,
+            service_gst_rate=platform_gst_rate,
+            delivery_gst_rate=delivery_gst_rate,
+            delivery_subsidy_owner=subsidy_owner,
             enable_individual_5l_exemption=enable_5l_exempt,
         )
-        platform_gst_rate = float(rules.get("gst", {}).get("commissionGstRate", rules.get("gst", {}).get("platformGstRate", 0.18)))
-        tds_rate_eff = float(p_tax["tdsRate"])
-        tcs_rate_eff = float(p_tax["tcsRate"])
+        p_tax = opt_a["partnerTaxProfile"]
+        tds_rate_eff = float(opt_a["tdsRate"])
+        tcs_rate_eff = float(opt_a["tcsRate"])
 
-        partner_commission = round(items_subtotal * partner_comm_rate, 2)
-        gst_on_platform_commission = round(partner_commission * platform_gst_rate, 2)
-        tds_deduction = round(items_subtotal * tds_rate_eff, 2)
-        tcs_deduction = round(items_subtotal * tcs_rate_eff, 2)
-        partner_net_earning = max(
-            0.0,
-            round(items_subtotal - partner_commission - gst_on_platform_commission - tds_deduction - tcs_deduction, 2),
-        )
-
-        # 4. Captain (Rider) Payout, Rating Tier Bonus & Commission Control
-        rider_info = order.get("rider") or {}
-        r_id = rider_id or str(rider_info.get("id") or order.get("riderId") or order.get("rider_id") or "rider-1")
-        rider_name = str(rider_info.get("name") or order.get("riderName") or "QuickPress Captain")
-
-        rider_prof = (
-            await database.find_one(
-                "rider_profiles",
-                {"$or": [{"_id": r_id}, {"riderId": r_id}, {"userId": r_id}]},
-            )
-            or {}
-        )
-        r_rating = float(rider_prof.get("rating") or rider_info.get("rating") or 0.0)
-        r_rev_count = int(rider_prof.get("totalReviews") or rider_prof.get("ratingCount") or 0)
-        r_completed_trips = int(rider_prof.get("totalDeliveries") or rider_prof.get("lifetimeDeliveries") or r_rev_count)
-
-        from app.services.rating_metrics_engine import rating_metrics_engine
-        captain_rating_tier = rating_metrics_engine.compute_captain_tier(
-            r_rating,
-            reviews_count=r_rev_count,
-            completed_trips=r_completed_trips,
-        )
-
-        pricing = order.get("pricing") or {}
-        delivery_fee = float(pricing.get("deliveryFee") or (order.get("totals") or {}).get("delivery") or 45.0)
-        pickup_leg_fare = float(order.get("pickupLegPayout") or 35.0)
-        delivery_leg_fare = float(order.get("deliveryLegPayout") or 30.0)
-        rider_base_fare = round(pickup_leg_fare + delivery_leg_fare, 2)
-        rider_tip = float(order.get("tip") or order.get("tipAmount") or 0.0)
-        captain_quality_bonus = round(
-            float(order.get("qualityBonusCreditedAmount") or captain_rating_tier.get("perTripBonus") or 0.0),
-            2,
-        )
-
-        comm_cfg = rules.get("commission", {})
-        base_rider_comm = float(comm_cfg.get("riderCommissionRate", comm_cfg.get("captainCommissionRate", 0.0)))
-        rider_comm_rate = max(base_rider_comm, float(captain_rating_tier.get("commissionRateOverride") or 0.0))
-        rider_fixed_fee = float(comm_cfg.get("riderFixedFeePerTrip", 0.0))
-        rider_commission_deduction = round((rider_base_fare * rider_comm_rate) + rider_fixed_fee, 2)
-        rider_net_payout = max(0.0, round(rider_base_fare - rider_commission_deduction + rider_tip + captain_quality_bonus, 2))
+        partner_commission = float(snap.get("commission") if snap.get("commission") is not None else opt_a["platformCommission"])
+        gst_on_platform_commission = float(snap.get("commissionGst") if snap.get("commissionGst") is not None else opt_a["commissionGst"])
+        tds_deduction = float(snap.get("tdsDeduction") if snap.get("tdsDeduction") is not None else opt_a["tdsDeduction"])
+        tcs_deduction = float(snap.get("tcsDeduction") if snap.get("tcsDeduction") is not None else opt_a["tcsDeduction"])
+        partner_net_earning = float(snap.get("partnerAmount") if snap.get("partnerAmount") is not None else opt_a["partnerNetShare"])
 
         # 5. Customer Fees & Option A Taxes
-        laundry_gst = float((order.get("totals") or {}).get("laundryGst") or round(items_subtotal * float(p_tax["itemGstRate"]), 2))
-        handling_fee = float((order.get("totals") or {}).get("handling") or 15.0)
-        service_gst = float((order.get("totals") or {}).get("serviceGst") or round((delivery_fee + handling_fee) * 0.18, 2))
+        laundry_gst = float(snap.get("laundryGst") if snap.get("laundryGst") is not None else ((order.get("totals") or {}).get("laundryGst") or opt_a["laundryGst"]))
+        service_gst = float(snap.get("serviceGst") if snap.get("serviceGst") is not None else ((order.get("totals") or {}).get("serviceGst") or opt_a["serviceGst"]))
 
         # 6. Platform Net Economics
-        platform_gross_revenue = round(partner_commission + handling_fee + max(0.0, delivery_fee - rider_base_fare), 2)
+        platform_gross_revenue = round(partner_commission + handling_fee + max(0.0, delivery_fee - rider_base_fare - own_fleet_payout), 2)
         platform_net_margin = round(platform_gross_revenue - (customer_discount * 0.5), 2)
 
         # 7. Customer Transparent Breakdown (Percentages)
@@ -376,6 +555,10 @@ class CommissionEngine:
                 "tcsRatePct": round(tcs_rate_eff * 100, 2),
                 "gstRegistrationType": p_tax["gstRegistrationType"],
                 "sacCode": "9997",
+                "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
+                "usesOwnRiders": is_own_fleet,
+                "partnerSelfDeliveryPayout": own_fleet_payout,
+                "deliverySubsidyOwner": subsidy_owner,
                 "netStoreEarning": partner_net_earning,
                 "settlementStatus": "SETTLED" if order.get("status") in ("delivered", "completed") else "PENDING_DELIVERY",
             },

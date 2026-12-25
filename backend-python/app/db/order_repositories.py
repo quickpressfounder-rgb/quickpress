@@ -655,55 +655,65 @@ class OrderRepository:
                 logger.debug(f"[Automation] Order creation log error: {auto_err}")
 
             try:
-                if mg_snapshot:
-                    from app.services.margin_guard_service import margin_guard_service
-                    await margin_guard_service.persist_order_margin_audit(
-                        document["_id"],
-                        code,
-                        mg_snapshot,
-                        user_id=user_id,
-                        partner_id=partner_id,
-                    )
-                await unified_finance_service.initialize_order_financials(
-                    order_id=document["_id"],
-                    customer_id=user_id,
-                    pricing_data={
-                        "itemsSubtotal": fin_calc["itemsSubtotal"],
-                        "taxableLaundry": fin_calc["taxableLaundrySubtotal"],
-                        "customerPayable": cust_payable,
-                        "actualDeliveryFee": fin_calc["deliveryFee"],
-                        "customerDeliveryFee": customer_del_fee,
-                        "deliverySubsidy": fin_calc["deliverySubsidy"],
-                        "platformFee": fin_calc["platformFee"],
-                        "handlingFee": fin_calc["handlingFee"],
-                        "expressFee": fin_calc.get("expressFee", 0.0),
-                        "partnerExpressBonus": fin_calc.get("partnerExpressBonus", 0.0),
-                        "riderExpressBonus": fin_calc.get("riderExpressBonus", 0.0),
-                        "deliveryFleetMode": fin_calc.get("deliveryFleetMode", "quickpress_fleet"),
-                        "usesOwnRiders": bool(fin_calc.get("usesOwnRiders", False)),
-                        "partnerSelfDeliveryPayout": float(fin_calc.get("partnerSelfDeliveryPayout") or 0.0),
-                        "partnerAmount": fin_calc.get("partnerAmount", 0.0),
-                        "riderAmount": fin_calc.get("riderAmount", 0.0),
-                        "settlement": fin_calc.get("settlement"),
-                        "totalGst": fin_calc["totalGst"],
-                        "cgst": fin_calc["cgst"],
-                        "sgst": fin_calc["sgst"],
-                        "igst": fin_calc["igst"],
-                    },
-                    partner_id=partner_id,
-                    rider_id=None,
-                    monthly_partner_orders=partner_monthly_orders_val,
-                    margin_guard_snapshot=mg_snapshot,
-                )
-
-                if is_wallet_payment or (mode in ("online", "card", "upi")):
-                    await unified_finance_service.record_payment(
+                existing_bg_fin = await database.find_one("order_financials", {"_id": document["_id"]})
+                if existing_bg_fin is None:
+                    await unified_finance_service.initialize_order_financials(
                         order_id=document["_id"],
-                        amount=cust_payable,
-                        payment_method="wallet" if is_wallet_payment else str(mode),
-                        payment_gateway="WALLET" if is_wallet_payment else "RAZORPAY",
-                        transaction_ref=f"pay-{code}",
+                        customer_id=user_id,
+                        pricing_data={
+                            "itemsSubtotal": fin_calc["itemsSubtotal"],
+                            "taxableLaundry": fin_calc["taxableLaundrySubtotal"],
+                            "customerPayable": cust_payable,
+                            "actualDeliveryFee": fin_calc["deliveryFee"],
+                            "customerDeliveryFee": customer_del_fee,
+                            "deliverySubsidy": fin_calc["deliverySubsidy"],
+                            "deliverySubsidySource": fin_calc.get("deliverySubsidySource"),
+                            "deliverySubsidyOwner": fin_calc.get("deliverySubsidyOwner", "partner"),
+                            "platformFee": fin_calc["platformFee"],
+                            "handlingFee": fin_calc["handlingFee"],
+                            "convenienceFee": fin_calc.get("convenienceFee", 0.0),
+                            "packagingFee": fin_calc.get("packagingFee", 0.0),
+                            "serviceCharge": fin_calc.get("serviceCharge", 0.0),
+                            "surgeFee": fin_calc.get("surgeFee", 0.0),
+                            "expressFee": fin_calc.get("expressFee", 0.0),
+                            "partnerExpressBonus": fin_calc.get("partnerExpressBonus", 0.0),
+                            "riderExpressBonus": fin_calc.get("riderExpressBonus", 0.0),
+                            "deliveryFleetMode": fin_calc.get("deliveryFleetMode", "quickpress_fleet"),
+                            "usesOwnRiders": bool(fc.get("usesOwnRiders", False) if "fc" in locals() else fin_calc.get("usesOwnRiders", False)),
+                            "partnerSelfDeliveryPayout": float(fin_calc.get("partnerSelfDeliveryPayout") or 0.0),
+                            "partnerAmount": fin_calc.get("partnerAmount", 0.0),
+                            "riderAmount": fin_calc.get("riderAmount", 0.0),
+                            "settlement": fin_calc.get("settlement"),
+                            "commission": fin_calc.get("commission", 0.0),
+                            "commissionRate": fin_calc.get("commissionRate", 0.25),
+                            "commissionGst": fin_calc.get("commissionGst", 0.0),
+                            "tdsAmount": fin_calc.get("tdsDeduction", 0.0),
+                            "tcsAmount": fin_calc.get("tcsDeduction", 0.0),
+                            "laundryGst": fin_calc.get("laundryGst", 0.0),
+                            "serviceGst": fin_calc.get("serviceGst", 0.0),
+                            "deliveryGst": fin_calc.get("deliveryGst", 0.0),
+                            "platformFeeGst": fin_calc.get("platformFeeGst", 0.0),
+                            "sacCode": fin_calc.get("sacCode", "9997"),
+                            "partnerGstRegistrationType": fin_calc.get("partnerGstRegistrationType", "unregistered"),
+                            "totalGst": fin_calc["totalGst"],
+                            "cgst": fin_calc["cgst"],
+                            "sgst": fin_calc["sgst"],
+                            "igst": fin_calc["igst"],
+                        },
+                        partner_id=partner_id,
+                        rider_id=None,
+                        monthly_partner_orders=partner_monthly_orders_val,
+                        margin_guard_snapshot=mg_snapshot,
                     )
+
+                    if is_wallet_payment or (mode in ("online", "card", "upi")):
+                        await unified_finance_service.record_payment(
+                            order_id=document["_id"],
+                            amount=cust_payable,
+                            payment_method="wallet" if is_wallet_payment else str(mode),
+                            payment_gateway="WALLET" if is_wallet_payment else "RAZORPAY",
+                            transaction_ref=f"pay-{code}",
+                        )
             except Exception as fin_err:
                 logger.error("Failed to initialize unified order financials for %s: %s", code, fin_err)
 
@@ -848,18 +858,61 @@ class OrderRepository:
             user_id=user.id,
         )
 
-        # Check live minimum order value rule from Unified Finance Engine
+        # Check live global + per-partner minimum order value rule (incl. ₹149 Steam Wave & ₹349/₹499 Collab MOV)
         from app.services.unified_finance_service import unified_finance_service
+        from app.services.marketplace_tax_service import (
+            is_dry_clean_or_express_order,
+            is_scheduled_steam_iron_wave,
+            resolve_partner_effective_mov,
+        )
         active_rules = await unified_finance_service.get_active_rules()
         min_order = float(active_rules.get("pricing", {}).get("minimumOrderValue", 0.0))
         if min_order > 0 and raw_subtotal < min_order:
             raise ValueError(f"Minimum order amount is ₹{int(min_order)}. Your current items total is ₹{raw_subtotal}. Please add more items to checkout.")
+
+        is_express_order_preflight = bool((payload.pickup and payload.pickup.express) or getattr(payload, "isExpress", False))
+        pickup_slot_str = str(getattr(payload.pickup, "slot", "") or "").lower()
 
         # Pre-flight validate EVERY target partner strictly BEFORE mutating cart or claiming payment
         validated_partners: List[Tuple[str, List[CartLineResponse], OrderPartnerParty, Optional[Dict[str, Any]]]] = []
         for g_pid in grouped_order:
             g_items = grouped_map[g_pid]
             partner_party, p_doc = await self._partner_with_doc(g_items, payload_partner_id=g_pid or None)
+
+            g_sub = sum(it.price * it.qty for it in g_items)
+            is_steam_wave = is_scheduled_steam_iron_wave(
+                g_items,
+                pickup_slot=pickup_slot_str,
+                is_express=is_express_order_preflight,
+            )
+            is_dc = is_dry_clean_or_express_order(g_items, is_express=is_express_order_preflight)
+            eff_partner_mov = resolve_partner_effective_mov(
+                p_doc,
+                global_mov=min_order,
+                is_dry_clean=is_dc,
+                is_express=is_express_order_preflight,
+                is_scheduled_steam_wave=is_steam_wave,
+            )
+            if eff_partner_mov > 0 and g_sub < eff_partner_mov:
+                raise ValueError(
+                    f"Minimum order for {partner_party.name} is ₹{int(round(eff_partner_mov))}. Your basket subtotal is ₹{int(round(g_sub))}."
+                )
+
+            if isinstance(p_doc, dict) and p_doc.get("tumbleDryerVerified") is False:
+                import re
+                re_4h = re.compile(r"\b(?:4\s*-?\s*h(?:our|r)?s?|express\s*4h)\b", re.IGNORECASE)
+                asks_4h = bool(
+                    re_4h.search(pickup_slot_str)
+                    or any(
+                        re_4h.search(str(getattr(it, "processingTime", "") or ""))
+                        for it in g_items
+                    )
+                )
+                if asks_4h:
+                    raise ValueError(
+                        f"4-Hour Express Wash is not available at {partner_party.name} until commercial tumble dryers are verified."
+                    )
+
             validated_partners.append((g_pid, g_items, partner_party, p_doc))
 
         # Sync confirmed checkout items into server cart only after all pre-flight checks succeed
@@ -953,14 +1006,18 @@ class OrderRepository:
             partner_monthly_orders_val = 0
             try:
                 from app.services.commission_engine import commission_engine
-                if isinstance(p_doc, dict):
-                    if p_doc.get("commissionRate") is not None:
-                        partner_comm_override = float(p_doc["commissionRate"])
-                    elif p_doc.get("commissionPercent") is not None:
-                        partner_comm_override = float(p_doc["commissionPercent"])
-                    if p_doc.get("rating") is not None:
-                        partner_rating_val = float(p_doc["rating"])
+                if isinstance(p_doc, dict) and p_doc.get("rating") is not None:
+                    partner_rating_val = float(p_doc["rating"])
                 partner_monthly_orders_val = await commission_engine.get_partner_monthly_order_count(partner.id)
+                resolved_comm_info = await commission_engine.resolve_partner_commission_rate(
+                    partner_id=partner.id,
+                    partner_doc=p_doc,
+                    rules=active_rules,
+                    monthly_orders=partner_monthly_orders_val,
+                    partner_rating=partner_rating_val,
+                )
+                if resolved_comm_info.get("isCustomOverride"):
+                    partner_comm_override = float(resolved_comm_info["commissionRate"])
             except Exception:
                 pass
 
@@ -1168,12 +1225,16 @@ class OrderRepository:
                 "taxableLaundrySubtotal": fin_calc.get("taxableLaundrySubtotal", fin_calc.get("taxableLaundry", 0.0)),
                 "laundryGst": fin_calc.get("laundryGst", 0.0),
                 "serviceGst": fin_calc.get("serviceGst", 0.0),
+                "deliveryGst": fin_calc.get("deliveryGst", 0.0),
+                "platformFeeGst": fin_calc.get("platformFeeGst", 0.0),
+                "surgeFee": fin_calc.get("surgeFee", 0.0),
                 "totalGst": fin_calc.get("totalGst", 0.0),
                 "tax": fin_calc.get("tax", fin_calc.get("totalGst", 0.0)),
                 "deliveryFee": customer_del_fee,
                 "actualDeliveryFee": fin_calc.get("actualDeliveryFee", fin_calc.get("deliveryFee", 0.0)),
                 "deliverySubsidy": fin_calc.get("deliverySubsidy", 0.0),
                 "deliverySubsidySource": fin_calc.get("deliverySubsidySource"),
+                "deliverySubsidyOwner": fin_calc.get("deliverySubsidyOwner", "partner"),
                 "handlingFee": fin_calc.get("handlingFee", 0.0),
                 "platformFee": fin_calc.get("platformFee", 0.0),
                 "convenienceFee": fin_calc.get("convenienceFee", 0.0),
@@ -1369,6 +1430,81 @@ class OrderRepository:
 
         for idx, g in enumerate(prepared):
             doc = documents[idx]
+            if g.get("mg_snapshot"):
+                try:
+                    from app.services.margin_guard_service import margin_guard_service
+                    await margin_guard_service.persist_order_margin_audit(
+                        doc["_id"],
+                        g["code"],
+                        g["mg_snapshot"],
+                        user_id=user.id,
+                        partner_id=g["partner"].id,
+                    )
+                except Exception as mg_err:
+                    logger.warning("Immediate margin audit persist failed for %s: %s", g["code"], mg_err)
+            try:
+                from app.services.unified_finance_service import unified_finance_service
+                fc = g["fin_calc"]
+                existing_fin = await database.find_one("order_financials", {"_id": doc["_id"]})
+                if existing_fin is None:
+                    await unified_finance_service.initialize_order_financials(
+                        order_id=doc["_id"],
+                        customer_id=user.id,
+                        pricing_data={
+                            "itemsSubtotal": fc["itemsSubtotal"],
+                            "taxableLaundry": fc["taxableLaundrySubtotal"],
+                            "customerPayable": g["cust_payable"],
+                            "actualDeliveryFee": fc["deliveryFee"],
+                            "customerDeliveryFee": g["customer_del_fee"],
+                            "deliverySubsidy": fc["deliverySubsidy"],
+                            "deliverySubsidySource": fc.get("deliverySubsidySource"),
+                            "deliverySubsidyOwner": fc.get("deliverySubsidyOwner", "partner"),
+                            "platformFee": fc["platformFee"],
+                            "handlingFee": fc["handlingFee"],
+                            "convenienceFee": fc.get("convenienceFee", 0.0),
+                            "packagingFee": fc.get("packagingFee", 0.0),
+                            "serviceCharge": fc.get("serviceCharge", 0.0),
+                            "surgeFee": fc.get("surgeFee", 0.0),
+                            "expressFee": fc.get("expressFee", 0.0),
+                            "partnerExpressBonus": fc.get("partnerExpressBonus", 0.0),
+                            "riderExpressBonus": fc.get("riderExpressBonus", 0.0),
+                            "deliveryFleetMode": fc.get("deliveryFleetMode", "quickpress_fleet"),
+                            "usesOwnRiders": bool(fc.get("usesOwnRiders", False)),
+                            "partnerSelfDeliveryPayout": float(fc.get("partnerSelfDeliveryPayout") or 0.0),
+                            "partnerAmount": fc.get("partnerAmount", 0.0),
+                            "riderAmount": fc.get("riderAmount", 0.0),
+                            "settlement": fc.get("settlement"),
+                            "commission": fc.get("commission", 0.0),
+                            "commissionRate": fc.get("commissionRate", 0.25),
+                            "commissionGst": fc.get("commissionGst", 0.0),
+                            "tdsAmount": fc.get("tdsDeduction", 0.0),
+                            "tcsAmount": fc.get("tcsDeduction", 0.0),
+                            "laundryGst": fc.get("laundryGst", 0.0),
+                            "serviceGst": fc.get("serviceGst", 0.0),
+                            "deliveryGst": fc.get("deliveryGst", 0.0),
+                            "platformFeeGst": fc.get("platformFeeGst", 0.0),
+                            "sacCode": fc.get("sacCode", "9997"),
+                            "partnerGstRegistrationType": fc.get("partnerGstRegistrationType", "unregistered"),
+                            "totalGst": fc["totalGst"],
+                            "cgst": fc["cgst"],
+                            "sgst": fc["sgst"],
+                            "igst": fc["igst"],
+                        },
+                        partner_id=g["partner"].id,
+                        rider_id=None,
+                        monthly_partner_orders=g["partner_monthly_orders_val"],
+                        margin_guard_snapshot=g["mg_snapshot"],
+                    )
+                    if is_wallet_payment or (mode in ("online", "card", "upi")):
+                        await unified_finance_service.record_payment(
+                            order_id=doc["_id"],
+                            amount=g["cust_payable"],
+                            payment_method="wallet" if is_wallet_payment else str(mode),
+                            payment_gateway="WALLET" if is_wallet_payment else "RAZORPAY",
+                            transaction_ref=f"pay-{g['code']}",
+                        )
+            except Exception as fin_sync_err:
+                logger.warning("Synchronous order financials init warning for %s: %s", g["code"], fin_sync_err)
             self._enqueue_order_background_tasks(
                 document=doc,
                 code=g["code"],

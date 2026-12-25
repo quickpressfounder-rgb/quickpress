@@ -436,7 +436,8 @@ export function CheckoutPage() {
     typeof serverCharges?.gstRate === "number"
       ? serverCharges.gstRate
       : (financeRules?.gst?.laundryGstRate ?? 0.0);
-  const platformGstRate = financeRules?.gst?.platformGstRate ?? 0.18;
+  const platformGstRate = Number(serverCharges?.serviceGstRate ?? financeRules?.gst?.platformGstRate ?? 0.18);
+  const deliveryGstRate = Number(serverCharges?.deliveryGstRate ?? financeRules?.gst?.deliveryGstRate ?? platformGstRate);
 
   const laundryGst = (() => {
     if (partnerCount <= 1 || itemsSubtotal <= 0) {
@@ -460,7 +461,10 @@ export function CheckoutPage() {
     return totalLaundryGst;
   })();
 
-  const serviceGst = Math.round((deliveryFee + handlingFee + packagingFee + platformFee + currentExpressFee + surgeFee) * platformGstRate);
+  const serviceGst = Math.round(
+    (deliveryFee * deliveryGstRate) +
+      ((handlingFee + packagingFee + platformFee + currentExpressFee + surgeFee) * platformGstRate)
+  );
   const gst = laundryGst + serviceGst;
 
   const grandTotal = Math.round(
@@ -478,7 +482,10 @@ export function CheckoutPage() {
     ? selectedPickup
     : addresses.find((a) => a.id === deliveryAddressId) || addresses[0];
 
-  const minOrderVal = financeRules?.pricing?.minimumOrderValue ?? 0;
+  const minOrderVal = Math.max(
+    Number(financeRules?.pricing?.minimumOrderValue ?? 0),
+    Number(serverCharges?.minimumOrderValue ?? serverCharges?.partnerMinimumOrderValue ?? 0),
+  );
   const minOrderShortfall =
     minOrderVal > 0 && itemsSubtotal < minOrderVal
       ? Math.max(1, Math.ceil(minOrderVal - itemsSubtotal))

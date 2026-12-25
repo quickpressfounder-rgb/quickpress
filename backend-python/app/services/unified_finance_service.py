@@ -185,10 +185,11 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         "enabled": True,
         "pricingMode": "exclusive",   # exclusive (tax added on top) | inclusive (tax in price)
         "sacCode": "9997",            # Indian Laundry SAC 9997 (999712 Wash / 999713 Dry Clean)
-        "laundryGstRate": 0.0,        # Default 0% for Unregistered/Composition small local shops
+        "laundryGstRate": 0.0,        # Default 0% for Unregistered <₹20L (Notif. 65/2017-CT)
+        "unregisteredLaundryGstRate": 0.0, # Explicit Unregistered GST rate (0%)
         "registeredLaundryGstRate": 0.18,  # 18% GST when Partner gstRegistrationType == 'regular'
         "platformGstRate": 0.18,      # 18% GST on Platform Fee
-        "deliveryGstRate": 0.18,      # 18% GST on Delivery Services
+        "deliveryGstRate": 0.18,      # 5% (Sec 9(5) gig riders) or 18% GST on Delivery Services
         "commissionGstRate": 0.18,    # 18% GST billed on Partner Platform Commission
         "commissionGstExclusive": True,
         "cgstRate": 0.09,             # 9.0% CGST (Regular supply intra-state)
@@ -197,6 +198,8 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         "defaultState": "Uttar Pradesh",
         "quickpressGstin": "09AAECQ1234F1Z5",
         "tcsRate": 0.005,             # 0.5% Section 52 GST TCS (Regular GSTIN partners only)
+        "registeredTcsRate": 0.005,   # Explicit Regular GSTIN TCS rate (0.5% Sec 52)
+        "unregisteredTcsRate": 0.0,   # Explicit Unregistered TCS rate (0%)
         "tdsRate": 0.001,             # 0.1% Section 194-O Income Tax TDS (valid PAN)
         "tdsNoPanRate": 0.05,         # 5.0% Section 206AA fallback when PAN missing
         "enableIndividual5LakhExemption": False,  # CA toggle: when True, Individual/HUF w/ PAN gets 0% TDS up to ₹5L FY GMV
@@ -422,7 +425,42 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         "tdsRate": 0.001,
         "tdsNoPanRate": 0.05,
         "commissionGstRate": 0.18,
-        "adjustmentRules": "Late pickup penalties and damage claims are automatically deducted from the weekly cycle payout.",
+        "adjustmentRules": "Late pickup penalties, damage claims, and Own-Fleet COD cash collected are automatically reconciled in the weekly cycle payout.",
+        "registered": {
+            "cycle": "WEEKLY",
+            "payoutDay": "WEDNESDAY",
+            "holdDays": 0,
+            "minPayout": 100.0,
+            "defaultCommissionPercent": 25.0,
+            "passThroughItemGst": True,
+            "itemGstRate": 0.18,
+            "tcsRate": 0.005,
+            "tdsRate": 0.001,
+            "tdsNoPanRate": 0.05,
+            "commissionGstRate": 0.18,
+            "commissionGstItcEligible": True,
+            "deductCodInSettlement": True,
+            "ruleSummary": "Regular GSTIN: +18% item GST pass-through, -0.5% Sec 52 TCS, -0.1%/5% Sec 194-O TDS, -18% Commission GST (B2B ITC)",
+        },
+        "unregistered": {
+            "cycle": "WEEKLY",
+            "payoutDay": "WEDNESDAY",
+            "holdDays": 0,
+            "minPayout": 100.0,
+            "defaultCommissionPercent": 25.0,
+            "passThroughItemGst": False,
+            "itemGstRate": 0.0,
+            "tcsRate": 0.0,
+            "tdsRate": 0.001,
+            "tdsNoPanRate": 0.05,
+            "enable5LakhExemption": False,
+            "commissionGstRate": 0.18,
+            "commissionGstItcEligible": False,
+            "fyAlertThreshold": 1500000.0,
+            "fyBlockLimit": 2000000.0,
+            "deductCodInSettlement": True,
+            "ruleSummary": "Unregistered <₹20L (Notif. 65/2017-CT): 0% item GST, 0% TCS, -0.1%/0%/5% Sec 194-O TDS, -18% Commission GST (No ITC)",
+        },
     },
 
     # 12. DELIVERY KIT PRICING & INSTALLMENT POLICY
@@ -555,13 +593,27 @@ class UnifiedFinanceService:
         except Exception as e:
             logger.warning("Failed to write financial_audit_logs: %s", e)
 
-        # Merge and persist
+        # Merge and persist (preserving nested dict keys like partnerSettlement.registered / unregistered)
         merged = {**current_rules}
         for k, v in new_rules.items():
             if isinstance(v, dict) and k in merged:
-                merged[k] = {**merged[k], **v}
+                sub_merged = {**merged[k], **v}
+                for sub_k, sub_v in v.items():
+                    if isinstance(sub_v, dict) and isinstance(merged[k].get(sub_k), dict):
+                        sub_merged[sub_k] = {**merged[k][sub_k], **sub_v}
+                merged[k] = sub_merged
             else:
                 merged[k] = v
+
+        # Keep gst.laundryGstRate & gst.unregisteredLaundryGstRate + partnerSettlement.registered/unregistered synced
+        raw_gst_in = new_rules.get("gst") if isinstance(new_rules.get("gst"), dict) else {}
+        if isinstance(merged.get("gst"), dict):
+            if "laundryGstRate" in raw_gst_in and "unregisteredLaundryGstRate" not in raw_gst_in:
+                merged["gst"]["unregisteredLaundryGstRate"] = float(raw_gst_in["laundryGstRate"])
+            elif "unregisteredLaundryGstRate" in raw_gst_in and "laundryGstRate" not in raw_gst_in:
+                merged["gst"]["laundryGstRate"] = float(raw_gst_in["unregisteredLaundryGstRate"])
+            if "tcsRate" in raw_gst_in and "registeredTcsRate" not in raw_gst_in:
+                merged["gst"]["registeredTcsRate"] = float(raw_gst_in["tcsRate"])
 
         # Mirror pricing.handlingFee / fees.handlingFee updates cleanly while keeping 0.0 default disabled
         explicit_fees_toggle = isinstance(new_rules.get("fees"), dict) and "handlingFeeEnabled" in new_rules["fees"]
@@ -612,7 +664,7 @@ class UnifiedFinanceService:
                 "handlingFee": float(p.get("handlingFee", 15.0)),
                 "platformFee": float(p.get("platformFee", 10.0)),
                 "minimumOrderValue": float(p.get("minimumOrderValue", 99.0)),
-                "laundryGstRate": float(g.get("laundryGstRate", 0.05)),
+                "laundryGstRate": float(g.get("unregisteredLaundryGstRate", g.get("laundryGstRate", 0.0))),
                 "serviceGstRate": float(g.get("platformGstRate", 0.18)),
                 "standardCommissionRate": float(c.get("standardRate") if c.get("standardRate") is not None else (float(c.get("platformCommissionPercent") or 25.0) / 100.0)),
                 "silverCommissionRate": float(c.get("silverRate", 0.22)),
@@ -632,6 +684,59 @@ class UnifiedFinanceService:
             _FINANCE_OVERVIEW_CACHE.clear()
         except Exception:
             pass
+        try:
+            from app.core.redis_cache import hybrid_cache
+            await hybrid_cache.delete("finance:payouts:overview")
+        except Exception:
+            pass
+
+        # 1c. Two-way Sync: financial_rules.commission.partnerOverrides -> partner_profiles/admin_partners/partners/catalog_partners
+        try:
+            raw_overrides = (merged.get("commission") or {}).get("partnerOverrides") or {}
+            if isinstance(raw_overrides, dict):
+                normalized_overrides: Dict[str, Any] = {}
+                for raw_pid, raw_entry in raw_overrides.items():
+                    pid_key = str(raw_pid or "").strip()
+                    if not pid_key:
+                        continue
+                    if isinstance(raw_entry, dict):
+                        rv = float(raw_entry.get("rate", raw_entry.get("commissionRate", 0.25)))
+                        dec_r = round((rv / 100.0) if rv > 1.0 else rv, 4)
+                        normalized_overrides[pid_key] = {**raw_entry, "rate": dec_r}
+                    elif isinstance(raw_entry, (int, float)):
+                        rv = float(raw_entry)
+                        dec_r = round((rv / 100.0) if rv > 1.0 else rv, 4)
+                        normalized_overrides[pid_key] = {"rate": dec_r, "reason": "Finance Engine Override", "setAt": now_iso}
+                    else:
+                        continue
+
+                    pct_val = round(dec_r * 100.0, 2)
+                    p_patch = {
+                        "commissionRate": dec_r,
+                        "commissionPercent": pct_val,
+                        "customCommissionReason": normalized_overrides[pid_key].get("reason"),
+                        "updatedAt": now_iso,
+                    }
+                    q_pid = {"$or": [{"_id": pid_key}, {"partnerId": pid_key}, {"id": pid_key}]}
+                    for col_name in ("partner_profiles", "partners", "admin_partners", "catalog_partners"):
+                        try:
+                            await database.collection(col_name).update_many(q_pid, {"$set": p_patch})
+                        except Exception:
+                            pass
+                    if invalidate_partner_finance_cache:
+                        invalidate_partner_finance_cache(pid_key)
+
+                if normalized_overrides != raw_overrides:
+                    merged.setdefault("commission", {})["partnerOverrides"] = normalized_overrides
+                    await database.update_one(
+                        "financial_rules",
+                        {"_id": "active_rules"},
+                        {"$set": {"rules": merged}},
+                        upsert=True,
+                    )
+                    self._rules_cache = merged
+        except Exception as sync_err:
+            logger.warning("Failed to 2-way sync partnerOverrides in update_rules: %s", sync_err)
 
         # 1b. Live sync Single-Rider Round-Trip rates to DistanceRateEngine
         try:
@@ -672,8 +777,8 @@ class UnifiedFinanceService:
                         "default_handling_fee": float(p.get("handlingFee", 15.0)),
                         "minimumOrderValue": float(p.get("minimumOrderValue", 99.0)),
                         "freeDeliveryAbove": float(d.get("freeDeliveryThreshold", 499.0)),
-                        "gstPercent": round(float(g.get("laundryGstRate", 0.05)) * 100, 2),
-                        "tax_percentage": round(float(g.get("laundryGstRate", 0.05)) * 100, 2),
+                        "gstPercent": round(float(g.get("unregisteredLaundryGstRate", g.get("laundryGstRate", 0.0))) * 100, 2),
+                        "tax_percentage": round(float(g.get("unregisteredLaundryGstRate", g.get("laundryGstRate", 0.0))) * 100, 2),
                     }
                 },
                 upsert=True,
@@ -685,7 +790,7 @@ class UnifiedFinanceService:
                         "platformFee": float(p.get("platformFee", 10.0)),
                         "delivery": float(d.get("baseFee", 30.0)),
                         "handling": float(p.get("handlingFee", 15.0)),
-                        "gstRate": float(g.get("laundryGstRate", 0.05)),
+                        "gstRate": float(g.get("unregisteredLaundryGstRate", g.get("laundryGstRate", 0.0))),
                         "freeDeliveryAbove": float(d.get("freeDeliveryThreshold", 499.0)),
                     }
                 },
@@ -733,8 +838,11 @@ class UnifiedFinanceService:
         from app.services.marketplace_tax_service import (
             SAC_LAUNDRY_PRIMARY,
             compute_option_a_tax_and_settlement,
+            resolve_delivery_subsidy_owner,
+            resolve_own_fleet_delivery_payout,
             resolve_partner_tax_profile,
         )
+        from app.services.commission_engine import commission_engine
 
         rules = await self.get_active_rules()
         pricing_cfg = rules.get("pricing", {})
@@ -849,15 +957,16 @@ class UnifiedFinanceService:
 
         # Estimate Platform Gross Inflow from Order (Commission + Platform Fee + Handling Fee)
         comm_cfg = rules.get("commission", {})
-        partner_payout_pct = comm_cfg.get("partnerPayoutPercent")
-        if partner_payout_pct is not None:
-            est_comm_rate = max(0.0, (100.0 - float(partner_payout_pct)) / 100.0)
-        else:
-            comm_val = comm_cfg.get("platformCommissionPercent") or comm_cfg.get("standardRate") or 25.0
-            est_comm_rate = float(comm_val) / 100.0 if float(comm_val) > 1.0 else float(comm_val)
-        if partner_commission_rate is not None:
-            r_override = float(partner_commission_rate)
-            est_comm_rate = (r_override / 100.0) if r_override > 1.0 else r_override
+        resolved_tier_info = await commission_engine.resolve_partner_commission_rate(
+            partner_id=partner_id,
+            partner_doc=resolved_partner_doc,
+            rules=rules,
+            explicit_rate=partner_commission_rate,
+            monthly_orders=partner_monthly_orders,
+            partner_rating=partner_rating,
+        )
+        est_comm_rate = float(resolved_tier_info["commissionRate"])
+        subsidy_owner = resolve_delivery_subsidy_owner(resolved_partner_doc, commission_rate=est_comm_rate)
         est_platform_commission = round(gross_service_value * est_comm_rate, 2)
         est_platform_inflow = round(est_platform_commission + platform_fee + handling_fee, 2)
 
@@ -949,7 +1058,7 @@ class UnifiedFinanceService:
             discount_amount=total_discount,
             payment_mode=payment_mode,
             pg_fee_rate=pg_rate_cfg,
-            partner_commission_rate=partner_commission_rate,
+            partner_commission_rate=est_comm_rate if resolved_tier_info.get("isCustomOverride") else partner_commission_rate,
             partner_monthly_orders=partner_monthly_orders,
             partner_rating=partner_rating,
             base_commission_rate=est_comm_rate,
@@ -972,7 +1081,9 @@ class UnifiedFinanceService:
             rider_express_bonus=rider_express_bonus,
             city=customer_city,
             laundry_gst=prelim_laundry_gst,
-            service_gst_rate=delivery_gst_rate,
+            service_gst_rate=platform_gst_rate,
+            delivery_gst_rate=delivery_gst_rate,
+            delivery_subsidy_owner=subsidy_owner,
             gst_enabled=gst_enabled,
             gst_inclusive=(pricing_mode == "inclusive"),
             floor_inr=floor_inr,
@@ -989,17 +1100,7 @@ class UnifiedFinanceService:
 
         # E & F. Option A Single-Source Tax, GST Breakdown, TDS/TCS & Partner Settlement
         comm_cfg = rules.get("commission", {})
-        if partner_commission_rate is not None or partner_monthly_orders > 0 or partner_rating is not None:
-            comm_rate = float(mg_eval["effectiveCommissionRate"])
-        else:
-            partner_payout_pct = comm_cfg.get("partnerPayoutPercent")
-            if partner_payout_pct is not None:
-                comm_rate = max(0.0, (100.0 - float(partner_payout_pct)) / 100.0)
-            else:
-                comm_val = comm_cfg.get("platformCommissionPercent") or comm_cfg.get("standardRate") or 25.0
-                comm_rate = float(comm_val)
-                if comm_rate > 1.0:
-                    comm_rate = comm_rate / 100.0
+        comm_rate = float(mg_eval.get("effectiveCommissionRate") or est_comm_rate)
 
         rider_cfg = rules.get("riderPayout", {})
         rider_net_earnings = round(float(mg_eval.get("est2RideCost") or 0.0), 2)
@@ -1017,7 +1118,12 @@ class UnifiedFinanceService:
             or effective_partner_tax_doc.get("usesOwnRiders") is True
         )
         delivery_fleet_mode = "partner_own_fleet" if is_own_fleet else "quickpress_fleet"
-        own_fleet_delivery_payout = round(float(rider_net_earnings or 0.0), 2) if is_own_fleet else 0.0
+        own_fleet_delivery_payout = resolve_own_fleet_delivery_payout(
+            partner_self_delivery=is_own_fleet,
+            customer_delivery_fee=customer_delivery_fee,
+            round_trip_fare=float(rider_net_earnings or 0.0),
+            delivery_subsidy_owner=subsidy_owner,
+        )
         effective_rider_net_earnings = 0.0 if is_own_fleet else round(float(rider_net_earnings or 0.0), 2)
 
         option_a = compute_option_a_tax_and_settlement(
@@ -1039,7 +1145,9 @@ class UnifiedFinanceService:
             gst_enabled=gst_enabled,
             gst_inclusive=(pricing_mode == "inclusive"),
             commission_gst_rate=comm_gst_rate,
-            service_gst_rate=delivery_gst_rate,
+            service_gst_rate=platform_gst_rate,
+            delivery_gst_rate=delivery_gst_rate,
+            delivery_subsidy_owner=subsidy_owner,
             commission_gst_exclusive=comm_gst_exclusive,
             item_gst_rate_override=item_rate_override,
             fy_cumulative_gmv=fy_cum_gmv,
@@ -1111,6 +1219,11 @@ class UnifiedFinanceService:
             "itemGstRate": option_a["itemGstRate"],
             "laundryGst": laundry_gst,
             "serviceGst": service_gst,
+            "deliveryGst": option_a["deliveryGst"],
+            "deliveryGstRate": option_a["deliveryGstRate"],
+            "platformFeeGst": option_a["platformFeeGst"],
+            "platformFeeGstRate": option_a["platformFeeGstRate"],
+            "deliverySubsidyOwner": option_a["deliverySubsidyOwner"],
             "laundryCgst": option_a["laundryCgst"],
             "laundrySgst": option_a["laundrySgst"],
             "laundryIgst": option_a["laundryIgst"],
@@ -1131,6 +1244,7 @@ class UnifiedFinanceService:
             "deliveryFleetMode": delivery_fleet_mode,
             "usesOwnRiders": is_own_fleet,
             "partnerSelfDeliveryPayout": own_fleet_delivery_payout,
+            "deliverySubsidyOwner": option_a["deliverySubsidyOwner"],
             "settlement": {
                 "platformCommission": platform_commission,
                 "commissionRate": comm_rate,
@@ -1139,6 +1253,7 @@ class UnifiedFinanceService:
                 "partnerNetShare": partner_net_share,
                 "partnerAmount": partner_net_share,
                 "partnerSelfDeliveryPayout": own_fleet_delivery_payout,
+                "deliverySubsidyOwner": option_a["deliverySubsidyOwner"],
                 "riderNetEarnings": effective_rider_net_earnings,
                 "riderAmount": effective_rider_net_earnings,
                 "deliveryFleetMode": delivery_fleet_mode,
@@ -1229,21 +1344,20 @@ class UnifiedFinanceService:
         comm_cfg = rules.get("commission", {})
         gst_cfg = rules.get("gst", {})
 
-        # Determine Partner Commission Tier
-        gold_th = int(comm_cfg.get("goldThreshold", 300))
-        silver_th = int(comm_cfg.get("silverThreshold", 100))
-        if monthly_partner_orders >= gold_th:
-            comm_rate = float(comm_cfg.get("goldRate", 0.20))
-            partner_tier = "Gold"
-        elif monthly_partner_orders >= silver_th:
-            comm_rate = float(comm_cfg.get("silverRate", 0.22))
-            partner_tier = "Silver"
-        else:
-            comm_rate = float(comm_cfg.get("standardRate", 0.25))
-            partner_tier = "Standard"
-
-        # Calculate initial estimated commission & Option A tax/settlement earnings
+        # Determine Partner Commission Rate using unified 2-way resolver (respects volume tier + custom overrides)
+        from app.services.commission_engine import commission_engine
         stl_data = pricing_data.get("settlement") or {}
+        resolved_fin_tier = await commission_engine.resolve_partner_commission_rate(
+            partner_id=partner_id,
+            rules=rules,
+            monthly_orders=monthly_partner_orders,
+        )
+        if not resolved_fin_tier.get("isCustomOverride") and monthly_partner_orders == 0:
+            fallback_rate = stl_data.get("commissionRate") if stl_data.get("commissionRate") is not None else pricing_data.get("commissionRate")
+            if fallback_rate is not None:
+                resolved_fin_tier = {**resolved_fin_tier, "commissionRate": float(fallback_rate)}
+        comm_rate = float(resolved_fin_tier["commissionRate"])
+        partner_tier = str(resolved_fin_tier.get("tier") or "Standard")
         taxable_laundry = float(pricing_data.get("taxableLaundry", 0.0))
         qp_commission = float(stl_data.get("platformCommission") or pricing_data.get("commission") or round(taxable_laundry * comm_rate, 2))
         commission_gst = float(stl_data.get("commissionGst") or pricing_data.get("commissionGst") or round(qp_commission * float(gst_cfg.get("commissionGstRate", 0.18)), 2))
@@ -1300,6 +1414,12 @@ class UnifiedFinanceService:
             "deliveryFleetMode": delivery_fleet_mode_fin,
             "usesOwnRiders": is_own_fleet_fin,
             "partnerSelfDeliveryPayout": own_fleet_payout_fin,
+            "deliverySubsidyOwner": str(stl_data.get("deliverySubsidyOwner") or pricing_data.get("deliverySubsidyOwner") or "partner"),
+            "convenienceFee": float(pricing_data.get("convenienceFee", 0.0)),
+            "packagingFee": float(pricing_data.get("packagingFee", 0.0)),
+            "serviceCharge": float(pricing_data.get("serviceCharge", 0.0)),
+            "deliveryGst": float(pricing_data.get("deliveryGst", 0.0)),
+            "platformFeeGst": float(pricing_data.get("platformFeeGst", 0.0)),
             "partnerTier": partner_tier,
             "commissionRate": comm_rate,
             "sacCode": str(pricing_data.get("sacCode") or "9997"),
@@ -1457,26 +1577,40 @@ class UnifiedFinanceService:
             tds_val = round(float(fin.get("tdsAmount", 0.0)), 2) if fin else 0.0
             tcs_val = round(float(fin.get("tcsAmount", 0.0)), 2) if fin else 0.0
             del_fee = round(float(fin.get("customerDeliveryFee", 0.0)), 2) if fin else 0.0
-            hnd_fee = round(float(fin.get("handlingFee", 0.0)) + float(fin.get("platformFee", 0.0)), 2) if fin else 0.0
-            has_option_a_tax_split = bool(
-                fin
-                and (
-                    "serviceGst" in fin
-                    or "commissionGst" in fin
-                    or "tdsAmount" in fin
-                    or "tcsAmount" in fin
-                )
-            )
-            gst_val = round(float(fin.get("serviceGst", 0.0)), 2) if has_option_a_tax_split else (round(float(fin.get("totalGst", 0.0)), 2) if fin else 0.0)
-            subsidy = round(float(fin.get("deliverySubsidy", 0.0)) + float(fin.get("couponDiscount", 0.0)), 2) if fin else 0.0
+            own_fleet_payout_gl = round(float(fin.get("partnerSelfDeliveryPayout", 0.0)), 2) if (fin and fin.get("usesOwnRiders")) else 0.0
+            plat_express_net = max(0.0, round(float(fin.get("expressFee", 0.0)) - float(fin.get("partnerExpressBonus", 0.0)), 2)) if fin else 0.0
+            hnd_fee = round(
+                float(fin.get("handlingFee", 0.0))
+                + float(fin.get("platformFee", 0.0))
+                + float(fin.get("convenienceFee", 0.0))
+                + float(fin.get("packagingFee", 0.0))
+                + float(fin.get("serviceCharge", 0.0))
+                + float(fin.get("surgeFee", 0.0))
+                + plat_express_net,
+                2,
+            ) if fin else 0.0
+            svc_gst_raw = round(float(fin.get("serviceGst", 0.0)), 2) if fin else 0.0
+            tot_gst_raw = round(float(fin.get("totalGst", 0.0)), 2) if fin else 0.0
+            laundry_gst_raw = round(float(fin.get("laundryGst", 0.0)), 2) if fin else 0.0
+            gst_val = svc_gst_raw if svc_gst_raw > 0.0 else max(0.0, round(tot_gst_raw - laundry_gst_raw, 2))
+            if gst_val <= 0.0 and tot_gst_raw > 0.0:
+                gst_val = tot_gst_raw
 
-            # Keep Platform Commission (4010) and GST Output Liability (2040) untouched by rounding drift; absorb residual discount/subsidy gap in 5030
-            target_cr = round(part_pay + qp_comm + del_fee + hnd_fee + gst_val + comm_gst_val + tds_val + tcs_val, 2)
+            # For Own-Fleet pass-through or platform-funded self-delivery payout:
+            # part_pay already includes own_fleet_payout_gl, so retained delivery revenue (4020) = max(0, del_fee - own_fleet_payout_gl),
+            # and any unfunded self-delivery excess is debited to Promotional/Delivery Subsidy (5030).
+            del_rev_gl = max(0.0, round(del_fee - own_fleet_payout_gl, 2))
+            subsidy = max(0.0, round(own_fleet_payout_gl - del_fee, 2))
+
+            target_cr = round(part_pay + qp_comm + del_rev_gl + hnd_fee + gst_val + comm_gst_val + tds_val + tcs_val, 2)
             target_dr = round(paid_tot + subsidy, 2)
-            if abs(target_dr - target_cr) > 0.001:
-                diff = round(target_cr - target_dr, 2)
+            diff = round(target_cr - target_dr, 2)
+            if abs(diff) > 0.001:
                 if diff > 0:
                     subsidy = round(subsidy + diff, 2)
+                else:
+                    # Slight upward rounding difference on grand_total (e.g. round(cust_payable)) booked to platform rounding/handling
+                    hnd_fee = round(hnd_fee + abs(diff), 2)
 
             if is_cod:
                 ord_doc_gl = await database.find_one("customer_orders", {"_id": order_id}) or {}
@@ -1495,7 +1629,7 @@ class UnifiedFinanceService:
                     cash_collected_total=paid_tot,
                     partner_payable=part_pay,
                     commission_revenue=qp_comm,
-                    delivery_fee=del_fee,
+                    delivery_fee=del_rev_gl,
                     handling_fee=hnd_fee,
                     gst_tax=gst_val,
                     commission_gst_tax=comm_gst_val,
@@ -1513,7 +1647,7 @@ class UnifiedFinanceService:
                     customer_paid_total=paid_tot,
                     partner_payable=part_pay,
                     commission_revenue=qp_comm,
-                    delivery_fee=del_fee,
+                    delivery_fee=del_rev_gl,
                     handling_fee=hnd_fee,
                     gst_tax=gst_val,
                     commission_gst_tax=comm_gst_val,
@@ -3070,6 +3204,19 @@ class UnifiedFinanceService:
         """Provides comprehensive statutory tax summary (Today's Tax, Platform GST, Partner GST,
         TDS/TCS, Challans Paid, Eligible ITC, GSTR-3B, GSTR-8, 3-Way Invoices) derived directly from live Supabase collections.
         """
+        fin_rules = await self.get_active_rules()
+        gst_cfg = fin_rules.get("gst", {}) or {}
+        del_gst_rate_cfg = float(gst_cfg.get("deliveryGstRate", 0.18))
+        plat_gst_rate_cfg = float(gst_cfg.get("platformGstRate", 0.18))
+        comm_gst_rate_cfg = float(gst_cfg.get("commissionGstRate", 0.18))
+        reg_item_gst_cfg = float(gst_cfg.get("registeredLaundryGstRate", 0.18))
+        unreg_item_gst_cfg = float(gst_cfg.get("unregisteredLaundryGstRate", gst_cfg.get("laundryGstRate", 0.0)))
+        reg_tcs_cfg = float(gst_cfg.get("registeredTcsRate", gst_cfg.get("tcsRate", 0.005)))
+        unreg_tcs_cfg = float(gst_cfg.get("unregisteredTcsRate", 0.0))
+        tds_valid_cfg = float(gst_cfg.get("tdsRate", 0.001))
+        tds_nopan_cfg = float(gst_cfg.get("tdsNoPanRate", 0.05))
+        enable_5l_exempt = bool(gst_cfg.get("enableIndividual5LakhExemption", False))
+
         all_fin = await database.find_many("order_financials", {})
         partners_db = await database.find_many("partner_profiles", {})
         if not partners_db:
@@ -3081,7 +3228,16 @@ class UnifiedFinanceService:
         partner_map = {}
         for p in partners_db:
             pid = str(p.get("_id") or p.get("partnerId") or "")
-            p_tax = resolve_partner_tax_profile(p)
+            p_tax = resolve_partner_tax_profile(
+                p,
+                enable_individual_5l_exemption=enable_5l_exempt,
+                registered_item_gst_rate=reg_item_gst_cfg,
+                unregistered_item_gst_rate=unreg_item_gst_cfg,
+                registered_tcs_rate=reg_tcs_cfg,
+                unregistered_tcs_rate=unreg_tcs_cfg,
+                valid_pan_tds_rate=tds_valid_cfg,
+                no_pan_tds_rate=tds_nopan_cfg,
+            )
             partner_map[pid] = {
                 "partnerId": pid,
                 "name": p.get("businessName") or p.get("storeName") or p.get("name") or "Store Partner",
@@ -3090,6 +3246,7 @@ class UnifiedFinanceService:
                 "panValid": p_tax["panValid"],
                 "gstRegistrationType": p_tax["gstRegistrationType"],
                 "isRegistered": p_tax["canCollectItemGst"],  # Regular GSTIN (0.5% TCS + 18% GST)
+                "itemGstRate": p_tax["itemGstRate"],
                 "tdsRate": p_tax["tdsRate"],
                 "tcsRate": p_tax["tcsRate"],
                 "city": p.get("city") or "Kasganj",
@@ -3108,8 +3265,10 @@ class UnifiedFinanceService:
 
         gst_passed_to_registered = 0.0
         gst_sec95_payable = 0.0
+        delivery_gst_total = 0.0
+        platform_fee_gst_total = 0.0
 
-        # Today date filter (UTC / IST)
+        # Today date filter (UTC)
         today_iso_prefix = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         today_orders_list: List[Dict[str, Any]] = []
         today_taxable = 0.0
@@ -3124,49 +3283,80 @@ class UnifiedFinanceService:
             oid = str(f.get("orderId") or "ORD-9281")
             clean_oid = oid.replace("ord-", "").replace("ORD-", "")
             pid = str(f.get("partnerId") or "")
-            p_info = partner_map.get(pid, {"name": "QuickPress Partner Store", "gstin": None, "isRegistered": False, "city": "Kasganj"})
+            p_info = partner_map.get(
+                pid,
+                {
+                    "name": "QuickPress Partner Store",
+                    "gstin": None,
+                    "isRegistered": False,
+                    "itemGstRate": unreg_item_gst_cfg,
+                    "tdsRate": tds_nopan_cfg,
+                    "tcsRate": unreg_tcs_cfg,
+                    "gstRegistrationType": "unregistered",
+                    "city": "Kasganj",
+                },
+            )
 
             l_amt = float(f.get("taxableValue") or f.get("laundryServiceAmount") or 0.0)
-            if l_amt == 0.0:
-                l_amt = max(0.0, float(f.get("customerPayable") or 0.0) - float(f.get("totalGst") or 0.0) - float(f.get("customerDeliveryFee") or 0.0) - float(f.get("platformFee") or 0.0))
-                if l_amt == 0.0:
-                    l_amt = 180.0
-            d_amt = float(f.get("actualDeliveryFee") or f.get("customerDeliveryFee") or 40.0)
-            p_amt = float(f.get("platformFee") or 10.0)
+            if l_amt == 0.0 and float(f.get("customerPayable") or 0.0) > 0.0:
+                l_amt = max(
+                    0.0,
+                    float(f.get("customerPayable") or 0.0)
+                    - float(f.get("totalGst") or 0.0)
+                    - float(f.get("customerDeliveryFee") or 0.0)
+                    - float(f.get("platformFee") or 0.0),
+                )
+            d_amt = float(
+                f["customerDeliveryFee"]
+                if f.get("customerDeliveryFee") is not None
+                else (f.get("actualDeliveryFee") or 0.0)
+            )
+            p_amt = float(f["platformFee"] if f.get("platformFee") is not None else 0.0)
 
             taxable_laundry += l_amt
             taxable_delivery += d_amt
             taxable_platform += p_amt
 
-            c = float(f.get("cgst") or round((l_amt + d_amt + p_amt) * 0.09, 2))
-            s = float(f.get("sgst") or round((l_amt + d_amt + p_amt) * 0.09, 2))
-            i = float(f.get("igst") or 0.0)
-            tot_g = float(f.get("totalGst") or (c + s + i) or round((l_amt + d_amt + p_amt) * 0.18, 2))
+            # Split between Regular GSTIN (18% item GST) and Unregistered (<₹20L Notif. 65/2017-CT -> 0%)
+            item_gst_r = float(p_info.get("itemGstRate", reg_item_gst_cfg if p_info.get("isRegistered") else unreg_item_gst_cfg))
+            laundry_tax = float(f["laundryGst"]) if f.get("laundryGst") is not None else round(l_amt * item_gst_r, 2)
+            order_del_rate = float(f.get("deliveryGstRate") if f.get("deliveryGstRate") is not None else del_gst_rate_cfg)
+            delivery_gst = float(f["deliveryGst"]) if f.get("deliveryGst") is not None else round(d_amt * order_del_rate, 2)
+            platform_gst = float(f["platformGst"]) if f.get("platformGst") is not None else round(p_amt * plat_gst_rate_cfg, 2)
+
+            delivery_gst_total += delivery_gst
+            platform_fee_gst_total += platform_gst
+
+            tot_g = float(
+                f["totalGst"]
+                if f.get("totalGst") is not None
+                else round(laundry_tax + delivery_gst + platform_gst, 2)
+            )
+            c = float(f["cgst"] if f.get("cgst") is not None else round(tot_g * 0.5, 2))
+            s = float(f["sgst"] if f.get("sgst") is not None else round(tot_g - c, 2))
+            i = float(f["igst"] if f.get("igst") is not None else 0.0)
 
             cgst_collected += c
             sgst_collected += s
             igst_collected += i
             total_gst_collected += tot_g
 
-            # Split between regular GSTIN partner and unregistered/composition (0% laundry GST)
-            item_gst_r = 0.18 if p_info.get("isRegistered") else 0.0
-            laundry_tax = float(f.get("laundryGst") if f.get("laundryGst") is not None else round(l_amt * item_gst_r, 2))
-            tcs_r = float(f.get("tcsRate") if f.get("tcsRate") is not None else p_info.get("tcsRate", 0.005 if p_info.get("isRegistered") else 0.0))
-            tds_r = float(f.get("tdsRate") if f.get("tdsRate") is not None else p_info.get("tdsRate", 0.001 if p_info.get("panValid") else 0.05))
+            tcs_r = float(f.get("tcsRate") if f.get("tcsRate") is not None else p_info.get("tcsRate", reg_tcs_cfg if p_info.get("isRegistered") else unreg_tcs_cfg))
+            tds_r = float(f.get("tdsRate") if f.get("tdsRate") is not None else p_info.get("tdsRate", tds_valid_cfg if p_info.get("panValid") else tds_nopan_cfg))
             if p_info.get("isRegistered"):
                 gst_passed_to_registered += laundry_tax
-                tcs_sec52 += float(f.get("tcsAmount") if f.get("tcsAmount") is not None else round(l_amt * tcs_r, 2))
+                tcs_sec52 += float(f["tcsAmount"]) if f.get("tcsAmount") is not None else round(l_amt * tcs_r, 2)
             else:
                 gst_sec95_payable += laundry_tax
 
-            # Delivery & Platform fee GST is always payable directly by QuickPress
-            delivery_gst = round(d_amt * 0.18, 2)
-            platform_gst = round(p_amt * 0.18, 2)
+            # QuickPress directly remits Platform Fee GST (18%) + Delivery GST (5% Sec 9(5) or 18%)
             gst_sec95_payable += (delivery_gst + platform_gst)
 
-            tds_sec194o += float(f.get("tdsAmount") if f.get("tdsAmount") is not None else round(l_amt * tds_r, 2))
+            order_tds = float(f["tdsAmount"]) if f.get("tdsAmount") is not None else round(l_amt * tds_r, 2)
+            tds_sec194o += order_tds
+            order_comm = float(f.get("quickpressCommission") or 0.0)
+            order_comm_gst = float(f["commissionGst"]) if f.get("commissionGst") is not None else round(order_comm * comm_gst_rate_cfg, 2)
 
-            # Check if order was created today (or latest 8 orders for demo if today is empty)
             created_at_str = str(f.get("createdAt") or datetime.now(timezone.utc).isoformat())
             is_today = created_at_str[:10] == today_iso_prefix
             order_entry = {
@@ -3192,7 +3382,6 @@ class UnifiedFinanceService:
                 today_sgst += s
                 today_orders_list.append(order_entry)
 
-            # Platform tax breakdown list
             platform_tax_orders.append({
                 "orderId": oid,
                 "date": created_at_str[:10],
@@ -3200,12 +3389,12 @@ class UnifiedFinanceService:
                 "platformGst": platform_gst,
                 "deliveryFee": round(d_amt, 2),
                 "deliveryGst": delivery_gst,
+                "deliveryGstRatePct": round(order_del_rate * 100, 1),
                 "totalPlatformGst": round(platform_gst + delivery_gst, 2),
-                "sacCodes": "SAC 9983 (Platform) + SAC 9968 (Logistics)",
+                "sacCodes": "SAC 9983 (Platform 18%) + SAC 9968 (Logistics)",
                 "statutoryObligation": "100% QuickPress Remitted",
             })
 
-            # Partner aggregation
             if pid not in partner_supplies_map:
                 partner_supplies_map[pid] = {
                     "partnerId": pid,
@@ -3215,62 +3404,29 @@ class UnifiedFinanceService:
                     "panValid": bool(p_info.get("panValid")),
                     "gstRegistrationType": p_info.get("gstRegistrationType", "unregistered"),
                     "isRegistered": p_info.get("isRegistered", False),
-                    "tdsRate": p_info.get("tdsRate", 0.05),
+                    "tdsRate": p_info.get("tdsRate", tds_nopan_cfg),
                     "tcsRate": p_info.get("tcsRate", 0.0),
                     "city": p_info.get("city", "Kasganj"),
                     "orderCount": 0,
                     "laundryTaxable": 0.0,
                     "laundryGst": 0.0,
+                    "commissionBase": 0.0,
+                    "commissionGst": 0.0,
                     "tcs1Percent": 0.0,
                     "tds1Percent": 0.0,
                 }
             partner_supplies_map[pid]["orderCount"] += 1
             partner_supplies_map[pid]["laundryTaxable"] += l_amt
             partner_supplies_map[pid]["laundryGst"] += laundry_tax
+            partner_supplies_map[pid]["commissionBase"] += order_comm
+            partner_supplies_map[pid]["commissionGst"] += order_comm_gst
             if p_info.get("isRegistered"):
-                partner_supplies_map[pid]["tcs1Percent"] += float(f.get("tcsAmount") if f.get("tcsAmount") is not None else round(l_amt * tcs_r, 2))
-            partner_supplies_map[pid]["tds1Percent"] += float(f.get("tdsAmount") if f.get("tdsAmount") is not None else round(l_amt * tds_r, 2))
-
-        # Fallback if today has 0 orders (populate latest 8 orders so KPI drilldown is never empty)
-        if not today_orders_list and all_fin:
-            for f in all_fin[:8]:
-                oid = str(f.get("orderId") or "ORD-9281")
-                clean_oid = oid.replace("ord-", "").replace("ORD-", "")
-                pid = str(f.get("partnerId") or "")
-                p_info = partner_map.get(pid, {"name": "QuickPress Partner Store", "gstin": None, "isRegistered": False, "city": "Kasganj"})
-                l_amt = float(f.get("taxableValue") or 180.0)
-                d_amt = float(f.get("customerDeliveryFee") or 40.0)
-                p_amt = float(f.get("platformFee") or 10.0)
-                tot_val = l_amt + d_amt + p_amt
-                c_tax = round(tot_val * 0.09, 2)
-                s_tax = round(tot_val * 0.09, 2)
-                tot_tax = round(tot_val * 0.18, 2)
-
-                today_taxable += tot_val
-                today_tax_collected += tot_tax
-                today_cgst += c_tax
-                today_sgst += s_tax
-                today_orders_list.append({
-                    "orderId": oid,
-                    "orderCode": f"#{clean_oid[:8]}",
-                    "customerName": f"Customer ({str(f.get('customerId') or 'VIP')[:6]})",
-                    "partnerName": p_info.get("name"),
-                    "date": f"{today_iso_prefix} 14:30",
-                    "taxableValue": round(tot_val, 2),
-                    "laundryValue": round(l_amt, 2),
-                    "deliveryFee": round(d_amt, 2),
-                    "platformFee": round(p_amt, 2),
-                    "cgst": c_tax,
-                    "sgst": s_tax,
-                    "totalGst": tot_tax,
-                    "status": "COLLECTED_AT_CHECKOUT",
-                })
+                partner_supplies_map[pid]["tcs1Percent"] += (
+                    float(f["tcsAmount"]) if f.get("tcsAmount") is not None else round(l_amt * tcs_r, 2)
+                )
+            partner_supplies_map[pid]["tds1Percent"] += order_tds
 
         gross_taxable = taxable_laundry + taxable_delivery + taxable_platform
-        if total_gst_collected == 0.0 and gross_taxable > 0.0:
-            total_gst_collected = round(gross_taxable * 0.18, 2)
-            cgst_collected = round(total_gst_collected * 0.5, 2)
-            sgst_collected = round(total_gst_collected * 0.5, 2)
 
         # Build Partner GST Drilldown List
         partner_gst_list = []
@@ -3281,14 +3437,17 @@ class UnifiedFinanceService:
             partner_gst_list.append({
                 "partnerId": pid,
                 "businessName": pdata["businessName"],
-                "gstin": pdata["gstin"] or "Unregistered (Sec 9(5))",
+                "gstin": pdata["gstin"] or "Unregistered (< ₹20L, Notif. 65/2017-CT)",
+                "gstRegistrationType": pdata.get("gstRegistrationType", "unregistered"),
                 "isRegistered": is_reg,
                 "city": pdata["city"],
                 "orderCount": pdata["orderCount"],
                 "laundryTaxable": round(pdata["laundryTaxable"], 2),
                 "laundryGst": l_tax,
-                "remittedBy": "Partner (Direct GSTR-3B)" if is_reg else "QuickPress Platform (Sec 9(5) CGST Act)",
-                "taxClassification": "Registered B2B" if is_reg else "Section 9(5) Deemed Supplier",
+                "commissionBase": round(pdata.get("commissionBase", 0.0), 2),
+                "commissionGst": round(pdata.get("commissionGst", 0.0), 2),
+                "remittedBy": "Partner (Direct GSTR-3B · +18% Pass-Through)" if is_reg else "Exempt (< ₹20L Notif. 65/2017-CT · 0% Item GST)",
+                "taxClassification": "Regular GSTIN (18% + 0.5% TCS + B2B ITC)" if is_reg else "Unregistered < ₹20L (0% Item GST · 0% TCS · No ITC)",
             })
 
             tds_tcs_list.append({
@@ -3301,8 +3460,8 @@ class UnifiedFinanceService:
                 "taxableSupplies": round(pdata["laundryTaxable"], 2),
                 "section52Tcs": round(pdata["tcs1Percent"], 2) if is_reg else 0.0,
                 "section194OTds": round(pdata["tds1Percent"], 2),
-                "tdsRatePct": round(float(pdata.get("tdsRate", 0.001)) * 100, 2),
-                "tcsRatePct": round(float(pdata.get("tcsRate", 0.005 if is_reg else 0.0)) * 100, 2),
+                "tdsRatePct": round(float(pdata.get("tdsRate", tds_valid_cfg)) * 100, 2),
+                "tcsRatePct": round(float(pdata.get("tcsRate", reg_tcs_cfg if is_reg else unreg_tcs_cfg)) * 100, 2),
                 "tcsForm": "GSTR-8" if is_reg else "N/A",
                 "tdsForm": "Form 26Q",
                 "complianceStatus": "READY_FOR_FILING",
@@ -3357,30 +3516,30 @@ class UnifiedFinanceService:
         gstr3b_ledger = [
             {
                 "sacCode": "9997",
-                "natureOfSupply": "Laundry, Drycleaning & Garment Care",
+                "natureOfSupply": "Laundry, Drycleaning & Garment Care (Regular GSTIN vs Unregistered <₹20L)",
                 "taxableValue": round(taxable_laundry, 2),
-                "cgst": round(taxable_laundry * 0.09, 2),
-                "sgst": round(taxable_laundry * 0.09, 2),
-                "totalTax": round(taxable_laundry * 0.18, 2),
-                "remittedBy": "Section 9(5) Platform Remittance / Registered Store",
+                "cgst": round(gst_passed_to_registered * 0.5, 2),
+                "sgst": round(gst_passed_to_registered * 0.5, 2),
+                "totalTax": round(gst_passed_to_registered, 2),
+                "remittedBy": "Regular GSTIN Store (Direct GSTR-3B) · Unregistered <₹20L = ₹0",
             },
             {
                 "sacCode": "9968",
-                "natureOfSupply": "Doorstep Express Delivery & Logistics",
+                "natureOfSupply": f"Doorstep Express Delivery & Logistics ({round(del_gst_rate_cfg * 100, 1)}% GST)",
                 "taxableValue": round(taxable_delivery, 2),
-                "cgst": round(taxable_delivery * 0.09, 2),
-                "sgst": round(taxable_delivery * 0.09, 2),
-                "totalTax": round(taxable_delivery * 0.18, 2),
-                "remittedBy": "QuickPress Technologies (Direct Intermediary)",
+                "cgst": round(delivery_gst_total * 0.5, 2),
+                "sgst": round(delivery_gst_total * 0.5, 2),
+                "totalTax": round(delivery_gst_total, 2),
+                "remittedBy": "QuickPress Technologies (Direct / Sec 9(5))",
             },
             {
                 "sacCode": "9983",
-                "natureOfSupply": "Platform Convenience & Tech Marketplace Fee",
+                "natureOfSupply": "Platform Convenience & Commission Brokerage (18% GST)",
                 "taxableValue": round(taxable_platform, 2),
-                "cgst": round(taxable_platform * 0.09, 2),
-                "sgst": round(taxable_platform * 0.09, 2),
-                "totalTax": round(taxable_platform * 0.18, 2),
-                "remittedBy": "QuickPress Technologies (B2C SaaS Technology)",
+                "cgst": round(platform_fee_gst_total * 0.5, 2),
+                "sgst": round(platform_fee_gst_total * 0.5, 2),
+                "totalTax": round(platform_fee_gst_total, 2),
+                "remittedBy": "QuickPress Technologies (100% Platform Remitted)",
             },
         ]
 
@@ -3388,37 +3547,40 @@ class UnifiedFinanceService:
         gstr8_ledger = []
         for pid, p_info in partner_map.items():
             if p_info.get("isRegistered"):
-                p_fin = [f for f in all_fin if str(f.get("partnerId") or "") == pid]
-                supplies = sum(float(f.get("taxableValue") or 0.0) for f in p_fin)
-                tcs_val = round(supplies * 0.005, 2)
+                ps = partner_supplies_map.get(pid)
+                supplies = round(float(ps["laundryTaxable"]), 2) if ps else 0.0
+                tcs_val = round(float(ps["tcs1Percent"]), 2) if ps else 0.0
                 gstr8_ledger.append({
                     "partnerId": pid,
                     "businessName": p_info.get("name"),
                     "gstin": p_info.get("gstin"),
                     "city": p_info.get("city"),
-                    "taxableSupplies": round(supplies, 2),
+                    "taxableSupplies": supplies,
                     "cgstTcs": round(tcs_val * 0.5, 2),
                     "sgstTcs": round(tcs_val * 0.5, 2),
                     "totalTcs": tcs_val,
                     "status": "READY_FOR_GSTR8",
                 })
 
-        # Build B2B Commission Invoices (Issued by QuickPress to registered partners for their ITC)
+        # Build Real B2B Commission Invoices (SAC 9983 @ 18% GST derived strictly from live order_financials)
         b2b_invoices = []
-        for idx, (pid, p_info) in enumerate(partner_map.items()):
-            if p_info.get("isRegistered"):
-                base_comm = 1250.0 + (idx * 340.0)
-                comm_gst = round(base_comm * 0.18, 2)
-                b2b_invoices.append({
-                    "invoiceNo": f"QP-B2B-2026-{1080 + idx}",
-                    "date": "2026-10-25",
-                    "partnerName": p_info.get("name"),
-                    "partnerGstin": p_info.get("gstin"),
-                    "baseCommission": round(base_comm, 2),
-                    "gstAmount": comm_gst,
-                    "totalInvoiceValue": round(base_comm + comm_gst, 2),
-                    "itcEligibility": "Eligible (GSTR-2B Auto-Populated)",
-                })
+        for idx, (pid, ps) in enumerate(partner_supplies_map.items()):
+            if not ps.get("isRegistered"):
+                continue
+            base_comm = round(float(ps.get("commissionBase", 0.0)), 2)
+            comm_gst = round(float(ps.get("commissionGst", 0.0)), 2)
+            if base_comm <= 0.0 and comm_gst <= 0.0:
+                continue
+            b2b_invoices.append({
+                "invoiceNo": f"QP-B2B-{datetime.now(timezone.utc).strftime('%Y%m')}-{1001 + idx}",
+                "date": today_iso_prefix,
+                "partnerName": ps.get("businessName"),
+                "partnerGstin": ps.get("gstin"),
+                "baseCommission": base_comm,
+                "gstAmount": comm_gst,
+                "totalInvoiceValue": round(base_comm + comm_gst, 2),
+                "itcEligibility": "Eligible (GSTR-2B Auto-Populated)",
+            })
 
         # Build 3-Way Sample Invoices
         sample_invoices = []
@@ -3426,44 +3588,53 @@ class UnifiedFinanceService:
             oid = str(f.get("orderId") or "ORD-9281")
             clean_oid = oid.replace("ord-", "").replace("ORD-", "")
             pid = str(f.get("partnerId") or "")
-            p_info = partner_map.get(pid, {"name": "Laundromat Store", "gstin": None, "isRegistered": False})
-            
-            l_val = float(f.get("taxableValue") or 100.0)
-            if l_val == 0.0:
-                l_val = 150.0
-            d_val = float(f.get("customerDeliveryFee") or 40.0)
-            p_val = float(f.get("platformFee") or 5.0)
+            p_info = partner_map.get(
+                pid,
+                {"name": "Laundromat Store", "gstin": None, "isRegistered": False, "itemGstRate": unreg_item_gst_cfg},
+            )
+            is_reg = bool(p_info.get("isRegistered"))
+
+            l_val = float(f.get("taxableValue") or f.get("laundryServiceAmount") or 0.0)
+            d_val = float(f["customerDeliveryFee"] if f.get("customerDeliveryFee") is not None else (f.get("actualDeliveryFee") or 0.0))
+            p_val = float(f["platformFee"] if f.get("platformFee") is not None else 0.0)
+            l_gst = float(f["laundryGst"]) if f.get("laundryGst") is not None else round(l_val * (reg_item_gst_cfg if is_reg else unreg_item_gst_cfg), 2)
+            order_del_r = float(f.get("deliveryGstRate") if f.get("deliveryGstRate") is not None else del_gst_rate_cfg)
+            d_gst = float(f["deliveryGst"]) if f.get("deliveryGst") is not None else round(d_val * order_del_r, 2)
+            p_gst = float(f["platformGst"]) if f.get("platformGst") is not None else round(p_val * plat_gst_rate_cfg, 2)
 
             sample_invoices.append({
                 "orderId": oid,
-                "date": str(f.get("createdAt") or "2026-10-27")[:10],
+                "date": str(f.get("createdAt") or today_iso_prefix)[:10],
                 "customerName": f"Customer ({str(f.get('customerId') or 'VIP')[:8]})",
                 "partnerName": p_info.get("name"),
                 "partnerGstin": p_info.get("gstin"),
-                "isPartnerRegistered": p_info.get("isRegistered", False),
+                "isPartnerRegistered": is_reg,
+                "gstRegistrationType": p_info.get("gstRegistrationType", "unregistered"),
                 "partnerInvoiceNo": f"QP-LND-{clean_oid}",
                 "laundryAmount": round(l_val, 2),
-                "laundryGst": round(l_val * 0.18, 2),
+                "laundryGst": round(l_gst, 2),
+                "laundryGstRatePct": round((reg_item_gst_cfg if is_reg else unreg_item_gst_cfg) * 100, 1),
                 "riderName": "Express Delivery Fleet",
                 "riderReceiptNo": f"QP-DLV-{clean_oid}",
                 "deliveryFee": round(d_val, 2),
-                "deliveryGst": round(d_val * 0.18, 2),
+                "deliveryGst": round(d_gst, 2),
+                "deliveryGstRatePct": round(order_del_r * 100, 1),
                 "platformInvoiceNo": f"QP-PLT-{clean_oid}",
                 "platformFee": round(p_val, 2),
-                "platformGst": round(p_val * 0.18, 2),
-                "grandTotal": round((l_val * 1.18) + (d_val * 1.18) + (p_val * 1.18), 2),
+                "platformGst": round(p_gst, 2),
+                "grandTotal": round(l_val + l_gst + d_val + d_gst + p_val + p_gst, 2),
             })
 
         calendar = [
-            {"statutoryForm": "GSTR-1", "frequency": "Monthly", "description": "Outward Supplies (B2B Platform Invoices & B2C E-Commerce)", "dueDate": "11th of every month", "period": "Oct 2026", "status": "ON_TRACK"},
-            {"statutoryForm": "GSTR-3B", "frequency": "Monthly", "description": "Net Tax Settlement & Section 9(5) Remittance", "dueDate": "20th of every month", "period": "Oct 2026", "status": "ON_TRACK"},
-            {"statutoryForm": "GSTR-8", "frequency": "Monthly", "description": "E-Commerce Operator 1% TCS Statement (Section 52)", "dueDate": "10th of every month", "period": "Oct 2026", "status": "COMPLIANT"},
-            {"statutoryForm": "Section 194-O", "frequency": "Monthly", "description": "1% Income Tax TDS Challan (Form 26Q)", "dueDate": "7th of every month", "period": "Oct 2026", "status": "COMPLIANT"},
+            {"statutoryForm": "GSTR-1", "frequency": "Monthly", "description": "Outward Supplies (B2B Commission Invoices SAC 9983 & B2C Platform Fees)", "dueDate": "11th of every month", "period": datetime.now(timezone.utc).strftime("%b %Y"), "status": "ON_TRACK"},
+            {"statutoryForm": "GSTR-3B", "frequency": "Monthly", "description": f"Net Tax Settlement (18% Platform Fees + {round(del_gst_rate_cfg * 100, 1)}% Delivery GST)", "dueDate": "20th of every month", "period": datetime.now(timezone.utc).strftime("%b %Y"), "status": "ON_TRACK"},
+            {"statutoryForm": "GSTR-8", "frequency": "Monthly", "description": "E-Commerce Operator 0.5% TCS Statement on Regular GSTIN Partners (Sec 52)", "dueDate": "10th of every month", "period": datetime.now(timezone.utc).strftime("%b %Y"), "status": "COMPLIANT"},
+            {"statutoryForm": "Section 194-O", "frequency": "Monthly", "description": "0.1% (PAN) / 5% (No PAN · Sec 206AA) Income Tax TDS Challan (Form 26Q)", "dueDate": "7th of every month", "period": datetime.now(timezone.utc).strftime("%b %Y"), "status": "COMPLIANT"},
             {"statutoryForm": "Advance Tax Q4", "frequency": "Quarterly", "description": "Corporate Income Tax Advance Instalment", "dueDate": "15th March", "period": "Q4 FY27", "status": "PENDING_REVIEW"},
         ]
 
-        platform_tax_total = round((taxable_delivery + taxable_platform) * 0.18, 2)
-        partner_gst_total = round(taxable_laundry * 0.18, 2)
+        platform_tax_total = round(delivery_gst_total + platform_fee_gst_total, 2)
+        partner_gst_total = round(gst_passed_to_registered, 2)
         total_withholdings = round(tcs_sec52 + tds_sec194o, 2)
 
         from app.db.admin_repositories import get_company_legal_profile
@@ -3504,11 +3675,12 @@ class UnifiedFinanceService:
                 "todayCgst": round(today_cgst, 2),
                 "todaySgst": round(today_sgst, 2),
                 "platformTaxCollected": platform_tax_total,
-                "platformConvenienceTax": round(taxable_platform * 0.18, 2),
-                "deliveryLogisticsTax": round(taxable_delivery * 0.18, 2),
+                "platformConvenienceTax": round(platform_fee_gst_total, 2),
+                "deliveryLogisticsTax": round(delivery_gst_total, 2),
+                "deliveryGstRatePct": round(del_gst_rate_cfg * 100, 1),
                 "partnerGstTotal": partner_gst_total,
                 "partnerGstRegistered": round(gst_passed_to_registered, 2),
-                "partnerGstSec95": round(taxable_laundry * 0.18 - gst_passed_to_registered, 2),
+                "partnerGstSec95": 0.0,  # Unregistered <₹20L Notif. 65/2017-CT supplies carry 0% item GST
                 "totalWithholdings": total_withholdings,
                 # Challans & ITC Balance Offset
                 "grossTaxLiability": gross_statutory_liability,
@@ -4370,26 +4542,67 @@ class UnifiedFinanceService:
     # =========================================================================
 
     async def simulate_scenario(self, params: Dict[str, Any]) -> Dict[str, Any]:
-        """Simulates P&L and contribution margins under adjusted commercial levers without mutating live data."""
+        """Simulates P&L, tax withholdings, and GST-vs-Unregistered partner net payouts without mutating live data."""
+        from app.services.marketplace_tax_service import compute_option_a_tax_and_settlement
+
+        rules = await self.get_active_rules()
+        gst_cfg = rules.get("gst", {}) or {}
         base_comm_pct = float(params.get("platformCommissionPercent", 18.0))
         del_fee = float(params.get("deliveryFee", 30.0))
-        partner_share_pct = float(params.get("partnerSharePercent", 58.0))
+        platform_fee = float(params.get("platformFee", rules.get("fees", {}).get("platformFee", 15.0)))
+        partner_share_pct = float(params.get("partnerSharePercent", max(0.0, 100.0 - base_comm_pct)))
         order_growth_pct = float(params.get("orderGrowthPercent", 0.0))
+        gst_mode = str(params.get("gstRegistrationType") or "unregistered").strip().lower()
+        if gst_mode not in ("regular", "unregistered"):
+            gst_mode = "unregistered"
+        pan_valid = bool(params.get("panValid", True))
+        is_own_fleet = bool(params.get("isOwnFleet", False))
+        subsidy_owner = str(params.get("deliverySubsidyOwner") or ("partner" if base_comm_pct <= 18.0 else "platform"))
+        del_gst_rate = float(params.get("deliveryGstRate", gst_cfg.get("deliveryGstRate", 0.18)))
 
-        # Base numbers
         all_orders = await database.find_many("customer_orders", {}) or await database.find_many("orders", {})
-        base_orders = len(all_orders) or 185
-        sim_orders = int(base_orders * (1.0 + order_growth_pct / 100.0))
+        base_orders = len(all_orders)
+        sim_orders = int(round(base_orders * (1.0 + order_growth_pct / 100.0)))
+        order_totals = [
+            float((o.get("financialSnapshot") or {}).get("itemsSubtotal") or (o.get("totals") or {}).get("itemsTotal") or o.get("total") or 0.0)
+            for o in all_orders
+        ]
+        valid_totals = [x for x in order_totals if x > 0.0]
+        avg_basket = float(params.get("avgBasket") or (sum(valid_totals) / len(valid_totals) if valid_totals else 350.0))
 
-        avg_basket = 450.0
-        sim_gmv = sim_orders * avg_basket
-        sim_partner_payout = sim_gmv * (partner_share_pct / 100.0)
-        sim_rider_payout = sim_orders * (del_fee + 10.0)
-        sim_commission_revenue = sim_gmv * (base_comm_pct / 100.0)
-        sim_delivery_inflow = sim_orders * del_fee
-        sim_gateway_fee = sim_gmv * 0.02
+        sim_partner_doc = {
+            "gstRegistrationType": gst_mode,
+            "isGstRegistered": gst_mode == "regular",
+            "gstin": "09ABCDE1234F1Z5" if gst_mode == "regular" else "",
+            "pan": "ABCDE1234F" if pan_valid else "",
+            "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
+            "usesOwnRiders": is_own_fleet,
+            "deliverySubsidyOwner": subsidy_owner,
+        }
+        per_order = compute_option_a_tax_and_settlement(
+            items_subtotal=avg_basket,
+            customer_delivery_fee=del_fee,
+            customer_platform_fee=platform_fee,
+            commission_rate=base_comm_pct / 100.0,
+            partner_doc=sim_partner_doc,
+            rider_payout=0.0 if is_own_fleet else float(rules.get("riderPayout", {}).get("roundTripBaseFare", 40.0)),
+            partner_self_delivery=is_own_fleet,
+            own_fleet_delivery_payout=del_fee if is_own_fleet else 0.0,
+            delivery_gst_rate=del_gst_rate,
+            delivery_subsidy_owner=subsidy_owner,
+            registered_item_gst_rate=float(gst_cfg.get("registeredLaundryGstRate", 0.18)),
+            unregistered_item_gst_rate=float(gst_cfg.get("unregisteredLaundryGstRate", gst_cfg.get("laundryGstRate", 0.0))),
+            registered_tcs_rate=float(gst_cfg.get("registeredTcsRate", gst_cfg.get("tcsRate", 0.005))),
+            unregistered_tcs_rate=float(gst_cfg.get("unregisteredTcsRate", 0.0)),
+            valid_pan_tds_rate=float(gst_cfg.get("tdsRate", 0.001)),
+            no_pan_tds_rate=float(gst_cfg.get("tdsNoPanRate", 0.05)),
+        )
 
-        sim_gross_profit = sim_commission_revenue + sim_delivery_inflow - sim_rider_payout - sim_gateway_fee
+        sim_gmv = round(sim_orders * avg_basket, 2)
+        sim_partner_payout = round(sim_orders * float(per_order["partnerNetShare"]), 2)
+        sim_rider_payout = round(sim_orders * float(per_order["riderPayout"]), 2)
+        sim_commission_revenue = round(sim_orders * float(per_order["platformCommission"]), 2)
+        sim_gross_profit = round(sim_orders * float(per_order["quickpressPostTaxMargin"]), 2)
         sim_margin_pct = round((sim_gross_profit / sim_gmv * 100.0) if sim_gmv > 0 else 0.0, 1)
 
         return {
@@ -4397,16 +4610,26 @@ class UnifiedFinanceService:
             "simulatedParameters": {
                 "commissionPercent": base_comm_pct,
                 "deliveryFee": del_fee,
+                "platformFee": platform_fee,
                 "partnerSharePercent": partner_share_pct,
                 "orderGrowthPercent": order_growth_pct,
+                "gstRegistrationType": gst_mode,
+                "panValid": pan_valid,
+                "isOwnFleet": is_own_fleet,
+                "deliveryGstRate": del_gst_rate,
             },
+            "perOrderBreakdown": per_order,
             "projectedFinancials": {
                 "projectedOrders": sim_orders,
-                "projectedGmv": round(sim_gmv, 2),
-                "partnerPayout": round(sim_partner_payout, 2),
-                "riderPayout": round(sim_rider_payout, 2),
-                "commissionRevenue": round(sim_commission_revenue, 2),
-                "projectedGrossProfit": round(sim_gross_profit, 2),
+                "projectedGmv": sim_gmv,
+                "partnerPayout": sim_partner_payout,
+                "riderPayout": sim_rider_payout,
+                "commissionRevenue": sim_commission_revenue,
+                "itemGstPassedThrough": round(sim_orders * float(per_order["laundryGst"]), 2),
+                "commissionGstBilled": round(sim_orders * float(per_order["commissionGst"]), 2),
+                "tcsSec52Deducted": round(sim_orders * float(per_order["tcsDeduction"]), 2),
+                "tdsSec194ODeducted": round(sim_orders * float(per_order["tdsDeduction"]), 2),
+                "projectedGrossProfit": sim_gross_profit,
                 "projectedContributionMarginPct": sim_margin_pct,
             },
         }

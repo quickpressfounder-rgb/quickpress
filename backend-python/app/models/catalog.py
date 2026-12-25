@@ -113,6 +113,10 @@ class PartnerCardResponse(BaseModel):
     pickupMinutes: int = 30
     tagline: str = ""
     gstRegistrationType: str = "unregistered"
+    partnerType: str = "independent"
+    parentBrandName: Optional[str] = None
+    franchiseNocVerified: bool = False
+    tumbleDryerVerified: bool = False
 
 
 class OfferResponse(BaseModel):
@@ -285,6 +289,10 @@ class PartnerProfileResponse(BaseModel):
     phone: str
     about: str
     gstRegistrationType: str = "unregistered"
+    partnerType: str = "independent"
+    parentBrandName: Optional[str] = None
+    franchiseNocVerified: bool = False
+    tumbleDryerVerified: bool = False
     yearsInBusiness: int = 0
     tagline: str
     policies: List[str] = []

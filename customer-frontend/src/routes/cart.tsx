@@ -157,9 +157,13 @@ function CartPage() {
   const surgeReason = financeRules?.surge?.surgeReason || "Weather & High Demand Surge";
   const surgeFee = itemsSubtotal > 0 && isSurgeActive ? surgeBaseAmount : 0;
 
-  // 5% fabric laundry GST + 18% services GST (handling + packaging + platform + customer delivery fee + surge fee)
-  const laundryGst = Math.round(Math.max(0, itemsSubtotal - couponDiscount) * (financeRules?.gst?.laundryGstRate ?? 0.05));
-  const serviceGst = Math.round((deliveryFee + handlingFee + packagingFee + platformFee + surgeFee) * (financeRules?.gst?.platformGstRate ?? 0.18));
+  // Split GST per Notif. 09/2026-CT(R): fabric laundry GST + delivery fee GST (5% or 18%) + 18% platform/handling GST
+  const laundryGst = Math.round(Math.max(0, itemsSubtotal - couponDiscount) * ((cart.charges as any)?.gstRate ?? financeRules?.gst?.laundryGstRate ?? 0.0));
+  const deliveryGstRate = Number((cart.charges as any)?.deliveryGstRate ?? financeRules?.gst?.deliveryGstRate ?? financeRules?.gst?.platformGstRate ?? 0.18);
+  const platformGstRate = Number((cart.charges as any)?.serviceGstRate ?? financeRules?.gst?.platformGstRate ?? 0.18);
+  const serviceGst = Math.round(
+    (deliveryFee * deliveryGstRate) + ((handlingFee + packagingFee + platformFee + surgeFee) * platformGstRate)
+  );
   const gst = laundryGst + serviceGst;
 
   const grandTotal = Math.max(0, itemsSubtotal + deliveryFee + handlingFee + packagingFee + platformFee + surgeFee + gst - couponDiscount);

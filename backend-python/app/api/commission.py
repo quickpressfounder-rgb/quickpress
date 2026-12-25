@@ -58,18 +58,38 @@ async def get_order_commission_breakdown(order_id: str) -> dict:
 # Partner Commission Engine Endpoints
 # --------------------------------------------------------------------------
 
+async def _resolve_partner_id_for_user(user: Optional[User], explicit_partner_id: Optional[str] = None) -> str:
+    if explicit_partner_id and str(explicit_partner_id).strip():
+        return str(explicit_partner_id).strip()
+    if user:
+        direct = getattr(user, "linked_id", None) or getattr(user, "linked_partner_id", None)
+        if direct and str(direct).strip():
+            return str(direct).strip()
+        u_doc = await database.find_one("users", {"_id": user.id}) or {}
+        for k in ("linked_id", "linked_partner_id", "partnerId"):
+            val = str(u_doc.get(k) or "").strip()
+            if val:
+                return val
+        prof = (
+            await database.find_one("partner_profiles", {"userId": user.id})
+            or await database.find_one("partners", {"user_id": user.id})
+        )
+        if prof:
+            val = str(prof.get("partnerId") or prof.get("_id") or "").strip()
+            if val:
+                return val
+        return str(user.id)
+    return "PRT-DEMO-001"
+
+
 @router.get("/api/partner/commission/tier")
 async def get_partner_commission_tier(
     partner_id: Optional[str] = Query(None),
     user: Optional[User] = Depends(optional_user),
 ) -> dict:
-    """Returns partner's live commission tier (Standard 18%, Silver 15%, Gold 12%),
+    """Returns partner's live commission tier (Standard 25%, Silver 22%, Gold 20%) or custom override,
     monthly order progress, and estimated monthly commission saved."""
-    resolved_id = partner_id
-    if not resolved_id and user:
-        resolved_id = str(user.id)
-    if not resolved_id:
-        resolved_id = "PRT-DEMO-001"
+    resolved_id = await _resolve_partner_id_for_user(user, partner_id)
 
     return await commission_engine.get_partner_commission_profile(resolved_id)
 
@@ -80,21 +100,28 @@ async def get_partner_order_commission_slip(
     partner_id: Optional[str] = Query(None),
     user: Optional[User] = Depends(optional_user),
 ) -> dict:
-    """Returns itemized commission, 1% TCS deduction, and net store payout for an order."""
-    resolved_id = partner_id or (str(user.id) if user else "PRT-DEMO-001")
+    """Returns itemized commission, Option A TDS/TCS deduction, and net store payout for an order."""
+    resolved_id = await _resolve_partner_id_for_user(user, partner_id)
     
     order = (
         await database.find_one("customer_orders", {"_id": order_id})
         or await database.find_one("customer_orders", {"id": order_id})
     )
     if not order:
-        # Return fallback deterministic slip for demo orders
         tier_data = await commission_engine.get_partner_commission_profile(resolved_id)
+        partner_doc = (
+            await database.find_one("partner_profiles", {"$or": [{"_id": resolved_id}, {"partnerId": resolved_id}]})
+            or await database.find_one("partners", {"$or": [{"_id": resolved_id}, {"partnerId": resolved_id}]})
+            or {}
+        )
+        from app.services.marketplace_tax_service import compute_option_a_tax_and_settlement
+
         gross = 149.0
-        comm_rate = tier_data["commissionRate"]
-        comm_amt = round(gross * comm_rate, 2)
-        tcs = round(gross * 0.01, 2)
-        net = round(gross - comm_amt - tcs, 2)
+        opt_a = compute_option_a_tax_and_settlement(
+            items_subtotal=gross,
+            commission_rate=tier_data["commissionRate"],
+            partner_doc=partner_doc,
+        )
         return {
             "orderId": order_id,
             "orderCode": order_id[:8].upper(),
@@ -102,10 +129,16 @@ async def get_partner_order_commission_slip(
             "tier": tier_data["tier"],
             "commissionRatePct": tier_data["commissionRatePct"],
             "itemsGrossSubtotal": gross,
-            "platformCommissionAmount": comm_amt,
-            "gstOnCommission18": round(comm_amt * 0.18, 2),
-            "tcsDeduction1Pct": tcs,
-            "netStoreEarning": net,
+            "platformCommissionAmount": opt_a["platformCommission"],
+            "gstOnCommission18": opt_a["commissionGst"],
+            "tdsDeduction194O": opt_a["tdsDeduction"],
+            "tdsRatePct": round(float(opt_a["tdsRate"]) * 100, 2),
+            "tcsDeductionSec52": opt_a["tcsDeduction"],
+            "tcsDeduction1Pct": opt_a["tcsDeduction"],
+            "tcsRatePct": round(float(opt_a["tcsRate"]) * 100, 2),
+            "gstRegistrationType": opt_a["partnerTaxProfile"]["gstRegistrationType"],
+            "sacCode": "9997",
+            "netStoreEarning": opt_a["partnerNetShare"],
             "settlementStatus": "SETTLED",
             "calculatedAt": datetime.now(timezone.utc).isoformat(),
         }
@@ -123,7 +156,7 @@ async def get_partner_commission_summary(
     user: Optional[User] = Depends(optional_user),
 ) -> dict:
     """Returns partner monthly commission audit and itemized settlement history."""
-    resolved_id = partner_id or (str(user.id) if user else "PRT-DEMO-001")
+    resolved_id = await _resolve_partner_id_for_user(user, partner_id)
     profile_data = await commission_engine.get_partner_commission_profile(resolved_id)
     
     # Fetch all commissions for this partner

@@ -396,13 +396,37 @@ export function UnifiedStakeholderRulesEngine({
     effectiveSimSurgeFee +
     effectiveSimExpressFee;
 
-  // Partner Calculator State
+  // Partner Calculator State (supports Registered GSTIN vs Unregistered <₹20L + Own Fleet)
   const [simPartnerGmv, setSimPartnerGmv] = useState<number>(1000);
-  const partnerGrossShare = (simPartnerGmv * (100 - effectivePartnerCommission)) / 100;
-  const partnerTds194o = (simPartnerGmv * 1.0) / 100; // 1% Section 194-O TDS
-  const partnerNetDisbursal = partnerGrossShare - partnerTds194o;
-  const platformCommissionAmount = (simPartnerGmv * effectivePartnerCommission) / 100;
-  const platformGstAmount = (platformCommissionAmount * 18) / 100;
+  const [simPartnerGstMode, setSimPartnerGstMode] = useState<"regular" | "unregistered_pan" | "unregistered_nopan">("regular");
+  const [simPartnerOwnFleet, setSimPartnerOwnFleet] = useState<boolean>(false);
+  const [simPartnerFreeDelivery, setSimPartnerFreeDelivery] = useState<boolean>(false);
+  const [simPartnerDeliveryFee, setSimPartnerDeliveryFee] = useState<number>(35);
+
+  const isSimRegGst = simPartnerGstMode === "regular";
+  const simItemGstRate = isSimRegGst
+    ? Number(editableRules?.partnerSettlement?.registered?.itemGstPercent ?? editableRules?.gst?.registeredLaundryGstPercent ?? 18)
+    : Number(editableRules?.partnerSettlement?.unregistered?.itemGstPercent ?? editableRules?.gst?.unregisteredLaundryGstPercent ?? 0);
+  const simTcsRate = isSimRegGst
+    ? Number(editableRules?.partnerSettlement?.registered?.tcsPercent ?? editableRules?.gst?.tcsPercent ?? 0.5)
+    : Number(editableRules?.partnerSettlement?.unregistered?.tcsPercent ?? editableRules?.gst?.unregisteredTcsPercent ?? 0);
+  const simTdsRate =
+    simPartnerGstMode === "unregistered_nopan"
+      ? Number(editableRules?.gst?.tdsNoPanPercent ?? 5)
+      : Number(editableRules?.gst?.tdsPercent ?? 0.1);
+  const simCommGstRate = Number(editableRules?.gst?.commissionGstPercent ?? 18);
+
+  const simLaundryGstAmount = Math.round((simPartnerGmv * simItemGstRate) / 100 * 100) / 100;
+  const platformCommissionAmount = Math.round(((simPartnerGmv * effectivePartnerCommission) / 100) * 100) / 100;
+  const platformGstAmount = Math.round(((platformCommissionAmount * simCommGstRate) / 100) * 100) / 100;
+  const partnerTds194o = Math.round(((simPartnerGmv * simTdsRate) / 100) * 100) / 100;
+  const partnerTcsSec52 = Math.round(((simPartnerGmv * simTcsRate) / 100) * 100) / 100;
+  const simOwnFleetDeliveryCredit = simPartnerOwnFleet && !simPartnerFreeDelivery ? simPartnerDeliveryFee : 0;
+  const partnerGrossShare = simPartnerGmv + simLaundryGstAmount + simOwnFleetDeliveryCredit;
+  const partnerNetDisbursal = Math.max(
+    0,
+    Math.round((partnerGrossShare - platformCommissionAmount - platformGstAmount - partnerTds194o - partnerTcsSec52) * 100) / 100
+  );
 
   // Rider Fare Simulator State
   const [simRiderDistance, setSimRiderDistance] = useState<number>(3.5);
@@ -1250,7 +1274,7 @@ export function UnifiedStakeholderRulesEngine({
                 <div className="space-y-3">
                   <div>
                     <div className="flex items-center justify-between text-xs font-bold text-zinc-700 mb-1">
-                      <span>Simulated Order GMV:</span>
+                      <span>Simulated Order GMV (Ex-GST):</span>
                       <span className="font-black text-zinc-950">₹{simPartnerGmv}</span>
                     </div>
                     <input
@@ -1263,34 +1287,110 @@ export function UnifiedStakeholderRulesEngine({
                       className="w-full accent-emerald-600 cursor-pointer"
                     />
                   </div>
+
+                  {/* GST Profile Selector */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: "regular", label: "Reg GSTIN (18%)" },
+                      { id: "unregistered_pan", label: "Unreg w/ PAN" },
+                      { id: "unregistered_nopan", label: "Unreg No PAN" },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSimPartnerGstMode(opt.id as any)}
+                        className={`px-2 py-1.5 rounded-xl text-[10px] font-bold border transition-all ${
+                          simPartnerGstMode === opt.id
+                            ? "bg-emerald-600 text-white border-emerald-700 shadow-2xs"
+                            : "bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Fleet & Free Delivery Simulation */}
+                  <div className="flex items-center justify-between gap-2 text-[11px] bg-white px-3 py-2 rounded-xl border border-emerald-100">
+                    <label className="flex items-center gap-1.5 font-semibold text-zinc-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={simPartnerOwnFleet}
+                        onChange={(e) => setSimPartnerOwnFleet(e.target.checked)}
+                        className="accent-emerald-600 rounded"
+                      />
+                      <span>Own-Rider Fleet</span>
+                    </label>
+                    {simPartnerOwnFleet && (
+                      <label className="flex items-center gap-1.5 font-semibold text-zinc-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={simPartnerFreeDelivery}
+                          onChange={(e) => setSimPartnerFreeDelivery(e.target.checked)}
+                          className="accent-emerald-600 rounded"
+                        />
+                        <span>Free Delivery (₹0)</span>
+                      </label>
+                    )}
+                  </div>
                 </div>
 
                 <div className="bg-white p-4 rounded-2xl border border-emerald-200 space-y-2 text-xs">
                   <div className="flex justify-between text-zinc-600">
-                    <span>Order Value (GMV)</span>
+                    <span>Taxable Order Subtotal</span>
                     <span className="font-bold text-zinc-900">₹{simPartnerGmv}</span>
                   </div>
-                  <div className="flex justify-between text-emerald-800">
-                    <span>Partner Share ({100 - effectivePartnerCommission}%)</span>
-                    <span className="font-bold">₹{partnerGrossShare.toFixed(2)}</span>
+                  <div className="flex justify-between text-emerald-700">
+                    <span>
+                      {isSimRegGst ? `+ Item GST (${simItemGstRate}% Pass-Through)` : "Item GST (Notif. 65/2017-CT)"}
+                    </span>
+                    <span className="font-bold">
+                      {simLaundryGstAmount > 0 ? `+₹${simLaundryGstAmount.toFixed(2)}` : "₹0.00"}
+                    </span>
+                  </div>
+                  {simPartnerOwnFleet && (
+                    <div className="flex justify-between text-blue-700">
+                      <span>Own-Fleet Delivery ({simPartnerFreeDelivery ? "Free Delivery" : "Pass-Through"})</span>
+                      <span className="font-bold">+₹{simOwnFleetDeliveryCredit.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-rose-700">
+                    <span>Less: Platform Commission ({effectivePartnerCommission}%)</span>
+                    <span className="font-bold">-₹{platformCommissionAmount.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-rose-700">
-                    <span>Less: 1% Section 194-O TDS</span>
+                    <span>
+                      Less: Comm. GST ({simCommGstRate}% SAC 9983{isSimRegGst ? " · B2B ITC" : " · No ITC"})
+                    </span>
+                    <span className="font-bold">-₹{platformGstAmount.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-700">
+                    <span>Less: Sec 194-O TDS ({simTdsRate}%)</span>
                     <span className="font-bold">-₹{partnerTds194o.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-700">
+                    <span>Less: Sec 52 TCS ({simTcsRate}%)</span>
+                    <span className="font-bold">
+                      {partnerTcsSec52 > 0 ? `-₹${partnerTcsSec52.toFixed(2)}` : "₹0.00"}
+                    </span>
                   </div>
                   <div className="pt-2 border-t border-zinc-100 flex justify-between font-black text-sm text-zinc-950">
                     <span>Net Partner Bank Disbursal</span>
                     <span className="text-emerald-700">₹{partnerNetDisbursal.toFixed(2)}</span>
                   </div>
 
-                  <div className="mt-3 pt-3 border-t border-dashed border-zinc-200 space-y-1 text-[11px] text-zinc-500">
+                  <div className="mt-2 pt-2 border-t border-dashed border-zinc-200 space-y-1 text-[10px] text-zinc-500">
                     <div className="flex justify-between">
-                      <span>Platform Commission ({effectivePartnerCommission}%)</span>
-                      <span className="font-bold text-zinc-800">₹{platformCommissionAmount.toFixed(2)}</span>
+                      <span>Customer Bill Total</span>
+                      <span className="font-bold text-zinc-800">
+                        ₹{(simPartnerGmv + simLaundryGstAmount + simOwnFleetDeliveryCredit).toFixed(2)} + Fees
+                      </span>
                     </div>
                     <div className="flex justify-between">
-                      <span>GST on Commission (18%)</span>
-                      <span className="font-bold text-purple-700">₹{platformGstAmount.toFixed(2)}</span>
+                      <span>Partner ITC Eligible on Comm GST</span>
+                      <span className={`font-bold ${isSimRegGst ? "text-emerald-700" : "text-zinc-500"}`}>
+                        {isSimRegGst ? `Yes (+₹${platformGstAmount.toFixed(2)})` : "No (Unregistered)"}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -1792,52 +1892,208 @@ export function UnifiedStakeholderRulesEngine({
               <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
                 <Label className="text-xs font-bold text-zinc-800">Primary Laundry SAC Code</Label>
                 <Input
-                  value={editableRules?.gst?.defaultSacCode ?? "998721"}
+                  value={editableRules?.gst?.defaultSacCode ?? "9997"}
                   onChange={(e) => updateField("gst.defaultSacCode", e.target.value)}
                   className="bg-white font-mono text-xs font-bold shadow-2xs"
                 />
-                <p className="text-[10px] text-zinc-500">Washing, dry-cleaning &amp; ironing services.</p>
+                <p className="text-[10px] text-zinc-500">SAC 9997 (999712 Wash / 999713 Dry Clean).</p>
               </div>
 
               <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
-                <Label className="text-xs font-bold text-zinc-800">Standard GST Rate (%)</Label>
+                <Label className="text-xs font-bold text-zinc-800">Sec 194-O TDS w/ Valid PAN (%)</Label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={String(editableRules?.gst?.tdsPercent ?? "0.1")}
+                  onChange={(e) => updateField("gst.tdsPercent", e.target.value)}
+                  className="bg-white font-mono text-xs font-bold shadow-2xs"
+                />
+                <p className="text-[10px] text-zinc-500">0.1% with valid 10-char PAN (5% Sec 206AA if missing).</p>
+              </div>
+
+              <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
+                <Label className="text-xs font-bold text-zinc-800">Delivery Fee GST (Notif. 09/2026-CT(R))</Label>
                 <Select
-                  value={editableRules?.gst?.standardGstRate ?? "18"}
-                  onValueChange={(v) => updateField("gst.standardGstRate", v)}
+                  value={String(editableRules?.gst?.deliveryGstPercent ?? "18")}
+                  onValueChange={(v) => updateField("gst.deliveryGstPercent", v)}
                 >
                   <SelectTrigger className="bg-white border-zinc-300 text-xs font-bold h-9">
-                    <SelectValue placeholder="Rate" />
+                    <SelectValue placeholder="Delivery GST" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="5">5% (Essential Concession)</SelectItem>
-                    <SelectItem value="12">12% (Standard Fabric Care)</SelectItem>
-                    <SelectItem value="18">18% (Standard Service GST)</SelectItem>
-                    <SelectItem value="28">28% (Luxury Surcharge)</SelectItem>
+                    <SelectItem value="5">5% (Sec 9(5) Without ITC — Gig Riders)</SelectItem>
+                    <SelectItem value="18">18% (Standard Ancillary Composite)</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-[10px] text-zinc-500">Platform commission &amp; customer orders.</p>
+                <p className="text-[10px] text-zinc-500">Applied separately from Platform Fee 18% GST.</p>
               </div>
 
               <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
-                <Label className="text-xs font-bold text-zinc-800">Section 52 TCS Rate (%)</Label>
+                <Label className="text-xs font-bold text-zinc-800">Platform &amp; Commission GST (%)</Label>
                 <Input
-                  disabled
-                  value="1.0"
-                  className="bg-zinc-100 font-mono text-xs font-bold"
+                  type="number"
+                  step="0.5"
+                  value={String(editableRules?.gst?.platformGstPercent ?? "18")}
+                  onChange={(e) => {
+                    updateField("gst.platformGstPercent", e.target.value);
+                    updateField("gst.commissionGstPercent", e.target.value);
+                  }}
+                  className="bg-white font-mono text-xs font-bold shadow-2xs"
                 />
-                <p className="text-[10px] text-zinc-500">Collected at source for marketplace sales.</p>
+                <p className="text-[10px] text-zinc-500">SAC 9983 applied on Platform Fee &amp; Commission.</p>
+              </div>
+            </div>
+
+            {/* Distinct GST Partner vs Unregistered Partner Payout & Tax Rules Matrix */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+              {/* Regular GSTIN Partner Rules Card */}
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/30 p-4 space-y-3">
+                <div className="flex items-center justify-between border-b border-emerald-200/70 pb-2">
+                  <div>
+                    <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wider">
+                      Regular GSTIN Partner Payout Rules
+                    </h4>
+                    <p className="text-[11px] text-zinc-600">
+                      Franchises &amp; &ge;₹20L stores · Verified 15-char GSTIN
+                    </p>
+                  </div>
+                  <Badge className="bg-emerald-600 text-white text-[10px] font-bold">
+                    18% Item GST + 0.5% TCS
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-bold text-zinc-700">Item GST Rate (%)</Label>
+                    <Input
+                      type="number"
+                      step="1"
+                      value={String(editableRules?.partnerSettlement?.registered?.itemGstPercent ?? editableRules?.gst?.registeredLaundryGstPercent ?? "18")}
+                      onChange={(e) => {
+                        updateField("partnerSettlement.registered.itemGstPercent", e.target.value);
+                        updateField("gst.registeredLaundryGstPercent", e.target.value);
+                      }}
+                      className="h-8 bg-white font-mono font-bold text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-bold text-zinc-700">Sec 52 TCS (%)</Label>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      value={String(editableRules?.partnerSettlement?.registered?.tcsPercent ?? editableRules?.gst?.tcsPercent ?? "0.5")}
+                      onChange={(e) => {
+                        updateField("partnerSettlement.registered.tcsPercent", e.target.value);
+                        updateField("gst.tcsPercent", e.target.value);
+                      }}
+                      className="h-8 bg-white font-mono font-bold text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-bold text-zinc-700">Payout Cycle</Label>
+                    <Select
+                      value={String(editableRules?.partnerSettlement?.registered?.cycle ?? "WEEKLY")}
+                      onValueChange={(v) => updateField("partnerSettlement.registered.cycle", v)}
+                    >
+                      <SelectTrigger className="h-8 bg-white text-xs font-bold">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="WEEKLY">Weekly (Wednesday)</SelectItem>
+                        <SelectItem value="BIWEEKLY">Bi-Weekly</SelectItem>
+                        <SelectItem value="DAILY">Daily Express</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                  <span className="text-emerald-900 font-semibold">
+                    Payout = (Items + 18% Item GST + Eligible Own-Fleet) − (Comm% + 18% Comm GST + 0.5% TCS + 0.1%/5% TDS) − COD
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                    GSTR-2B ITC Eligible ✓
+                  </span>
+                </div>
               </div>
 
-              <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
-                <Label className="text-xs font-bold text-zinc-800">Reverse Charge Mechanism (RCM)</Label>
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs font-bold text-zinc-700">Apply RCM</span>
-                  <Switch
-                    checked={Boolean(editableRules?.gst?.rcmEnabled)}
-                    onCheckedChange={(c) => updateField("gst.rcmEnabled", c)}
-                  />
+              {/* Unregistered Partner (<₹20L) Rules Card */}
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/30 p-4 space-y-3">
+                <div className="flex items-center justify-between border-b border-amber-200/70 pb-2">
+                  <div>
+                    <h4 className="text-xs font-black text-amber-950 uppercase tracking-wider">
+                      Unregistered Partner (&lt;₹20L) Payout Rules
+                    </h4>
+                    <p className="text-[11px] text-zinc-600">
+                      Notif. 65/2017-CT · Composition Sec 10(2A) legally blocked
+                    </p>
+                  </div>
+                  <Badge className="bg-amber-600 text-white text-[10px] font-bold">
+                    0% Item GST · 0% TCS
+                  </Badge>
                 </div>
-                <p className="text-[10px] text-zinc-500">If partner lacks active GSTIN.</p>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-bold text-zinc-700">Item GST Rate (%)</Label>
+                    <Input
+                      type="number"
+                      step="1"
+                      value={String(editableRules?.partnerSettlement?.unregistered?.itemGstPercent ?? editableRules?.gst?.unregisteredLaundryGstPercent ?? "0")}
+                      onChange={(e) => {
+                        updateField("partnerSettlement.unregistered.itemGstPercent", e.target.value);
+                        updateField("gst.unregisteredLaundryGstPercent", e.target.value);
+                        updateField("gst.laundryGstPercent", e.target.value);
+                      }}
+                      className="h-8 bg-white font-mono font-bold text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-bold text-zinc-700">Sec 52 TCS (%)</Label>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      value={String(editableRules?.partnerSettlement?.unregistered?.tcsPercent ?? "0")}
+                      onChange={(e) => {
+                        updateField("partnerSettlement.unregistered.tcsPercent", e.target.value);
+                        updateField("gst.unregisteredTcsPercent", e.target.value);
+                      }}
+                      className="h-8 bg-white font-mono font-bold text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-bold text-zinc-700">Payout Cycle</Label>
+                    <Select
+                      value={String(editableRules?.partnerSettlement?.unregistered?.cycle ?? "WEEKLY")}
+                      onValueChange={(v) => updateField("partnerSettlement.unregistered.cycle", v)}
+                    >
+                      <SelectTrigger className="h-8 bg-white text-xs font-bold">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="WEEKLY">Weekly (Wednesday)</SelectItem>
+                        <SelectItem value="BIWEEKLY">Bi-Weekly</SelectItem>
+                        <SelectItem value="DAILY">Daily Express</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] border-t border-amber-200/60">
+                  <label className="flex items-center gap-2 font-bold text-amber-950 cursor-pointer">
+                    <Switch
+                      checked={Boolean(editableRules?.gst?.enableIndividual5LakhExemption ?? editableRules?.partnerSettlement?.unregistered?.enable5LakhExemption)}
+                      onCheckedChange={(c) => {
+                        updateField("gst.enableIndividual5LakhExemption", c);
+                        updateField("partnerSettlement.unregistered.enable5LakhExemption", c);
+                      }}
+                    />
+                    <span>Sec 194-O ₹5L Individual/HUF Exemption (0% TDS up to ₹5L FY GMV)</span>
+                  </label>
+                  <span className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 font-bold text-[10px]">
+                    FY Alerts: ₹15L / ₹18L / ₹20L
+                  </span>
+                </div>
               </div>
             </div>
 

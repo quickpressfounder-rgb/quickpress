@@ -573,9 +573,14 @@ class CatalogRepository:
 
             reviews_count = int(p.get("reviewsCount") or 0)
             from app.services.rating_metrics_engine import rating_metrics_engine
+            from app.services.marketplace_tax_service import resolve_partner_effective_mov
             raw_r = float(p.get("rating") or 0.0)
             bayesian = rating_metrics_engine.compute_bayesian_rating(raw_r * reviews_count, reviews_count) if reviews_count > 0 else rating_metrics_engine.compute_bayesian_rating(0.0, 0)
             p_mod = rating_metrics_engine.compute_partner_rating_modifier(bayesian["displayRating"], reviews_count)
+            p_type = str(p.get("partnerType") or "independent").strip().lower()
+            noc_ver = bool(p.get("franchiseNocVerified", False))
+            pub_brand = str(p.get("parentBrandName") or "").strip() if (p_type == "franchise_collab" and noc_ver and p.get("parentBrandName")) else None
+            eff_mov = int(round(resolve_partner_effective_mov(p)))
 
             card = PartnerCardResponse(
                 id=pid,
@@ -592,9 +597,9 @@ class CatalogRepository:
                 distanceKm=distance_km,
                 eta=f"{pickup} min pickup",
                 pickupTime=f"{pickup} min",
-                deliveryTime="24 hrs",
+                deliveryTime=str(p.get("deliveryTime") or "24 hrs"),
                 minPrice=min_price,
-                minOrderValue=int(p.get("minOrderValue") or 0),
+                minOrderValue=eff_mov,
                 services=service_names,
                 servicesCount=len(service_names),
                 open=is_open,
@@ -609,6 +614,10 @@ class CatalogRepository:
                 pickupMinutes=pickup,
                 tagline=p.get("tagline", "Professional Laundry & Dry Cleaning"),
                 gstRegistrationType=str(p.get("gstRegistrationType") or ("regular" if p.get("gstin") else "unregistered")).lower(),
+                partnerType=p_type,
+                parentBrandName=pub_brand,
+                franchiseNocVerified=noc_ver,
+                tumbleDryerVerified=bool(p.get("tumbleDryerVerified", False)),
             )
             cards.append(card)
 
@@ -1472,6 +1481,11 @@ def _partner_card(document: Dict[str, Any]) -> PartnerCardResponse:
     raw_r = float(document.get("rating") or 0.0)
     bayesian = rating_metrics_engine.compute_bayesian_rating(raw_r * reviews_count, reviews_count) if reviews_count > 0 else rating_metrics_engine.compute_bayesian_rating(0.0, 0)
     p_mod = rating_metrics_engine.compute_partner_rating_modifier(bayesian["displayRating"], reviews_count)
+    from app.services.marketplace_tax_service import resolve_partner_effective_mov
+    p_type = str(document.get("partnerType") or "independent").strip().lower()
+    noc_ver = bool(document.get("franchiseNocVerified", False))
+    pub_brand = str(document.get("parentBrandName") or "").strip() if (p_type == "franchise_collab" and noc_ver and document.get("parentBrandName")) else None
+    eff_mov = int(round(resolve_partner_effective_mov(document)))
     return PartnerCardResponse(
         id=document["_id"],
         name=document["name"],
@@ -1489,7 +1503,7 @@ def _partner_card(document: Dict[str, Any]) -> PartnerCardResponse:
         pickupTime=f"{pickup} min",
         deliveryTime=document.get("deliveryTime", "24 hrs"),
         minPrice=int(document.get("minPrice") or 0),
-        minOrderValue=int(document.get("minOrderValue") or 0),
+        minOrderValue=eff_mov,
         services=services,
         servicesCount=len(services),
         open=is_open,
@@ -1503,6 +1517,11 @@ def _partner_card(document: Dict[str, Any]) -> PartnerCardResponse:
         joinedDaysAgo=int(document.get("joinedDaysAgo") or 999),
         pickupMinutes=pickup,
         tagline=document.get("tagline", ""),
+        gstRegistrationType=str(document.get("gstRegistrationType") or ("regular" if document.get("gstin") else "unregistered")).lower(),
+        partnerType=p_type,
+        parentBrandName=pub_brand,
+        franchiseNocVerified=noc_ver,
+        tumbleDryerVerified=bool(document.get("tumbleDryerVerified", False)),
     )
 
 
@@ -1592,6 +1611,11 @@ def _partner_profile(document: Dict[str, Any]) -> PartnerProfileResponse:
         about=document.get("about", ""),
         yearsInBusiness=int(document.get("yearsInBusiness") or 0),
         tagline=document.get("tagline", ""),
+        gstRegistrationType=card.gstRegistrationType,
+        partnerType=card.partnerType,
+        parentBrandName=card.parentBrandName,
+        franchiseNocVerified=card.franchiseNocVerified,
+        tumbleDryerVerified=card.tumbleDryerVerified,
         policies=list(document.get("policies") or []),
         offerLabel=card.offerLabel,
         minPrice=card.minPrice,

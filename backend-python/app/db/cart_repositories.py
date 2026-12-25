@@ -167,9 +167,11 @@ class CartRepository:
             gst_enabled = bool(g.get("enabled", True))
             gst_rate = float(g.get("laundryGstRate", 0.0)) if gst_enabled else 0.0
             service_gst_rate = float(g.get("platformGstRate", 0.18)) if gst_enabled else 0.0
+            delivery_gst_rate = float(g.get("deliveryGstRate", service_gst_rate)) if gst_enabled else 0.0
             free_thresh = float(d.get("freeDeliveryThreshold", 499.0))
             dynamic_free_mov = int(round(free_thresh))
         except Exception:
+            delivery_gst_rate = 0.18
             # Fallback to admin_settings / cart_settings
             admin_doc = await database.collection("admin_settings").find_one({"_id": "platform"})
             document = await database.collection(SETTINGS_COLLECTION).find_one({"_id": "default"})
@@ -190,14 +192,17 @@ class CartRepository:
 
         resolved_subtotal = items_subtotal
         resolved_partner_id = partner_id
-        if resolved_subtotal is None and user_id:
+        cart_lines = []
+        if user_id:
             try:
-                lines = await self.lines(user_id)
-                resolved_subtotal = sum(it.price * it.qty for it in lines)
-                if not resolved_partner_id and lines:
-                    resolved_partner_id = next((it.partnerId for it in lines if it.partnerId), None)
+                cart_lines = await self.lines(user_id)
+                if resolved_subtotal is None:
+                    resolved_subtotal = sum(it.price * it.qty for it in cart_lines)
+                if not resolved_partner_id and cart_lines:
+                    resolved_partner_id = next((it.partnerId for it in cart_lines if it.partnerId), None)
             except Exception:
-                resolved_subtotal = 0
+                if resolved_subtotal is None:
+                    resolved_subtotal = 0
 
         p_doc: Optional[Dict[str, Any]] = None
         if resolved_partner_id:
@@ -209,9 +214,27 @@ class CartRepository:
                 )
             except Exception:
                 p_doc = None
+        from app.services.marketplace_tax_service import (
+            is_dry_clean_or_express_order,
+            is_scheduled_steam_iron_wave,
+            resolve_delivery_subsidy_owner,
+            resolve_partner_effective_mov,
+            resolve_partner_tax_profile,
+        )
+        partner_tax_reg = "unregistered"
         if isinstance(p_doc, dict):
-            from app.services.marketplace_tax_service import resolve_partner_tax_profile
-            gst_rate = float(resolve_partner_tax_profile(p_doc)["itemGstRate"])
+            p_tax_prof = resolve_partner_tax_profile(p_doc)
+            gst_rate = float(p_tax_prof["itemGstRate"])
+            partner_tax_reg = str(p_tax_prof["gstRegistrationType"])
+        global_mov_val = float((rules.get("pricing") or {}).get("minimumOrderValue", 0.0)) if isinstance(rules, dict) else 0.0
+        partner_mov_val = resolve_partner_effective_mov(
+            p_doc,
+            global_mov=global_mov_val,
+            is_dry_clean=is_dry_clean_or_express_order(cart_lines, is_express=False),
+            is_express=False,
+            is_scheduled_steam_wave=is_scheduled_steam_iron_wave(cart_lines),
+        )
+        effective_mov_val = max(global_mov_val, partner_mov_val)
 
         # Check active membership perks
         is_member = False
@@ -242,26 +265,21 @@ class CartRepository:
                 from app.services.margin_guard_service import margin_guard_service
                 from app.services.commission_engine import commission_engine
 
-                partner_comm_override = None
-                partner_rating = None
                 partner_monthly_orders = 0
-                if isinstance(p_doc, dict):
-                    if p_doc.get("commissionRate") is not None:
-                        partner_comm_override = float(p_doc["commissionRate"])
-                    elif p_doc.get("commissionPercent") is not None:
-                        partner_comm_override = float(p_doc["commissionPercent"])
-                    if p_doc.get("rating") is not None:
-                        partner_rating = float(p_doc["rating"])
                 if resolved_partner_id:
                     partner_monthly_orders = await commission_engine.get_partner_monthly_order_count(resolved_partner_id)
-
+                resolved_tier = await commission_engine.resolve_partner_commission_rate(
+                    partner_id=resolved_partner_id,
+                    partner_doc=p_doc,
+                    rules=rules if isinstance(rules, dict) else None,
+                    monthly_orders=partner_monthly_orders,
+                    partner_rating=float(p_doc.get("rating")) if (isinstance(p_doc, dict) and p_doc.get("rating") is not None) else None,
+                )
+                partner_comm_override = float(resolved_tier["commissionRate"]) if resolved_tier.get("isCustomOverride") else None
+                partner_rating = float(p_doc.get("rating")) if (isinstance(p_doc, dict) and p_doc.get("rating") is not None) else None
+                base_comm_rate = float(resolved_tier["commissionRate"])
                 comm_cfg = rules.get("commission", {}) if isinstance(rules, dict) else {}
-                payout_pct = comm_cfg.get("partnerPayoutPercent")
-                if payout_pct is not None:
-                    base_comm_rate = max(0.0, (100.0 - float(payout_pct)) / 100.0)
-                else:
-                    std_val = float(comm_cfg.get("platformCommissionPercent") or comm_cfg.get("standardRate") or 25.0)
-                    base_comm_rate = std_val / 100.0 if std_val > 1.0 else std_val
+                subsidy_owner = resolve_delivery_subsidy_owner(p_doc, commission_rate=base_comm_rate)
                 tier_rules = comm_cfg.get("tiers") if isinstance(comm_cfg.get("tiers"), dict) else None
                 pg_rate = float(rules.get("settlement", {}).get("gatewayFeePercent", 2.0) or 2.0) / 100.0
 
@@ -320,7 +338,9 @@ class CartRepository:
                     plus_quota_remaining=plus_quota_val,
                     single_rider_mode=bool(rp_cfg.get("singleRiderMode", True)),
                     laundry_gst=prelim_laundry_gst,
-                    service_gst_rate=float(g_cfg.get("deliveryGstRate", 0.18)) if gst_enabled_flag else 0.0,
+                    service_gst_rate=service_gst_rate,
+                    delivery_gst_rate=delivery_gst_rate,
+                    delivery_subsidy_owner=subsidy_owner,
                     gst_enabled=gst_enabled_flag,
                     gst_inclusive=(pricing_mode_str == "inclusive"),
                 )
@@ -340,9 +360,15 @@ class CartRepository:
             handling=handling,
             gstRate=gst_rate,
             serviceGstRate=service_gst_rate,
+            deliveryGstRate=delivery_gst_rate,
             discount=discount,
             freeDeliveryMinOrder=dynamic_free_mov,
             freeDeliveryDistanceBand=distance_band,
+            minimumOrderValue=effective_mov_val,
+            partnerMinimumOrderValue=partner_mov_val,
+            partnerGstRegistrationType=partner_tax_reg,
+            partnerType=str((p_doc or {}).get("partnerType") or "independent").lower(),
+            tumbleDryerVerified=bool((p_doc or {}).get("tumbleDryerVerified", False)),
         )
 
     async def coupons(self, user_id: Optional[str] = None) -> List[CartCouponResponse]:

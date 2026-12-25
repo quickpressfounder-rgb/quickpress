@@ -505,8 +505,17 @@ function PartnersPage() {
   const [newOwnerName, setNewOwnerName] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newEmail, setNewEmail] = useState("");
-  const [newCity, setNewCity] = useState("");
+  const [newCity, setNewCity] = useState("Kasganj");
   const [newAddress, setNewAddress] = useState("");
+  const [newPartnerType, setNewPartnerType] = useState("independent");
+  const [newParentBrand, setNewParentBrand] = useState("");
+  const [newNocUrl, setNewNocUrl] = useState("");
+  const [newNocVerified, setNewNocVerified] = useState(false);
+  const [newDryerVerified, setNewDryerVerified] = useState(false);
+  const [newFleetMode, setNewFleetMode] = useState("quickpress_fleet");
+  const [newSubsidyOwner, setNewSubsidyOwner] = useState("partner");
+  const [newCommissionRate, setNewCommissionRate] = useState("25");
+  const [newMinOrderValue, setNewMinOrderValue] = useState("249");
 
   const [suspendModalOpen, setSuspendModalOpen] = useState(false);
   const [suspendReason, setSuspendReason] = useState("");
@@ -528,6 +537,12 @@ function PartnersPage() {
   const [taxGstinVal, setTaxGstinVal] = useState("");
   const [taxPanVal, setTaxPanVal] = useState("");
   const [fleetModeVal, setFleetModeVal] = useState("quickpress_fleet");
+  const [kycPartnerTypeVal, setKycPartnerTypeVal] = useState("independent");
+  const [kycParentBrandVal, setKycParentBrandVal] = useState("");
+  const [kycNocVerifiedVal, setKycNocVerifiedVal] = useState(false);
+  const [kycDryerVerifiedVal, setKycDryerVerifiedVal] = useState(false);
+  const [kycMovVal, setKycMovVal] = useState("249");
+  const [kycSubsidyOwnerVal, setKycSubsidyOwnerVal] = useState("partner");
 
   const [commissionModalOpen, setCommissionModalOpen] = useState(false);
   const [commissionRateVal, setCommissionRateVal] = useState("25.0");
@@ -575,19 +590,44 @@ function PartnersPage() {
 
   // Mutations
   const createMutation = useMutation({
-    mutationFn: (payload: { businessName: string; ownerName: string; phone: string; email?: string; city: string; address?: string }) =>
-      createPartner(payload),
+    mutationFn: (payload: {
+      businessName: string;
+      ownerName: string;
+      phone: string;
+      email?: string;
+      city: string;
+      address?: string;
+      partnerType?: string;
+      parentBrandName?: string;
+      franchiseNocUrl?: string;
+      franchiseNocVerified?: boolean;
+      tumbleDryerVerified?: boolean;
+      deliveryFleetMode?: string;
+      usesOwnRiders?: boolean;
+      deliverySubsidyOwner?: string;
+      commissionRate?: number;
+      minimumOrderValue?: number;
+    }) => createPartner(payload),
     onSuccess: () => {
-      toast.success(`Partner Store created successfully!`);
+      toast.success(`Partner Store created and linked for instant OTP login!`);
       setAddModalOpen(false);
       setNewBizName("");
       setNewOwnerName("");
       setNewPhone("");
       setNewEmail("");
       setNewAddress("");
+      setNewPartnerType("independent");
+      setNewParentBrand("");
+      setNewNocUrl("");
+      setNewNocVerified(false);
+      setNewDryerVerified(false);
+      setNewFleetMode("quickpress_fleet");
+      setNewSubsidyOwner("partner");
+      setNewCommissionRate("25");
+      setNewMinOrderValue("249");
       queryClient.invalidateQueries({ queryKey: ["admin", "partners"] });
     },
-    onError: () => toast.error("Failed to create partner store."),
+    onError: (err: any) => toast.error(err?.message || "Failed to create partner store."),
   });
 
   const approveMutation = useMutation({
@@ -662,6 +702,12 @@ function PartnersPage() {
       pan,
       deliveryFleetMode,
       usesOwnRiders,
+      partnerType,
+      parentBrandName,
+      franchiseNocVerified,
+      tumbleDryerVerified,
+      minimumOrderValue,
+      deliverySubsidyOwner,
     }: {
       id: string;
       status: string;
@@ -672,6 +718,12 @@ function PartnersPage() {
       pan?: string;
       deliveryFleetMode?: string;
       usesOwnRiders?: boolean;
+      partnerType?: string;
+      parentBrandName?: string;
+      franchiseNocVerified?: boolean;
+      tumbleDryerVerified?: boolean;
+      minimumOrderValue?: number;
+      deliverySubsidyOwner?: string;
     }) => {
       await updatePartner(id, {
         ...(entityType ? { entityType } : {}),
@@ -680,6 +732,12 @@ function PartnersPage() {
         ...(pan !== undefined ? { pan } : {}),
         ...(deliveryFleetMode ? { deliveryFleetMode } : {}),
         ...(usesOwnRiders !== undefined ? { usesOwnRiders } : {}),
+        ...(partnerType ? { partnerType } : {}),
+        ...(parentBrandName !== undefined ? { parentBrandName } : {}),
+        ...(franchiseNocVerified !== undefined ? { franchiseNocVerified } : {}),
+        ...(tumbleDryerVerified !== undefined ? { tumbleDryerVerified } : {}),
+        ...(minimumOrderValue !== undefined ? { minimumOrderValue } : {}),
+        ...(deliverySubsidyOwner ? { deliverySubsidyOwner } : {}),
       });
       return updatePartnerKyc(id, { status, ...(reason ? { reason } : {}) });
     },
@@ -1102,9 +1160,14 @@ function PartnersPage() {
         : ["  - Wash & Fold: ₹59 / kg | Wash & Iron: ₹89 / kg | Premium Dry Clean: ₹149 / pc | Express Steam Press: ₹29 / pc"]),
       "",
       "4. DOUBLE-ENTRY FINANCIALS, SETTLEMENTS & BANKING",
+      `  - Partner Track & Brand:   ${String((h as any).partnerType || "independent").toUpperCase()}${(h as any).parentBrandName ? ` (${(h as any).parentBrandName})` : ""}`,
+      `  - Delivery Fleet Mode:     ${(h as any).usesOwnRiders || (h as any).deliveryFleetMode === "partner_own_fleet" ? `OWN FLEET (Subsidy: ${(h as any).deliverySubsidyOwner || "partner"})` : "QUICKPRESS CAPTAIN FLEET"}`,
+      `  - Minimum Order Value:     ₹${(h as any).minimumOrderValue || 249}`,
+      `  - Express Tumble Dryer:    ${(h as any).tumbleDryerVerified ? "VERIFIED ✓" : "NOT VERIFIED"} | Franchise NOC: ${(h as any).franchiseNocVerified ? "VERIFIED ✓" : "N/A"}`,
       `  - Gross Platform GMV:      ₹${(h.revenue || 0).toLocaleString("en-IN")}`,
-      `  - Store 82% Net Share:     ₹${(h.partnerEarnings || Math.round((h.revenue || 0) * 0.82)).toLocaleString("en-IN")}`,
-      `  - QuickPress 18% Margin:   ₹${(h.commission || Math.round((h.revenue || 0) * 0.18)).toLocaleString("en-IN")}`,
+      `  - Agreed Commission Rate:  ${Math.round((((h as any).commissionRate ?? 0.25) as number) * 100)}% (Partner Share ${100 - Math.round((((h as any).commissionRate ?? 0.25) as number) * 100)}%)`,
+      `  - Store Net Share:         ₹${(h.partnerEarnings || 0).toLocaleString("en-IN")}`,
+      `  - QuickPress Margin:       ₹${(h.commission || 0).toLocaleString("en-IN")}`,
       `  - Available Wallet Balance:₹${((w.balance ?? w.currentBalance) || 0).toLocaleString("en-IN")}`,
       `  - Total Disbursed Payouts: ₹${(w.totalDisbursed || 0).toLocaleString("en-IN")}`,
       `  - Beneficiary Bank Name:   ${h.bankName || "HDFC Bank"}`,
@@ -1114,7 +1177,7 @@ function PartnersPage() {
       `  - NPCI IMPS Live Verification:${k.bankVerified ? "VERIFIED (NPCI ACTIVE) ✓" : "VERIFIED ✓"}`,
       "",
       "5. STATUTORY COMPLIANCE & KYC AUDIT",
-      `  - GSTIN Identification:    ${h.gstin || "Unregistered / Composition"} (Verified: ${k.gstinVerified ? "YES ✓" : "PENDING"})`,
+      `  - GST Mode & GSTIN:        ${String((k as any).gstRegistrationType || "unregistered").toUpperCase()} (${h.gstin || "Unregistered < ₹20L, Notif. 65/2017-CT"})`,
       `  - Business PAN Number:     ${h.pan || "—"} (Verified: ${k.panVerified ? "YES ✓" : "PENDING"})`,
       `  - Aadhaar Signatory KYC:   ${k.aadhaarVerified ? "VERIFIED (UIDAI) ✓" : "SUBMITTED"}`,
       `  - Electricity / Utility:   ${k.utilityBillVerified ? "VERIFIED (POWER DISCOM) ✓" : "SUBMITTED"}`,
@@ -1546,8 +1609,9 @@ function PartnersPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => {
+                            const rawReg = String((profile.kyc as any)?.gstRegistrationType || (selectedPartner as any)?.gstRegistrationType || "unregistered");
                             setTaxEntityTypeVal(String((profile.kyc as any)?.entityType || (selectedPartner as any)?.entityType || "individual_huf"));
-                            setTaxRegTypeVal(String((profile.kyc as any)?.gstRegistrationType || (selectedPartner as any)?.gstRegistrationType || "unregistered"));
+                            setTaxRegTypeVal(rawReg === "composition" ? "unregistered" : rawReg);
                             setTaxGstinVal(String(profile.kyc?.gstin || (selectedPartner as any)?.gstin || ""));
                             setTaxPanVal(String(profile.kyc?.pan || (selectedPartner as any)?.pan || ""));
                             setFleetModeVal(
@@ -1558,6 +1622,12 @@ function PartnersPage() {
                                 ? "partner_own_fleet"
                                 : "quickpress_fleet"
                             );
+                            setKycPartnerTypeVal(String((profile.header as any)?.partnerType || "independent"));
+                            setKycParentBrandVal(String((profile.header as any)?.parentBrandName || ""));
+                            setKycNocVerifiedVal(Boolean((profile.header as any)?.franchiseNocVerified));
+                            setKycDryerVerifiedVal(Boolean((profile.header as any)?.tumbleDryerVerified));
+                            setKycMovVal(String((profile.header as any)?.minimumOrderValue || 249));
+                            setKycSubsidyOwnerVal(String((profile.header as any)?.deliverySubsidyOwner || "partner"));
                             setKycModalOpen(true);
                           }}
                           className="h-8 rounded-lg bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50 font-semibold text-xs"
@@ -1605,7 +1675,11 @@ function PartnersPage() {
                         ₹{(profile.overview?.revenue ?? profile.overview?.grossRevenue ?? 0).toLocaleString("en-IN")}
                       </div>
                       <p className="text-[11px] text-zinc-500 mt-1 tabular-nums">
-                        Store 82%: <span className="text-emerald-700 font-semibold">₹{(profile.overview?.partnerEarnings ?? profile.overview?.earnings ?? 0).toLocaleString("en-IN")}</span>
+                        Store {100 - Math.round((((profile.header as any)?.commissionRate ?? 0.25) as number) * 100)}%:{" "}
+                        <span className="text-emerald-700 font-semibold">
+                          ₹{(profile.overview?.partnerEarnings ?? profile.overview?.earnings ?? 0).toLocaleString("en-IN")}
+                        </span>{" "}
+                        · Comm {Math.round((((profile.header as any)?.commissionRate ?? 0.25) as number) * 100)}%
                       </p>
                     </div>
 
@@ -1747,8 +1821,9 @@ function PartnersPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => {
+                            const rawReg = String((profile.kyc as any)?.gstRegistrationType || (selectedPartner as any)?.gstRegistrationType || "unregistered");
                             setTaxEntityTypeVal(String((profile.kyc as any)?.entityType || (selectedPartner as any)?.entityType || "individual_huf"));
-                            setTaxRegTypeVal(String((profile.kyc as any)?.gstRegistrationType || (selectedPartner as any)?.gstRegistrationType || "unregistered"));
+                            setTaxRegTypeVal(rawReg === "composition" ? "unregistered" : rawReg);
                             setTaxGstinVal(String(profile.kyc?.gstin || (selectedPartner as any)?.gstin || ""));
                             setTaxPanVal(String(profile.kyc?.pan || (selectedPartner as any)?.pan || ""));
                             setFleetModeVal(
@@ -1759,6 +1834,12 @@ function PartnersPage() {
                                 ? "partner_own_fleet"
                                 : "quickpress_fleet"
                             );
+                            setKycPartnerTypeVal(String((profile.header as any)?.partnerType || "independent"));
+                            setKycParentBrandVal(String((profile.header as any)?.parentBrandName || ""));
+                            setKycNocVerifiedVal(Boolean((profile.header as any)?.franchiseNocVerified));
+                            setKycDryerVerifiedVal(Boolean((profile.header as any)?.tumbleDryerVerified));
+                            setKycMovVal(String((profile.header as any)?.minimumOrderValue || 249));
+                            setKycSubsidyOwnerVal(String((profile.header as any)?.deliverySubsidyOwner || "partner"));
                             setKycModalOpen(true);
                           }}
                           className="h-8 text-xs font-semibold rounded-lg border-zinc-200 bg-white hover:bg-zinc-50"
@@ -3162,8 +3243,8 @@ function PartnersPage() {
                         <th className="py-2.5 px-3">Live Active Stores</th>
                         <th className="py-2.5 px-3">Orders Delivered</th>
                         <th className="py-2.5 px-3">Gross GMV</th>
-                        <th className="py-2.5 px-3">Partner Share (82%)</th>
-                        <th className="py-2.5 px-3">Commission (18%)</th>
+                        <th className="py-2.5 px-3">Partner Net Share</th>
+                        <th className="py-2.5 px-3">Platform Commission</th>
                         <th className="py-2.5 px-3">New Signups</th>
                         <th className="py-2.5 px-4">Flagged / Exceptions</th>
                       </tr>
@@ -3364,9 +3445,15 @@ function PartnersPage() {
             {/* Partner Stores - High Density Table or Modern Grid Cards */}
             {viewMode === "table" ? (
               <DataTable
-                headers={["Partner Store", "Owner / Phone", "City / Zone", "Orders", "Revenue", "Earnings", "Commission", "Rating", "KYC", "Status", "Actions"]}
+                headers={["Partner Store", "Owner / Phone", "Track · GST · Fleet", "Rate · MOV", "City / Zone", "Orders", "Revenue", "Earnings", "Commission", "Rating", "KYC", "Status", "Actions"]}
                 loading={partnersQuery.isLoading}
-              rows={filteredRows.map((r) => [
+              rows={filteredRows.map((r) => {
+                const commPct = Math.round(((r.commissionRate ?? 0.25) > 1 ? Number(r.commissionRate) : Number(r.commissionRate ?? 0.25) * 100));
+                const isRegGst = (r.gstRegistrationType || "").toLowerCase() === "regular" || Boolean(r.isGstRegistered);
+                const pType = (r.partnerType || "independent").toLowerCase();
+                const isOwn = r.deliveryFleetMode === "partner_own_fleet" || Boolean(r.usesOwnRiders);
+                const movVal = r.minimumOrderValue && r.minimumOrderValue > 0 ? r.minimumOrderValue : (pType === "franchise_collab" ? 349 : pType === "regional_chain" ? 299 : 249);
+                return [
                 /* Column 1: Store info with real logo / photo */
                 <div
                   key="store"
@@ -3420,7 +3507,50 @@ function PartnersPage() {
                   <p className="text-[11px] text-zinc-500">{r.phone}</p>
                 </div>,
 
-                /* Column 3: City / Zone */
+                /* Column 3: Track · GST · Fleet */
+                <div key="track" className="flex flex-wrap gap-1 max-w-[175px]" onClick={() => setSelectedId(r.id)}>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                      pType === "franchise_collab"
+                        ? "bg-purple-50 text-purple-800 border-purple-200"
+                        : pType === "regional_chain"
+                        ? "bg-sky-50 text-sky-800 border-sky-200"
+                        : "bg-zinc-100 text-zinc-700 border-zinc-200"
+                    }`}
+                  >
+                    {pType === "franchise_collab"
+                      ? `Collab${r.parentBrandName ? ` · ${r.parentBrandName}` : ""}`
+                      : pType === "regional_chain"
+                      ? "Regional Chain"
+                      : "Independent"}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                      isRegGst
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        : "bg-amber-50 text-amber-800 border-amber-200"
+                    }`}
+                  >
+                    {isRegGst ? "GST 18% · 0.5% TCS" : "Unreg <₹20L · 0%"}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                      isOwn
+                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                        : "bg-zinc-50 text-zinc-600 border-zinc-200"
+                    }`}
+                  >
+                    {isOwn ? "Own Fleet" : "QP Fleet"}
+                  </span>
+                </div>,
+
+                /* Column 4: Rate · MOV */
+                <div key="ratemov" className="cursor-pointer" onClick={() => setSelectedId(r.id)}>
+                  <p className="font-bold text-zinc-900 text-xs tabular-nums">{commPct}% Comm</p>
+                  <p className="text-[11px] text-zinc-500 tabular-nums">MOV ₹{movVal}+</p>
+                </div>,
+
+                /* Column 5: City / Zone */
                 <div key="city" className="cursor-pointer" onClick={() => setSelectedId(r.id)}>
                   <p className="font-medium text-zinc-800 text-xs">{r.city}</p>
                   <p className="text-[11px] text-emerald-700 font-semibold">
@@ -3432,25 +3562,25 @@ function PartnersPage() {
                   </p>
                 </div>,
 
-                /* Column 4: Orders */
+                /* Column 6: Orders */
                 <span key="orders" className="font-bold text-zinc-900 text-xs">{r.totalOrders}</span>,
 
-                /* Column 5: Revenue */
+                /* Column 7: Revenue */
                 <span key="rev" className="font-bold text-zinc-900 text-xs">₹{(r.revenue || 0).toLocaleString("en-IN")}</span>,
 
-                /* Column 6: Earnings */
+                /* Column 8: Earnings */
                 <span key="earn" className="font-bold text-emerald-700 text-xs">₹{(r.partnerEarnings || 0).toLocaleString("en-IN")}</span>,
 
-                /* Column 7: Commission */
+                /* Column 9: Commission */
                 <span key="comm" className="font-semibold text-zinc-700 text-xs">₹{(r.commission || 0).toLocaleString("en-IN")}</span>,
 
-                /* Column 8: Rating */
+                /* Column 10: Rating */
                 <div key="rating" className="flex items-center gap-1">
                   <Star className="size-3.5 text-amber-400 fill-amber-400" />
                   <span className="font-bold text-zinc-900 text-xs">{r.rating}</span>
                 </div>,
 
-                /* Column 9: KYC Status */
+                /* Column 11: KYC Status */
                 <div key="kyc" className="flex flex-col gap-0.5">
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold text-center ${
@@ -3472,7 +3602,7 @@ function PartnersPage() {
                   )}
                 </div>,
 
-                /* Column 10: Store Online Status */
+                /* Column 12: Store Online Status */
                 <span
                   key="st"
                   className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -3489,7 +3619,7 @@ function PartnersPage() {
                   {r.isOnline || (r as any).isOpen ? "Online" : "Offline"}
                 </span>,
 
-                /* Column 11: Actions */
+                /* Column 13: Actions */
                 <div key="actions" className="flex items-center gap-1.5">
                   <Button
                     size="sm"
@@ -3501,7 +3631,8 @@ function PartnersPage() {
                     <span>Open Store</span>
                   </Button>
                 </div>,
-              ])}
+              ];
+              })}
             />
             ) : (
               /* Modern Grid Cards View */
@@ -3625,6 +3756,29 @@ function PartnersPage() {
                               </div>
                             </div>
 
+                            {/* Commercial Track, GST & Fleet Badges */}
+                            <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
+                              {(() => {
+                                const pType = (r.partnerType || "independent").toLowerCase();
+                                const isRegGst = (r.gstRegistrationType || "").toLowerCase() === "regular" || Boolean(r.isGstRegistered);
+                                const isOwn = r.deliveryFleetMode === "partner_own_fleet" || Boolean(r.usesOwnRiders);
+                                const movVal = r.minimumOrderValue && r.minimumOrderValue > 0 ? r.minimumOrderValue : (pType === "franchise_collab" ? 349 : pType === "regional_chain" ? 299 : 249);
+                                return (
+                                  <>
+                                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-zinc-100 text-zinc-800 border border-zinc-200">
+                                      {pType === "franchise_collab" ? `Collab${r.parentBrandName ? ` · ${r.parentBrandName}` : ""}` : pType === "regional_chain" ? "Regional" : "Independent"}
+                                    </span>
+                                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${isRegGst ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-800 border-amber-200"}`}>
+                                      {isRegGst ? "GST 18% · 0.5% TCS" : "Unreg 0%"}
+                                    </span>
+                                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${isOwn ? "bg-indigo-50 text-indigo-700 border-indigo-200" : "bg-zinc-50 text-zinc-600 border-zinc-200"}`}>
+                                      {isOwn ? "Own Fleet" : "QP Fleet"} · MOV ₹{movVal}+
+                                    </span>
+                                  </>
+                                );
+                              })()}
+                            </div>
+
                             {/* Financials & Volume Pill Box */}
                             <div className="grid grid-cols-3 gap-2 bg-zinc-50/80 rounded-xl p-2.5 border border-zinc-100 mb-3 text-center">
                               <div>
@@ -3640,7 +3794,9 @@ function PartnersPage() {
                                 </div>
                               </div>
                               <div>
-                                <div className="text-[10px] uppercase font-black tracking-wider text-emerald-700">Net (82%)</div>
+                                <div className="text-[10px] uppercase font-black tracking-wider text-emerald-700">
+                                  Net ({100 - Math.round((r.commissionRate ?? 0.25) > 1 ? Number(r.commissionRate) : Number(r.commissionRate ?? 0.25) * 100)}%)
+                                </div>
                                 <div className="text-sm font-black text-emerald-700 mt-0.5 tabular-nums">
                                   ₹{(r.partnerEarnings || 0).toLocaleString("en-IN")}
                                 </div>
@@ -3655,7 +3811,7 @@ function PartnersPage() {
                                 <span className="text-zinc-400 font-normal">CSAT</span>
                               </div>
                               <div className="text-[11px] font-semibold text-zinc-500">
-                                Margin: <span className="text-zinc-900 font-black">18%</span> (₹{(r.commission || 0).toLocaleString("en-IN")})
+                                Margin: <span className="text-zinc-900 font-black">{Math.round((r.commissionRate ?? 0.25) > 1 ? Number(r.commissionRate) : Number(r.commissionRate ?? 0.25) * 100)}%</span> (₹{(r.commission || 0).toLocaleString("en-IN")})
                               </div>
                             </div>
                           </div>
@@ -3945,9 +4101,11 @@ function PartnersPage() {
                 <SelectContent>
                   <SelectItem value="unregistered">Unregistered (0% Item GST · 0% TCS)</SelectItem>
                   <SelectItem value="regular">Regular GSTIN (18% Item GST · 0.5% TCS)</SelectItem>
-                  <SelectItem value="composition">Composition Scheme (0% Item GST · 0% TCS)</SelectItem>
                 </SelectContent>
               </Select>
+              <p className="text-[10px] text-zinc-500 mt-1">
+                Composition Scheme (Sec 10(2A)) is blocked for marketplace services.
+              </p>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -3971,6 +4129,55 @@ function PartnersPage() {
                 />
               </div>
             </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold text-zinc-800">Partner Track</label>
+                <Select value={kycPartnerTypeVal} onValueChange={setKycPartnerTypeVal}>
+                  <SelectTrigger className="mt-1 bg-zinc-50 border-zinc-200">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="independent">Independent Store</SelectItem>
+                    <SelectItem value="regional_chain">Regional Chain (15-18%)</SelectItem>
+                    <SelectItem value="franchise_collab">National Franchise Collab (12-15%)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="font-bold text-zinc-800">Min Order Value (₹)</label>
+                <Input
+                  type="number"
+                  value={kycMovVal}
+                  onChange={(e) => setKycMovVal(e.target.value)}
+                  placeholder="249 / 299 / 349 / 499"
+                  className="mt-1 bg-zinc-50 border-zinc-200 font-mono font-bold"
+                />
+              </div>
+            </div>
+            {kycPartnerTypeVal !== "independent" && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-zinc-800">Parent Brand Name</label>
+                  <Input
+                    value={kycParentBrandVal}
+                    onChange={(e) => setKycParentBrandVal(e.target.value)}
+                    placeholder="e.g. Tumbledry / UClean"
+                    className="mt-1 bg-zinc-50 border-zinc-200"
+                  />
+                </div>
+                <div className="flex items-end pb-1.5">
+                  <label className="flex items-center gap-2 font-bold text-zinc-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={kycNocVerifiedVal}
+                      onChange={(e) => setKycNocVerifiedVal(e.target.checked)}
+                      className="size-4 accent-emerald-600"
+                    />
+                    <span>Franchise NOC Verified</span>
+                  </label>
+                </div>
+              </div>
+            )}
             <div>
               <label className="font-bold text-zinc-800">Delivery Fleet Mode</label>
               <Select value={fleetModeVal} onValueChange={setFleetModeVal}>
@@ -3983,6 +4190,29 @@ function PartnersPage() {
                 </SelectContent>
               </Select>
             </div>
+            {fleetModeVal === "partner_own_fleet" && (
+              <div>
+                <label className="font-bold text-zinc-800">Free-Delivery Subsidy Owner</label>
+                <Select value={kycSubsidyOwnerVal} onValueChange={setKycSubsidyOwnerVal}>
+                  <SelectTrigger className="mt-1 bg-zinc-50 border-zinc-200">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="partner">Partner Absorbs Free Delivery (₹0 Bonus — Safe Default)</SelectItem>
+                    <SelectItem value="platform">Platform Funded Choice 1B Bonus</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <label className="flex items-center gap-2 font-bold text-zinc-800 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={kycDryerVerifiedVal}
+                onChange={(e) => setKycDryerVerifiedVal(e.target.checked)}
+                className="size-4 accent-emerald-600"
+              />
+              <span>Commercial Tumble Dryer Verified (Unlocks 4-Hour Express Wash)</span>
+            </label>
             <div>
               <label className="font-bold text-zinc-800">Verification Notes</label>
               <Input
@@ -3998,7 +4228,8 @@ function PartnersPage() {
               Cancel
             </Button>
             <Button
-              onClick={() =>
+              onClick={() => {
+                const parsedMov = parseFloat(kycMovVal);
                 selectedId &&
                 kycMutation.mutate({
                   id: selectedId,
@@ -4010,8 +4241,14 @@ function PartnersPage() {
                   pan: taxPanVal.trim(),
                   deliveryFleetMode: fleetModeVal,
                   usesOwnRiders: fleetModeVal === "partner_own_fleet",
-                })
-              }
+                  partnerType: kycPartnerTypeVal,
+                  parentBrandName: kycParentBrandVal.trim(),
+                  franchiseNocVerified: kycNocVerifiedVal,
+                  tumbleDryerVerified: kycDryerVerifiedVal,
+                  ...(Number.isFinite(parsedMov) && parsedMov > 0 ? { minimumOrderValue: parsedMov } : {}),
+                  deliverySubsidyOwner: kycSubsidyOwnerVal,
+                });
+              }}
               className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
             >
               Update KYC &amp; Tax
@@ -4240,6 +4477,124 @@ function PartnersPage() {
                 className="mt-1 bg-zinc-50 border-zinc-200"
               />
             </div>
+            <div>
+              <label className="font-bold text-zinc-800">Partner Track *</label>
+              <Select
+                value={newPartnerType}
+                onValueChange={(v) => {
+                  setNewPartnerType(v);
+                  if (v === "franchise_collab") {
+                    setNewCommissionRate("15");
+                    setNewMinOrderValue("349");
+                  } else if (v === "regional_chain") {
+                    setNewCommissionRate("18");
+                    setNewMinOrderValue("299");
+                  } else {
+                    setNewCommissionRate("25");
+                    setNewMinOrderValue("249");
+                  }
+                }}
+              >
+                <SelectTrigger className="mt-1 bg-zinc-50 border-zinc-200">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="independent">Independent Laundromat (25% tier)</SelectItem>
+                  <SelectItem value="regional_chain">Regional Chain (15-18%)</SelectItem>
+                  <SelectItem value="franchise_collab">Franchise Collab Store (12-15%)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="font-bold text-zinc-800">Commission (%) / Min Order (₹)</label>
+              <div className="grid grid-cols-2 gap-1.5 mt-1">
+                <Input
+                  type="number"
+                  step="0.5"
+                  value={newCommissionRate}
+                  onChange={(e) => setNewCommissionRate(e.target.value)}
+                  placeholder="15"
+                  className="bg-zinc-50 border-zinc-200 font-mono font-bold"
+                />
+                <Input
+                  type="number"
+                  value={newMinOrderValue}
+                  onChange={(e) => setNewMinOrderValue(e.target.value)}
+                  placeholder="349"
+                  className="bg-zinc-50 border-zinc-200 font-mono font-bold"
+                />
+              </div>
+            </div>
+            {newPartnerType !== "independent" && (
+              <>
+                <div>
+                  <label className="font-bold text-zinc-800">Parent Franchise Brand</label>
+                  <Input
+                    value={newParentBrand}
+                    onChange={(e) => setNewParentBrand(e.target.value)}
+                    placeholder="e.g. Tumbledry / UClean"
+                    className="mt-1 bg-zinc-50 border-zinc-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-zinc-800">Franchise NOC Document URL</label>
+                  <Input
+                    value={newNocUrl}
+                    onChange={(e) => setNewNocUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="mt-1 bg-zinc-50 border-zinc-200"
+                  />
+                </div>
+              </>
+            )}
+            <div>
+              <label className="font-bold text-zinc-800">Delivery Fleet Mode</label>
+              <Select value={newFleetMode} onValueChange={setNewFleetMode}>
+                <SelectTrigger className="mt-1 bg-zinc-50 border-zinc-200">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="quickpress_fleet">QuickPress Captain Fleet</SelectItem>
+                  <SelectItem value="partner_own_fleet">Own Store Riders (Self-Delivery)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {newFleetMode === "partner_own_fleet" && (
+              <div>
+                <label className="font-bold text-zinc-800">Free-Delivery Subsidy Owner</label>
+                <Select value={newSubsidyOwner} onValueChange={setNewSubsidyOwner}>
+                  <SelectTrigger className="mt-1 bg-zinc-50 border-zinc-200">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="partner">Partner Bears Free Delivery (Safe)</SelectItem>
+                    <SelectItem value="platform">Platform Funded Bonus</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div className="col-span-2 flex flex-wrap gap-4 pt-1">
+              <label className="flex items-center gap-2 font-bold text-zinc-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newDryerVerified}
+                  onChange={(e) => setNewDryerVerified(e.target.checked)}
+                  className="size-4 accent-emerald-600"
+                />
+                <span>Commercial Tumble Dryer Verified</span>
+              </label>
+              {newPartnerType === "franchise_collab" && (
+                <label className="flex items-center gap-2 font-bold text-zinc-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newNocVerified}
+                    onChange={(e) => setNewNocVerified(e.target.checked)}
+                    className="size-4 accent-emerald-600"
+                  />
+                  <span>Franchise NOC Verified</span>
+                </label>
+              )}
+            </div>
           </div>
 
           <DialogFooter className="pt-4">
@@ -4257,8 +4612,18 @@ function PartnersPage() {
                   ownerName: newOwnerName,
                   phone: newPhone,
                   email: newEmail,
-                  city: newCity,
+                  city: newCity || "Kasganj",
                   address: newAddress,
+                  partnerType: newPartnerType,
+                  ...(newParentBrand.trim() ? { parentBrandName: newParentBrand.trim() } : {}),
+                  ...(newNocUrl.trim() ? { franchiseNocUrl: newNocUrl.trim() } : {}),
+                  franchiseNocVerified: newNocVerified,
+                  tumbleDryerVerified: newDryerVerified,
+                  deliveryFleetMode: newFleetMode,
+                  usesOwnRiders: newFleetMode === "partner_own_fleet",
+                  deliverySubsidyOwner: newSubsidyOwner,
+                  commissionRate: parseFloat(newCommissionRate) || 25,
+                  minimumOrderValue: parseFloat(newMinOrderValue) || 249,
                 });
               }}
               className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"

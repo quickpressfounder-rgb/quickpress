@@ -472,16 +472,17 @@ class SettlementEngine:
             tds_194c_credit = 0.0
             additions_total = round(target_incentive + quality_bonus + tds_194h_credit + tds_194c_credit + referral_bonus, 2)
 
-            # --- (C) Order Level Deductions ---
-            platform_commission = round(net_order_value * comm_rate, 2)
+            # --- (C) Order Level Deductions (Commission strictly on pre-GST taxable item subtotal) ---
+            taxable_items = max(0.0, round(gross_items - partner_promos - flat_discounts, 2))
+            platform_commission = round(taxable_items * comm_rate, 2)
             damage_penalty = 0.0
             cancellation_fee = 0.0
             order_level_deductions = round(platform_commission + damage_penalty + cancellation_fee, 2)
 
             # --- (D) Option A Tax Deductions (18% Commission GST + Sec 194-O TDS + Sec 52 TCS) ---
             gst_on_service_fee = round(platform_commission * platform_gst_rate, 2)
-            tds_194o = round(gross_items * tds_rate, 2) if gross_items > 0 else 0.0
-            gst_tcs = round(gross_items * tcs_rate, 2) if gross_items > 0 else 0.0
+            tds_194o = round(taxable_items * tds_rate, 2) if taxable_items > 0 else 0.0
+            gst_tcs = round(taxable_items * tcs_rate, 2) if taxable_items > 0 else 0.0
             tax_deductions_total = round(gst_on_service_fee + tds_194o + gst_tcs, 2)
 
             # --- (E) Investments in Growth ---
@@ -528,11 +529,26 @@ class SettlementEngine:
             totals = o.get("totals") or {}
 
             val = float((settle and settle.get("itemsSubtotal")) or snap.get("itemsSubtotal") or totals.get("itemsTotal") or o.get("total") or o.get("totalAmount") or 0.0)
-            comm = float((settle and settle.get("platformCommission")) or snap.get("platformEstimatedCommission") or snap.get("commission") or round(val * comm_rate, 2))
-            gst_on_comm = float((settle and settle.get("commissionGst")) or snap.get("commissionGst") or round(comm * platform_gst_rate, 2))
-            tds_deduct = float((settle and settle.get("tdsDeduction")) or snap.get("tdsDeduction") or (round(val * tds_rate, 2) if val > 0 else 0.0))
-            tcs_deduct = float((settle and settle.get("tcsDeduction")) or snap.get("tcsDeduction") or (round(val * tcs_rate, 2) if val > 0 else 0.0))
-            net_earn = float((settle and settle.get("partnerNetEarning")) or snap.get("partnerEstimatedEarnings") or snap.get("partnerAmount") or max(0.0, round(val - comm - gst_on_comm - tds_deduct - tcs_deduct, 2)))
+            comm = float((settle and settle.get("platformCommission")) if settle and settle.get("platformCommission") is not None else (snap.get("platformEstimatedCommission") if snap.get("platformEstimatedCommission") is not None else (snap.get("commission") if snap.get("commission") is not None else round(val * comm_rate, 2))))
+            gst_on_comm = float((settle and settle.get("commissionGst")) if settle and settle.get("commissionGst") is not None else (snap.get("commissionGst") if snap.get("commissionGst") is not None else round(comm * platform_gst_rate, 2)))
+            tds_deduct = float((settle and settle.get("tdsDeduction")) if settle and settle.get("tdsDeduction") is not None else (snap.get("tdsDeduction") if snap.get("tdsDeduction") is not None else (round(val * tds_rate, 2) if val > 0 else 0.0)))
+            tcs_deduct = float((settle and settle.get("tcsDeduction")) if settle and settle.get("tcsDeduction") is not None else (snap.get("tcsDeduction") if snap.get("tcsDeduction") is not None else (round(val * tcs_rate, 2) if val > 0 else 0.0)))
+            own_del_val = float((settle and settle.get("partnerSelfDeliveryPayout")) if settle and settle.get("partnerSelfDeliveryPayout") is not None else (snap.get("partnerSelfDeliveryPayout") or 0.0))
+            cod_offset_val = float((settle and settle.get("codCashWithPartner")) if settle and settle.get("codCashWithPartner") is not None else 0.0)
+            item_gst_val = float((settle and settle.get("laundryGst")) if settle and settle.get("laundryGst") is not None else (snap.get("laundryGst") if snap.get("laundryGst") is not None else round(val * laundry_gst_rate, 2)))
+            net_earn = float(
+                (settle and settle.get("partnerWalletDelta"))
+                if settle and settle.get("partnerWalletDelta") is not None
+                else (
+                    (settle and settle.get("partnerNetEarning"))
+                    if settle and settle.get("partnerNetEarning") is not None
+                    else (
+                        snap.get("partnerEstimatedEarnings")
+                        if snap.get("partnerEstimatedEarnings") is not None
+                        else max(0.0, round(val + item_gst_val + own_del_val - comm - gst_on_comm - tds_deduct - tcs_deduct - cod_offset_val, 2))
+                    )
+                )
+            )
 
             dt_str = str(o.get("createdAt") or o.get("placedAt") or o.get("deliveredAt") or datetime.now(timezone.utc).isoformat())[:16].replace("T", " ")
 
@@ -1033,7 +1049,13 @@ class SettlementEngine:
         )
 
         # 2. Financial Snapshot or Unified Option A Calculator (same helper for snapshot & fallback paths)
-        from app.services.marketplace_tax_service import compute_option_a_tax_and_settlement, compute_partner_fy_gmv_status
+        from app.services.marketplace_tax_service import (
+            compute_option_a_tax_and_settlement,
+            compute_partner_fy_gmv_status,
+            resolve_delivery_subsidy_owner,
+            resolve_own_fleet_delivery_payout,
+        )
+        from app.services.commission_engine import commission_engine
         from app.services.unified_finance_service import unified_finance_service
 
         fin_rules = await unified_finance_service.get_active_rules()
@@ -1053,13 +1075,14 @@ class SettlementEngine:
         discount_val = float(snap.get("discount") or (order.get("totals") or {}).get("discount") or 0.0)
         grand_total = float(snap.get("grandTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("grand_total") or order.get("total") or 149.0)
 
-        p_comm_override = (partner_profile or {}).get("commissionRate") or (partner_profile or {}).get("commissionPercent")
-        if p_comm_override is not None:
-            comm_rate = float(p_comm_override) / 100.0 if float(p_comm_override) > 1.0 else float(p_comm_override)
-        elif snap.get("commissionRate") is not None:
-            comm_rate = float(snap["commissionRate"])
-        else:
-            comm_rate = float(comm_cfg.get("standardRate", 0.25))
+        explicit_snap_rate = float(snap["commissionRate"]) if snap.get("commissionRate") is not None else None
+        resolved_tier = await commission_engine.resolve_partner_commission_rate(
+            partner_id=partner_id,
+            partner_doc=partner_profile,
+            rules=fin_rules,
+            explicit_rate=explicit_snap_rate,
+        )
+        comm_rate = float(resolved_tier["commissionRate"])
 
         is_own_fleet = bool(
             order.get("deliveryFleetMode") == "partner_own_fleet"
@@ -1067,26 +1090,39 @@ class SettlementEngine:
             or (partner_profile or {}).get("deliveryFleetMode") == "partner_own_fleet"
             or (partner_profile or {}).get("usesOwnRiders") is True
         )
-        own_fleet_payout = float(
-            snap.get("partnerSelfDeliveryPayout")
-            or order.get("partnerSelfDeliveryPayout")
-            or 0.0
+        cust_del_fee = float(snap.get("deliveryFee") if snap.get("deliveryFee") is not None else ((order.get("totals") or {}).get("delivery") or 0.0))
+        subsidy_owner = str(
+            snap.get("deliverySubsidyOwner")
+            or resolve_delivery_subsidy_owner(partner_profile, commission_rate=comm_rate)
         )
-        if is_own_fleet and own_fleet_payout <= 0.0:
+        explicit_own_payout = (
+            float(snap["partnerSelfDeliveryPayout"])
+            if snap.get("partnerSelfDeliveryPayout") is not None
+            else (float(order["partnerSelfDeliveryPayout"]) if order.get("partnerSelfDeliveryPayout") is not None else None)
+        )
+        fallback_rt_fare = 0.0
+        if is_own_fleet and explicit_own_payout is None and subsidy_owner == "platform":
             try:
                 from app.services.distance_rate_engine import distance_rate_engine
                 dist_km = float(snap.get("distanceKm") or order.get("distanceKm") or 2.5)
                 rt_fare = float(distance_rate_engine.calculate_round_trip_fare(distance_km=dist_km).totalFare)
                 rider_exp_bonus = float(order.get("riderExpressBonus") or snap.get("riderExpressBonus") or 0.0)
-                own_fleet_payout = round(rt_fare + rider_exp_bonus, 2)
+                fallback_rt_fare = round(rt_fare + rider_exp_bonus, 2)
             except Exception:
-                own_fleet_payout = 40.0
+                fallback_rt_fare = 40.0
+        own_fleet_payout = resolve_own_fleet_delivery_payout(
+            partner_self_delivery=is_own_fleet,
+            customer_delivery_fee=cust_del_fee,
+            round_trip_fare=fallback_rt_fare,
+            delivery_subsidy_owner=subsidy_owner,
+            explicit_payout=explicit_own_payout,
+        )
 
         opt_a = compute_option_a_tax_and_settlement(
             items_subtotal=items_subtotal,
             discount_amount=discount_val,
-            customer_delivery_fee=float(snap.get("deliveryFee") or (order.get("totals") or {}).get("delivery") or 0.0),
-            customer_platform_fee=float(snap.get("platformFee") or (order.get("totals") or {}).get("handling") or 0.0),
+            customer_delivery_fee=cust_del_fee,
+            customer_platform_fee=float(snap.get("platformFee") if snap.get("platformFee") is not None else ((order.get("totals") or {}).get("handling") or 0.0)),
             commission_rate=comm_rate,
             partner_doc=partner_profile,
             customer_state=str((order.get("address") or {}).get("cityLine") or "Uttar Pradesh"),
@@ -1095,6 +1131,9 @@ class SettlementEngine:
             partner_self_delivery=is_own_fleet,
             own_fleet_delivery_payout=own_fleet_payout,
             commission_gst_rate=float(gst_cfg.get("commissionGstRate", 0.18)),
+            service_gst_rate=float(gst_cfg.get("platformGstRate", 0.18)),
+            delivery_gst_rate=float(gst_cfg.get("deliveryGstRate", gst_cfg.get("platformGstRate", 0.18))),
+            delivery_subsidy_owner=subsidy_owner,
             fy_cumulative_gmv=fy_cum_gmv,
             enable_individual_5l_exemption=enable_5l_exempt,
         )
@@ -1193,6 +1232,7 @@ class SettlementEngine:
             "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
             "usesOwnRiders": is_own_fleet,
             "partnerSelfDeliveryPayout": own_fleet_payout if is_own_fleet else 0.0,
+            "deliverySubsidyOwner": subsidy_owner,
             "codCollectedByPartner": is_cod_collected_by_partner,
             "codCashWithPartner": cod_cash_with_partner,
             "partnerWalletDelta": partner_wallet_delta,

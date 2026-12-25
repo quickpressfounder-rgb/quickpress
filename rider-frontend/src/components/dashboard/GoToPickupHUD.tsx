@@ -3674,13 +3674,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   </span>
                 </div>
 
-                {/* 1. Round-Trip Locked Status vs Legacy Pickup Credited Confirmation */}
+                {/* 1. Round-Trip Locked Status (Express) vs Split-Leg Pickup Unlock (Standard 24-48h) */}
                 {order.singleRiderMode !== false && order.payoutStatus !== "SETTLED" ? (
                   <div className="flex items-center justify-between p-2.5 bg-amber-50 border border-amber-200 rounded-2xl">
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="size-4 text-amber-600 shrink-0" />
                       <span className="text-xs font-bold text-amber-950">
-                        {t("Full Round-Trip Locked: ₹{amount}", {
+                        {t("Express Round-Trip Locked: ₹{amount}", {
                           amount: (
                             order.roundTripTotalFare ||
                             order.roundTripPendingPayout ||
@@ -3699,13 +3699,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
                       <span className="text-xs font-bold text-emerald-950">
-                        {t("Pickup Payout Credited: ₹{amount}", {
-                          amount: (order.pickupLegPayout || safeFare / 2 || 35).toFixed(2),
+                        {t("Leg 1 Pickup Credited: ₹{amount}", {
+                          amount: (order.pickupLegPayout || Math.round((safeFare || 40) * 0.4)).toFixed(2),
                         })}
                       </span>
                     </div>
                     <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                      {t("✓ Wallet")}
+                      {t("60% Unlocks on Drop")}
                     </span>
                   </div>
                 )}

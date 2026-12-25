@@ -724,8 +724,13 @@ export function BusinessRegistrationScreen() {
   const [shopName, setShopName] = useState("");
   const [businessType, setBusinessType] = useState<string>("Laundry");
   const [experience, setExperience] = useState<string>("1 - 3 years");
-  const [gstRegistrationType, setGstRegistrationType] = useState<"unregistered" | "regular" | "composition">("unregistered");
+  const [gstRegistrationType, setGstRegistrationType] = useState<"unregistered" | "regular">("unregistered");
   const [entityType, setEntityType] = useState<"individual_huf" | "company_llp_firm">("individual_huf");
+  const [partnerType, setPartnerType] = useState<"independent" | "regional_chain" | "franchise_collab">("independent");
+  const [parentBrandName, setParentBrandName] = useState("");
+  const [franchiseNocUrl, setFranchiseNocUrl] = useState("");
+  const [hasCommercialTumbleDryer, setHasCommercialTumbleDryer] = useState(false);
+  const [deliverySubsidyOwner, setDeliverySubsidyOwner] = useState<"partner" | "platform">("partner");
   const [gstin, setGstin] = useState("");
   const [verifyingGst, setVerifyingGst] = useState(false);
   const [gstVerified, setGstVerified] = useState(false);
@@ -1906,6 +1911,11 @@ export function BusinessRegistrationScreen() {
         category: (BUSINESS_TYPES.find((b) => b.id === businessType)?.category || "laundry") as BusinessCategory,
         entityType,
         gstRegistrationType,
+        partnerType,
+        ...(parentBrandName.trim() ? { parentBrandName: parentBrandName.trim() } : {}),
+        ...(franchiseNocUrl.trim() ? { franchiseNocUrl: franchiseNocUrl.trim() } : {}),
+        tumbleDryerVerified: hasCommercialTumbleDryer,
+        deliverySubsidyOwner,
         ...(cleanGstin ? { gstin: cleanGstin } : {}),
         address: shopAddress.trim(),
         city: city.trim(),
@@ -3004,13 +3014,15 @@ export function BusinessRegistrationScreen() {
                   </div>
                   <select
                     value={gstRegistrationType}
-                    onChange={(e) => setGstRegistrationType(e.target.value as "unregistered" | "regular" | "composition")}
+                    onChange={(e) => setGstRegistrationType(e.target.value as "unregistered" | "regular")}
                     className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white mb-2"
                   >
                     <option value="unregistered">Unregistered (&lt; ₹20L turnover · 0% item GST)</option>
                     <option value="regular">Regular GSTIN (18% item GST + 0.5% TCS)</option>
-                    <option value="composition">Composition Scheme (0% item GST · 0% TCS)</option>
                   </select>
+                  <p className="text-[10px] text-neutral-500 mb-2">
+                    Note: Sec 10(2A) Composition dealers cannot sell services through e-commerce platforms.
+                  </p>
                   {gstRegistrationType !== "unregistered" && (
                     <div className="flex gap-1.5">
                       <input
@@ -3523,6 +3535,73 @@ export function BusinessRegistrationScreen() {
                 </div>
               </div>
 
+              {/* Partner Track, Collab NOC & Dryer Verification */}
+              <div className="p-3.5 bg-neutral-50 border border-neutral-200 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-neutral-900">Store Track &amp; Express Equipment</p>
+                  <span className="text-[11px] font-semibold text-neutral-500">Collab &amp; SLA</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    { id: "independent", title: "Independent Laundromat", sub: "Standard ₹249+ MOV · 25→20% tiers" },
+                    { id: "regional_chain", title: "Regional Multi-Hub", sub: "₹299+ MOV · Custom chain terms" },
+                    { id: "franchise_collab", title: "Franchise Collab", sub: "₹349+/₹499+ MOV · Brand NOC required" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPartnerType(opt.id as "independent" | "regional_chain" | "franchise_collab")}
+                      className={`rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
+                        partnerType === opt.id
+                          ? "border-[#05AC5F] bg-emerald-50/70"
+                          : "border-neutral-200 bg-white hover:border-neutral-300"
+                      }`}
+                    >
+                      <p className="text-xs font-bold text-neutral-950">{opt.title}</p>
+                      <p className="text-[10.5px] text-neutral-600 mt-0.5">{opt.sub}</p>
+                    </button>
+                  ))}
+                </div>
+                {partnerType !== "independent" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <div>
+                      <label className="text-[11px] font-bold text-neutral-700 block mb-1">Parent Brand Name</label>
+                      <input
+                        type="text"
+                        value={parentBrandName}
+                        onChange={(e) => setParentBrandName(e.target.value)}
+                        placeholder="e.g. Tumbledry / UClean"
+                        className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-neutral-700 block mb-1">Franchise NOC Document URL (Required for public brand badge)</label>
+                      <input
+                        type="text"
+                        value={franchiseNocUrl}
+                        onChange={(e) => setFranchiseNocUrl(e.target.value)}
+                        placeholder="https://... or leave blank for non-branded listing"
+                        className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white"
+                      />
+                    </div>
+                  </div>
+                )}
+                <label className="flex items-start gap-2.5 text-xs text-neutral-800 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={hasCommercialTumbleDryer}
+                    onChange={(e) => setHasCommercialTumbleDryer(e.target.checked)}
+                    className="mt-0.5 size-4 accent-[#05AC5F]"
+                  />
+                  <span>
+                    <span className="font-bold">Store has Commercial Tumble Dryers</span>
+                    <span className="block text-[10.5px] text-neutral-500">
+                      Required for 4-Hour Express Wash eligibility (verified by Admin during onboarding review).
+                    </span>
+                  </span>
+                </label>
+              </div>
+
               {/* Delivery Fleet Preference */}
               <div className="p-3.5 bg-neutral-50 border border-neutral-200 rounded-2xl space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -3568,10 +3647,25 @@ export function BusinessRegistrationScreen() {
                       )}
                     </div>
                     <p className="text-[11px] text-neutral-600 mt-1 leading-relaxed">
-                      Your store staff picks up &amp; delivers via customer OTP. Full round-trip delivery payout settles directly to your store.
+                      Your store staff picks up &amp; delivers via customer OTP.
                     </p>
                   </button>
                 </div>
+                {deliveryFleetMode === "partner_own_fleet" && (
+                  <div className="pt-2 border-t border-neutral-200/80">
+                    <label className="block text-[11px] font-bold text-neutral-800 mb-1">
+                      Free-Delivery Order Subsidy Handling
+                    </label>
+                    <select
+                      value={deliverySubsidyOwner}
+                      onChange={(e) => setDeliverySubsidyOwner(e.target.value as "partner" | "platform")}
+                      className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white"
+                    >
+                      <option value="partner">Store funds Free-Delivery self-delivery trips (Recommended · Standard Commercial)</option>
+                      <option value="platform">Platform funded Choice 1B self-delivery incentive</option>
+                    </select>
+                  </div>
+                )}
               </div>
             </div>
           </div>

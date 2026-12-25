@@ -279,7 +279,7 @@ export function TaxComplianceCenterView() {
               GST, TDS & Statutory Tax Center
             </h2>
             <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold">
-              Section 9(5) & 52 Compliant
+              Option A (Sec 52 &amp; 194-O) Compliant
             </Badge>
           </div>
           <p className="text-xs text-zinc-500 mt-1">
@@ -436,8 +436,8 @@ export function TaxComplianceCenterView() {
                   ₹{(summary?.partnerGstTotal ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                 </div>
                 <div className="text-[11px] text-zinc-500 mt-1">
-                  <span>Sec 9(5) Remitted: ₹{(summary?.partnerGstSec95 ?? 0).toFixed(0)}</span> •{" "}
-                  <span>Reg Store: ₹{(summary?.partnerGstRegistered ?? 0).toFixed(0)}</span>
+                  <span>Reg Stores (18%): ₹{(summary?.partnerGstRegistered ?? 0).toFixed(0)}</span> •{" "}
+                  <span>Unreg &lt;₹20L: ₹0 (Notif. 65/2017-CT)</span>
                 </div>
               </div>
               <Button
@@ -507,7 +507,7 @@ export function TaxComplianceCenterView() {
                     : `Remaining Net Tax Payable: ₹${(summary?.netBalanceDue ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}
                 </h3>
                 <p className="text-xs text-zinc-600 max-w-2xl leading-relaxed">
-                  Gross outward liability under Section 9(5) is automatically offset by Eligible Input Tax Credit (ITC) from business expenses and verified advance GST Challans (Form PMT-06).
+                  QuickPress outward GST (18% Platform/Commission Fees + configured 5%/18% Delivery GST) is automatically offset by Eligible Input Tax Credit (ITC) from business expenses and advance GST Challans (Form PMT-06).
                 </p>
               </div>
 
@@ -538,7 +538,7 @@ export function TaxComplianceCenterView() {
                 <div className="text-lg font-black text-zinc-950 mt-0.5 tabular-nums">
                   ₹{(summary?.grossTaxLiability ?? summary?.gstSec95Payable ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                 </div>
-                <span className="text-[10px] text-zinc-500">Outward Sec 9(5) + Platform</span>
+                <span className="text-[10px] text-zinc-500">Outward Platform + Delivery GST</span>
               </div>
 
               <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/60">
@@ -578,7 +578,7 @@ export function TaxComplianceCenterView() {
               { id: "challans", label: "GST Challans Paid", count: challansList.length },
               { id: "expenses_itc", label: "Expenses & ITC", count: expensesList.length },
               { id: "customer_deposits", label: "Customer Deposits & Wallets", count: depositsData?.customerLedger?.length ?? 0 },
-              { id: "gstr8", label: "GSTR-8 (1% TCS)", count: gstr8.length },
+              { id: "gstr8", label: "GSTR-8 (0.5% TCS)", count: gstr8.length },
               { id: "invoices_3way", label: "3-Way Tax Invoices", count: threeWayInvoices.length },
               { id: "b2b_invoices", label: "B2B Commission Invoices", count: b2bInvoices.length },
               { id: "calendar", label: "Filing Calendar", count: calendar.length },
@@ -1034,10 +1034,10 @@ export function TaxComplianceCenterView() {
               <div className="p-4 border-b border-zinc-200 bg-zinc-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h4 className="text-sm font-bold text-zinc-900">
-                    GSTR-8 Statement (Section 52 Tax Collected at Source — 1% on Registered Stores)
+                    GSTR-8 Statement (Section 52 Tax Collected at Source — 0.5% on Regular GSTIN Stores)
                   </h4>
                   <p className="text-xs text-zinc-500 mt-0.5">
-                    Deducted at 1% (0.5% CGST + 0.5% SGST) and remitted to GST portal by 10th of every month.
+                    Deducted at 0.5% (0.25% CGST + 0.25% SGST) on Regular GSTIN partners ONLY (0% on Unregistered &lt; ₹20L), remitted by 10th of every month.
                   </p>
                 </div>
               </div>
@@ -1050,9 +1050,9 @@ export function TaxComplianceCenterView() {
                       <th className="py-3 px-4">Partner GSTIN</th>
                       <th className="py-3 px-4">Operating City</th>
                       <th className="py-3 px-4 text-right">Taxable Supplies</th>
-                      <th className="py-3 px-4 text-right">CGST TCS (0.5%)</th>
-                      <th className="py-3 px-4 text-right">SGST TCS (0.5%)</th>
-                      <th className="py-3 px-4 text-right">Total TCS (1%)</th>
+                      <th className="py-3 px-4 text-right">CGST TCS (0.25%)</th>
+                      <th className="py-3 px-4 text-right">SGST TCS (0.25%)</th>
+                      <th className="py-3 px-4 text-right">Total TCS (0.5%)</th>
                       <th className="py-3 px-4">Filing Status</th>
                     </tr>
                   </thead>
@@ -1283,7 +1283,7 @@ export function TaxComplianceCenterView() {
                 <h3 className="text-base font-black text-zinc-950">
                   {drilldownModal === "today" && "Today's Live Order Tax Ledger"}
                   {drilldownModal === "platform" && "Platform & Delivery Fee GST Itemized Breakdown"}
-                  {drilldownModal === "partner" && "Partner Laundry Stores GST Audit (Sec 9(5) vs Registered)"}
+                  {drilldownModal === "partner" && "Partner Laundry Stores GST Audit (Regular GSTIN 18% vs Unregistered <₹20L 0%)"}
                   {drilldownModal === "tds" && "Section 194-O TDS & Section 52 TCS Deductions"}
                 </h3>
                 <p className="text-xs text-zinc-500 mt-0.5">
@@ -2056,11 +2056,13 @@ export function TaxComplianceCenterView() {
                   <span className="font-mono">{selectedInvoice.partnerInvoiceNo}</span>
                 </div>
                 <div className="text-[11px] text-zinc-500 mt-1">
-                  Store: {selectedInvoice.partnerName} (GSTIN: {selectedInvoice.partnerGstin || "Unregistered"})
+                  Store: {selectedInvoice.partnerName} (GSTIN: {selectedInvoice.partnerGstin || "Unregistered < ₹20L"})
                 </div>
                 <div className="flex justify-between mt-2 pt-2 border-t border-zinc-200 font-mono">
                   <span>Taxable: ₹{selectedInvoice.laundryAmount}</span>
-                  <span className="font-bold text-purple-700">18% GST: ₹{selectedInvoice.laundryGst}</span>
+                  <span className="font-bold text-purple-700">
+                    {selectedInvoice.isPartnerRegistered ? "18% GST" : "0% GST (Notif. 65/2017-CT)"}: ₹{selectedInvoice.laundryGst}
+                  </span>
                 </div>
               </div>
 
@@ -2073,7 +2075,9 @@ export function TaxComplianceCenterView() {
                 <div className="text-[11px] text-zinc-500 mt-1">Fleet: {selectedInvoice.riderName}</div>
                 <div className="flex justify-between mt-2 pt-2 border-t border-zinc-200 font-mono">
                   <span>Delivery Fee: ₹{selectedInvoice.deliveryFee}</span>
-                  <span className="font-bold text-blue-700">18% GST: ₹{selectedInvoice.deliveryGst}</span>
+                  <span className="font-bold text-blue-700">
+                    {selectedInvoice.deliveryGstRatePct ?? 18}% GST: ₹{selectedInvoice.deliveryGst}
+                  </span>
                 </div>
               </div>
 

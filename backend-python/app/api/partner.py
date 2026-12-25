@@ -1231,6 +1231,19 @@ async def update_profile(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Store rate must be greater than ₹0.",
         )
+    if ("turnaroundHours" in dump and int(dump.get("turnaroundHours") or 24) <= 4) or (
+        "expressSlaHours" in dump and int(dump.get("expressSlaHours") or 24) <= 4
+    ):
+        prof_doc = (
+            await database.find_one("partner_profiles", {"_id": partner_id})
+            or await database.find_one("partner_profiles", {"partnerId": partner_id})
+            or {}
+        )
+        if not bool(prof_doc.get("tumbleDryerVerified", False)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="4-Hour Express Wash requires commercial tumble dryer verification by Admin.",
+            )
     sensitive_keys = {"businessName", "ownerName", "pan", "phone", "email"}
     has_sensitive = any(k in dump and dump[k] is not None for k in sensitive_keys)
 
@@ -2204,6 +2217,17 @@ async def create_service(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Please enter your store price (greater than ₹0).",
         )
+    if bool(dump.get("expressAvailable")) or int(dump.get("turnaroundHours") or 24) <= 4:
+        prof_doc = (
+            await database.find_one("partner_profiles", {"_id": partner_id})
+            or await database.find_one("partner_profiles", {"partnerId": partner_id})
+            or {}
+        )
+        if int(dump.get("turnaroundHours") or 24) <= 4 and not bool(prof_doc.get("tumbleDryerVerified", False)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="4-Hour Express Wash requires commercial tumble dryer verification in KYC before activation.",
+            )
     dump["enabled"] = False
     dump["isActive"] = False
     dump["pendingApproval"] = True
@@ -2255,6 +2279,19 @@ async def update_service(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Store rate must be greater than ₹0.",
         )
+    if ("turnaroundHours" in dump and int(dump.get("turnaroundHours") or 24) <= 4) or (
+        "expressSlaHours" in dump and int(dump.get("expressSlaHours") or 24) <= 4
+    ):
+        prof_doc = (
+            await database.find_one("partner_profiles", {"_id": partner_id})
+            or await database.find_one("partner_profiles", {"partnerId": partner_id})
+            or {}
+        )
+        if not bool(prof_doc.get("tumbleDryerVerified", False)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="4-Hour Express Wash requires commercial tumble dryer verification by Admin.",
+            )
     
     try:
         existing = await partner_service_repository.by_id(partner_id, service_id)
@@ -3045,8 +3082,12 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
     # 4. Option A Entity Type, GST Registration Type, GSTIN & Mandatory PAN validation
     from app.services.marketplace_tax_service import (
         VALID_ENTITY_TYPES,
+        VALID_PARTNER_TYPES,
+        assert_valid_gst_registration_type,
         is_valid_gstin,
         is_valid_pan,
+        resolve_delivery_subsidy_owner,
+        resolve_partner_effective_mov,
         resolve_partner_tax_profile,
     )
 
@@ -3054,15 +3095,18 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
     if clean_entity_type not in VALID_ENTITY_TYPES:
         clean_entity_type = "individual_huf"
 
-    clean_reg_type = str(getattr(payload, "gstRegistrationType", None) or ("regular" if payload.gstin else "unregistered")).strip().lower()
-    if clean_reg_type not in ("unregistered", "regular", "composition"):
-        clean_reg_type = "unregistered"
+    try:
+        clean_reg_type = assert_valid_gst_registration_type(
+            getattr(payload, "gstRegistrationType", None) or ("regular" if payload.gstin else "unregistered")
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
     clean_gstin = str(payload.gstin or "").replace(" ", "").strip().upper()
-    if clean_reg_type in ("regular", "composition"):
+    if clean_reg_type == "regular":
         if not clean_gstin or not is_valid_gstin(clean_gstin):
             raise HTTPException(
                 status_code=400,
-                detail="A valid 15-character GSTIN is required for Regular or Composition GST registration.",
+                detail="A valid 15-character GSTIN is required for Regular GST registration.",
             )
     if not clean_pan or not is_valid_pan(clean_pan):
         raise HTTPException(
@@ -3134,12 +3178,36 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
     )
     resolved_fleet_mode = "partner_own_fleet" if is_own_fleet_reg else "quickpress_fleet"
 
+    raw_partner_type = str(getattr(payload, "partnerType", None) or "independent").strip().lower()
+    clean_partner_type = raw_partner_type if raw_partner_type in VALID_PARTNER_TYPES else "independent"
+    clean_parent_brand = str(getattr(payload, "parentBrandName", None) or "").strip() or None
+    clean_noc_url = str(getattr(payload, "franchiseNocUrl", None) or "").strip() or None
+    # New self-registrations always start with NOC & Tumble Dryer verified = False until Admin signs off
+    tumble_dryer_flag = bool(getattr(payload, "tumbleDryerVerified", False))
+    eff_mov_default = resolve_partner_effective_mov(
+        {"partnerType": clean_partner_type, "minimumOrderValue": getattr(payload, "minimumOrderValue", None)}
+    )
+    eff_subsidy_owner = (
+        str(getattr(payload, "deliverySubsidyOwner", None)).strip().lower()
+        if str(getattr(payload, "deliverySubsidyOwner", None) or "").strip().lower() in ("partner", "platform")
+        else resolve_delivery_subsidy_owner({"partnerType": clean_partner_type})
+    )
+
     changes = {
         "_id": store_id_str,
         "partnerId": store_id_str,
         "userId": user.id,
+        "partnerType": clean_partner_type,
+        "parentBrandName": clean_parent_brand,
+        "franchiseNocUrl": clean_noc_url,
+        "franchiseNocVerified": False,
+        "tumbleDryerVerified": False,
+        "declaredTumbleDryer": tumble_dryer_flag,
+        "minimumOrderValue": eff_mov_default,
+        "minOrderValue": int(round(eff_mov_default)),
         "deliveryFleetMode": resolved_fleet_mode,
         "usesOwnRiders": is_own_fleet_reg,
+        "deliverySubsidyOwner": eff_subsidy_owner,
         "businessName": payload.businessName,
         "ownerName": payload.ownerName,
         "firstName": payload.firstName or (payload.ownerName.split()[0] if payload.ownerName else ""),
@@ -4084,7 +4152,7 @@ async def submit_kyc_change_request(payload: dict, partner_id: str = Depends(_pa
         "bankName", "accountHolder", "accountNumber", "ifsc", "upiId", "chequePhoto",
         "entityType", "gstRegistrationType", "gstin", "address", "city", "area", "pincode"
     )
-    from app.services.marketplace_tax_service import is_valid_gstin, is_valid_pan
+    from app.services.marketplace_tax_service import assert_valid_gst_registration_type, is_valid_gstin, is_valid_pan
 
     updates = {k: v for k, v in payload.items() if k in allowed and v is not None}
     if "entityType" in updates:
@@ -4093,14 +4161,15 @@ async def submit_kyc_change_request(payload: dict, partner_id: str = Depends(_pa
             raise HTTPException(status_code=400, detail="Invalid entityType. Use individual_huf or company_llp_firm.")
         updates["entityType"] = ent_t
     if "gstRegistrationType" in updates:
-        reg_t = str(updates["gstRegistrationType"] or "").strip().lower()
-        if reg_t not in ("unregistered", "regular", "composition"):
-            raise HTTPException(status_code=400, detail="Invalid gstRegistrationType. Use unregistered, regular, or composition.")
+        try:
+            reg_t = assert_valid_gst_registration_type(updates["gstRegistrationType"])
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err))
         updates["gstRegistrationType"] = reg_t
-        if reg_t in ("regular", "composition"):
+        if reg_t == "regular":
             g_val = str(updates.get("gstin") or "").replace(" ", "").strip().upper()
             if not is_valid_gstin(g_val):
-                raise HTTPException(status_code=400, detail="Valid 15-character GSTIN is required for Regular or Composition registration.")
+                raise HTTPException(status_code=400, detail="Valid 15-character GSTIN is required for Regular GST registration.")
             updates["gstin"] = g_val
     elif "gstin" in updates and str(updates["gstin"] or "").strip():
         g_val = str(updates["gstin"]).replace(" ", "").strip().upper()

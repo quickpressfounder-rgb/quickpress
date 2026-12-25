@@ -561,7 +561,7 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
       },
       tax: {
         title: "Tax Center & GST Compliance Full Report",
-        subtitle: "5% fabric processing GST, 18% platform service tax, HSN 9997, and 1% TCS/TDS filings",
+        subtitle: "Unregistered <₹20L (0%) / Regular GSTIN (18%) on SAC 9997, 18% platform tax, 5%/18% delivery GST, 0.5% TCS & 0.1%/5% TDS filings",
         icon: Receipt,
       },
     };

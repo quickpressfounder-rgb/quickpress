@@ -25,8 +25,157 @@ SAC_LAUNDRY_DRYCLEAN = "999713"
 SAC_PLATFORM_FEE = "9983"
 SAC_DELIVERY_LOGISTICS = "9968"
 
-VALID_GST_REG_TYPES = ("unregistered", "regular", "composition")
+VALID_GST_REG_TYPES = ("unregistered", "regular")
+BLOCKED_COMPOSITION_GST_MSG = (
+    "Composition Scheme dealers (Section 10(2A), CGST Act) cannot supply services through "
+    "a TCS-collecting e-commerce marketplace. Please register as Unregistered (< ₹20 Lakh turnover) "
+    "or Regular GSTIN."
+)
 VALID_ENTITY_TYPES = ("individual_huf", "company_llp_firm")
+VALID_SUBSIDY_OWNERS = ("partner", "platform")
+VALID_PARTNER_TYPES = ("independent", "regional_chain", "franchise_collab")
+
+
+def normalize_indian_phone(phone: Optional[str]) -> str:
+    """Normalize phone to canonical '+91XXXXXXXXXX' for 10-digit/0/+91 inputs cleanly."""
+    digits = re.sub(r"\D+", "", str(phone or ""))
+    if not digits:
+        return ""
+    if len(digits) == 10:
+        return f"+91{digits}"
+    if len(digits) == 12 and digits.startswith("91"):
+        return f"+{digits}"
+    if len(digits) == 11 and digits.startswith("0"):
+        return f"+91{digits[1:]}"
+    return f"+{digits}" if not str(phone or "").strip().startswith("+") else str(phone or "").strip()
+
+
+def is_scheduled_steam_iron_wave(
+    items: Optional[list] = None,
+    *,
+    pickup_slot: Optional[str] = None,
+    is_express: bool = False,
+    batch_wave: Optional[bool] = None,
+) -> bool:
+    """Return True when order is a Morning/Evening Batched Steam Ironing wave (₹149+ MOV eligible)."""
+    if is_express:
+        return False
+    slot_low = str(pickup_slot or "").strip().lower()
+    slot_ok = bool(batch_wave) or any(tok in slot_low for tok in ("morning", "evening", "wave", "batch"))
+    if not slot_ok or not items:
+        return False
+    for it in items:
+        if isinstance(it, dict):
+            cat = str(it.get("categoryName") or it.get("category") or "").lower()
+            name = str(it.get("name") or it.get("serviceName") or "").lower()
+        else:
+            cat = str(getattr(it, "categoryName", "") or getattr(it, "category", "") or "").lower()
+            name = str(getattr(it, "name", "") or "").lower()
+        combined = f"{cat} {name}"
+        if not any(k in combined for k in ("steam", "iron", "press")):
+            return False
+    return True
+
+
+def is_dry_clean_or_express_order(items: Optional[list] = None, *, is_express: bool = False) -> bool:
+    """Return True when basket includes dry-cleaning / jacket / shoe spa or express priority."""
+    if is_express:
+        return True
+    for it in (items or []):
+        if isinstance(it, dict):
+            cat = str(it.get("categoryName") or it.get("category") or "").lower()
+            name = str(it.get("name") or it.get("serviceName") or "").lower()
+        else:
+            cat = str(getattr(it, "categoryName", "") or getattr(it, "category", "") or "").lower()
+            name = str(getattr(it, "name", "") or "").lower()
+        combined = f"{cat} {name}"
+        if any(k in combined for k in ("dry", "clean", "blazer", "suit", "jacket", "shoe", "curtain", "carpet", "leather")):
+            return True
+    return False
+
+
+def resolve_partner_effective_mov(
+    partner_doc: Optional[Dict[str, Any]] = None,
+    *,
+    global_mov: float = 0.0,
+    is_dry_clean: bool = False,
+    is_express: bool = False,
+    is_scheduled_steam_wave: bool = False,
+) -> float:
+    """Compute enforceable Minimum Order Value = max(global MOV, partner track/configured MOV)."""
+    g_mov = max(0.0, float(global_mov or 0.0))
+    doc = partner_doc if isinstance(partner_doc, dict) else {}
+    raw_type = str(doc.get("partnerType") or doc.get("partner_type") or "").strip().lower()
+    raw_custom_mov = doc.get("minimumOrderValue")
+    if raw_custom_mov is None:
+        raw_custom_mov = doc.get("minOrderValue")
+    custom_mov = float(raw_custom_mov) if raw_custom_mov is not None and float(raw_custom_mov) > 0.0 else 0.0
+
+    if raw_type == "franchise_collab":
+        track_mov = 499.0 if (is_dry_clean or is_express) else 349.0
+        return max(g_mov, custom_mov, track_mov)
+    if raw_type == "regional_chain":
+        return max(g_mov, custom_mov, 299.0)
+    if raw_type == "independent":
+        if is_scheduled_steam_wave:
+            return max(g_mov, 149.0)
+        return max(g_mov, custom_mov, 249.0)
+
+    if custom_mov > 0.0:
+        return max(g_mov, custom_mov)
+    return g_mov
+
+
+def assert_valid_gst_registration_type(raw_type: Optional[str], *, default: str = "unregistered") -> str:
+    """Validate Partner GST registration type, blocking Section 10(2A) Composition dealers."""
+    clean = str(raw_type or default).strip().lower()
+    if clean == "composition":
+        raise ValueError(BLOCKED_COMPOSITION_GST_MSG)
+    if clean not in VALID_GST_REG_TYPES:
+        raise ValueError("gstRegistrationType must be 'unregistered' or 'regular'.")
+    return clean
+
+
+def resolve_delivery_subsidy_owner(
+    partner_doc: Optional[Dict[str, Any]] = None,
+    *,
+    commission_rate: Optional[float] = None,
+) -> str:
+    """Determine whether 'partner' or 'platform' funds free-delivery subsidies on Own-Fleet orders."""
+    doc = partner_doc if isinstance(partner_doc, dict) else {}
+    explicit = str(doc.get("deliverySubsidyOwner") or doc.get("delivery_subsidy_owner") or "").strip().lower()
+    if explicit in VALID_SUBSIDY_OWNERS:
+        return explicit
+    partner_type = str(doc.get("partnerType") or doc.get("partner_type") or "independent").strip().lower()
+    if partner_type in ("franchise_collab", "regional_chain"):
+        return "partner"
+    if commission_rate is not None:
+        cr = float(commission_rate) / 100.0 if float(commission_rate) > 1.0 else float(commission_rate)
+        if cr <= 0.18:
+            return "partner"
+    return "platform"
+
+
+def resolve_own_fleet_delivery_payout(
+    *,
+    partner_self_delivery: bool,
+    customer_delivery_fee: float,
+    round_trip_fare: float,
+    delivery_subsidy_owner: str = "partner",
+    explicit_payout: Optional[float] = None,
+) -> float:
+    """Compute Own-Fleet delivery payout safely so free delivery never silently drains low-commission margin."""
+    if not partner_self_delivery:
+        return 0.0
+    cust_del = round(max(0.0, float(customer_delivery_fee or 0.0)), 2)
+    rt_val = round(max(0.0, float(round_trip_fare or 0.0)), 2)
+    owner = str(delivery_subsidy_owner or "partner").strip().lower()
+    if owner == "partner":
+        # Partner funds free delivery out of their own Economics; on paid-delivery orders they receive pass-through fee.
+        return cust_del if cust_del > 0.0 else 0.0
+    if explicit_payout is not None and float(explicit_payout) > 0.0:
+        return round(float(explicit_payout), 2)
+    return max(cust_del, rt_val)
 VALID_REFUND_ATTRIBUTIONS = ("partner_fault", "platform_goodwill")
 TDS_194O_INDIVIDUAL_EXEMPT_THRESHOLD = 500_000.0  # ₹5,00,000 FY cumulative threshold (Sec 194-O Individual/HUF)
 
@@ -75,6 +224,12 @@ def resolve_partner_tax_profile(
     *,
     fy_cumulative_gmv: Optional[float] = None,
     enable_individual_5l_exemption: bool = False,
+    registered_item_gst_rate: Optional[float] = None,
+    unregistered_item_gst_rate: Optional[float] = None,
+    registered_tcs_rate: Optional[float] = None,
+    unregistered_tcs_rate: Optional[float] = None,
+    valid_pan_tds_rate: Optional[float] = None,
+    no_pan_tds_rate: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Resolve canonical Partner Entity, GST & PAN status with safe Sec 194-O / Sec 52 defaults."""
     doc = partner_doc if isinstance(partner_doc, dict) else {}
@@ -103,32 +258,42 @@ def resolve_partner_tax_profile(
 
     if raw_type in VALID_GST_REG_TYPES:
         gst_reg_type = raw_type
+    elif raw_type == "composition":
+        # Legacy composition records are barred under Sec 10(2A) and treated as non-TCS/non-item-GST.
+        gst_reg_type = "unregistered"
     elif explicit_reg_flag is True or valid_gstin or (len(raw_gstin) == 15):
         gst_reg_type = "regular"
     else:
         gst_reg_type = "unregistered"
 
-    # Composition dealers and unregistered shops CANNOT collect item GST or attract Sec 52 TCS
+    # Unregistered shops (< ₹20L, Notif. 65/2017-CT) CANNOT collect item GST or attract Sec 52 TCS
     can_collect_item_gst = gst_reg_type == "regular"
-    is_gst_registered = gst_reg_type in ("regular", "composition")
+    is_gst_registered = gst_reg_type == "regular"
 
     # Sec 194-O TDS resolution:
-    # - Missing/invalid PAN -> 5.0% Sec 206AA fallback
+    # - Missing/invalid PAN -> 5.0% Sec 206AA fallback (configurable)
     # - Individual/HUF with valid PAN & toggle enabled: 0% up to ₹5,00,000 cumulative FY GMV, 0.1% thereafter
-    # - Company/LLP/Firm (or conservative ₹1 mode when toggle OFF): 0.1% from ₹1
+    # - Company/LLP/Firm (or conservative ₹1 mode when toggle OFF): 0.1% from ₹1 (configurable)
     cum_gmv = float(
         fy_cumulative_gmv
         if fy_cumulative_gmv is not None
         else (doc.get("fyCumulativeGmv") if doc.get("fyCumulativeGmv") is not None else doc.get("fyGmv") or 0.0)
     )
+    eff_no_pan_tds = float(no_pan_tds_rate) if no_pan_tds_rate is not None else 0.05
+    eff_valid_pan_tds = float(valid_pan_tds_rate) if valid_pan_tds_rate is not None else 0.001
     tds_exempt_5l = False
     if not valid_pan:
-        tds_rate = 0.05
+        tds_rate = eff_no_pan_tds
     elif enable_individual_5l_exemption and entity_type == "individual_huf" and cum_gmv <= TDS_194O_INDIVIDUAL_EXEMPT_THRESHOLD:
         tds_rate = 0.0
         tds_exempt_5l = True
     else:
-        tds_rate = 0.001
+        tds_rate = eff_valid_pan_tds
+
+    eff_reg_item_gst = float(registered_item_gst_rate) if registered_item_gst_rate is not None else 0.18
+    eff_unreg_item_gst = float(unregistered_item_gst_rate) if unregistered_item_gst_rate is not None else 0.0
+    eff_reg_tcs = float(registered_tcs_rate) if registered_tcs_rate is not None else 0.005
+    eff_unreg_tcs = float(unregistered_tcs_rate) if unregistered_tcs_rate is not None else 0.0
 
     return {
         "entityType": entity_type,
@@ -143,8 +308,8 @@ def resolve_partner_tax_profile(
         "tdsRate": tds_rate,
         "tdsExemptUnder5Lakh": tds_exempt_5l,
         "tdsThresholdInr": TDS_194O_INDIVIDUAL_EXEMPT_THRESHOLD if entity_type == "individual_huf" else 0.0,
-        "tcsRate": 0.005 if can_collect_item_gst else 0.0,  # 0.5% Sec 52 on regular GSTIN only
-        "itemGstRate": 0.18 if can_collect_item_gst else 0.0,
+        "tcsRate": eff_reg_tcs if can_collect_item_gst else eff_unreg_tcs,  # 0.5% Sec 52 on regular GSTIN only
+        "itemGstRate": eff_reg_item_gst if can_collect_item_gst else eff_unreg_item_gst,
     }
 
 
@@ -169,16 +334,30 @@ def compute_option_a_tax_and_settlement(
     gst_inclusive: bool = False,
     commission_gst_rate: float = 0.18,
     service_gst_rate: float = 0.18,
+    delivery_gst_rate: Optional[float] = None,
+    delivery_subsidy_owner: Optional[str] = None,
     commission_gst_exclusive: bool = True,
     item_gst_rate_override: Optional[float] = None,
     fy_cumulative_gmv: Optional[float] = None,
     enable_individual_5l_exemption: bool = False,
+    registered_item_gst_rate: Optional[float] = None,
+    unregistered_item_gst_rate: Optional[float] = None,
+    registered_tcs_rate: Optional[float] = None,
+    unregistered_tcs_rate: Optional[float] = None,
+    valid_pan_tds_rate: Optional[float] = None,
+    no_pan_tds_rate: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Single shared Option A Marketplace / Aggregator tax, customer bill, and partner settlement calculator."""
     p_tax = resolve_partner_tax_profile(
         partner_doc,
         fy_cumulative_gmv=fy_cumulative_gmv,
         enable_individual_5l_exemption=enable_individual_5l_exemption,
+        registered_item_gst_rate=registered_item_gst_rate,
+        unregistered_item_gst_rate=unregistered_item_gst_rate,
+        registered_tcs_rate=registered_tcs_rate,
+        unregistered_tcs_rate=unregistered_tcs_rate,
+        valid_pan_tds_rate=valid_pan_tds_rate,
+        no_pan_tds_rate=no_pan_tds_rate,
     )
     gross_items = round(max(0.0, float(items_subtotal or 0.0)), 2)
     eff_discount = min(round(max(0.0, float(discount_amount or 0.0)), 2), gross_items)
@@ -201,20 +380,32 @@ def compute_option_a_tax_and_settlement(
     else:
         laundry_gst = round(taxable_laundry * item_gst_rate, 2)
 
-    # Section B: QuickPress Platform & Logistics Fees (Always 18% GST under QuickPress GSTIN)
-    svc_fees_taxable = round(
-        max(0.0, float(customer_delivery_fee or 0.0))
-        + max(0.0, float(customer_platform_fee or 0.0))
+    # Section B: QuickPress Platform Fees (18% GST) & Delivery Fee (5% or 18% GST per Notif. 09/2026-CT(R))
+    del_fees_taxable = round(max(0.0, float(customer_delivery_fee or 0.0)), 2)
+    plat_fees_taxable = round(
+        max(0.0, float(customer_platform_fee or 0.0))
         + max(0.0, float(other_taxable_fees or 0.0)),
         2,
     )
-    eff_svc_gst_rate = float(service_gst_rate) if gst_enabled else 0.0
-    if not gst_enabled or eff_svc_gst_rate <= 0.0:
-        service_gst = 0.0
-    elif gst_inclusive:
-        service_gst = round(svc_fees_taxable - (svc_fees_taxable / (1.0 + eff_svc_gst_rate)), 2)
-    else:
-        service_gst = round(svc_fees_taxable * eff_svc_gst_rate, 2)
+    svc_fees_taxable = round(del_fees_taxable + plat_fees_taxable, 2)
+    eff_plat_gst_rate = float(service_gst_rate) if gst_enabled else 0.0
+    eff_del_gst_rate = (
+        float(delivery_gst_rate) if delivery_gst_rate is not None else float(service_gst_rate)
+    ) if gst_enabled else 0.0
+
+    def _calc_split_gst(taxable: float, rate: float) -> float:
+        if not gst_enabled or rate <= 0.0 or taxable <= 0.0:
+            return 0.0
+        if gst_inclusive:
+            return round(taxable - (taxable / (1.0 + rate)), 2)
+        return round(taxable * rate, 2)
+
+    delivery_gst = _calc_split_gst(del_fees_taxable, eff_del_gst_rate)
+    platform_fee_gst = _calc_split_gst(plat_fees_taxable, eff_plat_gst_rate)
+    service_gst = round(delivery_gst + platform_fee_gst, 2)
+    eff_svc_gst_rate = (
+        round(service_gst / svc_fees_taxable, 4) if svc_fees_taxable > 0 and not gst_inclusive else eff_plat_gst_rate
+    )
 
     total_gst = round(laundry_gst + service_gst, 2)
     if is_interstate:
@@ -256,7 +447,20 @@ def compute_option_a_tax_and_settlement(
     # Partner Net Settlement (A + B + Self-Delivery Payout) - (C + D)
     net_order_value_a = round(taxable_laundry + laundry_gst, 2)
     additions_b = round(max(0.0, float(partner_express_bonus or 0.0)), 2)
-    own_fleet_payout = round(max(0.0, float(own_fleet_delivery_payout or 0.0)), 2) if partner_self_delivery else 0.0
+    eff_subsidy_owner = (
+        str(delivery_subsidy_owner).strip().lower()
+        if str(delivery_subsidy_owner or "").strip().lower() in VALID_SUBSIDY_OWNERS
+        else resolve_delivery_subsidy_owner(partner_doc, commission_rate=comm_rate_dec)
+    )
+    if partner_self_delivery:
+        if eff_subsidy_owner == "partner" and del_fees_taxable <= 0.0:
+            own_fleet_payout = 0.0
+        elif eff_subsidy_owner == "partner" and float(own_fleet_delivery_payout or 0.0) > del_fees_taxable and del_fees_taxable > 0.0:
+            own_fleet_payout = del_fees_taxable
+        else:
+            own_fleet_payout = round(max(0.0, float(own_fleet_delivery_payout or 0.0)), 2)
+    else:
+        own_fleet_payout = 0.0
     rider_payout_eff = 0.0 if partner_self_delivery else round(max(0.0, float(rider_payout or 0.0)), 2)
     deductions_c_plus_d = round(
         platform_commission
@@ -299,7 +503,13 @@ def compute_option_a_tax_and_settlement(
         "laundrySgst": laundry_sgst,
         "laundryIgst": laundry_igst,
         "serviceFeesTaxable": svc_fees_taxable,
+        "deliveryFeesTaxable": del_fees_taxable,
+        "platformFeesTaxable": plat_fees_taxable,
         "serviceGstRate": eff_svc_gst_rate,
+        "deliveryGstRate": eff_del_gst_rate,
+        "platformFeeGstRate": eff_plat_gst_rate,
+        "deliveryGst": delivery_gst,
+        "platformFeeGst": platform_fee_gst,
         "serviceGst": service_gst,
         "platformCgst": platform_cgst,
         "platformSgst": platform_sgst,
@@ -322,6 +532,7 @@ def compute_option_a_tax_and_settlement(
         "partnerNetShare": partner_net_share,
         "partnerSelfDelivery": bool(partner_self_delivery),
         "partnerSelfDeliveryPayout": own_fleet_payout,
+        "deliverySubsidyOwner": eff_subsidy_owner,
         "riderPayout": rider_payout_eff,
         "gatewayFee": gateway_fee,
         "quickpressPostTaxMargin": quickpress_post_tax_margin,

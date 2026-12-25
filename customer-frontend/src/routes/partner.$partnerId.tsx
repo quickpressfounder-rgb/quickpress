@@ -707,13 +707,28 @@ function PartnerDetailScreen() {
                     </span>
                   </button>
                 </div>
-                {(data.partner as any)?.gstRegistrationType === "regular" ? (
-                  <div className="mt-2">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {(data.partner as any)?.franchiseNocVerified && (data.partner as any)?.parentBrandName ? (
+                    <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-800">
+                      Authorized {(data.partner as any).parentBrandName}
+                    </span>
+                  ) : null}
+                  {(data.partner as any)?.tumbleDryerVerified ? (
+                    <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[10.5px] font-bold text-sky-800">
+                      4-Hr Express Dryer Verified
+                    </span>
+                  ) : null}
+                  {(data.partner as any)?.gstRegistrationType === "regular" ? (
                     <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800">
                       Prices excl. 18% GST
                     </span>
-                  </div>
-                ) : null}
+                  ) : null}
+                  {Number((data.partner as any)?.minOrderValue || 0) > 0 ? (
+                    <span className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-[10.5px] font-bold text-zinc-700">
+                      Min Order ₹{(data.partner as any).minOrderValue}
+                    </span>
+                  ) : null}
+                </div>
 
                 <div className="mt-3.5 grid grid-cols-3 divide-x divide-zinc-100 border-t border-dashed border-zinc-200 pt-3 text-center">
                   <div className="px-1">

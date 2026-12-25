@@ -1012,9 +1012,45 @@ class AdminPartnerRepository:
             kyc_st = "Verified" if is_verified else ("Rejected" if doc.get("kycStatus") == "rejected" else "Pending")
 
             deliv_orders = [o for o in p_orders if o.get("status") == "delivered"]
-            tot_revenue = sum((o.get("totals") or {}).get("grandTotal", 0) for o in deliv_orders)
-            tot_commission = round(tot_revenue * 0.18, 2)
-            partner_earnings = round(tot_revenue - tot_commission, 2)
+            tot_revenue = round(sum((o.get("totals") or {}).get("grandTotal", 0) for o in deliv_orders), 2)
+            raw_comm_rate = doc.get("commissionRate")
+            eff_comm_dec = (
+                (float(raw_comm_rate) / 100.0 if float(raw_comm_rate) > 1.0 else float(raw_comm_rate))
+                if raw_comm_rate is not None
+                else 0.25
+            )
+            tot_commission = round(
+                sum(
+                    float(
+                        (o.get("financialSnapshot") or {}).get("platformEstimatedCommission")
+                        or (o.get("financialSnapshot") or {}).get("commission")
+                        or round(
+                            float(
+                                (o.get("financialSnapshot") or {}).get("itemsSubtotal")
+                                or (o.get("totals") or {}).get("itemsTotal")
+                                or (o.get("totals") or {}).get("grandTotal")
+                                or 0.0
+                            )
+                            * eff_comm_dec,
+                            2,
+                        )
+                    )
+                    for o in deliv_orders
+                ),
+                2,
+            )
+            partner_earnings = round(
+                sum(
+                    float(
+                        (o.get("financialSnapshot") or {}).get("partnerEstimatedEarnings")
+                        or (o.get("financialSnapshot") or {}).get("partnerAmount")
+                        or 0.0
+                    )
+                    for o in deliv_orders
+                )
+                or max(0.0, tot_revenue - tot_commission),
+                2,
+            )
 
             name = doc.get("businessName") or doc.get("name") or doc.get("storeName") or f"Partner Store #{pid[:6].upper()}"
             if name == "QuickPress Partner Store":
@@ -1084,8 +1120,24 @@ class AdminPartnerRepository:
                 "entityType": p_tax["entityType"],
                 "gstin": p_tax["gstin"] or doc.get("gstin") or "",
                 "gstRegistrationType": p_tax["gstRegistrationType"],
-            "entityType": p_tax["entityType"],
                 "isGstRegistered": p_tax["isGstRegistered"],
+                "partnerType": str(doc.get("partnerType") or "independent").lower(),
+                "parentBrandName": doc.get("parentBrandName") or "",
+                "franchiseNocUrl": doc.get("franchiseNocUrl") or "",
+                "franchiseNocVerified": bool(doc.get("franchiseNocVerified", False)),
+                "tumbleDryerVerified": bool(doc.get("tumbleDryerVerified", False)),
+                "minimumOrderValue": float(doc.get("minimumOrderValue") or doc.get("minOrderValue") or 0.0),
+                "deliveryFleetMode": (
+                    "partner_own_fleet"
+                    if (doc.get("deliveryFleetMode") == "partner_own_fleet" or doc.get("usesOwnRiders") is True)
+                    else "quickpress_fleet"
+                ),
+                "usesOwnRiders": bool(
+                    doc.get("deliveryFleetMode") == "partner_own_fleet"
+                    or doc.get("usesOwnRiders") is True
+                ),
+                "deliverySubsidyOwner": str(doc.get("deliverySubsidyOwner") or "partner").lower(),
+                "commissionRate": eff_comm_dec,
                 "tdsRatePct": round(float(p_tax["tdsRate"]) * 100.0, 2),
                 "tcsRatePct": round(float(p_tax["tcsRate"]) * 100.0, 2),
                 "fyGmv": gmv_alert["fyGmv"],
@@ -1162,9 +1214,19 @@ class AdminPartnerRepository:
         delivered_orders = [o for o in all_orders if o.get("status") == "delivered"]
         cancelled_orders = [o for o in all_orders if o.get("status") == "cancelled"]
 
-        tot_rev = sum((o.get("totals") or {}).get("grandTotal", 0) for o in delivered_orders)
-        tot_comm = round(tot_rev * 0.18, 2)
-        tot_earn = round(tot_rev - tot_comm, 2)
+        tot_rev = round(sum((o.get("totals") or {}).get("grandTotal", 0) for o in delivered_orders), 2)
+        tot_comm = round(
+            sum(
+                float(
+                    (o.get("financialSnapshot") or {}).get("platformEstimatedCommission")
+                    or (o.get("financialSnapshot") or {}).get("commission")
+                    or round(((o.get("totals") or {}).get("itemsTotal") or (o.get("totals") or {}).get("grandTotal") or 0.0) * 0.25, 2)
+                )
+                for o in delivered_orders
+            ),
+            2,
+        )
+        tot_earn = round(max(0.0, tot_rev - tot_comm), 2)
 
         pending_payout_amount = sum(float(p.get("amount", 0)) for p in payouts if str(p.get("status") or "").lower() == "pending")
         avg_rtg = round(sum(float(p.get("rating") or 5.0) for p in raw_list) / len(raw_list), 1) if raw_list else 5.0
@@ -1233,9 +1295,45 @@ class AdminPartnerRepository:
         canc = [o for o in p_orders if o.get("status") == "cancelled"]
         active = [o for o in p_orders if o.get("status") not in ("delivered", "cancelled")]
 
-        tot_rev = sum((o.get("totals") or {}).get("grandTotal", 0) for o in deliv)
-        tot_comm = round(tot_rev * 0.18, 2)
-        tot_earn = round(tot_rev - tot_comm, 2)
+        tot_rev = round(sum((o.get("totals") or {}).get("grandTotal", 0) for o in deliv), 2)
+        raw_p_comm = doc.get("commissionRate")
+        eff_p_comm = (
+            (float(raw_p_comm) / 100.0 if float(raw_p_comm) > 1.0 else float(raw_p_comm))
+            if raw_p_comm is not None
+            else 0.25
+        )
+        tot_comm = round(
+            sum(
+                float(
+                    (o.get("financialSnapshot") or {}).get("platformEstimatedCommission")
+                    or (o.get("financialSnapshot") or {}).get("commission")
+                    or round(
+                        float(
+                            (o.get("financialSnapshot") or {}).get("itemsSubtotal")
+                            or (o.get("totals") or {}).get("itemsTotal")
+                            or (o.get("totals") or {}).get("grandTotal")
+                            or 0.0
+                        )
+                        * eff_p_comm,
+                        2,
+                    )
+                )
+                for o in deliv
+            ),
+            2,
+        )
+        tot_earn = round(
+            sum(
+                float(
+                    (o.get("financialSnapshot") or {}).get("partnerEstimatedEarnings")
+                    or (o.get("financialSnapshot") or {}).get("partnerAmount")
+                    or 0.0
+                )
+                for o in deliv
+            )
+            or max(0.0, tot_rev - tot_comm),
+            2,
+        )
 
         name = doc.get("businessName") or doc.get("name") or doc.get("storeName") or f"Partner Store #{pid[:6].upper()}"
         owner = doc.get("ownerName") or doc.get("fullName") or "Authorized Partner"
@@ -1405,6 +1503,18 @@ class AdminPartnerRepository:
         complaint_rate_str = f"{round(len(tickets) / max(1, len(p_orders)) * 100, 1)}%" if p_orders else "0.0%"
         csat_str = f"{round(min(100.0, calc_rating / 5.0 * 100), 1)}%"
 
+        from app.services.marketplace_tax_service import current_indian_fy_window, evaluate_fy_gmv_threshold, resolve_partner_tax_profile
+
+        p_tax = resolve_partner_tax_profile(doc)
+        _, fy_start, fy_end = current_indian_fy_window()
+        fy_gmv = sum(
+            float((o.get("financialSnapshot") or {}).get("itemsSubtotal") or (o.get("totals") or {}).get("itemsTotal") or 0.0)
+            for o in deliv
+            if not str(o.get("deliveredAt") or o.get("createdAt") or "")[:10]
+            or (fy_start <= str(o.get("deliveredAt") or o.get("createdAt") or "")[:10] <= fy_end)
+        )
+        gmv_alert = evaluate_fy_gmv_threshold(fy_gmv, p_tax["gstRegistrationType"])
+
         return {
             "header": {
                 "id": pid,
@@ -1440,6 +1550,18 @@ class AdminPartnerRepository:
                     doc.get("deliveryFleetMode") == "partner_own_fleet"
                     or doc.get("usesOwnRiders") is True
                 ),
+                "partnerType": str(doc.get("partnerType") or "independent").lower(),
+                "parentBrandName": doc.get("parentBrandName") or None,
+                "franchiseNocUrl": doc.get("franchiseNocUrl") or None,
+                "franchiseNocVerified": bool(doc.get("franchiseNocVerified", False)),
+                "tumbleDryerVerified": bool(doc.get("tumbleDryerVerified", False)),
+                "minimumOrderValue": float(doc.get("minimumOrderValue") or doc.get("minOrderValue") or 0.0),
+                "deliverySubsidyOwner": str(doc.get("deliverySubsidyOwner") or "partner").lower(),
+                "commissionRate": (
+                    float(doc["commissionRate"]) / 100.0
+                    if doc.get("commissionRate") is not None and float(doc["commissionRate"]) > 1.0
+                    else float(doc.get("commissionRate") or 0.25)
+                ),
                 "resubmitted": bool(doc.get("resubmitted")),
                 "resubmittedAt": doc.get("resubmittedAt") or "",
                 "resubmissionCount": int(doc.get("resubmissionCount") or 0),
@@ -1455,7 +1577,6 @@ class AdminPartnerRepository:
                 "entityType": p_tax["entityType"],
                 "gstin": p_tax["gstin"] or doc.get("gstin") or "",
                 "gstRegistrationType": p_tax["gstRegistrationType"],
-            "entityType": p_tax["entityType"],
                 "isGstRegistered": p_tax["isGstRegistered"],
                 "tdsRatePct": round(float(p_tax["tdsRate"]) * 100.0, 2),
                 "tcsRatePct": round(float(p_tax["tcsRate"]) * 100.0, 2),
@@ -1499,7 +1620,7 @@ class AdminPartnerRepository:
                 "rating": calc_rating,
                 "complaintRate": complaint_rate_str,
                 "customerSatisfaction": csat_str,
-                "lastOrder": (p_orders[0].get("createdAt") if p_orders else "—")[:10],
+                "lastOrder": ((p_orders[0].get("createdAt") or "—") if p_orders else "—")[:10],
                 "lastActive": (doc.get("updatedAt") or doc.get("lastActive") or now_iso())[:10],
             },
             "orders": [
@@ -1512,8 +1633,25 @@ class AdminPartnerRepository:
                     "itemsCount": len(o.get("items") or [1, 2, 3]),
                     "amount": (o.get("totals") or {}).get("grandTotal", 0),
                     "totalAmount": (o.get("totals") or {}).get("grandTotal", 0),
-                    "partnerEarnings": round((o.get("totals") or {}).get("grandTotal", 0) * 0.82, 2),
-                    "commission": round((o.get("totals") or {}).get("grandTotal", 0) * 0.18, 2),
+                    "partnerEarnings": float(
+                        (o.get("financialSnapshot") or {}).get("partnerEstimatedEarnings")
+                        or (o.get("financialSnapshot") or {}).get("partnerAmount")
+                        or round(((o.get("totals") or {}).get("grandTotal", 0) or 0.0) * (1.0 - eff_p_comm), 2)
+                    ),
+                    "commission": float(
+                        (o.get("financialSnapshot") or {}).get("platformEstimatedCommission")
+                        or (o.get("financialSnapshot") or {}).get("commission")
+                        or round(
+                            float(
+                                (o.get("financialSnapshot") or {}).get("itemsSubtotal")
+                                or (o.get("totals") or {}).get("itemsTotal")
+                                or (o.get("totals") or {}).get("grandTotal", 0)
+                                or 0.0
+                            )
+                            * eff_p_comm,
+                            2,
+                        )
+                    ),
                     "rider": (o.get("rider") or {}).get("name") or "Auto-Assigned",
                     "status": o.get("status") or "placed",
                     "paymentStatus": o.get("paymentStatus") or "Paid",
@@ -1544,8 +1682,25 @@ class AdminPartnerRepository:
                         "orderCode": o.get("code") or f"QP{1000+i}",
                         "service": o.get("serviceLabel") or "Laundry Service",
                         "grossAmount": (o.get("totals") or {}).get("grandTotal", 0),
-                        "commission": round((o.get("totals") or {}).get("grandTotal", 0) * 0.18, 2),
-                        "partnerEarning": round((o.get("totals") or {}).get("grandTotal", 0) * 0.82, 2),
+                        "commission": float(
+                            (o.get("financialSnapshot") or {}).get("platformEstimatedCommission")
+                            or (o.get("financialSnapshot") or {}).get("commission")
+                            or round(
+                                float(
+                                    (o.get("financialSnapshot") or {}).get("itemsSubtotal")
+                                    or (o.get("totals") or {}).get("itemsTotal")
+                                    or (o.get("totals") or {}).get("grandTotal", 0)
+                                    or 0.0
+                                )
+                                * eff_p_comm,
+                                2,
+                            )
+                        ),
+                        "partnerEarning": float(
+                            (o.get("financialSnapshot") or {}).get("partnerEstimatedEarnings")
+                            or (o.get("financialSnapshot") or {}).get("partnerAmount")
+                            or round(((o.get("totals") or {}).get("grandTotal", 0) or 0.0) * (1.0 - eff_p_comm), 2)
+                        ),
                         "status": "Payable" if o.get("status") == "delivered" else "Pending",
                         "date": (o.get("createdAt") or now_iso())[:10],
                     }
@@ -1553,12 +1708,12 @@ class AdminPartnerRepository:
                 ],
             },
             "commission": {
-                "currentRate": float(doc.get("commissionRate") or 18.0),
-                "activeRate": float(doc.get("commissionRate") or 18.0),
-                "tier": "Standard Platform Agreement",
-                "hierarchy": "PARTNER OVERRIDE -> ZONE (18%) -> CITY (18%) -> GLOBAL (18%)",
+                "currentRate": round(eff_p_comm * 100.0, 2),
+                "activeRate": round(eff_p_comm * 100.0, 2),
+                "tier": f"{str(doc.get('partnerType') or 'independent').replace('_', ' ').title()} Agreement",
+                "hierarchy": f"PARTNER OVERRIDE ({round(eff_p_comm * 100.0, 1)}%) -> TRACK/TIER -> GLOBAL (25%)",
                 "history": [
-                    {"rate": f"{float(doc.get('commissionRate') or 18.0)}%", "reason": "Standard contract", "admin": "System", "date": (doc.get("createdAt") or now_iso())[:10]}
+                    {"rate": f"{round(eff_p_comm * 100.0, 2)}%", "reason": "Active agreement rate", "admin": "System", "date": (doc.get("createdAt") or now_iso())[:10]}
                 ],
             },
             "wallet": {
@@ -2117,7 +2272,7 @@ class AdminPartnerRepository:
             }
             await unified_finance_service.update_rules(
                 {"commission": {"partnerOverrides": overrides}},
-                updated_by=admin_id,
+                admin_id=admin_id,
                 reason=f"Partner {partner_id} commission set to {round(normalized_decimal * 100, 1)}%",
             )
             invalidate_partner_finance_cache(partner_id)
@@ -2182,38 +2337,115 @@ class AdminPartnerRepository:
     async def create(self, data: Dict[str, Any], admin_id: str) -> Dict[str, Any]:
         partner_id = f"PRT-{str(uuid.uuid4())[:8].upper()}"
         now = now_iso()
-        from app.services.marketplace_tax_service import resolve_partner_tax_profile
+        from app.services.marketplace_tax_service import (
+            VALID_PARTNER_TYPES,
+            assert_valid_gst_registration_type,
+            normalize_indian_phone,
+            resolve_delivery_subsidy_owner,
+            resolve_partner_effective_mov,
+            resolve_partner_tax_profile,
+        )
 
-        p_tax = resolve_partner_tax_profile(data)
+        clean_phone = normalize_indian_phone(data.get("phone"))
+        clean_email = str(data.get("email") or "").strip().lower()
+        clean_reg_type = assert_valid_gst_registration_type(
+            data.get("gstRegistrationType") or ("regular" if data.get("gstin") else "unregistered")
+        )
+        raw_pt = str(data.get("partnerType") or "independent").strip().lower()
+        partner_type = raw_pt if raw_pt in VALID_PARTNER_TYPES else "independent"
+        parent_brand = str(data.get("parentBrandName") or "").strip() or None
+        noc_url = str(data.get("franchiseNocUrl") or "").strip() or None
+        noc_verified = bool(data.get("franchiseNocVerified", False)) if (partner_type == "franchise_collab" and (noc_url or data.get("franchiseNocVerified"))) else False
+        tumble_dryer_verified = bool(data.get("tumbleDryerVerified", False))
+
+        raw_comm = data.get("commissionRate")
+        if raw_comm is None:
+            comm_dec = 0.15 if partner_type == "franchise_collab" else (0.18 if partner_type == "regional_chain" else 0.25)
+        else:
+            rv = float(raw_comm)
+            comm_dec = round((rv / 100.0) if rv > 1.0 else rv, 4)
+        comm_pct = round(comm_dec * 100.0, 2)
+
+        raw_mov = data.get("minimumOrderValue")
+        default_mov = resolve_partner_effective_mov(
+            {"partnerType": partner_type, "minimumOrderValue": raw_mov}
+        )
+
+        tax_input = {**data, "gstRegistrationType": clean_reg_type, "phone": clean_phone, "email": clean_email}
+        p_tax = resolve_partner_tax_profile(tax_input)
         is_own_fleet = bool(
             data.get("deliveryFleetMode") == "partner_own_fleet"
             or data.get("usesOwnRiders") is True
         )
+        eff_subsidy_owner = (
+            str(data.get("deliverySubsidyOwner")).strip().lower()
+            if str(data.get("deliverySubsidyOwner") or "").strip().lower() in ("partner", "platform")
+            else resolve_delivery_subsidy_owner(
+                {"partnerType": partner_type, "deliverySubsidyOwner": data.get("deliverySubsidyOwner")},
+                commission_rate=comm_dec,
+            )
+        )
+
+        existing_user = None
+        if clean_phone:
+            existing_user = await database.find_one(
+                "users",
+                {"role": "partner", "$or": [{"phone": clean_phone}, {"phone": clean_phone.replace("+91", "")}]},
+            )
+        if existing_user is None and clean_email:
+            existing_user = await database.find_one("users", {"role": "partner", "email": clean_email})
+
+        user_id = str((existing_user or {}).get("_id") or f"usr-{partner_id.lower()}")
+
         doc = {
             "_id": partner_id,
             "partnerId": partner_id,
             "id": partner_id,
+            "userId": user_id,
             "businessName": data.get("businessName"),
+            "name": data.get("businessName"),
+            "storeName": data.get("businessName"),
             "ownerName": data.get("ownerName"),
-            "phone": data.get("phone"),
-            "email": data.get("email") or "",
+            "phone": clean_phone,
+            "ownerPhone": clean_phone,
+            "email": clean_email,
             "city": data.get("city"),
             "zone": data.get("zone") or "Main Zone",
             "address": data.get("address") or "",
+            "partnerType": partner_type,
+            "parentBrandName": parent_brand,
+            "franchiseNocUrl": noc_url,
+            "franchiseNocVerified": noc_verified,
+            "tumbleDryerVerified": tumble_dryer_verified,
+            "minimumOrderValue": default_mov,
+            "minOrderValue": int(round(default_mov)),
             "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
             "usesOwnRiders": is_own_fleet,
+            "deliverySubsidyOwner": eff_subsidy_owner,
             "gstRegistrationType": p_tax["gstRegistrationType"],
             "entityType": p_tax["entityType"],
             "is_gst_registered": p_tax["isGstRegistered"],
             "isGstRegistered": p_tax["isGstRegistered"],
             "gstin": p_tax["gstin"],
             "pan": p_tax["pan"],
-            "commissionRate": data.get("commissionRate", 25.0),
+            "commissionRate": comm_dec,
+            "commissionPercent": comm_pct,
             "status": "active",
+            "approvalStatus": "approved",
             "kycStatus": "verified",
+            "agreementStatus": "APPROVED",
+            "agreementApproved": True,
             "isVerified": True,
+            "isApproved": True,
             "isOnboarded": True,
             "isOnline": True,
+            "isStoreOpen": True,
+            "isOpen": True,
+            "acceptingNewOrders": True,
+            "open": True,
+            "openingTime": str(data.get("openingTime") or "00:00"),
+            "closingTime": str(data.get("closingTime") or "23:59"),
+            "autoScheduleEnabled": bool(data.get("autoScheduleEnabled", False)),
             "totalOrders": 0,
             "revenue": 0.0,
             "rating": 5.0,
@@ -2221,19 +2453,80 @@ class AdminPartnerRepository:
             "updatedAt": now,
         }
         await database.insert(self.collection, doc)
-        user_doc = {
-            "_id": f"usr-{partner_id.lower()}",
-            "user_id": f"usr-{partner_id.lower()}",
+        for mirror_col in ("partner_profiles", "partners", "catalog_partners"):
+            mirror_doc = dict(doc)
+            if mirror_col == "partners":
+                mirror_doc["user_id"] = user_id
+                mirror_doc["partner_id"] = partner_id
+            await database.update(mirror_col, {"_id": partner_id}, mirror_doc, upsert=True)
+        await database.update(
+            "partner_settings",
+            {"_id": partner_id},
+            {
+                "_id": partner_id,
+                "partnerId": partner_id,
+                "isStoreOpen": True,
+                "acceptingNewOrders": True,
+                "autoAcceptOrders": True,
+                "openingTime": str(data.get("openingTime") or "00:00"),
+                "closingTime": str(data.get("closingTime") or "23:59"),
+                "autoScheduleEnabled": bool(data.get("autoScheduleEnabled", False)),
+                "expressDelivery": tumble_dryer_verified,
+                "deliveryFleetMode": doc["deliveryFleetMode"],
+                "usesOwnRiders": is_own_fleet,
+                "deliverySubsidyOwner": eff_subsidy_owner,
+                "minimumOrderValue": default_mov,
+                "updatedAt": now,
+            },
+            upsert=True,
+        )
+
+        user_patch = {
+            "_id": user_id,
+            "user_id": user_id,
             "role": "partner",
             "display_name": data.get("businessName"),
-            "phone": data.get("phone"),
-            "email": data.get("email") or "",
+            "displayName": data.get("businessName"),
+            "name": data.get("ownerName") or data.get("businessName"),
+            "phone": clean_phone,
+            "email": clean_email,
             "city": data.get("city"),
+            "linked_id": partner_id,
+            "linked_partner_id": partner_id,
+            "is_onboarded": True,
+            "isOnboarded": True,
             "status": "active",
             "is_verified": True,
-            "createdAt": now,
+            "updatedAt": now,
         }
-        await database.insert("users", user_doc)
+        if existing_user:
+            await database.update("users", {"_id": user_id}, user_patch)
+        else:
+            user_patch["createdAt"] = now
+            await database.insert("users", user_patch)
+
+        # 2-way sync custom commission override into financial_rules.commission.partnerOverrides
+        try:
+            from app.services.unified_finance_service import unified_finance_service
+            from app.services.settlement_engine import invalidate_partner_finance_cache
+            rules = await unified_finance_service.get_active_rules()
+            comm = dict(rules.get("commission") or {})
+            overrides = dict(comm.get("partnerOverrides") or {})
+            overrides[partner_id] = {
+                "rate": comm_dec,
+                "reason": f"Admin Store Creation ({partner_type} · {comm_pct}%)",
+                "updatedBy": admin_id,
+                "updatedAt": now,
+            }
+            await unified_finance_service.update_rules(
+                {"commission": {"partnerOverrides": overrides}},
+                admin_id=admin_id,
+                reason=f"Partner {partner_id} created with {comm_pct}% commission",
+            )
+            invalidate_partner_finance_cache(partner_id)
+        except Exception:
+            pass
+
         return doc
 
 

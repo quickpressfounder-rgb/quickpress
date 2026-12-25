@@ -174,10 +174,9 @@ async def test_cross_project_finance_engine_synchronization():
 
     # laundry_gst_rate is 0.05 => customer_gst on 1000 is 50.0
     assert breakdown["netOrderValueA"]["totalGstCollected"] == 50.0
-    # Net order value is 1050.0
-    # Commission rate for 1 order (< 50) is 20% standard rate => platform_commission is 210.0
-    # 18% platform GST on 210.0 is 37.8
-    assert breakdown["taxDeductionsD"]["gstOnServiceFees18"] == 37.8
+    # Commission is strictly on pre-GST taxable item subtotal (1000.0): 20% = 200.0, 18% GST = 36.0
+    assert breakdown["orderLevelDeductionsC"]["platformCommission"] == 200.0
+    assert breakdown["taxDeductionsD"]["gstOnServiceFees18"] == 36.0
     # No partner PAN in test fixture -> Sec 206AA 5% TDS on pre-GST 1000.0 = 50.0 (unregistered => 0% TCS)
     assert breakdown["taxDeductionsD"]["tds194o"] == 50.0
 

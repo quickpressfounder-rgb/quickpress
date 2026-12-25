@@ -80,7 +80,11 @@ export type Partner = {
   servicesCount?: number;
   status?: "open" | "closed" | string;
   acceptingNewOrders?: boolean;
-  gstRegistrationType?: "unregistered" | "regular" | "composition" | string;
+  gstRegistrationType?: "unregistered" | "regular" | string;
+  partnerType?: "independent" | "regional_chain" | "franchise_collab" | string;
+  parentBrandName?: string | null;
+  franchiseNocVerified?: boolean;
+  tumbleDryerVerified?: boolean;
 };
 
 export type PopularService = {

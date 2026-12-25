@@ -226,6 +226,9 @@ async def test_customer_token_rejected_on_partner_routes(partner_test_users):
 async def test_same_firebase_identity_can_have_customer_and_partner_roles(partner_test_users):
     """Verify that a single phone/firebase identity can create both customer and partner profiles."""
     customer_user = partner_test_users["customer_user"]
+    await database.collection("users").delete_many(
+        {"role": Role.partner.value, "$or": [{"phone": customer_user.phone}, {"email": customer_user.email}]}
+    )
 
     partner_profile = await users.upsert_from_firebase(
         firebase_uid=customer_user.firebase_uid,

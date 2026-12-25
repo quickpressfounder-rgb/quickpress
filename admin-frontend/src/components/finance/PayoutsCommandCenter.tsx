@@ -129,6 +129,18 @@ export function PayoutsCommandCenter() {
     bankDetails: any;
     orderCount: number;
     gross: number;
+    laundryGst?: number;
+    ownFleetDeliveryPayout?: number;
+    commissionDeducted?: number;
+    commissionRatePct?: number;
+    commissionGst?: number;
+    tdsDeducted?: number;
+    tdsRatePct?: number;
+    tcsDeducted?: number;
+    tcsRatePct?: number;
+    codCashOffset?: number;
+    isGstRegistered?: boolean;
+    usesOwnRiders?: boolean;
     deductions: number;
     bonus: number;
     net: number;
@@ -584,9 +596,9 @@ export function PayoutsCommandCenter() {
             onChange={(e) => setPartnerTaxFilter(e.target.value as any)}
             className="h-9 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-900 focus:border-zinc-950 focus:outline-none"
           >
-            <option value="all">All Tax Profiles (GST & Unreg)</option>
-            <option value="registered">Registered B2B (Has GSTIN)</option>
-            <option value="unregistered">Unregistered / Sec 9(5)</option>
+            <option value="all">All Tax Profiles (Reg GSTIN &amp; Unreg)</option>
+            <option value="registered">Registered GSTIN (18% + 0.5% TCS)</option>
+            <option value="unregistered">Unregistered &lt;₹20L (0% Item GST · 0% TCS)</option>
           </select>
         )}
 
@@ -623,8 +635,8 @@ export function PayoutsCommandCenter() {
                   <th className="py-3 px-4">Verified Bank Details</th>
                   <th className="py-3 px-4 text-right">Delivered Orders</th>
                   <th className="py-3 px-4 text-right">Gross Sales (₹)</th>
-                  <th className="py-3 px-4 text-right">Commission (18%)</th>
-                  <th className="py-3 px-4 text-right">Bonus (+)</th>
+                  <th className="py-3 px-4 text-right">Commission &amp; Taxes</th>
+                  <th className="py-3 px-4 text-right">Bonus / Fleet (+)</th>
                   <th className="py-3 px-4 text-right">Net Payable (₹)</th>
                   <th className="py-3 px-4 text-center">Status / Cycle</th>
                   <th className="py-3 px-4">Bank UTR Reference</th>
@@ -649,15 +661,20 @@ export function PayoutsCommandCenter() {
                           <span>•</span>
                           <span>{partner.phone}</span>
                         </div>
-                        <div className="mt-1">
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
                           {partner.isGstRegistered ? (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                               <ShieldCheck className="size-2.5 text-emerald-600" />
-                              GSTIN: {partner.gstin || "09AAACH7821K1Z4"} (B2B Reg)
+                              GSTIN: {partner.gstin || "Verified"} (18% · 0.5% TCS)
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-100 text-zinc-600 border border-zinc-200">
-                              Unregistered · Sec 9(5) Platform Remitted
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-100 text-zinc-700 border border-zinc-200">
+                              Unregistered &lt;₹20L (Notif. 65/2017-CT · 0% GST)
+                            </span>
+                          )}
+                          {partner.usesOwnRiders && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                              Own Fleet ({partner.deliverySubsidyOwner === "partner" ? "Partner Subsidy" : "Platform Subsidy"})
                             </span>
                           )}
                         </div>
@@ -700,26 +717,44 @@ export function PayoutsCommandCenter() {
                       {/* Gross */}
                       <td className="py-3.5 px-4 text-right font-bold tabular-nums text-zinc-900">
                         <div>₹{partner.grossRevenue.toLocaleString("en-IN")}</div>
-                        {partner.isGstRegistered && (
+                        {partner.isGstRegistered ? (
                           <div className="text-[10px] font-bold text-emerald-700">
-                            +₹{((partner.laundryGst || (partner.grossRevenue * 0.18))).toFixed(0)} GST
+                            +₹{(partner.laundryGst ?? 0).toLocaleString("en-IN")} (18% GST)
+                          </div>
+                        ) : (
+                          <div className="text-[10px] font-medium text-zinc-400">
+                            ₹0 Item GST (Exempt)
                           </div>
                         )}
                       </td>
 
-                      {/* Commission */}
+                      {/* Commission & Statutory Taxes */}
                       <td className="py-3.5 px-4 text-right tabular-nums text-rose-600 font-bold">
-                        <div>-₹{partner.commissionDeducted.toLocaleString("en-IN")}</div>
-                        {partner.isGstRegistered && (
-                          <div className="text-[10px] text-zinc-400 font-normal">
-                            -18% Comm GST · -1% TCS
+                        <div>
+                          -₹{partner.commissionDeducted.toLocaleString("en-IN")}{" "}
+                          <span className="text-[10px] font-semibold text-zinc-500">
+                            ({partner.commissionRatePct ?? 25}%)
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-zinc-500 font-normal">
+                          -₹{(partner.commissionGst ?? 0).toFixed(0)} Comm GST · -{partner.tdsRatePct ?? 0.1}% TDS
+                          {partner.isGstRegistered ? ` · -${partner.tcsRatePct ?? 0.5}% TCS` : " · 0% TCS"}
+                        </div>
+                        {(partner.codCashOffset ?? 0) > 0 && (
+                          <div className="text-[10px] text-amber-700 font-semibold">
+                            -₹{(partner.codCashOffset ?? 0).toLocaleString("en-IN")} COD Offset
                           </div>
                         )}
                       </td>
 
-                      {/* Bonus */}
+                      {/* Bonus & Own Fleet Delivery */}
                       <td className="py-3.5 px-4 text-right tabular-nums text-purple-600 font-bold">
                         {partner.bonusAmount > 0 ? `+₹${partner.bonusAmount.toLocaleString("en-IN")}` : "—"}
+                        {(partner.ownFleetDeliveryPayout ?? 0) > 0 && (
+                          <div className="text-[10px] text-blue-700 font-semibold">
+                            +₹{(partner.ownFleetDeliveryPayout ?? 0).toLocaleString("en-IN")} Fleet
+                          </div>
+                        )}
                       </td>
 
                       {/* Net Payable */}
@@ -728,7 +763,7 @@ export function PayoutsCommandCenter() {
                           ₹{partner.netPayable.toLocaleString("en-IN")}
                         </div>
                         <div className="text-[10px] text-zinc-400 font-normal">
-                          {partner.isGstRegistered ? "B2B Net Bank Disbursal" : "Net Sec 9(5) Bank Disbursal"}
+                          {partner.isGstRegistered ? "Reg GSTIN B2B Settlement" : "Unreg (<₹20L) Settlement"}
                         </div>
                       </td>
 
@@ -810,7 +845,24 @@ export function PayoutsCommandCenter() {
                                 bankDetails: partner.bankDetails,
                                 orderCount: partner.orderCount,
                                 gross: partner.grossRevenue,
-                                deductions: partner.commissionDeducted + partner.tdsDeducted,
+                                laundryGst: partner.laundryGst ?? 0,
+                                ownFleetDeliveryPayout: partner.ownFleetDeliveryPayout ?? 0,
+                                commissionDeducted: partner.commissionDeducted,
+                                commissionRatePct: partner.commissionRatePct ?? 25,
+                                commissionGst: partner.commissionGst ?? 0,
+                                tdsDeducted: partner.tdsDeducted,
+                                tdsRatePct: partner.tdsRatePct ?? 0.1,
+                                tcsDeducted: partner.tcsDeducted ?? 0,
+                                tcsRatePct: partner.tcsRatePct ?? 0,
+                                codCashOffset: partner.codCashOffset ?? 0,
+                                isGstRegistered: Boolean(partner.isGstRegistered),
+                                usesOwnRiders: Boolean(partner.usesOwnRiders),
+                                deductions:
+                                  partner.commissionDeducted +
+                                  (partner.commissionGst ?? 0) +
+                                  partner.tdsDeducted +
+                                  (partner.tcsDeducted ?? 0) +
+                                  (partner.codCashOffset ?? 0),
                                 bonus: partner.bonusAmount,
                                 net: partner.netPayable,
                                 status: partner.status,
@@ -1757,17 +1809,69 @@ export function PayoutsCommandCenter() {
                     <span className="font-bold text-zinc-950">{statementRecord.orderCount}</span>
                   </div>
                   <div className="flex items-center justify-between px-3.5 py-2.5">
-                    <span className="text-zinc-600 font-medium">Gross Services Total:</span>
+                    <span className="text-zinc-600 font-medium">Gross Services Total (Ex-GST):</span>
                     <span className="font-bold text-zinc-950 tabular-nums">
                       ₹{statementRecord.gross.toLocaleString("en-IN")}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between px-3.5 py-2.5">
-                    <span className="text-zinc-600 font-medium">Platform Fee & TDS Deductions:</span>
-                    <span className="font-bold text-rose-600 tabular-nums">
-                      -₹{statementRecord.deductions.toLocaleString("en-IN")}
-                    </span>
-                  </div>
+                  {statementRecord.entityType === "partner" && (
+                    <>
+                      <div className="flex items-center justify-between px-3.5 py-2">
+                        <span className="text-zinc-600 font-medium">
+                          {statementRecord.isGstRegistered ? "Item GST Pass-Through (+18%):" : "Item GST (Unregistered <₹20L):"}
+                        </span>
+                        <span className="font-bold text-emerald-700 tabular-nums">
+                          +₹{(statementRecord.laundryGst ?? 0).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      {(statementRecord.ownFleetDeliveryPayout ?? 0) > 0 && (
+                        <div className="flex items-center justify-between px-3.5 py-2">
+                          <span className="text-zinc-600 font-medium">Own-Fleet Store Delivery Payout (+):</span>
+                          <span className="font-bold text-blue-700 tabular-nums">
+                            +₹{(statementRecord.ownFleetDeliveryPayout ?? 0).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between px-3.5 py-2">
+                        <span className="text-zinc-600 font-medium">
+                          Platform Commission ({statementRecord.commissionRatePct ?? 25}%):
+                        </span>
+                        <span className="font-bold text-rose-600 tabular-nums">
+                          -₹{(statementRecord.commissionDeducted ?? 0).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between px-3.5 py-2">
+                        <span className="text-zinc-600 font-medium">Commission GST (18% SAC 9983):</span>
+                        <span className="font-bold text-rose-600 tabular-nums">
+                          -₹{(statementRecord.commissionGst ?? 0).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between px-3.5 py-2">
+                        <span className="text-zinc-600 font-medium">
+                          Sec 194-O TDS ({statementRecord.tdsRatePct ?? 0.1}%) &amp; Sec 52 TCS ({statementRecord.tcsRatePct ?? 0}%):
+                        </span>
+                        <span className="font-bold text-rose-600 tabular-nums">
+                          -₹{((statementRecord.tdsDeducted ?? 0) + (statementRecord.tcsDeducted ?? 0)).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      {(statementRecord.codCashOffset ?? 0) > 0 && (
+                        <div className="flex items-center justify-between px-3.5 py-2">
+                          <span className="text-zinc-600 font-medium">Own-Fleet COD Cash Retained Offset:</span>
+                          <span className="font-bold text-amber-700 tabular-nums">
+                            -₹{(statementRecord.codCashOffset ?? 0).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {statementRecord.entityType !== "partner" && (
+                    <div className="flex items-center justify-between px-3.5 py-2.5">
+                      <span className="text-zinc-600 font-medium">Platform Fee &amp; Deductions:</span>
+                      <span className="font-bold text-rose-600 tabular-nums">
+                        -₹{statementRecord.deductions.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between px-3.5 py-2.5">
                     <span className="text-zinc-600 font-medium">Milestone Bonus & Incentive:</span>
                     <span className="font-bold text-purple-600 tabular-nums">

@@ -165,9 +165,15 @@ class CartChargesResponse(BaseModel):
     handling: int = 0
     gstRate: float = 0.0
     serviceGstRate: float = 0.18
+    deliveryGstRate: float = 0.18
     discount: int = 0
     freeDeliveryMinOrder: int = 499
     freeDeliveryDistanceBand: str = "0–5 km"
+    minimumOrderValue: float = 0.0
+    partnerMinimumOrderValue: float = 0.0
+    partnerGstRegistrationType: str = "unregistered"
+    partnerType: str = "independent"
+    tumbleDryerVerified: bool = False
 
 
 class CartCouponResponse(BaseModel):

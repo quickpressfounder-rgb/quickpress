@@ -709,10 +709,19 @@ async def simulate_scenario(body: Dict[str, Any]) -> Dict[str, Any]:
 
 @router.get("/payouts/overview", summary="Payouts & Disbursals Overview")
 async def get_payouts_overview() -> Dict[str, Any]:
-    """Returns comprehensive weekly cycle status, partner & rider bank profiles,
-    pending disbursals, UTR tracking, bonuses and customer compensations.
+    """Returns live weekly cycle status, Partner (Registered GSTIN vs Unregistered <₹20L) & Captain payout breakdowns,
+    Own-Fleet COD cash offsets, statutory TDS/TCS/Commission GST, UTR tracking, and customer compensations.
     """
     from datetime import datetime, timezone, timedelta
+    from app.services.commission_engine import commission_engine
+    from app.services.marketplace_tax_service import (
+        compute_option_a_tax_and_settlement,
+        current_indian_fy_window,
+        evaluate_fy_gmv_threshold,
+        resolve_delivery_subsidy_owner,
+        resolve_own_fleet_delivery_payout,
+        resolve_partner_tax_profile,
+    )
 
     cache_key = "finance:payouts:overview"
     cached = await hybrid_cache.get(cache_key)
@@ -722,91 +731,292 @@ async def get_payouts_overview() -> Dict[str, Any]:
     # 1. Fetch real collections from database concurrently
     (
         partners_db,
-        riders_db,
+        stores_db,
+        riders_profile_db,
+        riders_legacy_db,
         orders_db,
+        settlements_db,
+        financials_db,
+        rides_db,
         disbursals_db,
         bonuses_db,
         compensations_db,
         batches_db,
+        fin_rules,
     ) = await asyncio.gather(
         database.find_many("partner_profiles", {}),
+        database.find_many("stores", {}),
+        database.find_many("rider_profiles", {}),
         database.find_many("riders", {}),
-        database.find_many("orders", {}),
+        database.find_many("customer_orders", {}),
+        database.find_many("order_settlements", {}),
+        database.find_many("order_financials", {}),
+        database.find_many("rides", {}),
         database.find_many("financial_payout_disbursals", {}),
         database.find_many("financial_bonus_incentives", {}),
         database.find_many("financial_customer_compensations", {}),
         database.find_many("financial_settlement_batches", {}),
+        unified_finance_service.get_active_rules(),
     )
-    if not partners_db:
-        partners_db = await database.find_many("stores", {})
+
+    # Merge partners & riders cleanly without overwriting richer profiles
+    partner_by_id: Dict[str, Dict[str, Any]] = {}
+    for src in (stores_db or []) + (partners_db or []):
+        pid = str(src.get("_id") or src.get("partnerId") or src.get("id") or "")
+        if pid:
+            partner_by_id[pid] = {**(partner_by_id.get(pid) or {}), **src}
+    partners_list = list(partner_by_id.values())
+
+    rider_by_id: Dict[str, Dict[str, Any]] = {}
+    for src in (riders_legacy_db or []) + (riders_profile_db or []):
+        rid = str(src.get("_id") or src.get("riderId") or src.get("id") or "")
+        if rid:
+            rider_by_id[rid] = {**(rider_by_id.get(rid) or {}), **src}
+    riders_list = list(rider_by_id.values())
+
+    gst_cfg = fin_rules.get("gst", {}) or {}
+    stl_cfg = fin_rules.get("partnerSettlement", {}) or {}
+    reg_stl = stl_cfg.get("registered", {}) or {}
+    unreg_stl = stl_cfg.get("unregistered", {}) or {}
+
+    reg_item_gst_rate = float(reg_stl.get("itemGstRate", gst_cfg.get("registeredLaundryGstRate", 0.18)))
+    unreg_item_gst_rate = float(unreg_stl.get("itemGstRate", gst_cfg.get("unregisteredLaundryGstRate", gst_cfg.get("laundryGstRate", 0.0))))
+    reg_tcs_rate = float(reg_stl.get("tcsRate", gst_cfg.get("registeredTcsRate", gst_cfg.get("tcsRate", 0.005))))
+    unreg_tcs_rate = float(unreg_stl.get("tcsRate", gst_cfg.get("unregisteredTcsRate", 0.0)))
+    reg_comm_gst_rate = float(reg_stl.get("commissionGstRate", gst_cfg.get("commissionGstRate", 0.18)))
+    unreg_comm_gst_rate = float(unreg_stl.get("commissionGstRate", gst_cfg.get("commissionGstRate", 0.18)))
+    valid_pan_tds_rate = float(gst_cfg.get("tdsRate", 0.001))
+    no_pan_tds_rate = float(gst_cfg.get("tdsNoPanRate", 0.05))
+    enable_5l_exempt = bool(gst_cfg.get("enableIndividual5LakhExemption", unreg_stl.get("enable5LakhExemption", False)))
+    del_gst_rate_cfg = float(gst_cfg.get("deliveryGstRate", gst_cfg.get("platformGstRate", 0.18)))
+
+    settlement_by_order = {str(s.get("orderId") or ""): s for s in (settlements_db or []) if s.get("orderId")}
+    financial_by_order = {str(f.get("orderId") or ""): f for f in (financials_db or []) if f.get("orderId")}
 
     now = datetime.now(timezone.utc)
     weekday = now.weekday()  # 0 is Monday
     start_of_week = (now - timedelta(days=weekday)).replace(hour=0, minute=0, second=0, microsecond=0)
     end_of_week = start_of_week + timedelta(days=6, hours=23, minutes=59, seconds=59)
+    _, fy_start, fy_end = current_indian_fy_window()
 
     # Disbursals index by entityId
     disbursal_by_entity = {}
-    for d in disbursals_db:
+    for d in (disbursals_db or []):
         e_id = str(d.get("entityId") or "")
         if e_id and (e_id not in disbursal_by_entity or d.get("paidAt", "") > disbursal_by_entity[e_id].get("paidAt", "")):
             disbursal_by_entity[e_id] = d
 
     # Bonuses index by entityId
     bonuses_by_entity = {}
-    for b in bonuses_db:
+    for b in (bonuses_db or []):
         e_id = str(b.get("targetId") or "")
         if e_id:
             bonuses_by_entity[e_id] = bonuses_by_entity.get(e_id, 0.0) + float(b.get("amount") or 0.0)
 
-    # Process Partner Payouts
+    def _partner_cands(pid_val: str, doc: Dict[str, Any]) -> set[str]:
+        s = {pid_val}
+        if pid_val.upper().startswith("PRT-"):
+            s.add(pid_val[4:])
+        elif pid_val:
+            s.add(f"PRT-{pid_val}")
+        for k in ("partnerId", "id", "_id"):
+            v = str(doc.get(k) or "").strip()
+            if v:
+                s.add(v)
+        return s
+
+    # Process Partner Payouts (Registered GST vs Unregistered GST separate Option A rules)
     partner_records = []
     total_partner_pending = 0.0
     total_partner_disbursed = 0.0
 
-    for p in partners_db:
+    for p in partners_list:
         pid = str(p.get("_id") or p.get("partnerId") or "")
+        cands = _partner_cands(pid, p)
         bank = p.get("bankDetails") or p.get("bank") or {}
-        bank_acc = str(bank.get("accountNumber") or p.get("accountNumber") or "")
-        masked_acc = f"•••• •••• {bank_acc[-4:]}" if len(bank_acc) >= 4 else "049382910394"
+        bank_acc = str(bank.get("accountNumber") or p.get("accountNumber") or "").strip()
+        masked_acc = f"•••• •••• {bank_acc[-4:]}" if len(bank_acc) >= 4 else "Not Linked"
 
-        p_orders = [o for o in orders_db if str(o.get("partnerId") or o.get("partner") or "") in (pid, p.get("businessName"), p.get("name"))]
-        delivered_orders = [o for o in p_orders if str(o.get("status", "")).lower() == "delivered"]
+        p_orders = [
+            o for o in (orders_db or [])
+            if str((o.get("partner") or {}).get("id") or o.get("partnerId") or o.get("partner_id") or "") in cands
+            and str((o.get("customer") or {}).get("name") or o.get("customerName") or "").strip() != "Test Customer"
+            and str(o.get("code") or o.get("orderNumber") or "").strip() != "QP-8BD3"
+        ]
+        delivered_orders = [
+            o for o in p_orders
+            if str(o.get("status") or o.get("stage") or "").lower() in ("delivered", "completed")
+        ]
+
+        fy_gmv = 0.0
+        for o in delivered_orders:
+            dt = str(o.get("deliveredAt") or o.get("createdAt") or "")[:10]
+            if not dt or (fy_start <= dt <= fy_end):
+                snap = o.get("financialSnapshot") or {}
+                totals = o.get("totals") or {}
+                fy_gmv += float(snap.get("itemsSubtotal") or totals.get("itemsTotal") or o.get("subtotal") or o.get("total") or 0.0)
+
+        p_tax = resolve_partner_tax_profile(
+            p,
+            fy_cumulative_gmv=fy_gmv,
+            enable_individual_5l_exemption=enable_5l_exempt,
+            registered_item_gst_rate=reg_item_gst_rate,
+            unregistered_item_gst_rate=unreg_item_gst_rate,
+            registered_tcs_rate=reg_tcs_rate,
+            unregistered_tcs_rate=unreg_tcs_rate,
+            valid_pan_tds_rate=valid_pan_tds_rate,
+            no_pan_tds_rate=no_pan_tds_rate,
+        )
+        is_registered = bool(p_tax["canCollectItemGst"])
+        gstin_val = p_tax["gstin"] if p_tax["gstin"] else None
+        active_stl_rule = reg_stl if is_registered else unreg_stl
+        eff_comm_gst_rate = float(active_stl_rule.get("commissionGstRate", reg_comm_gst_rate if is_registered else unreg_comm_gst_rate))
+
+        resolved_comm = await commission_engine.resolve_partner_commission_rate(
+            partner_id=pid,
+            partner_doc=p,
+            rules=fin_rules,
+        )
+        commission_dec = float(resolved_comm["commissionRate"])
+        commission_pct = round(commission_dec * 100.0, 2)
+
+        is_own_fleet_store = bool(
+            p.get("deliveryFleetMode") == "partner_own_fleet"
+            or p.get("usesOwnRiders") is True
+        )
+        subsidy_owner_store = resolve_delivery_subsidy_owner(p, commission_rate=commission_dec)
 
         gross_vol = 0.0
+        laundry_gst = 0.0
+        commission_amt = 0.0
+        commission_gst = 0.0
+        tds_amt = 0.0
+        tcs_amt = 0.0
+        own_fleet_payout_total = 0.0
+        cod_cash_offset_total = 0.0
+
         for o in delivered_orders:
-            tot = o.get("total") or o.get("totalAmount") or 0.0
-            if isinstance(tot, str):
-                tot = float("".join(c for c in tot if c.isdigit() or c == ".") or 0.0)
-            gross_vol += float(tot)
+            oid = str(o.get("_id") or o.get("id") or "")
+            stl = settlement_by_order.get(oid)
+            snap = o.get("financialSnapshot") or {}
+            totals = o.get("totals") or {}
 
-        if gross_vol == 0.0 and len(p_orders) > 0:
-            gross_vol = float(len(p_orders) * 450)
+            sub_val = float(
+                (stl and stl.get("itemsSubtotal"))
+                or snap.get("itemsSubtotal")
+                or totals.get("itemsTotal")
+                or o.get("subtotal")
+                or o.get("total")
+                or o.get("totalAmount")
+                or 0.0
+            )
+            disc_val = float(snap.get("discount") or totals.get("discount") or 0.0)
+            del_val = float(
+                snap["deliveryFee"]
+                if snap.get("deliveryFee") is not None
+                else (totals.get("delivery") or 0.0)
+            )
+            plat_val = float(
+                snap["platformFee"]
+                if snap.get("platformFee") is not None
+                else (totals.get("handling") or fin_rules.get("fees", {}).get("platformFee", 15.0))
+            )
+            o_own_fleet = bool(
+                o.get("deliveryFleetMode") == "partner_own_fleet"
+                or o.get("usesOwnRiders") is True
+                or is_own_fleet_store
+            )
+            o_sub_owner = str(snap.get("deliverySubsidyOwner") or subsidy_owner_store)
+            pay_mode = str(o.get("paymentMode") or (o.get("payment") or {}).get("mode") or "online").lower().strip()
+            o_cod_by_partner = bool(
+                o_own_fleet and (pay_mode in ("cod", "cash", "cash_on_delivery") or o.get("codCollectedByPartner"))
+            )
+            grand_val = float(snap.get("grandTotal") or totals.get("grandTotal") or o.get("total") or sub_val)
 
-        raw_gstin = p.get("gstin") or (p.get("taxDetails") or {}).get("gstin") or p.get("businessGstin") or ""
-        # Determine registration status: has valid GSTIN string or flagged as registered
-        is_registered = bool(raw_gstin and len(str(raw_gstin).strip()) >= 10) or bool(p.get("isGstRegistered"))
-        gstin_val = str(raw_gstin).strip().upper() if is_registered and raw_gstin else ("09AAACH7821K1Z4" if is_registered else None)
+            if stl and stl.get("platformCommission") is not None:
+                o_comm = float(stl["platformCommission"])
+                o_comm_gst = float(stl["commissionGst"] if stl.get("commissionGst") is not None else round(o_comm * eff_comm_gst_rate, 2))
+                o_tds = float(stl["tdsDeduction"] if stl.get("tdsDeduction") is not None else round(max(0.0, sub_val - disc_val) * p_tax["tdsRate"], 2))
+                o_tcs = float(stl["tcsDeduction"] if stl.get("tcsDeduction") is not None else (round(max(0.0, sub_val - disc_val) * p_tax["tcsRate"], 2) if is_registered else 0.0))
+                o_lgst = float(stl["laundryGst"] if stl.get("laundryGst") is not None else (round(max(0.0, sub_val - disc_val) * reg_item_gst_rate, 2) if is_registered else 0.0))
+                o_own_del = float(stl.get("partnerSelfDeliveryPayout") or 0.0) if o_own_fleet else 0.0
+                o_cod_off = float(stl.get("codCashWithPartner") or 0.0) if o_cod_by_partner else 0.0
+            else:
+                exp_own_del = (
+                    float(snap["partnerSelfDeliveryPayout"])
+                    if snap.get("partnerSelfDeliveryPayout") is not None
+                    else resolve_own_fleet_delivery_payout(
+                        partner_self_delivery=o_own_fleet,
+                        customer_delivery_fee=del_val,
+                        round_trip_fare=float(snap.get("estimatedRiderPayout") or 40.0),
+                        delivery_subsidy_owner=o_sub_owner,
+                    )
+                )
+                opt_a = compute_option_a_tax_and_settlement(
+                    items_subtotal=sub_val,
+                    discount_amount=disc_val,
+                    customer_delivery_fee=del_val,
+                    customer_platform_fee=plat_val,
+                    commission_rate=commission_dec,
+                    partner_doc=p,
+                    partner_self_delivery=o_own_fleet,
+                    own_fleet_delivery_payout=exp_own_del,
+                    commission_gst_rate=eff_comm_gst_rate,
+                    service_gst_rate=float(gst_cfg.get("platformGstRate", 0.18)),
+                    delivery_gst_rate=del_gst_rate_cfg,
+                    delivery_subsidy_owner=o_sub_owner,
+                    fy_cumulative_gmv=fy_gmv,
+                    enable_individual_5l_exemption=enable_5l_exempt,
+                    registered_item_gst_rate=reg_item_gst_rate,
+                    unregistered_item_gst_rate=unreg_item_gst_rate,
+                    registered_tcs_rate=reg_tcs_rate,
+                    unregistered_tcs_rate=unreg_tcs_rate,
+                    valid_pan_tds_rate=valid_pan_tds_rate,
+                    no_pan_tds_rate=no_pan_tds_rate,
+                )
+                o_comm = float(opt_a["platformCommission"])
+                o_comm_gst = float(opt_a["commissionGst"])
+                o_tds = float(opt_a["tdsDeduction"])
+                o_tcs = float(opt_a["tcsDeduction"])
+                o_lgst = float(opt_a["laundryGst"])
+                o_own_del = float(opt_a["partnerSelfDeliveryPayout"])
+                o_cod_off = round(float(opt_a["customerPayable"]) if grand_val <= 0 else grand_val, 2) if o_cod_by_partner else 0.0
 
-        commission_pct = float(p.get("commissionRate") or 10.0)
-        commission_amt = round(gross_vol * (commission_pct / 100.0), 2)
-        tds_amt = round(gross_vol * 0.01, 2)  # Section 194-O TDS (1%)
-        bonus_amt = bonuses_by_entity.get(pid, 0.0)
+            gross_vol += sub_val
+            laundry_gst += o_lgst
+            commission_amt += o_comm
+            commission_gst += o_comm_gst
+            tds_amt += o_tds
+            tcs_amt += o_tcs
+            own_fleet_payout_total += o_own_del
+            cod_cash_offset_total += o_cod_off
 
-        if is_registered:
-            tax_status = "REGISTERED_GST"
-            laundry_gst = round(gross_vol * 0.18, 2)  # 18% laundry GST passed to partner to file
-            commission_gst = round(commission_amt * 0.18, 2)  # 18% GST on platform fee (B2B Tax Invoice for ITC)
-            tcs_amt = round(gross_vol * 0.01, 2)  # Section 52 TCS (1% for GSTR-8)
-            # Net = Base + Laundry GST - Commission - Commission GST - TCS - TDS + Bonus
-            net_payable = max(0.0, round(gross_vol + laundry_gst - commission_amt - commission_gst - tcs_amt - tds_amt + bonus_amt, 2))
-        else:
-            tax_status = "UNREGISTERED_COMPOSITION"
-            laundry_gst = 0.0  # Handled under Sec 9(5) by QuickPress direct to Govt
-            commission_gst = 0.0  # Unregistered cannot claim ITC
-            tcs_amt = 0.0  # TCS applies to registered sellers
-            # Net = Base - Commission - TDS + Bonus
-            net_payable = max(0.0, round(gross_vol - commission_amt - tds_amt + bonus_amt, 2))
+        gross_vol = round(gross_vol, 2)
+        laundry_gst = round(laundry_gst, 2)
+        commission_amt = round(commission_amt, 2)
+        commission_gst = round(commission_gst, 2)
+        tds_amt = round(tds_amt, 2)
+        tcs_amt = round(tcs_amt, 2)
+        own_fleet_payout_total = round(own_fleet_payout_total, 2)
+        cod_cash_offset_total = round(cod_cash_offset_total, 2)
+        bonus_amt = round(bonuses_by_entity.get(pid, 0.0), 2)
+
+        tax_status = "REGISTERED_GST" if is_registered else "UNREGISTERED_EXEMPT"
+        net_payable = max(
+            0.0,
+            round(
+                gross_vol
+                + laundry_gst
+                + own_fleet_payout_total
+                - commission_amt
+                - commission_gst
+                - tcs_amt
+                - tds_amt
+                - cod_cash_offset_total
+                + bonus_amt,
+                2,
+            ),
+        )
 
         disb = disbursal_by_entity.get(pid)
         is_paid = disb is not None and disb.get("status") == "PAID"
@@ -820,6 +1030,7 @@ async def get_payouts_overview() -> Dict[str, Any]:
             status_label = "DUE_TODAY" if net_payable > 0 else "CYCLE_ACTIVE"
             total_partner_pending += net_payable
 
+        gmv_alert = evaluate_fy_gmv_threshold(fy_gmv, p_tax["gstRegistrationType"])
         partner_records.append({
             "partnerId": pid,
             "businessName": p.get("businessName") or p.get("storeName") or p.get("name") or "QuickPress Partner Store",
@@ -827,55 +1038,116 @@ async def get_payouts_overview() -> Dict[str, Any]:
             "phone": p.get("phone") or p.get("contactPhone") or "",
             "city": p.get("city") or "Kasganj",
             "area": p.get("area") or p.get("zone") or "",
-            "tier": p.get("tier") or "Standard",
+            "tier": resolved_comm.get("tier") or p.get("tier") or "Standard",
+            "partnerType": str(p.get("partnerType") or "independent").lower(),
+            "parentBrandName": p.get("parentBrandName") or None,
             "bankDetails": {
                 "accountHolder": bank.get("accountHolder") or p.get("ownerName") or "",
-                "bankName": bank.get("bankName") or "",
+                "bankName": bank.get("bankName") or ("UPI Linked" if bank.get("upiId") else "Bank Account Not Linked"),
                 "accountNumberMasked": masked_acc,
                 "ifsc": bank.get("ifsc") or "",
-                "upiId": bank.get("upiId") or f"{pid}@upi",
-                "verified": bool(bank.get("verified", True)),
+                "upiId": bank.get("upiId") or "",
+                "verified": bool(bank.get("verified", bool(bank_acc))),
             },
-            "orderCount": len(delivered_orders) or len(p_orders),
+            "orderCount": len(delivered_orders),
             "grossRevenue": gross_vol,
             "commissionDeducted": commission_amt,
+            "commissionRatePct": commission_pct,
             "tdsDeducted": tds_amt,
+            "tdsRatePct": round(float(p_tax["tdsRate"]) * 100.0, 2),
             "bonusAmount": bonus_amt,
             "netPayable": net_payable,
             "status": status_label,
             "utr": utr,
             "paidAt": paid_at,
             "cycleDueToday": status_label == "DUE_TODAY",
-            # Advanced GST & Tax Fields
+            # GST & Tax Profile Fields (Registered GST vs Unregistered <₹20L)
+            "gstRegistrationType": p_tax["gstRegistrationType"],
+            "entityType": p_tax["entityType"],
+            "pan": p_tax["pan"] or None,
+            "panValid": bool(p_tax["panValid"]),
             "isGstRegistered": is_registered,
             "gstin": gstin_val,
             "taxStatus": tax_status,
             "laundryGst": laundry_gst,
             "commissionGst": commission_gst,
             "tcsDeducted": tcs_amt,
+            "tcsRatePct": round(float(p_tax["tcsRate"]) * 100.0, 2),
+            "itcEligible": bool(active_stl_rule.get("commissionGstItcEligible", is_registered)),
+            "payoutCycle": str(active_stl_rule.get("cycle") or stl_cfg.get("cycle") or "WEEKLY"),
+            # Own-Fleet & COD Settlement Fields
+            "deliveryFleetMode": "partner_own_fleet" if is_own_fleet_store else "quickpress_fleet",
+            "usesOwnRiders": is_own_fleet_store,
+            "deliverySubsidyOwner": subsidy_owner_store,
+            "ownFleetDeliveryPayout": own_fleet_payout_total,
+            "codCashOffset": cod_cash_offset_total,
+            "fyGmv": round(fy_gmv, 2),
+            "gstThresholdAlertLevel": gmv_alert["alertLevel"],
         })
 
-    # Process Rider Payouts
+    # Process Rider Payouts (Real completed rides / orders — zero fake fallback counts, exclude Own-Fleet orders)
     rider_records = []
     total_rider_pending = 0.0
     total_rider_disbursed = 0.0
 
-    for r in riders_db:
+    for r in riders_list:
         rid = str(r.get("_id") or r.get("riderId") or "")
         bank = r.get("bankDetails") or r.get("bank") or {}
-        bank_acc = str(bank.get("accountNumber") or r.get("accountNumber") or "")
-        masked_acc = f"•••• •••• {bank_acc[-4:]}" if len(bank_acc) >= 4 else "928374928192"
+        bank_acc = str(bank.get("accountNumber") or r.get("accountNumber") or "").strip()
+        masked_acc = f"•••• •••• {bank_acc[-4:]}" if len(bank_acc) >= 4 else "Not Linked"
 
-        r_orders = [o for o in orders_db if str(o.get("riderId") or o.get("rider") or "") in (rid, r.get("name"))]
-        delivered_trips = [o for o in r_orders if str(o.get("status", "")).lower() == "delivered"]
-        trip_count = len(delivered_trips) or len(r_orders)
-        if trip_count == 0:
-            trip_count = int(r.get("totalTrips") or r.get("trips") or 12)
+        r_cands = {rid}
+        if rid.upper().startswith("CAP-"):
+            r_cands.add(rid[4:])
+        elif rid:
+            r_cands.add(f"CAP-{rid}")
 
-        base_fare = trip_count * 45.0
-        distance_surge = round(trip_count * 12.5, 2)
-        tips = round(trip_count * 8.0, 2)
-        bonus_amt = bonuses_by_entity.get(rid, 0.0)
+        r_rides = [
+            rd for rd in (rides_db or [])
+            if str(rd.get("riderId") or rd.get("assignedRiderId") or "") in r_cands
+            and str(rd.get("status") or "").lower() in ("delivered", "completed")
+            and str(rd.get("deliveryFleetMode") or "") != "partner_own_fleet"
+        ]
+        r_orders = [
+            o for o in (orders_db or [])
+            if str((o.get("rider") or {}).get("id") or o.get("riderId") or o.get("rider_id") or "") in r_cands
+            and str(o.get("status") or "").lower() in ("delivered", "completed")
+            and str(o.get("deliveryFleetMode") or "") != "partner_own_fleet"
+            and o.get("usesOwnRiders") is not True
+        ]
+
+        seen_order_ids = set()
+        base_fare = 0.0
+        distance_surge = 0.0
+        tips = 0.0
+        trip_count = 0
+
+        for rd in r_rides:
+            oid = str(rd.get("orderId") or "")
+            if oid:
+                seen_order_ids.add(oid)
+            fare_val = float(rd.get("roundTripTotalFare") or rd.get("estimatedEarning") or rd.get("fare") or 0.0)
+            base_fare += fare_val
+            distance_surge += float(rd.get("expressBonus") or rd.get("surgeBonus") or 0.0)
+            tips += float(rd.get("tip") or 0.0)
+            trip_count += 1
+
+        for o in r_orders:
+            oid = str(o.get("_id") or o.get("id") or "")
+            if oid in seen_order_ids:
+                continue
+            stl = settlement_by_order.get(oid)
+            snap = o.get("financialSnapshot") or {}
+            rider_pay = float((stl and stl.get("totalRiderPayout")) or snap.get("estimatedRiderPayout") or 0.0)
+            base_fare += rider_pay
+            distance_surge += float(o.get("riderExpressBonus") or snap.get("riderExpressBonus") or 0.0)
+            tips += float(o.get("tipAmount") or snap.get("riderTip") or 0.0)
+            trip_count += 1
+
+        base_fare = round(base_fare, 2)
+        distance_surge = round(distance_surge, 2)
+        tips = round(tips, 2)
+        bonus_amt = round(bonuses_by_entity.get(rid, 0.0), 2)
         net_payable = round(base_fare + distance_surge + tips + bonus_amt, 2)
 
         disb = disbursal_by_entity.get(rid)
@@ -892,17 +1164,17 @@ async def get_payouts_overview() -> Dict[str, Any]:
 
         rider_records.append({
             "riderId": rid,
-            "riderName": r.get("name") or "QuickPress Captain",
+            "riderName": r.get("name") or r.get("fullName") or "QuickPress Captain",
             "phone": r.get("phone") or "",
             "city": r.get("city") or "Kasganj",
             "vehicle": r.get("vehicleType") or r.get("vehicle") or "Motorcycle",
             "bankDetails": {
                 "accountHolder": bank.get("accountHolder") or r.get("name") or "",
-                "bankName": bank.get("bankName") or "",
+                "bankName": bank.get("bankName") or ("UPI Linked" if bank.get("upiId") else "Bank Account Not Linked"),
                 "accountNumberMasked": masked_acc,
                 "ifsc": bank.get("ifsc") or "",
                 "upiId": bank.get("upiId") or "",
-                "verified": bool(bank.get("verified", True)),
+                "verified": bool(bank.get("verified", bool(bank_acc))),
             },
             "tripCount": trip_count,
             "baseFare": base_fare,
@@ -920,8 +1192,8 @@ async def get_payouts_overview() -> Dict[str, Any]:
     due_today_riders = [r for r in rider_records if r["status"] == "DUE_TODAY"]
     due_today_total = sum(p["netPayable"] for p in due_today_partners) + sum(r["netPayable"] for r in due_today_riders)
 
-    total_bonus_val = sum(float(b.get("amount") or 0.0) for b in bonuses_db)
-    total_comp_val = sum(float(c.get("amount") or 0.0) for c in compensations_db)
+    total_bonus_val = sum(float(b.get("amount") or 0.0) for b in (bonuses_db or []))
+    total_comp_val = sum(float(c.get("amount") or 0.0) for c in (compensations_db or []))
 
     overview_payload = {
         "ok": True,
@@ -942,6 +1214,11 @@ async def get_payouts_overview() -> Dict[str, Any]:
             "isPayoutDay": now.weekday() == 2,
             "dueTodayPartnersCount": len(due_today_partners),
             "dueTodayRidersCount": len(due_today_riders),
+        },
+        "gstRulesSummary": {
+            "registered": reg_stl,
+            "unregistered": unreg_stl,
+            "deliveryGstRatePct": round(del_gst_rate_cfg * 100.0, 1),
         },
         "partners": partner_records,
         "riders": rider_records,
@@ -1058,6 +1335,7 @@ async def disburse_payout(
     except Exception:
         pass
 
+    await hybrid_cache.delete("finance:payouts:overview")
     return {"ok": True, "disbursal": record, "utr": utr, "status": "SETTLED"}
 
 
@@ -1100,6 +1378,7 @@ async def bulk_disburse_payouts(
         disbursed_count += 1
         total_disbursed += amt
 
+    await hybrid_cache.delete("finance:payouts:overview")
     return {
         "ok": True,
         "disbursedCount": disbursed_count,
@@ -1137,6 +1416,7 @@ async def add_bonus_incentive(
         "createdAt": now_iso,
     }
     await database.insert_one("financial_bonus_incentives", bonus_record)
+    await hybrid_cache.delete("finance:payouts:overview")
     return {"ok": True, "bonus": bonus_record}
 
 
@@ -1187,6 +1467,7 @@ async def issue_customer_compensation(
         except Exception as e:
             logger.warning("Wallet credit warning for customer compensation: %s", e)
 
+    await hybrid_cache.delete("finance:payouts:overview")
     return {"ok": True, "compensation": record}
 
 

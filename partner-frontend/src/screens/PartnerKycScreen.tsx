@@ -149,7 +149,9 @@ export function PartnerKycScreen() {
         aadhaarFront: profile?.aadhaarFront || prev.aadhaarFront,
         aadhaarBack: profile?.aadhaarBack || prev.aadhaarBack,
         gstRegistrationType:
-          (profile as any)?.gstRegistrationType || (profile?.gstin ? "regular" : prev.gstRegistrationType),
+          (profile as any)?.gstRegistrationType === "composition"
+            ? "unregistered"
+            : ((profile as any)?.gstRegistrationType || (profile?.gstin ? "regular" : prev.gstRegistrationType)),
         gstin: profile?.gstin || prev.gstin,
         bankName: bankData.bankName || profile?.bankName || prev.bankName,
         accountHolder:
@@ -960,7 +962,7 @@ export function PartnerKycScreen() {
                             {gstType === "regular"
                               ? "Regular GSTIN (18% Item GST)"
                               : gstType === "composition"
-                                ? "Composition (0% Item GST)"
+                                ? "Blocked Sec 10(2A) — Switch to Unregistered or Regular"
                                 : "Unregistered (0% Item GST)"}
                           </p>
                         </div>
@@ -1312,18 +1314,20 @@ export function PartnerKycScreen() {
                     <div>
                       <label className="font-semibold text-zinc-500 block mb-1">GST Registration Type</label>
                       <select
-                        value={kycForm.gstRegistrationType}
+                        value={kycForm.gstRegistrationType === "composition" ? "unregistered" : kycForm.gstRegistrationType}
                         onChange={(e) => setKycForm({ ...kycForm, gstRegistrationType: e.target.value })}
                         className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
                       >
                         <option value="unregistered">Unregistered (0% Item GST)</option>
                         <option value="regular">Regular GSTIN (18% Item GST + 0.5% TCS)</option>
-                        <option value="composition">Composition Scheme (0% Item GST)</option>
                       </select>
+                      <p className="text-[10px] text-zinc-400 mt-1">
+                        Sec 10(2A) Composition dealers cannot onboard on marketplace.
+                      </p>
                     </div>
                     <div>
                       <label className="font-semibold text-zinc-500 block mb-1">
-                        GSTIN (15-Char when Regular/Composition)
+                        GSTIN (15-Char when Regular GSTIN)
                       </label>
                       <input
                         type="text"

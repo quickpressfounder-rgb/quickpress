@@ -80,7 +80,16 @@ export type Charges = {
   delivery: number;
   handling: number;
   gstRate: number;
+  serviceGstRate?: number;
+  deliveryGstRate?: number;
   discount: number;
+  freeDeliveryMinOrder?: number;
+  freeDeliveryDistanceBand?: string;
+  minimumOrderValue?: number;
+  partnerMinimumOrderValue?: number;
+  partnerGstRegistrationType?: string;
+  partnerType?: string;
+  tumbleDryerVerified?: boolean;
 };
 
 /** Server computed pricing — never recalculated on the client. */
