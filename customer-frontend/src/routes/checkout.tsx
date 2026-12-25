@@ -33,6 +33,7 @@ import {
   DEFAULT_FINANCIAL_RULES,
 } from "@/api/customer/finance-api";
 import {
+  clearRememberedPaymentMethod,
   readRememberedPaymentMethod,
   saveRememberedPaymentMethod,
   type RememberedPaymentPreference,
@@ -107,6 +108,20 @@ export function CheckoutPage() {
   // Instant cache-first initialization (0ms paint) with location fallback
   const cachedAddrs = readCachedAddresses();
   const savedLoc = readSavedLocation();
+
+  // Customer contact info (synced from session / cache instantly)
+  const session = readSession("customer");
+  const cachedProfile = readStaleCache<Profile>(CACHE_KEYS.profile);
+  const initialName =
+    cachedProfile?.name && cachedProfile.name !== "Customer" && cachedProfile.name !== "Guest User"
+      ? cachedProfile.name
+      : session?.account?.name && session?.account?.name !== "Customer" && session?.account?.name !== "Guest User"
+      ? session.account.name
+      : "";
+  const initialPhone = normalizeIndianPhone(
+    cachedProfile?.phone || session?.account?.phone || cachedAddrs[0]?.phone || ""
+  );
+
   const defaultAddr: Address = savedLoc?.city
     ? {
         id: "loc-active",
@@ -115,7 +130,7 @@ export function CheckoutPage() {
         city: savedLoc.city,
         state: savedLoc.state || "Uttar Pradesh",
         pincode: savedLoc.pincode || "207123",
-        phone: "",
+        phone: initialPhone,
         isDefault: true,
       }
     : {
@@ -125,7 +140,7 @@ export function CheckoutPage() {
         city: "Kasganj",
         state: "Uttar Pradesh",
         pincode: "207123",
-        phone: "",
+        phone: initialPhone,
         isDefault: true,
       };
 
@@ -140,19 +155,7 @@ export function CheckoutPage() {
   const [showPickupPicker, setShowPickupPicker] = useState<boolean>(false);
   const [showDeliveryPicker, setShowDeliveryPicker] = useState<boolean>(false);
   const [showContactModal, setShowContactModal] = useState<boolean>(false);
-
-  // Customer contact info (synced from session / cache instantly)
-  const session = readSession("customer");
-  const cachedProfile = readStaleCache<Profile>(CACHE_KEYS.profile);
-  const initialName =
-    cachedProfile?.name && cachedProfile.name !== "Customer" && cachedProfile.name !== "Guest User"
-      ? cachedProfile.name
-      : session?.account?.name && session.account.name !== "Customer" && session.account.name !== "Guest User"
-      ? session.account.name
-      : "";
-  const initialPhone = normalizeIndianPhone(
-    cachedProfile?.phone || session?.account?.phone || cachedAddrs[0]?.phone || ""
-  );
+  const pendingProceedActionRef = useRef<"proceed" | "drawer" | null>(null);
 
   const [customerName, setCustomerName] = useState<string>(() => initialName);
   const [customerPhone, setCustomerPhone] = useState<string>(() => initialPhone);
@@ -194,8 +197,8 @@ export function CheckoutPage() {
 
   useEffect(() => {
     if (!cart.count) return;
-    void refreshCart(cart.totals.couponDiscount || 0, quotePaymentMode);
-  }, [quotePaymentMode, cart.count]);
+    void refreshCart(couponDiscount || 0, quotePaymentMode);
+  }, [quotePaymentMode, cart.count, couponDiscount]);
 
   useEffect(() => {
     fetchMembership()
@@ -475,9 +478,25 @@ export function CheckoutPage() {
     ? selectedPickup
     : addresses.find((a) => a.id === deliveryAddressId) || addresses[0];
 
+  const minOrderVal = financeRules?.pricing?.minimumOrderValue ?? 0;
+  const minOrderShortfall =
+    minOrderVal > 0 && itemsSubtotal < minOrderVal
+      ? Math.max(1, Math.ceil(minOrderVal - itemsSubtotal))
+      : 0;
+
   // Direct 1-tap payment when a non-COD online payment method was remembered from a previous order
   const executeDirectSavedPayment = async (pref: RememberedPaymentPreference) => {
     if (directPaying || isPlacingOrderRef.current || placingOrder) return;
+
+    if (
+      pref.type === "upi_app" &&
+      (!pref.packageName || pref.name.trim().toLowerCase() === "pay")
+    ) {
+      clearRememberedPaymentMethod(customerPrefKey);
+      setSavedPaymentPref(null);
+      setShowPaymentDrawer(true);
+      return;
+    }
 
     if (grandTotal <= 0) {
       await handlePaymentSuccess("free_promo", `promo_free_${Date.now()}`);
@@ -555,46 +574,68 @@ export function CheckoutPage() {
     }
   };
 
-  // Validate details and either pay directly with saved online method or open Payment Drawer on 1st order
-  const handleProceedToPayment = () => {
+  // Validate details before opening payment drawer or executing direct payment
+  const validateCheckoutBeforePayment = (
+    nextAction: "proceed" | "drawer",
+    contactOverride?: { name?: string; phone?: string },
+  ): boolean => {
     if (cart.lines.length === 0) {
       toast.error("Your cart is empty.");
       navigate({ to: "/home" });
-      return;
+      return false;
     }
 
     if (offlinePartnerSection) {
       toast.error(
         `${offlinePartnerSection.partnerName} is currently offline or closed. Remove its items before placing your order.`,
       );
-      return;
+      return false;
     }
 
-    const minOrderVal = financeRules?.pricing?.minimumOrderValue ?? 0;
-    if (minOrderVal > 0 && itemsSubtotal < minOrderVal) {
+    if (minOrderShortfall > 0) {
       toast.error(
-        `Minimum order amount is ₹${minOrderVal}. Your current items total is ₹${itemsSubtotal}. Please add more items.`
+        `Minimum order amount is ₹${Math.round(minOrderVal)}. Add ₹${minOrderShortfall} more to place your order.`,
       );
-      return;
+      return false;
     }
 
-    if (!customerName.trim()) {
+    const effectiveName = (contactOverride?.name ?? customerName).trim();
+    if (!effectiveName) {
+      pendingProceedActionRef.current = nextAction;
       setShowContactModal(true);
       toast.info("Please confirm your delivery name and contact number.");
-      return;
+      return false;
     }
 
-    const clean = normalizeIndianPhone(customerPhone);
+    const clean = normalizeIndianPhone(contactOverride?.phone ?? customerPhone);
     if (!clean || clean.length !== 10) {
+      pendingProceedActionRef.current = nextAction;
       setShowContactModal(true);
       toast.info("Please enter a valid 10-digit mobile number for order delivery updates.");
-      return;
+      return false;
     }
 
     if (!selectedPickup || !selectedPickup.line || !selectedPickup.line.trim() || addresses.length === 0) {
-      setAddresses([defaultAddr]);
-      setPickupAddressId(defaultAddr.id);
-      setDeliveryAddressId(defaultAddr.id);
+      const hydratedFallback = { ...defaultAddr, phone: defaultAddr.phone || clean };
+      setAddresses([hydratedFallback]);
+      setPickupAddressId(hydratedFallback.id);
+      setDeliveryAddressId(hydratedFallback.id);
+    }
+
+    return true;
+  };
+
+  const handleOpenPaymentDrawer = () => {
+    if (!validateCheckoutBeforePayment("drawer")) return;
+    setShowPaymentDrawer(true);
+  };
+
+  const handleProceedToPayment = () => {
+    if (!validateCheckoutBeforePayment("proceed")) {
+      if (minOrderShortfall > 0) {
+        handleAddMoreItems();
+      }
+      return;
     }
 
     if (savedPaymentPref) {
@@ -612,6 +653,12 @@ export function CheckoutPage() {
       toast.error(`${offlinePartnerSection.partnerName} is currently offline. Please remove its items.`);
       return;
     }
+    if (minOrderShortfall > 0) {
+      toast.error(
+        `Minimum order amount is ₹${Math.round(minOrderVal)}. Add ₹${minOrderShortfall} more to place your order.`,
+      );
+      return;
+    }
     if (!selectedPickup) {
       toast.error("Please select a pickup address.");
       return;
@@ -620,6 +667,15 @@ export function CheckoutPage() {
     setPlacingOrder(true);
     try {
       const cleanPhone = normalizeIndianPhone(customerPhone);
+      const resolvedPickupAddr: Address = {
+        ...selectedPickup,
+        phone: selectedPickup.phone?.trim() || cleanPhone,
+      };
+      const baseDeliveryAddr = selectedDelivery || resolvedPickupAddr;
+      const resolvedDeliveryAddr: Address = {
+        ...baseDeliveryAddr,
+        phone: baseDeliveryAddr.phone?.trim() || cleanPhone,
+      };
       const result = await postOrder({
         ...(partnerCount === 1 && cart.lines[0]?.partnerId ? { partnerId: cart.lines[0].partnerId } : {}),
         ...(partnerCount === 1 && cart.lines[0]?.partnerName ? { partnerName: cart.lines[0].partnerName } : {}),
@@ -636,9 +692,9 @@ export function CheckoutPage() {
           ...(l.partnerName ? { partnerName: l.partnerName } : {}),
         })),
         idempotencyKey: checkoutIdempotencyKeyRef.current,
-        addressId: selectedPickup.id,
-        address: selectedPickup,
-        deliveryAddress: selectedDelivery,
+        addressId: resolvedPickupAddr.id,
+        address: resolvedPickupAddr,
+        deliveryAddress: resolvedDeliveryAddr,
         pickup: {
           day: "Today",
           slot: isExpressActive ? "15-Min Express Pickup" : "Doorstep Pickup (45–60 mins)",
@@ -695,13 +751,21 @@ export function CheckoutPage() {
       toast.error(`${offlinePartnerSection.partnerName} is currently offline. Please remove its items.`);
       return;
     }
+    if (minOrderShortfall > 0) {
+      toast.error(
+        `Minimum order amount is ₹${Math.round(minOrderVal)}. Add ₹${minOrderShortfall} more to place your order.`,
+      );
+      return;
+    }
     if (!customerName.trim()) {
+      pendingProceedActionRef.current = "drawer";
       setShowContactModal(true);
       toast.info("Please enter your name for delivery contact.");
       return;
     }
     const cleanPhone = normalizeIndianPhone(customerPhone);
     if (!cleanPhone || cleanPhone.length !== 10) {
+      pendingProceedActionRef.current = "drawer";
       setShowContactModal(true);
       toast.info("Please enter a valid 10-digit mobile number for order delivery updates.");
       return;
@@ -713,6 +777,15 @@ export function CheckoutPage() {
     isPlacingOrderRef.current = true;
     setPlacingOrder(true);
     try {
+      const resolvedPickupAddr: Address = {
+        ...selectedPickup,
+        phone: selectedPickup.phone?.trim() || cleanPhone,
+      };
+      const baseDeliveryAddr = selectedDelivery || resolvedPickupAddr;
+      const resolvedDeliveryAddr: Address = {
+        ...baseDeliveryAddr,
+        phone: baseDeliveryAddr.phone?.trim() || cleanPhone,
+      };
       const result = await postOrder({
         ...(partnerCount === 1 && cart.lines[0]?.partnerId ? { partnerId: cart.lines[0].partnerId } : {}),
         ...(partnerCount === 1 && cart.lines[0]?.partnerName ? { partnerName: cart.lines[0].partnerName } : {}),
@@ -729,9 +802,9 @@ export function CheckoutPage() {
           ...(l.partnerName ? { partnerName: l.partnerName } : {}),
         })),
         idempotencyKey: checkoutIdempotencyKeyRef.current,
-        addressId: selectedPickup.id,
-        address: selectedPickup,
-        deliveryAddress: selectedDelivery,
+        addressId: resolvedPickupAddr.id,
+        address: resolvedPickupAddr,
+        deliveryAddress: resolvedDeliveryAddr,
         pickup: {
           day: "Today",
           slot: isExpressActive ? "15-Min Express Pickup" : "Doorstep Pickup (45–60 mins)",
@@ -926,6 +999,28 @@ export function CheckoutPage() {
 
       {/* Main Form Body */}
       <div className="mx-auto max-w-md px-3.5 pt-3 space-y-2.5">
+        {/* 0. Minimum Order Value Guard Strip */}
+        {minOrderShortfall > 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[12px] font-bold text-amber-950">
+                Add ₹{minOrderShortfall} more to place order
+              </p>
+              <p className="text-[11px] font-medium text-amber-800 mt-0.5 tabular-nums">
+                Minimum items total is ₹{Math.round(minOrderVal)} (Current ₹{itemsSubtotal})
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleAddMoreItems()}
+              className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#0c831f] hover:bg-[#096b18] px-3 py-1.5 text-[11.5px] font-bold text-white active:scale-95 transition-all cursor-pointer"
+            >
+              <Plus className="size-3.5 stroke-[2.5]" />
+              <span>Add items</span>
+            </button>
+          </div>
+        )}
+
         {/* 1. Free Delivery Milestone Strip */}
         <CheckoutAovProgressBar
           itemsSubtotal={itemsSubtotal}
@@ -1010,8 +1105,10 @@ export function CheckoutPage() {
         grandTotal={grandTotal}
         placingOrder={placingOrder || directPaying}
         selectedPayment={savedPaymentPref}
+        minOrderShortfall={minOrderShortfall}
+        minOrderValue={minOrderVal}
         onProceed={handleProceedToPayment}
-        onOpenPaymentDrawer={() => setShowPaymentDrawer(true)}
+        onOpenPaymentDrawer={handleOpenPaymentDrawer}
         onOpenPolicyModal={() => setShowFabricPolicyModal(true)}
       />
 
@@ -1054,14 +1151,32 @@ export function CheckoutPage() {
       {/* Contact Details Edit Modal */}
       <CheckoutContactModal
         isOpen={showContactModal}
-        onClose={() => setShowContactModal(false)}
+        onClose={() => {
+          pendingProceedActionRef.current = null;
+          setShowContactModal(false);
+        }}
         initialName={customerName}
         initialPhone={customerPhone}
         onSave={(name, phone) => {
-          setCustomerName(name);
-          setCustomerPhone(phone);
-          void updateProfile({ name, phone }).catch(() => {});
+          const cleanName = name.trim();
+          const cleanPhone = normalizeIndianPhone(phone);
+          setCustomerName(cleanName);
+          setCustomerPhone(cleanPhone);
+          void updateProfile({ name: cleanName, phone: cleanPhone }).catch(() => {});
           toast.success("Contact details updated!");
+
+          const pending = pendingProceedActionRef.current;
+          pendingProceedActionRef.current = null;
+          if (pending && cleanName && cleanPhone.length === 10) {
+            if (!validateCheckoutBeforePayment(pending, { name: cleanName, phone: cleanPhone })) {
+              return;
+            }
+            if (pending === "proceed" && savedPaymentPref) {
+              void executeDirectSavedPayment(savedPaymentPref);
+            } else {
+              setShowPaymentDrawer(true);
+            }
+          }
         }}
       />
 

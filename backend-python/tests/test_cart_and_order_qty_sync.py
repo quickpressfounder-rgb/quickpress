@@ -180,3 +180,73 @@ async def test_order_creation_uses_exact_checkout_items_over_stale_db_cart_and_n
     assert order.totals.itemsTotal == 100
     assert len(dispatched_calls) == 1, f"Expected single dispatch, got {len(dispatched_calls)}"
 
+
+@pytest.mark.asyncio
+async def test_preflight_min_order_rejection_preserves_cart_and_falls_back_phone() -> None:
+    fake_db = _FakeDb()
+    cart_repo = CartRepository()
+    order_repo = OrderRepository()
+    order_repo._counter_synced = True
+
+    await fake_db.collection("customer_carts").insert_one(
+        {
+            "_id": "cust-1:svc-shirt",
+            "userId": "cust-1",
+            "itemId": "svc-shirt",
+            "serviceId": "svc-shirt",
+            "partnerId": "prt-1",
+            "name": "Shirt Steam Press",
+            "price": 25,
+            "unit": "piece",
+            "qty": 3,
+            "createdAt": 1,
+        }
+    )
+
+    user = SimpleNamespace(id="cust-1", display_name="Test Customer", phone="9999999999", email="")
+    under_min_payload = PlaceOrderPayload(
+        items=[OrderLine(id="svc-shirt", name="Shirt Steam Press", qty=3, price=25, unit="piece")],
+        partnerId="prt-1",
+        address=OrderAddress(label="Home", line="Civil Lines", city="Kasganj", phone=""),
+        pickup=OrderPickup(date="today", slot="morning"),
+        payment=OrderPaymentPayload(mode="cod", label="Cash on delivery"),
+        customerName="Test Customer",
+        customerPhone="9999999999",
+    )
+
+    with (
+        patch("app.db.cart_repositories.database", fake_db),
+        patch("app.db.order_repositories.database", fake_db),
+        patch("app.db.order_repositories.cart_repository", cart_repo),
+    ):
+        with pytest.raises(ValueError, match="Minimum order amount"):
+            await order_repo.create(user, under_min_payload)
+
+    # Cart rows MUST NOT be wiped on a failed 422 pre-flight rejection
+    remaining_cart = await fake_db.collection("customer_carts").find_one({"_id": "cust-1:svc-shirt"})
+    assert remaining_cart is not None and remaining_cart["qty"] == 3
+
+    # With qty=4 and empty address.phone, customerPhone fallback allows order creation
+    valid_payload = PlaceOrderPayload(
+        items=[OrderLine(id="svc-shirt", name="Shirt Steam Press", qty=4, price=25, unit="piece")],
+        partnerId="prt-1",
+        address=OrderAddress(label="Home", line="Civil Lines", city="Kasganj", phone=""),
+        pickup=OrderPickup(date="today", slot="morning"),
+        payment=OrderPaymentPayload(mode="cod", label="Cash on delivery"),
+        customerName="Test Customer",
+        customerPhone="9999999999",
+    )
+    with (
+        patch("app.db.cart_repositories.database", fake_db),
+        patch("app.db.order_repositories.database", fake_db),
+        patch("app.db.order_repositories.cart_repository", cart_repo),
+        patch("app.services.order_notifications.dispatch_order_created_notifications", AsyncMock()),
+        patch("app.services.socket_service.broadcast_order_event", AsyncMock()),
+        patch("app.db.loyalty_repositories.loyalty_repository.issue_order_scratch_card", AsyncMock()),
+        patch("asyncio.create_task", side_effect=lambda c: (c.close(), MagicMock())[1]),
+    ):
+        created = await order_repo.create(user, valid_payload)
+        assert created.address.phone == "9999999999"
+        assert created.totals.itemsTotal == 100
+
+

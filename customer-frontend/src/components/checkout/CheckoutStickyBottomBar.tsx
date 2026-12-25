@@ -10,6 +10,8 @@ interface CheckoutStickyBottomBarProps {
   grandTotal: number;
   placingOrder: boolean;
   selectedPayment?: RememberedPaymentPreference | null | undefined;
+  minOrderShortfall?: number;
+  minOrderValue?: number;
   onProceed: () => void;
   onOpenPaymentDrawer: () => void;
   onOpenPolicyModal: () => void;
@@ -19,17 +21,22 @@ export function CheckoutStickyBottomBar({
   grandTotal,
   placingOrder,
   selectedPayment,
+  minOrderShortfall = 0,
+  minOrderValue = 0,
   onProceed,
   onOpenPaymentDrawer,
   onOpenPolicyModal,
 }: CheckoutStickyBottomBarProps) {
   const paymentLabel = formatPaymentPreferenceLabel(selectedPayment);
   const hasSavedOnlineMethod = Boolean(selectedPayment);
-  const ctaText = hasSavedOnlineMethod
-    ? selectedPayment?.type === "saved_card"
-      ? `Enter CVV & Pay ₹${grandTotal}`
-      : `Pay ₹${grandTotal}`
-    : `Proceed to Pay ₹${grandTotal}`;
+  const isBelowMinOrder = minOrderShortfall > 0;
+  const ctaText = isBelowMinOrder
+    ? `Add ₹${minOrderShortfall} more (Min ₹${Math.round(minOrderValue)})`
+    : hasSavedOnlineMethod
+      ? selectedPayment?.type === "saved_card"
+        ? `Enter CVV & Pay ₹${grandTotal}`
+        : `Pay ₹${grandTotal}`
+      : `Proceed to Pay ₹${grandTotal}`;
 
   return (
     <aside className="fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur-md border-t border-zinc-200 shadow-[0_-6px_18px_rgba(15,23,42,0.05)] px-4 pt-2.5 pb-[max(0.875rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))]">

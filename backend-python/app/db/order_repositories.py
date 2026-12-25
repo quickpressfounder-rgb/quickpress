@@ -730,38 +730,77 @@ class OrderRepository:
         *,
         require_verified_online_payment: bool = False,
     ) -> List[OrderResponse]:
+        # Build validated cart line candidates in memory BEFORE mutating customer_carts
+        # so any pre-flight 422 validation error preserves the user's cart intact.
+        pending_cart_sync: List[CartItemPayload] = []
         if payload.items:
-            # Synchronize server cart to match the exact line items & quantities confirmed at Checkout
-            await cart_repository.clear(user.id)
+            items: List[CartLineResponse] = []
             seen_keys: set[tuple[str, str]] = set()
             for it in payload.items:
                 clean_id = str(it.id or "").strip()
                 raw_item_id = clean_id.split("__", 1)[1] if "__" in clean_id else clean_id
                 if not raw_item_id:
                     continue
-                svc = await database.find_one("partner_services", {"_id": raw_item_id}) or await database.find_one("partner_services", {"id": raw_item_id})
-                partner_id = str(getattr(it, "partnerId", None) or (svc.get("partnerId") if svc else None) or payload.partnerId or "").strip()
+                svc_lookup_id = str(getattr(it, "serviceId", None) or raw_item_id).strip()
+                svc = (
+                    await database.find_one("partner_services", {"_id": raw_item_id})
+                    or await database.find_one("partner_services", {"id": raw_item_id})
+                    or await database.find_one("partner_services", {"_id": svc_lookup_id})
+                    or await database.find_one("partner_services", {"id": svc_lookup_id})
+                )
+                partner_id = str(
+                    getattr(it, "partnerId", None)
+                    or (svc.get("partnerId") if svc else None)
+                    or payload.partnerId
+                    or ""
+                ).strip()
                 dedupe_key = (partner_id, raw_item_id)
                 if dedupe_key in seen_keys:
                     continue
                 seen_keys.add(dedupe_key)
-                await cart_repository.add_item(
-                    user.id,
-                    CartItemPayload(
-                        id=raw_item_id,
-                        itemId=raw_item_id,
-                        serviceId=raw_item_id,
-                        partnerId=partner_id or None,
-                        partnerName=getattr(it, "partnerName", None),
-                        categoryName=getattr(it, "categoryName", "") or "",
-                        name=it.name,
-                        price=it.price,
-                        unit=getattr(it, "unit", "") or "",
-                        qty=max(1, int(it.qty)),
-                        replace=True,
-                    ),
+
+                sync_payload = CartItemPayload(
+                    id=raw_item_id,
+                    itemId=raw_item_id,
+                    serviceId=svc_lookup_id,
+                    partnerId=partner_id or None,
+                    partnerName=getattr(it, "partnerName", None),
+                    categoryName=getattr(it, "categoryName", "") or "",
+                    name=it.name,
+                    price=it.price,
+                    unit=getattr(it, "unit", "") or "",
+                    qty=max(1, int(it.qty)),
+                    replace=True,
                 )
-        items = await cart_repository.lines(user.id)
+                pending_cart_sync.append(sync_payload)
+
+                catalog = await cart_repository._catalog_defaults(raw_item_id, sync_payload)
+                verified_price = int(catalog["price"]) if catalog.get("price") is not None else int(it.price or 0)
+                if verified_price <= 0:
+                    verified_price = max(1, int(it.price or 1))
+                qty_val = max(1, int(it.qty))
+                items.append(
+                    CartLineResponse(
+                        id=clean_id or raw_item_id,
+                        itemId=raw_item_id,
+                        serviceId=svc_lookup_id,
+                        partnerId=partner_id or str(catalog.get("partnerId") or ""),
+                        partnerName=str(getattr(it, "partnerName", None) or ""),
+                        categoryName=str(getattr(it, "categoryName", "") or catalog.get("categoryName") or "").strip(),
+                        name=str(catalog.get("name") or it.name or "Laundry Service"),
+                        description=str(catalog.get("description") or ""),
+                        image=str(catalog.get("image") or ""),
+                        unit=str(catalog.get("unit") or getattr(it, "unit", "") or "pc"),
+                        price=verified_price,
+                        basePrice=verified_price,
+                        discountPercent=int(catalog.get("discountPercent") or 0),
+                        processingTime=str(catalog.get("processingTime") or "24 hrs"),
+                        qty=qty_val,
+                        lineTotal=verified_price * qty_val,
+                    )
+                )
+        else:
+            items = await cart_repository.lines(user.id)
 
         if not items:
             raise ValueError("Your cart is empty — add an item before placing the order")
@@ -769,7 +808,10 @@ class OrderRepository:
         address = payload.address
         if address is None:
             raise ValueError("Select a pickup address before placing the order")
-        if not (address.line.strip() and address.phone.strip()):
+        effective_phone = (address.phone or payload.customerPhone or user.phone or "").strip()
+        if not address.phone.strip() and effective_phone:
+            address.phone = effective_phone
+        if not (address.line.strip() and effective_phone):
             raise ValueError("The selected pickup address is incomplete")
 
         # Group cart items cleanly by owning partner store (Model B multi-partner split)
@@ -778,9 +820,12 @@ class OrderRepository:
         for it in items:
             resolved_it_pid = str(it.partnerId or "").strip()
             if not resolved_it_pid:
-                svc_lookup = await database.find_one("partner_services", {"_id": it.itemId or it.id}) or await database.find_one("partner_services", {"id": it.itemId or it.id})
-                if svc_lookup and svc_lookup.get("partnerId"):
-                    resolved_it_pid = str(svc_lookup["partnerId"]).strip()
+                svc_candidates = [c for c in (it.itemId, getattr(it, "serviceId", None), it.id) if c]
+                for sc in svc_candidates:
+                    svc_lookup = await database.find_one("partner_services", {"_id": sc}) or await database.find_one("partner_services", {"id": sc})
+                    if svc_lookup and svc_lookup.get("partnerId"):
+                        resolved_it_pid = str(svc_lookup["partnerId"]).strip()
+                        break
             if not resolved_it_pid:
                 resolved_it_pid = str(payload.partnerId or "").strip()
             if resolved_it_pid not in grouped_map:
@@ -810,12 +855,18 @@ class OrderRepository:
         if min_order > 0 and raw_subtotal < min_order:
             raise ValueError(f"Minimum order amount is ₹{int(min_order)}. Your current items total is ₹{raw_subtotal}. Please add more items to checkout.")
 
-        # Pre-flight validate EVERY target partner strictly BEFORE claiming payment or wallet
+        # Pre-flight validate EVERY target partner strictly BEFORE mutating cart or claiming payment
         validated_partners: List[Tuple[str, List[CartLineResponse], OrderPartnerParty, Optional[Dict[str, Any]]]] = []
         for g_pid in grouped_order:
             g_items = grouped_map[g_pid]
             partner_party, p_doc = await self._partner_with_doc(g_items, payload_partner_id=g_pid or None)
             validated_partners.append((g_pid, g_items, partner_party, p_doc))
+
+        # Sync confirmed checkout items into server cart only after all pre-flight checks succeed
+        if pending_cart_sync:
+            await cart_repository.clear(user.id)
+            for sync_payload in pending_cart_sync:
+                await cart_repository.add_item(user.id, sync_payload)
 
         # Resolve customer coordinates once if missing on address payload
         if (getattr(address, "latitude", None) is None or getattr(address, "longitude", None) is None) and payload.addressId:

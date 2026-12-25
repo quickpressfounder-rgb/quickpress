@@ -39,6 +39,7 @@ import com.razorpay.ValidationListener;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -189,7 +190,7 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
     @JavascriptInterface
     public String getInstalledUpiApps() {
         try {
-            JSONArray appList = new JSONArray();
+            List<JSONObject> collected = new ArrayList<>();
             Set<String> seenPackages = new HashSet<>();
             PackageManager pm = activity.getPackageManager();
 
@@ -201,10 +202,14 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
                             continue;
                         }
                         String pkg = app.getPackageName();
+                        String appName = app.getAppName() != null ? app.getAppName().trim() : pkg;
+                        if (shouldSkipGenericUpiEntry(pkg, appName)) {
+                            continue;
+                        }
                         seenPackages.add(pkg);
                         JSONObject obj = new JSONObject();
                         obj.put("packageName", pkg);
-                        obj.put("appName", app.getAppName() != null ? app.getAppName() : pkg);
+                        obj.put("appName", appName);
                         obj.put("appId", resolveAppId(pkg));
                         String icon = app.getIconBase64();
                         if (icon != null && !icon.isEmpty()) {
@@ -213,7 +218,7 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
                             String pmIcon = encodeAppIconBase64(pm, pkg);
                             if (pmIcon != null) obj.put("icon", pmIcon);
                         }
-                        appList.put(obj);
+                        collected.add(obj);
                     }
                 }
             } catch (Throwable ignored) {}
@@ -225,20 +230,63 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
                     if (info.activityInfo == null) continue;
                     String pkg = info.activityInfo.packageName;
                     if (seenPackages.contains(pkg)) continue;
+                    String appName = info.loadLabel(pm).toString().trim();
+                    if (shouldSkipGenericUpiEntry(pkg, appName)) {
+                        continue;
+                    }
                     seenPackages.add(pkg);
                     JSONObject obj = new JSONObject();
                     obj.put("packageName", pkg);
-                    obj.put("appName", info.loadLabel(pm).toString());
+                    obj.put("appName", appName);
                     obj.put("appId", resolveAppId(pkg));
                     String pmIcon = encodeAppIconBase64(pm, pkg);
                     if (pmIcon != null) obj.put("icon", pmIcon);
-                    appList.put(obj);
+                    collected.add(obj);
                 }
+            }
+
+            collected.sort((a, b) -> Integer.compare(
+                upiAppPriority(a.optString("packageName", ""), a.optString("appName", "")),
+                upiAppPriority(b.optString("packageName", ""), b.optString("appName", ""))
+            ));
+
+            JSONArray appList = new JSONArray();
+            for (JSONObject item : collected) {
+                appList.put(item);
             }
             return appList.toString();
         } catch (Throwable ignored) {
             return "[]";
         }
+    }
+
+    private boolean shouldSkipGenericUpiEntry(String pkg, String appName) {
+        if (pkg == null || pkg.isEmpty()) return true;
+        String lowerPkg = pkg.toLowerCase();
+        String lowerName = appName != null ? appName.trim().toLowerCase() : "";
+        if ("android".equals(lowerPkg) || lowerPkg.contains("resolver") || lowerPkg.contains("intentresolver")) {
+            return true;
+        }
+        boolean isKnownTrusted = !resolveAppId(pkg).equals(lowerPkg);
+        return !isKnownTrusted && ("pay".equals(lowerName) || "upi".equals(lowerName) || lowerName.isEmpty());
+    }
+
+    private int upiAppPriority(String pkg, String appName) {
+        if ("com.google.android.apps.nbu.paisa.user".equals(pkg)) return 0;
+        if ("com.phonepe.app".equals(pkg)) return 1;
+        if ("net.one97.paytm".equals(pkg)) return 2;
+        if ("in.org.npci.upiapp".equals(pkg)) return 3;
+        if ("in.amazon.mShop.android.shopping".equals(pkg)) return 4;
+        if ("com.dreamplug.androidapp".equals(pkg)) return 5;
+        if ("in.supermoney.android".equals(pkg)) return 6;
+        if ("com.whatsapp".equals(pkg)) return 7;
+        if ("com.naviapp".equals(pkg)) return 8;
+        if ("com.famorganizer".equals(pkg)) return 9;
+        String appId = resolveAppId(pkg);
+        if (!appId.equals(pkg.toLowerCase())) return 20;
+        String lowerName = appName != null ? appName.trim().toLowerCase() : "";
+        if ("pay".equals(lowerName) || "upi".equals(lowerName)) return 999;
+        return 100;
     }
 
     public boolean handleBackPressed() {

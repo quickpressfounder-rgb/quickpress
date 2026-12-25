@@ -341,14 +341,18 @@ export function BlinkitPaymentDrawer({
       const isBridge = Boolean(window.NativeRazorpayCustom || window.AndroidUpiLauncher || window.NativeRazorpay);
       setHasNativeBridge(isBridge);
       const apps = detectInstalledUpiApps();
+      setInstalledUpiApps(apps);
       const firstApp = apps[0];
       if (firstApp) {
-        setInstalledUpiApps(apps);
-        setSelected((prev) =>
-          prev.type === "upi_app" && initialPreference?.type !== "upi_app"
-            ? { type: "upi_app", packageName: firstApp.packageName, name: firstApp.appName }
-            : prev
-        );
+        setSelected((prev) => {
+          const isValidInitialUpi =
+            initialPreference?.type === "upi_app" &&
+            apps.some((a) => a.packageName === initialPreference.packageName);
+          if (prev.type === "upi_app" && !isValidInitialUpi) {
+            return { type: "upi_app", packageName: firstApp.packageName, name: firstApp.appName };
+          }
+          return prev;
+        });
       }
     };
 

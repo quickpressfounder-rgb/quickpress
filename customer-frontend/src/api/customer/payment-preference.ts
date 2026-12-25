@@ -24,6 +24,22 @@ function resolveStorageKey(customerKey?: string | null): string {
   return `${STORAGE_PREFIX}${clean || "guest"}`;
 }
 
+const INVALID_UPI_APP_NAMES = new Set(["pay", "upi", "resolver", "choose app"]);
+
+function isValidRememberedPreference(parsed: Partial<RememberedPaymentPreference> | null): parsed is RememberedPaymentPreference {
+  if (!parsed || typeof parsed !== "object" || !parsed.type || !ALLOWED_TYPES.has(parsed.type)) {
+    return false;
+  }
+  if (parsed.type === "upi_app") {
+    const cleanName = String((parsed as { name?: string }).name || "").trim().toLowerCase();
+    const cleanPkg = String((parsed as { packageName?: string }).packageName || "").trim().toLowerCase();
+    if (!cleanPkg || cleanPkg === "android" || INVALID_UPI_APP_NAMES.has(cleanName)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function readRememberedPaymentMethod(
   customerKey?: string | null,
 ): RememberedPaymentPreference | null {
@@ -38,17 +54,27 @@ export function readRememberedPaymentMethod(
       if (!raw) continue;
       const parsed = JSON.parse(raw) as Partial<RememberedPaymentPreference> | null;
       if (!parsed || typeof parsed !== "object") continue;
-      if ((parsed as { type?: string }).type === "cod") {
+      if ((parsed as { type?: string }).type === "cod" || !isValidRememberedPreference(parsed)) {
         window.localStorage.removeItem(key);
         continue;
       }
-      if (parsed.type && ALLOWED_TYPES.has(parsed.type)) {
-        return parsed as RememberedPaymentPreference;
-      }
+      return parsed;
     }
     return null;
   } catch {
     return null;
+  }
+}
+
+export function clearRememberedPaymentMethod(customerKey?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(resolveStorageKey("guest"));
+    if (customerKey?.trim()) {
+      window.localStorage.removeItem(resolveStorageKey(customerKey));
+    }
+  } catch {
+    // Ignore storage errors
   }
 }
 

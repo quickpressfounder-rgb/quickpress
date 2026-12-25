@@ -8,7 +8,10 @@ import {
   Loader2,
   Package,
   ShieldCheck,
+  SlidersHorizontal,
+  Truck,
   X,
+  Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -65,6 +68,7 @@ export const Route = createFileRoute("/membership")({
 });
 
 type MemberTabId = "overview" | "savings" | "switch" | "billing";
+type ExploreTabId = "plans" | "perks" | "calculator" | "compare" | "faqs";
 
 const TIER_ACCENT: Record<
   string,
@@ -151,59 +155,103 @@ function formatLimitLabel(value: number | undefined, suffix = ""): string {
   return suffix ? `${n}${suffix}` : String(n);
 }
 
-function PlanHeroBanner({ plan }: { plan: MembershipPlan }) {
+function PlanHeroBanner({
+  plan,
+  cycle,
+  onJumpToPlans,
+}: {
+  plan: MembershipPlan;
+  cycle: BillingCycle;
+  onJumpToPlans: () => void;
+}) {
   const accent = tierAccentFor(plan.id);
   const badgeText = plan.badge || (plan.popular ? "Most Popular" : "Quick+ Pass");
   const deliveryCap = formatLimitLabel(plan.monthlyOrderLimit, "/mo");
+  const pricing = getCyclePricing(plan, cycle);
 
   return (
     <section
-      className={`rounded-2xl border border-slate-200 border-t-[3px] ${accent.borderTop} bg-white p-4 shadow-2xs transition-colors`}
+      className={`overflow-hidden rounded-2xl border border-[#DDE5ED] border-t-[3px] ${accent.borderTop} bg-white shadow-2xs`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className={`text-[11px] font-extrabold uppercase tracking-wider ${accent.accentText}`}>
-          Quick+ · {plan.name}
-        </span>
-        {badgeText ? (
-          <span
-            className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold ${accent.accentText} ${accent.pillBg} ${accent.pillBorder}`}
+      {/* Top Daylight Emerald Band */}
+      <div className="border-b border-[#DDE5ED] bg-[#F3FAF6] px-4 py-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="rounded-md bg-[#0C831F] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+              Quick+
+            </span>
+            <span className={`text-[11px] font-bold uppercase tracking-wide ${accent.accentText}`}>
+              {plan.name} Tier
+            </span>
+          </div>
+          {badgeText ? (
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold ${accent.accentText} ${accent.pillBg} ${accent.pillBorder}`}
+            >
+              {badgeText}
+            </span>
+          ) : null}
+        </div>
+
+        <h1 className="mt-2.5 text-[21px] font-extrabold leading-[1.2] tracking-tight text-[#0C0C0C]">
+          Zero pickup fees &amp; flat savings on every laundry order.
+        </h1>
+        <p className="mt-1 text-[12px] font-medium text-slate-600">
+          15-Min Express Pickup · 24-Hour Priority Wash · Cancel anytime
+        </p>
+
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              {pricing.periodLabel}
+            </span>
+            <strong className="text-[20px] font-extrabold tracking-tight text-[#0C0C0C] font-mono tabular-nums">
+              {formatMembershipPrice(pricing.price)}
+            </strong>
+            <span className="text-[11px] font-medium text-slate-500">{pricing.unitSuffix}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onJumpToPlans}
+            className="inline-flex h-8.5 items-center gap-1 rounded-xl bg-[#0C831F] hover:bg-[#096b18] px-3.5 text-[11.5px] font-bold text-white active:scale-[0.98] transition-all cursor-pointer"
           >
-            {badgeText}
-          </span>
-        ) : null}
+            <span>Explore Plans</span>
+            <ChevronRight className="size-3.5 stroke-[2.5]" />
+          </button>
+        </div>
       </div>
 
-      <h1 className="mt-2 text-[22px] font-extrabold leading-tight tracking-tight text-slate-950">
-        Flat savings on every wash.
-      </h1>
-      <p className="mt-1 text-[12.5px] font-semibold text-slate-600">
-        ₹0 pickup, instant off &amp; priority slots.
-      </p>
-
-      <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
-        <div>
-          <strong className="block text-[15px] font-extrabold tracking-tight text-slate-950 font-mono tabular-nums">
+      {/* Fact-Based Benefit KPI Strip */}
+      <div className="grid grid-cols-3 divide-x divide-[#DDE5ED] bg-white">
+        <div className="px-3 py-2.5">
+          <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <Zap className="size-3 text-[#0C831F]" />
+            <span>Off / Wash</span>
+          </div>
+          <strong className="mt-0.5 block text-[14.5px] font-extrabold tracking-tight text-[#0C0C0C] font-mono tabular-nums">
             {plan.discountPercent}% OFF
           </strong>
-          <span className="mt-0.5 block text-[10px] font-semibold text-slate-500">
-            Member discount
-          </span>
         </div>
-        <div>
-          <strong className="block text-[15px] font-extrabold tracking-tight text-slate-950 font-mono tabular-nums">
+
+        <div className="px-3 py-2.5">
+          <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <Truck className="size-3 text-[#0C831F]" />
+            <span>Free Delivery</span>
+          </div>
+          <strong className="mt-0.5 block text-[14.5px] font-extrabold tracking-tight text-[#0C0C0C] font-mono tabular-nums">
             {deliveryCap}
           </strong>
-          <span className="mt-0.5 block text-[10px] font-semibold text-slate-500">
-            Free deliveries
-          </span>
         </div>
-        <div>
-          <strong className="block text-[15px] font-extrabold tracking-tight text-slate-950 font-mono tabular-nums">
+
+        <div className="px-3 py-2.5">
+          <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <ShieldCheck className="size-3 text-[#0C831F]" />
+            <span>{plan.cashbackPercent > 0 ? "Cashback" : "Min Order"}</span>
+          </div>
+          <strong className="mt-0.5 block text-[14.5px] font-extrabold tracking-tight text-[#0C0C0C] font-mono tabular-nums">
             {plan.cashbackPercent > 0 ? `+${plan.cashbackPercent}%` : `₹${plan.freeDeliveryMinOrder}`}
           </strong>
-          <span className="mt-0.5 block text-[10px] font-semibold text-slate-500">
-            {plan.cashbackPercent > 0 ? "Cashback" : "Min order"}
-          </span>
         </div>
       </div>
     </section>
@@ -220,6 +268,8 @@ function PlanSelectorSection({
   activeCycle,
   pendingPlan,
   onSubscribe,
+  showDeck = true,
+  showSpecsAndCta = true,
 }: {
   plans: MembershipPlan[];
   cycle: BillingCycle;
@@ -230,6 +280,8 @@ function PlanSelectorSection({
   activeCycle?: BillingCycle | null;
   pendingPlan: MembershipPlanId | null;
   onSubscribe: (id: MembershipPlanId) => void;
+  showDeck?: boolean;
+  showSpecsAndCta?: boolean;
 }) {
   const selectedPlan = useMemo(
     () => plans.find((p) => p.id === selectedPlanId) || plans[0] || null,
@@ -246,16 +298,48 @@ function PlanSelectorSection({
 
   return (
     <div className="space-y-3">
-      {/* Cycle & Tier Grid Card */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-3">
+      {/* Compact Tier Pills when Horizontal Plan Deck is collapsed (Perks tab) */}
+      {!showDeck ? (
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+          {plans.map((p) => {
+            const active = p.id === selectedPlan.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onSelectPlan(p.id)}
+                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                  active
+                    ? "border-[#0C831F] bg-[#0C831F] text-white"
+                    : "border-[#DDE5ED] bg-white text-slate-700 hover:border-slate-300"
+                }`}
+              >
+                {p.name} ({p.discountPercent}% OFF)
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* Billing Cycle Selector + Horizontal Snap Plan Slider */}
+      {showDeck ? (
+      <section className="rounded-2xl border border-[#DDE5ED] bg-white p-3.5 shadow-2xs space-y-3">
         <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-[13px] font-bold text-slate-950">Select Plan</h2>
-          <span className="text-[11px] font-medium text-slate-500">
-            {pricing.periodLabel} · {pricing.validityDays} days
+          <div>
+            <h2 className="text-[14px] font-extrabold tracking-tight text-[#0C0C0C]">
+              Choose Your Quick+ Plan
+            </h2>
+            <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+              Swipe plans or tap a tier · {pricing.periodLabel} ({pricing.validityDays} days)
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full border border-[#DDE5ED] bg-[#F9FAFC] px-2 py-0.5 text-[10px] font-bold text-slate-600 tabular-nums">
+            {plans.length} tiers
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+        {/* Cycle Segmented Bar */}
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] p-1">
           {(
             [
               { id: "monthly", label: "Monthly", pct: 0 },
@@ -267,9 +351,9 @@ function PlanSelectorSection({
               key={item.id}
               type="button"
               onClick={() => onChangeCycle(item.id)}
-              className={`flex h-8 items-center justify-center gap-1 rounded-lg text-[11.5px] transition-all cursor-pointer ${
+              className={`flex h-8.5 items-center justify-center gap-1 rounded-lg text-[11.5px] transition-all cursor-pointer ${
                 cycle === item.id
-                  ? "bg-white font-bold text-slate-950 shadow-2xs"
+                  ? "bg-white font-bold text-[#0C0C0C] shadow-2xs border border-[#DDE5ED]"
                   : "font-semibold text-slate-500 hover:text-slate-900"
               }`}
             >
@@ -281,154 +365,223 @@ function PlanSelectorSection({
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        {/* Horizontal Snap Plan Deck */}
+        <div className="no-scrollbar -mx-3.5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3.5 pb-1">
           {plans.map((plan) => {
             const tierPricing = getCyclePricing(plan, cycle);
             const selected = plan.id === selectedPlan.id;
+            const tierAccent = tierAccentFor(plan.id);
+            const tierBadge = plan.badge || (plan.popular ? "Popular" : null);
+
             return (
               <button
                 key={plan.id}
                 type="button"
                 onClick={() => onSelectPlan(plan.id)}
-                className={`rounded-xl px-3 py-2.5 text-left transition-all cursor-pointer ${
+                className={`w-[228px] shrink-0 snap-center rounded-2xl border-t-[3px] ${tierAccent.borderTop} p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
                   selected
-                    ? "border-[1.5px] border-[#0C831F] bg-emerald-50/70"
-                    : "border border-slate-200 bg-white hover:border-slate-300"
+                    ? "border-x-[1.5px] border-b-[1.5px] border-x-[#0C831F] border-b-[#0C831F] bg-[#F3FAF6] shadow-2xs"
+                    : "border-x border-b border-x-[#DDE5ED] border-b-[#DDE5ED] bg-white hover:border-slate-300"
                 }`}
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span
-                    className={`truncate text-xs font-bold ${
-                      selected ? "text-[#0C831F]" : "text-slate-900"
-                    }`}
-                  >
-                    {plan.name}
-                  </span>
-                  <span
-                    className={`shrink-0 text-[10px] font-bold font-mono tabular-nums ${
-                      selected ? "text-[#0C831F]" : "text-slate-500"
-                    }`}
-                  >
-                    {plan.discountPercent}% OFF
-                  </span>
+                <div>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className={`truncate text-[13px] font-extrabold ${
+                        selected ? "text-[#0C831F]" : "text-[#0C0C0C]"
+                      }`}
+                    >
+                      {plan.name}
+                    </span>
+                    {tierBadge ? (
+                      <span
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[9.5px] font-bold ${tierAccent.accentText} ${tierAccent.pillBg} ${tierAccent.pillBorder}`}
+                      >
+                        {tierBadge}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-[10px] font-bold text-slate-500 font-mono">
+                        {plan.discountPercent}% OFF
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-2 flex items-baseline gap-1">
+                    <span className="text-[22px] font-extrabold text-[#0C0C0C] font-mono tabular-nums tracking-tight">
+                      {formatMembershipPrice(tierPricing.price)}
+                    </span>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      {tierPricing.unitSuffix}
+                    </span>
+                  </div>
+                  <p className="text-[10.5px] font-semibold text-[#0C831F] font-mono tabular-nums">
+                    ₹{tierPricing.perMonth}/mo eq.
+                    {tierPricing.savePct > 0 ? ` · Save ${tierPricing.savePct}%` : ""}
+                  </p>
+
+                  <ul className="mt-2.5 space-y-1.5 border-t border-[#DDE5ED]/80 pt-2.5 text-[11px] text-slate-700">
+                    <li className="flex items-center gap-1.5">
+                      <Check className="size-3.5 shrink-0 text-[#0C831F] stroke-[2.5]" />
+                      <span className="truncate font-medium">
+                        Flat {plan.discountPercent}% instant discount
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                      <Check className="size-3.5 shrink-0 text-[#0C831F] stroke-[2.5]" />
+                      <span className="truncate font-medium">
+                        {formatLimitLabel(plan.monthlyOrderLimit)} free deliveries/mo
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                      <Check className="size-3.5 shrink-0 text-[#0C831F] stroke-[2.5]" />
+                      <span className="truncate font-medium">
+                        {plan.cashbackPercent > 0
+                          ? `+${plan.cashbackPercent}% cashback · ₹${plan.freeDeliveryMinOrder} min`
+                          : `${formatLimitLabel(plan.freeExpressCount)} express passes`}
+                      </span>
+                    </li>
+                  </ul>
                 </div>
-                <div className="mt-1 flex items-baseline gap-1">
-                  <span className="text-[17px] font-extrabold text-slate-950 font-mono tabular-nums tracking-tight">
-                    {formatMembershipPrice(tierPricing.price)}
-                  </span>
-                  <span className="text-[10.5px] text-slate-500">{tierPricing.unitSuffix}</span>
+
+                <div
+                  className={`mt-3 flex h-8 w-full items-center justify-center rounded-xl text-[11.5px] font-bold transition-colors ${
+                    selected
+                      ? "bg-[#0C831F] text-white"
+                      : "border border-[#DDE5ED] bg-[#F9FAFC] text-slate-800"
+                  }`}
+                >
+                  {selected ? "Selected Plan" : `View ${plan.name}`}
                 </div>
-                <p className="mt-0.5 truncate text-[10.5px] text-slate-600">
-                  {formatLimitLabel(plan.monthlyOrderLimit)} deliveries
-                  {plan.cashbackPercent > 0 ? ` · +${plan.cashbackPercent}% cash` : ""}
-                </p>
               </button>
             );
           })}
         </div>
+
+        {/* Tier Dots Quick Jump */}
+        <div className="flex items-center justify-center gap-1.5 pt-0.5">
+          {plans.map((p) => {
+            const active = p.id === selectedPlan.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                aria-label={`Select ${p.name}`}
+                onClick={() => onSelectPlan(p.id)}
+                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                  active ? "w-5 bg-[#0C831F]" : "w-1.5 bg-slate-300 hover:bg-slate-400"
+                }`}
+              />
+            );
+          })}
+        </div>
       </section>
+      ) : null}
 
       {/* Specs Matrix + Short Benefits + Primary Razorpay CTA */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-[13px] font-bold text-slate-950">{selectedPlan.name} Plan</h3>
-          <span className="text-[11px] font-medium text-slate-500">
-            {selectedPlan.supportTier}
-          </span>
-        </div>
+      {showSpecsAndCta ? (
+        <section className="rounded-2xl border border-[#DDE5ED] bg-white p-3.5 shadow-2xs space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-[13.5px] font-extrabold text-[#0C0C0C]">
+              {selectedPlan.name} Included Benefits
+            </h3>
+            <span className="text-[11px] font-medium text-slate-500">
+              {selectedPlan.supportTier}
+            </span>
+          </div>
 
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
-          <div className="bg-white p-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              Monthly Quota
-            </p>
-            <p className="mt-0.5 text-xs font-bold text-slate-950 font-mono tabular-nums">
-              {(selectedPlan.monthlyOrderLimit ?? 0) >= 999
-                ? "Unlimited"
-                : `${selectedPlan.monthlyOrderLimit ?? 0} orders / ${selectedPlan.monthlyWeightLimitKg ?? 0} kg`}
-            </p>
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#DDE5ED] bg-[#DDE5ED]">
+            <div className="bg-white p-2.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                Monthly Quota
+              </p>
+              <p className="mt-0.5 text-xs font-bold text-[#0C0C0C] font-mono tabular-nums">
+                {(selectedPlan.monthlyOrderLimit ?? 0) >= 999
+                  ? "Unlimited"
+                  : `${selectedPlan.monthlyOrderLimit ?? 0} orders / ${selectedPlan.monthlyWeightLimitKg ?? 0} kg`}
+              </p>
+            </div>
+            <div className="bg-white p-2.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                Express Passes
+              </p>
+              <p className="mt-0.5 text-xs font-bold text-[#0C0C0C] font-mono tabular-nums">
+                {formatLimitLabel(selectedPlan.freeExpressCount, " / mo")}
+              </p>
+            </div>
+            <div className="bg-white p-2.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                Min Order &amp; Cashback
+              </p>
+              <p className="mt-0.5 text-xs font-bold text-[#0C0C0C] font-mono tabular-nums">
+                ₹{selectedPlan.freeDeliveryMinOrder} · {selectedPlan.cashbackPercent}%
+              </p>
+            </div>
+            <div className="bg-white p-2.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                Surge Waiver
+              </p>
+              <p className="mt-0.5 text-xs font-bold text-[#0C0C0C]">
+                {selectedPlan.surgeWaiver ? "100% Free" : "Standard"}
+              </p>
+            </div>
           </div>
-          <div className="bg-white p-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              Express Passes
-            </p>
-            <p className="mt-0.5 text-xs font-bold text-slate-950 font-mono tabular-nums">
-              {formatLimitLabel(selectedPlan.freeExpressCount, " / mo")}
-            </p>
-          </div>
-          <div className="bg-white p-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              Min Order &amp; Cash
-            </p>
-            <p className="mt-0.5 text-xs font-bold text-slate-950 font-mono tabular-nums">
-              ₹{selectedPlan.freeDeliveryMinOrder} · {selectedPlan.cashbackPercent}%
-            </p>
-          </div>
-          <div className="bg-white p-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              Surge Waiver
-            </p>
-            <p className="mt-0.5 text-xs font-bold text-slate-950">
-              {selectedPlan.surgeWaiver ? "100% Free" : "Standard"}
-            </p>
-          </div>
-        </div>
 
-        {selectedPlan.benefits.length > 0 ? (
-          <ul className="divide-y divide-slate-100">
-            {selectedPlan.benefits.map((benefit) => (
-              <li
-                key={benefit.id}
-                className="flex items-center justify-between gap-2 py-2 first:pt-0.5 last:pb-0"
-              >
-                <div className="flex min-w-0 items-start gap-2">
-                  <Check className="mt-0.5 size-3.5 shrink-0 text-[#0C831F] stroke-[2.5]" />
-                  <div className="min-w-0">
-                    <p className="truncate text-[12.5px] font-semibold text-slate-900">
-                      {benefit.title}
-                    </p>
-                    {benefit.description ? (
-                      <p className="truncate text-[11px] text-slate-500">{benefit.description}</p>
-                    ) : null}
+          {selectedPlan.benefits.length > 0 ? (
+            <ul className="divide-y divide-slate-100">
+              {selectedPlan.benefits.map((benefit) => (
+                <li
+                  key={benefit.id}
+                  className="flex items-center justify-between gap-2 py-2 first:pt-0.5 last:pb-0"
+                >
+                  <div className="flex min-w-0 items-start gap-2">
+                    <Check className="mt-0.5 size-3.5 shrink-0 text-[#0C831F] stroke-[2.5]" />
+                    <div className="min-w-0">
+                      <p className="truncate text-[12.5px] font-semibold text-slate-900">
+                        {benefit.title}
+                      </p>
+                      {benefit.description ? (
+                        <p className="truncate text-[11px] text-slate-500">{benefit.description}</p>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-                <span className="shrink-0 text-[10.5px] font-bold text-[#0C831F]">Included</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        <div className="pt-1 space-y-1.5">
-          <button
-            type="button"
-            disabled={busy || isCurrent}
-            onClick={() => onSubscribe(selectedPlan.id)}
-            className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-all active:scale-[0.985] disabled:opacity-60 cursor-pointer ${
-              isCurrent
-                ? "border border-slate-200 bg-slate-100 text-slate-500 cursor-default"
-                : "bg-[#0C831F] hover:bg-[#0A6E1A] text-white"
-            }`}
-          >
-            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-            {isCurrent ? (
-              "Current Active Plan"
-            ) : pricing.price > 0 ? (
-              <span>
-                Join {selectedPlan.name} · {formatMembershipPrice(pricing.price)}
-                {pricing.unitSuffix}
-              </span>
-            ) : (
-              "Switch to Free"
-            )}
-          </button>
-          {!isCurrent && pricing.price > 0 ? (
-            <p className="flex items-center justify-center gap-1 text-[10.5px] font-medium text-slate-400">
-              <ShieldCheck className="size-3 text-[#0C831F]" />
-              <span>Razorpay UPI, Cards &amp; NetBanking · ₹{pricing.perMonth}/mo eq.</span>
-            </p>
+                  <span className="shrink-0 text-[10.5px] font-bold text-[#0C831F]">Included</span>
+                </li>
+              ))}
+            </ul>
           ) : null}
-        </div>
-      </section>
+
+          <div className="pt-1 space-y-1.5">
+            <button
+              type="button"
+              disabled={busy || isCurrent}
+              onClick={() => onSubscribe(selectedPlan.id)}
+              className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-all active:scale-[0.985] disabled:opacity-60 cursor-pointer ${
+                isCurrent
+                  ? "border border-[#DDE5ED] bg-slate-100 text-slate-500 cursor-default"
+                  : "bg-[#0C831F] hover:bg-[#0A6E1A] text-white"
+              }`}
+            >
+              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+              {isCurrent ? (
+                "Current Active Plan"
+              ) : pricing.price > 0 ? (
+                <span>
+                  Activate {selectedPlan.name} · {formatMembershipPrice(pricing.price)}
+                  {pricing.unitSuffix}
+                </span>
+              ) : (
+                "Switch to Free"
+              )}
+            </button>
+            {!isCurrent && pricing.price > 0 ? (
+              <p className="flex items-center justify-center gap-1 text-[10.5px] font-medium text-slate-400">
+                <ShieldCheck className="size-3 text-[#0C831F]" />
+                <span>Razorpay UPI, Cards &amp; NetBanking · ₹{pricing.perMonth}/mo eq.</span>
+              </p>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -643,6 +796,8 @@ function MembershipScreen() {
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [memberTab, setMemberTab] = useState<MemberTabId>("overview");
+  const [exploreTab, setExploreTab] = useState<ExploreTabId>("plans");
+  const plansSectionRef = useRef<HTMLDivElement | null>(null);
   const [cycle, setCycle] = useState<BillingCycle>("quarterly");
   const [selectedPlanId, setSelectedPlanId] = useState<MembershipPlanId>("gold");
   const [pendingPlan, setPendingPlan] = useState<MembershipPlanId | null>(null);
@@ -858,48 +1013,128 @@ function MembershipScreen() {
                 />
               ) : (
                 <>
-                  {selectedJoinPlan ? <PlanHeroBanner plan={selectedJoinPlan} /> : null}
+                  {/* 1. Hero Banner */}
+                  {selectedJoinPlan ? (
+                    <PlanHeroBanner
+                      plan={selectedJoinPlan}
+                      cycle={cycle}
+                      onJumpToPlans={() => {
+                        setExploreTab("plans");
+                        plansSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }}
+                    />
+                  ) : null}
 
-                  <PlanSelectorSection
-                    plans={activePlans}
-                    cycle={cycle}
-                    onChangeCycle={setCycle}
-                    selectedPlanId={selectedPlanId}
-                    onSelectPlan={setSelectedPlanId}
-                    pendingPlan={pendingPlan}
-                    onSubscribe={(id) => void handleSubscribe(id, cycle)}
-                  />
-
-                  {selectedJoinPlan ? <SavingsCalculatorCard plan={selectedJoinPlan} /> : null}
-
-                  <CompareTiersCard plans={activePlans} selectedPlanId={selectedPlanId} />
-
-                  <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
-                    <h3 className="mb-1 text-[13px] font-bold text-slate-950">FAQs</h3>
-                    <div className="divide-y divide-slate-100">
-                      {SHORT_FAQS.map((faq, idx) => (
-                        <div key={faq.q} className="py-2 first:pt-1 last:pb-0.5">
-                          <button
-                            type="button"
-                            onClick={() => setOpenFaqIndex(openFaqIndex === idx ? null : idx)}
-                            className="flex w-full items-center justify-between gap-3 text-left text-xs font-semibold text-slate-900 cursor-pointer"
-                          >
-                            <span>{faq.q}</span>
-                            <ChevronDown
-                              className={`size-4 shrink-0 text-slate-400 transition-transform duration-200 ${
-                                openFaqIndex === idx ? "rotate-180 text-[#0C831F]" : ""
-                              }`}
-                            />
-                          </button>
-                          {openFaqIndex === idx ? (
-                            <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-600">
-                              {faq.a}
-                            </p>
+                  {/* 2. Horizontal Slider Tab directly beneath Hero Banner */}
+                  <div
+                    role="tablist"
+                    aria-label="Quick+ Sections"
+                    className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-[#DDE5ED] bg-white p-1.5 shadow-2xs"
+                  >
+                    {(
+                      [
+                        { id: "plans", label: "All Plans" },
+                        { id: "perks", label: "Quotas & Perks" },
+                        { id: "calculator", label: "Savings Calc" },
+                        { id: "compare", label: "Compare Tiers" },
+                        { id: "faqs", label: "FAQs" },
+                      ] as { id: ExploreTabId; label: string }[]
+                    ).map((tab) => {
+                      const active = exploreTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          role="tab"
+                          aria-selected={active}
+                          type="button"
+                          onClick={() => setExploreTab(tab.id)}
+                          className={`shrink-0 flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12px] font-bold transition-all cursor-pointer ${
+                            active
+                              ? "bg-[#0C831F] text-white shadow-2xs"
+                              : "bg-[#F9FAFC] text-slate-600 hover:bg-slate-100 hover:text-[#0C0C0C]"
+                          }`}
+                        >
+                          {tab.id === "calculator" ? (
+                            <SlidersHorizontal className="size-3.5" />
                           ) : null}
+                          <span>{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* 3. Tabbed Content (Plans Slider Deck, Specs, Calculator, Compare, FAQs) */}
+                  <div ref={plansSectionRef} className="space-y-3.5">
+                    {exploreTab === "plans" ? (
+                      <>
+                        <PlanSelectorSection
+                          plans={activePlans}
+                          cycle={cycle}
+                          onChangeCycle={setCycle}
+                          selectedPlanId={selectedPlanId}
+                          onSelectPlan={setSelectedPlanId}
+                          pendingPlan={pendingPlan}
+                          onSubscribe={(id) => void handleSubscribe(id, cycle)}
+                          showSpecsAndCta
+                        />
+
+                        {selectedJoinPlan ? <SavingsCalculatorCard plan={selectedJoinPlan} /> : null}
+
+                        <CompareTiersCard plans={activePlans} selectedPlanId={selectedPlanId} />
+                      </>
+                    ) : null}
+
+                    {exploreTab === "perks" && selectedJoinPlan ? (
+                      <PlanSelectorSection
+                        plans={activePlans}
+                        cycle={cycle}
+                        onChangeCycle={setCycle}
+                        selectedPlanId={selectedPlanId}
+                        onSelectPlan={setSelectedPlanId}
+                        pendingPlan={pendingPlan}
+                        onSubscribe={(id) => void handleSubscribe(id, cycle)}
+                        showDeck={false}
+                        showSpecsAndCta
+                      />
+                    ) : null}
+
+                    {exploreTab === "calculator" && selectedJoinPlan ? (
+                      <SavingsCalculatorCard plan={selectedJoinPlan} />
+                    ) : null}
+
+                    {exploreTab === "compare" ? (
+                      <CompareTiersCard plans={activePlans} selectedPlanId={selectedPlanId} />
+                    ) : null}
+
+                    {(exploreTab === "plans" || exploreTab === "faqs") ? (
+                      <section className="rounded-2xl border border-[#DDE5ED] bg-white p-3.5 shadow-2xs">
+                        <h3 className="mb-1 text-[13px] font-bold text-[#0C0C0C]">FAQs</h3>
+                        <div className="divide-y divide-slate-100">
+                          {SHORT_FAQS.map((faq, idx) => (
+                            <div key={faq.q} className="py-2 first:pt-1 last:pb-0.5">
+                              <button
+                                type="button"
+                                onClick={() => setOpenFaqIndex(openFaqIndex === idx ? null : idx)}
+                                className="flex w-full items-center justify-between gap-3 text-left text-xs font-semibold text-slate-900 cursor-pointer"
+                              >
+                                <span>{faq.q}</span>
+                                <ChevronDown
+                                  className={`size-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                                    openFaqIndex === idx ? "rotate-180 text-[#0C831F]" : ""
+                                  }`}
+                                />
+                              </button>
+                              {openFaqIndex === idx ? (
+                                <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-600">
+                                  {faq.a}
+                                </p>
+                              ) : null}
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  </section>
+                      </section>
+                    ) : null}
+                  </div>
                 </>
               )
             ) : (
@@ -999,8 +1234,12 @@ function MembershipScreen() {
                   </div>
                 </section>
 
-                {/* 2. 4-Tab Member Workspace (Zero Quick-Action Boxes Row) */}
-                <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+                {/* 2. Horizontal Slider Tab directly beneath Active Pass Hero */}
+                <div
+                  role="tablist"
+                  aria-label="Member Workspace Tabs"
+                  className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-[#DDE5ED] bg-white p-1.5 shadow-2xs"
+                >
                   {(
                     [
                       { id: "overview", label: "Overview" },
@@ -1008,23 +1247,28 @@ function MembershipScreen() {
                         id: "savings",
                         label: `Savings (${membership.membershipOrders.length})`,
                       },
-                      { id: "switch", label: "Switch" },
+                      { id: "switch", label: "Switch Plan" },
                       { id: "billing", label: "Pass & Bill" },
                     ] as { id: MemberTabId; label: string }[]
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setMemberTab(item.id)}
-                      className={`h-8 rounded-lg px-1 text-[11px] transition-all cursor-pointer truncate ${
-                        memberTab === item.id
-                          ? "bg-white font-bold text-slate-950 shadow-2xs"
-                          : "font-semibold text-slate-500 hover:text-slate-900"
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+                  ).map((item) => {
+                    const active = memberTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        role="tab"
+                        aria-selected={active}
+                        type="button"
+                        onClick={() => setMemberTab(item.id)}
+                        className={`shrink-0 rounded-xl px-3.5 py-2 text-[12px] font-bold transition-all cursor-pointer ${
+                          active
+                            ? "bg-[#0C831F] text-white shadow-2xs"
+                            : "bg-[#F9FAFC] text-slate-600 hover:bg-slate-100 hover:text-[#0C0C0C]"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* TAB 1: OVERVIEW (Savings ROI + Live Perks) */}

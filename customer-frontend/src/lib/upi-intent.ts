@@ -81,6 +81,53 @@ export const ANDROID_PACKAGES: Record<string, string> = {
   any: "",
 };
 
+const KNOWN_UPI_PRIORITY: Record<string, number> = {
+  "com.google.android.apps.nbu.paisa.user": 0,
+  "com.phonepe.app": 1,
+  "net.one97.paytm": 2,
+  "in.org.npci.upiapp": 3,
+  "in.amazon.mShop.android.shopping": 4,
+  "com.dreamplug.androidapp": 5,
+  "in.supermoney.android": 6,
+  "com.whatsapp": 7,
+  "com.naviapp": 8,
+  "com.famorganizer": 9,
+};
+
+const KNOWN_UPI_PACKAGE_SET = new Set(Object.values(ANDROID_PACKAGES).filter(Boolean));
+
+function normalizeInstalledUpiApps(list: InstalledUpiApp[]): InstalledUpiApp[] {
+  const seen = new Set<string>();
+  const cleaned: InstalledUpiApp[] = [];
+  for (const app of list) {
+    const pkg = String(app?.packageName || "").trim();
+    const name = String(app?.appName || "").trim();
+    if (!pkg || seen.has(pkg)) continue;
+    const lowerPkg = pkg.toLowerCase();
+    const lowerName = name.toLowerCase();
+    if (
+      lowerPkg === "android" ||
+      lowerPkg.includes("resolver") ||
+      lowerPkg.includes("intentresolver")
+    ) {
+      continue;
+    }
+    const isKnown = KNOWN_UPI_PACKAGE_SET.has(pkg) || pkg in KNOWN_UPI_PRIORITY;
+    if (!isKnown && (lowerName === "pay" || lowerName === "upi" || !name)) {
+      continue;
+    }
+    seen.add(pkg);
+    cleaned.push({ ...app, packageName: pkg, appName: name || pkg });
+  }
+  cleaned.sort((a, b) => {
+    const pa = KNOWN_UPI_PRIORITY[a.packageName] ?? 100;
+    const pb = KNOWN_UPI_PRIORITY[b.packageName] ?? 100;
+    if (pa !== pb) return pa - pb;
+    return a.appName.localeCompare(b.appName);
+  });
+  return cleaned;
+}
+
 /**
  * Queries Android device via native bridge to get the real-time list of installed UPI apps.
  */
@@ -91,17 +138,17 @@ export function detectInstalledUpiApps(): InstalledUpiApp[] {
     if (window.NativeRazorpayCustom && typeof window.NativeRazorpayCustom.getInstalledUpiApps === "function") {
       const raw = window.NativeRazorpayCustom.getInstalledUpiApps();
       const list = JSON.parse(raw || "[]") as InstalledUpiApp[];
-      if (Array.isArray(list) && list.length > 0) return list;
+      if (Array.isArray(list) && list.length > 0) return normalizeInstalledUpiApps(list);
     }
     if (window.AndroidUpiLauncher && typeof window.AndroidUpiLauncher.getInstalledUpiApps === "function") {
       const raw = window.AndroidUpiLauncher.getInstalledUpiApps();
       const list = JSON.parse(raw || "[]") as InstalledUpiApp[];
-      if (Array.isArray(list) && list.length > 0) return list;
+      if (Array.isArray(list) && list.length > 0) return normalizeInstalledUpiApps(list);
     }
     if (window.NativeRazorpay && typeof window.NativeRazorpay.getInstalledUpiApps === "function") {
       const raw = window.NativeRazorpay.getInstalledUpiApps();
       const list = JSON.parse(raw || "[]") as InstalledUpiApp[];
-      if (Array.isArray(list) && list.length > 0) return list;
+      if (Array.isArray(list) && list.length > 0) return normalizeInstalledUpiApps(list);
     }
   } catch (err) {
     console.warn("[detectInstalledUpiApps] Bridge error:", err);

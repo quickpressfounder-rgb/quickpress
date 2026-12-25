@@ -704,7 +704,13 @@ class PartnerRepository:
         await database.update(
             "partners",
             {"_id": partner_id},
-            {"isOnline": is_online_b, "isStoreOpen": is_online_b, "isOpen": is_online_b, "updated_at": now_iso},
+            {
+                "isOnline": is_online_b,
+                "isStoreOpen": is_online_b,
+                "isOpen": is_online_b,
+                "acceptingNewOrders": is_online_b,
+                "updated_at": now_iso,
+            },
             upsert=True,
         )
 
