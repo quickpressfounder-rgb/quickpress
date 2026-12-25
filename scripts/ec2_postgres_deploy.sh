@@ -178,6 +178,8 @@ ensure_env_default "SUPABASE_SERVICE_ROLE_KEY" "${SUPABASE_SERVICE_ROLE_KEY:-}" 
 ensure_env_default "JWT_SECRET" "${JWT_SECRET:-}" .env
 ensure_env_default "ADMIN_EMAILS" "official.quickpress@gmail.com,admin@quickpress.online,admin@quickpress.in" .env
 ensure_env_default "PORT" "8000" .env
+upsert_env "CF_ACCESS_TEAM_DOMAIN" "${CF_ACCESS_TEAM_DOMAIN:-}" .env
+upsert_env "CF_ACCESS_AUD" "${CF_ACCESS_AUD:-}" .env
 upsert_env "APP_ENV" "production" .env
 upsert_env "POSTGRES_USER" "quickpress_app" .env
 upsert_env "POSTGRES_PASSWORD" "$EC2_PG_PASS" .env

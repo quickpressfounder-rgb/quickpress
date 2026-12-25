@@ -133,12 +133,14 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           ALLOW_TEST_OTP_BYPASS: ${{ secrets.ALLOW_TEST_OTP_BYPASS }}
+          CF_ACCESS_TEAM_DOMAIN: ${{ secrets.CF_ACCESS_TEAM_DOMAIN }}
+          CF_ACCESS_AUD: ${{ secrets.CF_ACCESS_AUD }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_KEY }}
           port: 22
-          envs: EC2_POSTGRES_PASSWORD,SUPABASE_FALLBACK_DATABASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,JWT_SECRET,ALLOW_TEST_OTP_BYPASS
+          envs: EC2_POSTGRES_PASSWORD,SUPABASE_FALLBACK_DATABASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,JWT_SECRET,ALLOW_TEST_OTP_BYPASS,CF_ACCESS_TEAM_DOMAIN,CF_ACCESS_AUD
           script: |
             set -e
             echo "🚀 [1/5] Pulling latest changes from GitHub..."
