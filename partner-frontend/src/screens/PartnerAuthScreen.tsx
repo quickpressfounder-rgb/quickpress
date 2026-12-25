@@ -4,16 +4,18 @@ import {
   ArrowLeft,
   Headphones,
   Loader2,
+  Mail,
   MessageSquare,
   Phone,
   ShieldCheck,
   X,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Toaster } from "@/shared/ui/sonner";
 import { usePartnerContext } from "../context/PartnerContext";
+import { useOtpCountdown } from "../hooks/use-otp-countdown";
 import { partnerRoutes } from "../navigation/partner-routes";
 import { useLanguage } from "../lib/i18n";
 import { validateMobile } from "../lib/partner-validation";
@@ -27,16 +29,20 @@ import {
   hasCompletedPermissionsOnboarding,
 } from "../lib/merchant-device-opt";
 import {
-  checkPartnerRegistered,
+  checkPartnerVerificationStatus,
   consumePendingGoogleLogin,
   loginWithGoogle,
   rememberPartnerLogin,
+  requestEmailLoginOtp,
   requestOtp,
+  verifyEmailLoginOtp,
   warmUpGoogleAuth,
 } from "@/api/partner/partner-auth-api";
+import type { PartnerSession } from "@/shared/types/partner";
 import { PartnerIntroCarousel } from "../components/auth/PartnerIntroCarousel";
 
 const REMEMBER_KEY = "qp.partner.rememberedPhone";
+const REMEMBER_EMAIL_KEY = "qp.partner.rememberedEmail";
 
 function GoogleGlyph() {
   return (
@@ -66,14 +72,59 @@ export function PartnerAuthScreen() {
   const { t } = useLanguage();
   const { setPhone, signIn, session, hydrating } = usePartnerContext();
 
-  // Auth steps: "intro" (welcome carousel) | "phone" (mobile login)
+  // Auth steps: "intro" (welcome carousel) | "phone" (login view with phone / email modes)
   const [step, setStep] = useState<"intro" | "phone">("intro");
+  const [loginMethod, setLoginMethod] = useState<"phone" | "email">("phone");
   const [phoneVal, setPhoneVal] = useState("");
+  const [emailVal, setEmailVal] = useState("");
+  const [emailOtpVal, setEmailOtpVal] = useState("");
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
+  const { remaining: emailResendRemaining, canResend: canResendEmailOtp, restart: restartEmailTimer } = useOtpCountdown(30);
+  const lastEmailOtpAttemptRef = useRef("");
+
+  const routeSignedInPartner = useCallback(
+    async (sess: PartnerSession) => {
+      let resolved = sess;
+      if (!isPartnerOnboarded(resolved) && !isPartnerApproved(resolved) && resolved.email) {
+        try {
+          const statusRes = await checkPartnerVerificationStatus();
+          if (statusRes && (statusRes.isOnboarded || statusRes.isVerified)) {
+            resolved = {
+              ...resolved,
+              partnerId: statusRes.partnerId || resolved.partnerId,
+              businessName: statusRes.businessName || resolved.businessName,
+              phone: statusRes.phone || resolved.phone,
+              email: statusRes.email || resolved.email,
+              isOnboarded: Boolean(statusRes.isOnboarded),
+              isVerified: Boolean(statusRes.isVerified),
+              status: statusRes.isVerified ? "active" : statusRes.status,
+            };
+          }
+        } catch {
+          /* ignore background status fallback */
+        }
+      }
+      signIn(resolved);
+
+      if (isPartnerSuspended(resolved)) {
+        navigate({ to: partnerRoutes.suspended, replace: true });
+      } else if (!isPartnerOnboarded(resolved)) {
+        navigate({ to: partnerRoutes.registration, replace: true });
+      } else if (!isPartnerApproved(resolved)) {
+        navigate({ to: partnerRoutes.registrationSubmitted, replace: true });
+      } else if (hasCompletedPermissionsOnboarding() || areAllMerchantPermissionsGranted()) {
+        navigate({ to: partnerRoutes.orders, replace: true });
+      } else {
+        navigate({ to: partnerRoutes.permissions, replace: true });
+      }
+    },
+    [navigate, signIn],
+  );
 
   // Auto-detect mode from URL params if direct login requested
   useEffect(() => {
@@ -81,6 +132,10 @@ export function PartnerAuthScreen() {
       const params = new URLSearchParams(window.location.search);
       if (params.get("step") === "login" || params.get("mode") === "login") {
         setStep("phone");
+      }
+      if (params.get("method") === "email") {
+        setStep("phone");
+        setLoginMethod("email");
       }
     }
   }, []);
@@ -107,16 +162,7 @@ export function PartnerAuthScreen() {
       .then((sess) => {
         if (!active || !sess) return;
         rememberPartnerLogin(true);
-        signIn(sess);
-        if (!sess.isOnboarded) {
-          navigate({ to: partnerRoutes.registration, replace: true });
-        } else if (!sess.isVerified) {
-          navigate({ to: partnerRoutes.registrationSubmitted, replace: true });
-        } else if (hasCompletedPermissionsOnboarding() || areAllMerchantPermissionsGranted()) {
-          navigate({ to: partnerRoutes.orders, replace: true });
-        } else {
-          navigate({ to: partnerRoutes.permissions, replace: true });
-        }
+        return routeSignedInPartner(sess);
       })
       .catch((cause) => {
         if (active && cause instanceof Error) {
@@ -126,13 +172,17 @@ export function PartnerAuthScreen() {
     return () => {
       active = false;
     };
-  }, [navigate, signIn]);
+  }, [routeSignedInPartner]);
 
-  // Restore remembered phone number
+  // Restore remembered phone number and email
   useEffect(() => {
-    const saved = window.localStorage.getItem(REMEMBER_KEY);
-    if (saved) {
-      setPhoneVal(saved);
+    const savedPhone = window.localStorage.getItem(REMEMBER_KEY);
+    if (savedPhone) {
+      setPhoneVal(savedPhone);
+    }
+    const savedEmail = window.localStorage.getItem(REMEMBER_EMAIL_KEY);
+    if (savedEmail) {
+      setEmailVal(savedEmail);
     }
   }, []);
 
@@ -183,17 +233,7 @@ export function PartnerAuthScreen() {
     try {
       rememberPartnerLogin(true);
       const sess = await loginWithGoogle();
-      signIn(sess);
-
-      if (!sess.isOnboarded) {
-        navigate({ to: partnerRoutes.registration, replace: true });
-      } else if (!sess.isVerified) {
-        navigate({ to: partnerRoutes.registrationSubmitted, replace: true });
-      } else if (hasCompletedPermissionsOnboarding() || areAllMerchantPermissionsGranted()) {
-        navigate({ to: partnerRoutes.orders, replace: true });
-      } else {
-        navigate({ to: partnerRoutes.permissions, replace: true });
-      }
+      await routeSignedInPartner(sess);
     } catch (cause) {
       const msg = cause instanceof Error ? cause.message : "Google Sign In was cancelled or failed";
       if (!msg.includes("cancelled") && !msg.includes("Redirecting")) {
@@ -202,6 +242,92 @@ export function PartnerAuthScreen() {
     } finally {
       setGoogleBusy(false);
     }
+  };
+
+  const handleSendEmailOtp = async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (busy) return;
+    const cleanEmail = emailVal.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      const msg = "Please enter a valid registered email address.";
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    setError(null);
+    setBusy(true);
+    try {
+      window.localStorage.setItem(REMEMBER_EMAIL_KEY, cleanEmail);
+      rememberPartnerLogin(true);
+      await requestEmailLoginOtp(cleanEmail);
+      setEmailOtpSent(true);
+      setEmailOtpVal("");
+      lastEmailOtpAttemptRef.current = "";
+      restartEmailTimer();
+      toast.success(`6-digit OTP sent to ${cleanEmail}`);
+    } catch (cause) {
+      const msg =
+        cause instanceof Error ? cause.message : "Unable to send email OTP. Please try again.";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = useCallback(
+    async (event?: FormEvent) => {
+      event?.preventDefault();
+      if (busy) return;
+      const cleanEmail = emailVal.trim().toLowerCase();
+      const code = emailOtpVal.replace(/\D/g, "").slice(0, 6);
+      if (code.length !== 6) {
+        const msg = "Please enter the complete 6-digit OTP sent to your email.";
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
+
+      lastEmailOtpAttemptRef.current = code;
+      setError(null);
+      setBusy(true);
+      try {
+        rememberPartnerLogin(true);
+        const sess = await verifyEmailLoginOtp(cleanEmail, code);
+        toast.success("Signed in successfully!");
+        await routeSignedInPartner(sess);
+      } catch (cause) {
+        const msg =
+          cause instanceof Error ? cause.message : "Invalid OTP code. Please try again.";
+        setError(msg);
+        toast.error(msg);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, emailOtpVal, emailVal, routeSignedInPartner],
+  );
+
+  useEffect(() => {
+    if (
+      loginMethod === "email" &&
+      emailOtpSent &&
+      emailOtpVal.length === 6 &&
+      emailOtpVal !== lastEmailOtpAttemptRef.current &&
+      !busy
+    ) {
+      void handleVerifyEmailOtp();
+    }
+  }, [loginMethod, emailOtpSent, emailOtpVal, busy, handleVerifyEmailOtp]);
+
+  const switchLoginMethod = (next: "phone" | "email") => {
+    setLoginMethod(next);
+    setError(null);
+    setSent(false);
+    setEmailOtpSent(false);
+    setEmailOtpVal("");
+    lastEmailOtpAttemptRef.current = "";
   };
 
   const clearPhone = () => {
@@ -254,84 +380,253 @@ export function PartnerAuthScreen() {
 
             {/* Instruction Prompt */}
             <p className="text-center text-sm font-medium text-zinc-600 mb-6 px-4 leading-relaxed">
-              {t("Enter your mobile number to log in or register your store. We will send an OTP to continue.", "Enter your mobile number to log in or register your store. We will send an OTP to continue.")}
+              {loginMethod === "email"
+                ? emailOtpSent
+                  ? t(
+                      `Enter the 6-digit login code sent to ${emailVal.trim().toLowerCase()}`,
+                      `Enter the 6-digit login code sent to ${emailVal.trim().toLowerCase()}`,
+                    )
+                  : t(
+                      "Enter your registered partner email or Gmail to receive a login OTP.",
+                      "Enter your registered partner email or Gmail to receive a login OTP.",
+                    )
+                : t(
+                    "Enter your mobile number to log in or register your store. We will send an OTP to continue.",
+                    "Enter your mobile number to log in or register your store. We will send an OTP to continue.",
+                  )}
             </p>
 
-            {/* Phone Form */}
-            <form onSubmit={handlePhoneSubmit} className="space-y-4">
-              <div
-                className={`flex h-13 items-center rounded-xl border bg-white px-3.5 transition-all shadow-xs ${
-                  error
-                    ? "border-red-500 ring-2 ring-red-100"
-                    : "border-zinc-300 focus-within:border-[#2563eb] focus-within:ring-2 focus-within:ring-blue-100"
-                }`}
-              >
-                {/* Country Code Pill */}
-                <div className="flex items-center gap-1.5 pr-3 border-r border-zinc-200 text-zinc-900 font-bold text-sm select-none">
-                  <span className="text-base">🇮🇳</span>
-                  <span>+91</span>
+            {/* Phone or Registered Email Login Form */}
+            {loginMethod === "phone" ? (
+              <form onSubmit={handlePhoneSubmit} className="space-y-4">
+                <div
+                  className={`flex h-13 items-center rounded-xl border bg-white px-3.5 transition-all shadow-xs ${
+                    error
+                      ? "border-red-500 ring-2 ring-red-100"
+                      : "border-zinc-300 focus-within:border-[#2563eb] focus-within:ring-2 focus-within:ring-blue-100"
+                  }`}
+                >
+                  {/* Country Code Pill */}
+                  <div className="flex items-center gap-1.5 pr-3 border-r border-zinc-200 text-zinc-900 font-bold text-sm select-none">
+                    <span className="text-base">🇮🇳</span>
+                    <span>+91</span>
+                  </div>
+
+                  {/* Phone Input */}
+                  <input
+                    id="partner-phone-input"
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    maxLength={10}
+                    value={phoneVal}
+                    onChange={(e) => {
+                      setPhoneVal(e.target.value.replace(/\D/g, "").slice(0, 10));
+                      if (error) {
+                        setError(null);
+                      }
+                    }}
+                    placeholder={t("Enter phone number", "Enter phone number")}
+                    className="w-full pl-3 text-base font-semibold text-zinc-950 placeholder:text-zinc-400 placeholder:font-normal outline-none bg-transparent"
+                    autoFocus
+                  />
+
+                  {phoneVal.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearPhone}
+                      className="w-5 h-5 rounded-full bg-zinc-200 text-zinc-600 hover:bg-zinc-300 flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
 
-                {/* Phone Input */}
-                <input
-                  id="partner-phone-input"
-                  type="tel"
-                  inputMode="numeric"
-                  autoComplete="tel-national"
-                  maxLength={10}
-                  value={phoneVal}
-                  onChange={(e) => {
-                    setPhoneVal(e.target.value.replace(/\D/g, "").slice(0, 10));
-                    if (error) {
-                      setError(null);
-                    }
-                  }}
-                  placeholder={t("Enter phone number", "Enter phone number")}
-                  className="w-full pl-3 text-base font-semibold text-zinc-950 placeholder:text-zinc-400 placeholder:font-normal outline-none bg-transparent"
-                  autoFocus
-                />
+                {/* Error Callout */}
+                {error && (
+                  <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-950 space-y-1 animate-in fade-in duration-200">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <p className="text-xs font-semibold leading-relaxed text-red-700">{error}</p>
+                    </div>
+                  </div>
+                )}
 
-                {phoneVal.length > 0 && (
+                {/* Send OTP Button (Grey when disabled, Vibrant Blue when 10 digits) */}
+                <button
+                  type="submit"
+                  disabled={phoneVal.length !== 10 || busy}
+                  className={`w-full h-12 rounded-xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 ${
+                    phoneVal.length === 10 && !busy
+                      ? "bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm active:scale-[0.98] cursor-pointer"
+                      : "bg-zinc-200 text-zinc-400 cursor-not-allowed"
+                  }`}
+                >
+                  {busy ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{t("Sending OTP...", "Sending OTP...")}</span>
+                    </>
+                  ) : (
+                    <span>{t("Continue with OTP", "Continue with OTP")}</span>
+                  )}
+                </button>
+              </form>
+            ) : !emailOtpSent ? (
+              <form onSubmit={handleSendEmailOtp} className="space-y-4">
+                <div
+                  className={`flex h-13 items-center rounded-xl border bg-white px-3.5 transition-all shadow-xs ${
+                    error
+                      ? "border-red-500 ring-2 ring-red-100"
+                      : "border-zinc-300 focus-within:border-[#2563eb] focus-within:ring-2 focus-within:ring-blue-100"
+                  }`}
+                >
+                  <Mail className="w-4.5 h-4.5 text-zinc-400 shrink-0" />
+                  <input
+                    id="partner-email-input"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={emailVal}
+                    onChange={(e) => {
+                      setEmailVal(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder={t("Enter registered email address", "Enter registered email address")}
+                    className="w-full pl-3 text-base font-semibold text-zinc-950 placeholder:text-zinc-400 placeholder:font-normal outline-none bg-transparent"
+                    autoFocus
+                  />
+                  {emailVal.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmailVal("");
+                        setError(null);
+                      }}
+                      className="w-5 h-5 rounded-full bg-zinc-200 text-zinc-600 hover:bg-zinc-300 flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                {error && (
+                  <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-950 space-y-1 animate-in fade-in duration-200">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <p className="text-xs font-semibold leading-relaxed text-red-700">{error}</p>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={!emailVal.trim() || busy}
+                  className={`w-full h-12 rounded-xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 ${
+                    emailVal.trim() && !busy
+                      ? "bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm active:scale-[0.98] cursor-pointer"
+                      : "bg-zinc-200 text-zinc-400 cursor-not-allowed"
+                  }`}
+                >
+                  {busy ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{t("Sending OTP...", "Sending OTP...")}</span>
+                    </>
+                  ) : (
+                    <span>{t("Send Email OTP", "Send Email OTP")}</span>
+                  )}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyEmailOtp} className="space-y-4">
+                <div className="flex items-center justify-between text-xs px-1">
+                  <span className="font-semibold text-zinc-600 truncate max-w-[220px]">
+                    {emailVal.trim().toLowerCase()}
+                  </span>
                   <button
                     type="button"
-                    onClick={clearPhone}
-                    className="w-5 h-5 rounded-full bg-zinc-200 text-zinc-600 hover:bg-zinc-300 flex items-center justify-center shrink-0 cursor-pointer"
+                    onClick={() => {
+                      setEmailOtpSent(false);
+                      setEmailOtpVal("");
+                      setError(null);
+                    }}
+                    className="font-bold text-[#2563eb] hover:underline cursor-pointer shrink-0"
                   >
-                    <X className="w-3 h-3" />
+                    {t("Change email", "Change email")}
                   </button>
-                )}
-              </div>
-
-              {/* Error Callout */}
-              {error && (
-                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-950 space-y-1 animate-in fade-in duration-200">
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                    <p className="text-xs font-semibold leading-relaxed text-red-700">{error}</p>
-                  </div>
                 </div>
-              )}
 
-              {/* Send OTP Button (Grey when disabled, Vibrant Blue when 10 digits) */}
-              <button
-                type="submit"
-                disabled={phoneVal.length !== 10 || busy}
-                className={`w-full h-12 rounded-xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 ${
-                  phoneVal.length === 10 && !busy
-                    ? "bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm active:scale-[0.98] cursor-pointer"
-                    : "bg-zinc-200 text-zinc-400 cursor-not-allowed"
-                }`}
-              >
-                {busy ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>{t("Sending OTP...", "Sending OTP...")}</span>
-                  </>
-                ) : (
-                  <span>{t("Continue with OTP", "Continue with OTP")}</span>
+                <div
+                  className={`flex h-13 items-center rounded-xl border bg-white px-3.5 transition-all shadow-xs ${
+                    error
+                      ? "border-red-500 ring-2 ring-red-100"
+                      : "border-zinc-300 focus-within:border-[#2563eb] focus-within:ring-2 focus-within:ring-blue-100"
+                  }`}
+                >
+                  <input
+                    id="partner-email-otp-input"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={emailOtpVal}
+                    onChange={(e) => {
+                      setEmailOtpVal(e.target.value.replace(/\D/g, "").slice(0, 6));
+                      if (error) setError(null);
+                    }}
+                    placeholder="Enter 6-digit OTP"
+                    className="w-full text-center text-lg font-bold tracking-[0.35em] text-zinc-950 placeholder:text-zinc-400 placeholder:tracking-normal placeholder:font-normal outline-none bg-transparent"
+                    autoFocus
+                  />
+                </div>
+
+                {error && (
+                  <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-950 space-y-1 animate-in fade-in duration-200">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <p className="text-xs font-semibold leading-relaxed text-red-700">{error}</p>
+                    </div>
+                  </div>
                 )}
-              </button>
-            </form>
+
+                <button
+                  type="submit"
+                  disabled={emailOtpVal.length !== 6 || busy}
+                  className={`w-full h-12 rounded-xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 ${
+                    emailOtpVal.length === 6 && !busy
+                      ? "bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm active:scale-[0.98] cursor-pointer"
+                      : "bg-zinc-200 text-zinc-400 cursor-not-allowed"
+                  }`}
+                >
+                  {busy ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{t("Verifying...", "Verifying...")}</span>
+                    </>
+                  ) : (
+                    <span>{t("Verify & Sign In", "Verify & Sign In")}</span>
+                  )}
+                </button>
+
+                <div className="text-center">
+                  <button
+                    type="button"
+                    disabled={!canResendEmailOtp || busy}
+                    onClick={() => void handleSendEmailOtp()}
+                    className={`text-xs font-semibold ${
+                      canResendEmailOtp && !busy
+                        ? "text-[#2563eb] hover:underline cursor-pointer"
+                        : "text-zinc-400 cursor-not-allowed"
+                    }`}
+                  >
+                    {canResendEmailOtp
+                      ? t("Resend Email OTP", "Resend Email OTP")
+                      : `Resend OTP in ${emailResendRemaining}s`}
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* OR Divider */}
             <div className="relative my-6">
@@ -359,6 +654,24 @@ export function PartnerAuthScreen() {
                   <GoogleGlyph />
                 )}
                 <span>{t("Login with Google", "Login with Google")}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchLoginMethod(loginMethod === "phone" ? "email" : "phone")}
+                className="w-full h-12 rounded-xl border border-zinc-200 hover:bg-zinc-50 active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 text-zinc-700 font-semibold text-sm cursor-pointer"
+              >
+                {loginMethod === "phone" ? (
+                  <>
+                    <Mail className="size-4 text-zinc-600" />
+                    <span>{t("Login with Registered Email", "Login with Registered Email")}</span>
+                  </>
+                ) : (
+                  <>
+                    <Phone className="size-4 text-zinc-600" />
+                    <span>{t("Login with Mobile Number", "Login with Mobile Number")}</span>
+                  </>
+                )}
               </button>
             </div>
 

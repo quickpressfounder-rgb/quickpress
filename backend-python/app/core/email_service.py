@@ -1540,30 +1540,56 @@ async def send_partner_email_otp(
     to_email: str,
     otp_code: str,
     owner_name: Optional[str] = None,
-    purpose: str = "verification",  # "verification" or "agreement"
+    purpose: str = "verification",  # "verification", "agreement", or "login"
 ) -> Dict[str, Any]:
-    """Send high-priority OTP code for partner email verification or legal agreement execution."""
-    is_agreement = (purpose == "agreement")
+    """Send high-priority OTP code for partner login, email verification, or legal agreement execution."""
+    is_agreement = purpose == "agreement"
+    is_login = purpose == "login"
     subject = (
         "QuickPress SLA Agreement Execution OTP"
         if is_agreement
-        else "QuickPress Partner Email Verification OTP"
+        else (
+            "QuickPress Partner Login OTP"
+            if is_login
+            else "QuickPress Partner Email Verification OTP"
+        )
     )
-    badge = "Legal E-Signature Security" if is_agreement else "Partner Identity Verification"
-    headline = "Your 6-Digit Execution Code 🔐" if is_agreement else "Verify Your Partner Email ✉️"
+    badge = (
+        "Legal E-Signature Security"
+        if is_agreement
+        else ("Partner Store Login" if is_login else "Partner Identity Verification")
+    )
+    headline = (
+        "Your 6-Digit Execution Code 🔐"
+        if is_agreement
+        else ("Sign In to QuickPress Partner" if is_login else "Verify Your Partner Email ✉️")
+    )
     subheadline = (
         "Required to legally bind and execute your QuickPress Franchise Agreement"
         if is_agreement
-        else "Confirm your official QuickPress partner communications address"
+        else (
+            "Use this one-time code to sign in to your registered partner store"
+            if is_login
+            else "Confirm your official QuickPress partner communications address"
+        )
     )
     greeting_name = owner_name or "Store Partner"
+    intro_copy = (
+        "You are executing the QuickPress Master Merchant Franchise & SLA Agreement. Please use the one-time code below to authenticate and seal your bilateral contract:"
+        if is_agreement
+        else (
+            "Use the one-time security code below to sign in to your registered QuickPress Partner dashboard:"
+            if is_login
+            else "Thank you for registering your store on QuickPress. Please enter the one-time verification code below to verify your business email address:"
+        )
+    )
 
     content = f"""
       <p style="font-size: 15px; color: #1e293b; margin-top: 0;">
         Dear <strong>{greeting_name}</strong>,
       </p>
       <p style="font-size: 14px; color: #475569; line-height: 1.6;">
-        {'You are executing the QuickPress Master Merchant Franchise & SLA Agreement. Please use the one-time code below to authenticate and seal your bilateral contract:' if is_agreement else 'Thank you for registering your store on QuickPress. Please enter the one-time verification code below to verify your business email address:'}
+        {intro_copy}
       </p>
 
       <div style="background: #f0fdf4; border: 2px dashed #00C853; border-radius: 14px; padding: 22px; text-align: center; margin: 24px 0;">
@@ -1793,30 +1819,56 @@ async def send_rider_email_otp(
     to_email: str,
     otp_code: str,
     rider_name: Optional[str] = None,
-    purpose: str = "verification",  # "verification" or "agreement"
+    purpose: str = "verification",  # "verification", "agreement", or "login"
 ) -> Dict[str, Any]:
-    """Send high-priority OTP code for captain email verification or legal agreement execution."""
-    is_agreement = (purpose == "agreement")
+    """Send high-priority OTP code for captain login, email verification, or legal agreement execution."""
+    is_agreement = purpose == "agreement"
+    is_login = purpose == "login"
     subject = (
         "QuickPress Captain SLA Agreement Execution OTP"
         if is_agreement
-        else "QuickPress Captain Email Verification OTP"
+        else (
+            "QuickPress Captain Login OTP"
+            if is_login
+            else "QuickPress Captain Email Verification OTP"
+        )
     )
-    badge = "Legal E-Signature Security" if is_agreement else "Captain Identity Verification"
-    headline = "Your 6-Digit Execution Code 🔐" if is_agreement else "Verify Your Captain Email ✉️"
+    badge = (
+        "Legal E-Signature Security"
+        if is_agreement
+        else ("Captain Account Login" if is_login else "Captain Identity Verification")
+    )
+    headline = (
+        "Your 6-Digit Execution Code 🔐"
+        if is_agreement
+        else ("Sign In to QuickPress Captain" if is_login else "Verify Your Captain Email ✉️")
+    )
     subheadline = (
         "Required to legally bind and execute your QuickPress Captain Delivery Agreement"
         if is_agreement
-        else "Confirm your official delivery captain communications address"
+        else (
+            "Use this one-time code to sign in to your registered captain account"
+            if is_login
+            else "Confirm your official delivery captain communications address"
+        )
     )
     greeting_name = rider_name or "Delivery Captain"
+    intro_copy = (
+        "You are executing the QuickPress Master Delivery Captain & SLA Agreement. Please use the one-time code below to authenticate and seal your bilateral contract:"
+        if is_agreement
+        else (
+            "Use the one-time security code below to sign in to your QuickPress Delivery Captain account:"
+            if is_login
+            else "Thank you for registering as a Delivery Captain on QuickPress. Please enter the one-time verification code below to verify your email address:"
+        )
+    )
 
     content = f"""
       <p style="font-size: 15px; color: #1e293b; margin-top: 0;">
         Dear <strong>{greeting_name}</strong>,
       </p>
       <p style="font-size: 14px; color: #475569; line-height: 1.6;">
-        {'You are executing the QuickPress Master Delivery Captain & SLA Agreement. Please use the one-time code below to authenticate and seal your bilateral contract:' if is_agreement else 'Thank you for registering as a Delivery Captain on QuickPress. Please enter the one-time verification code below to verify your email address:'}
+        {intro_copy}
       </p>
 
       <div style="background: #f0fdf4; border: 2px dashed #006045; border-radius: 14px; padding: 22px; text-align: center; margin: 24px 0;">

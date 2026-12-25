@@ -129,13 +129,48 @@ class PartnerRepository:
                         store_id = str(ou_profile.get("_id") or ou_profile.get("partnerId"))
                         break
 
-        # 4. Fallback to user linked_partner_id / linked_id
+        # 4. Check partner profile by matching email (supports Gmail / Email login without phone duplication)
+        email = str(getattr(user, "email", "") or "").strip().lower()
+        if not store_id and email and "@" in email:
+            import re as _re
+            e_pat = f"^{_re.escape(email)}$"
+            e_query = {
+                "$or": [
+                    {"email": {"$regex": e_pat, "$options": "i"}},
+                    {"ownerEmail": {"$regex": e_pat, "$options": "i"}},
+                    {"businessEmail": {"$regex": e_pat, "$options": "i"}},
+                ]
+            }
+            profile_by_email = (
+                await database.find_one(PROFILES, e_query)
+                or await database.find_one("admin_partners", e_query)
+            )
+            if profile_by_email:
+                store_id = str(profile_by_email.get("_id") or profile_by_email.get("partnerId"))
+            else:
+                email_users = await database.find_many("users", {
+                    "role": "partner",
+                    "email": {"$regex": e_pat, "$options": "i"},
+                })
+                for eu in email_users:
+                    eu_id = str(eu.get("_id") or eu.get("id"))
+                    eu_acc = await database.find_one("partners", {"user_id": eu_id}) or {}
+                    eu_pid = eu_acc.get("partner_id") or eu_acc.get("partnerId")
+                    if eu_pid:
+                        store_id = eu_pid
+                        break
+                    eu_prof = await database.find_one(PROFILES, {"userId": eu_id})
+                    if eu_prof:
+                        store_id = str(eu_prof.get("_id") or eu_prof.get("partnerId"))
+                        break
+
+        # 5. Fallback to user linked_partner_id / linked_id
         if not store_id:
             candidate = getattr(user, "linked_partner_id", None) or getattr(user, "linked_id", None)
             if candidate and await database.find_one(PROFILES, {"_id": str(candidate)}):
                 store_id = str(candidate)
 
-        # 5. If still none, reject unlinked partner
+        # 6. If still none, reject unlinked partner
         if not store_id:
             raise PartnerAccessError("No partner store profile found for this account. Please complete partner onboarding.")
 

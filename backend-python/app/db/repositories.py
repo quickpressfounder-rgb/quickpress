@@ -33,6 +33,123 @@ def build_phone_candidates(phone: Optional[str]) -> list[str]:
     return seen
 
 
+def build_email_clauses(email: Optional[str]) -> list[Dict[str, Any]]:
+    clean = str(email or "").strip().lower()
+    if not clean or "@" not in clean:
+        return []
+    pattern = f"^{re.escape(clean)}$"
+    return [
+        {"email": {"$regex": pattern, "$options": "i"}},
+        {"ownerEmail": {"$regex": pattern, "$options": "i"}},
+        {"businessEmail": {"$regex": pattern, "$options": "i"}},
+    ]
+
+
+async def find_partner_profile_for_user(
+    user_id: Optional[str] = None,
+    linked_id: Optional[str] = None,
+    phone: Optional[str] = None,
+    email: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Find authoritative partner KYC/store record across partner_profiles, admin_partners, and partners."""
+    queries: list[Dict[str, Any]] = []
+    if linked_id:
+        queries.append({"$or": [{"_id": str(linked_id)}, {"partnerId": str(linked_id)}]})
+    if user_id:
+        queries.append({"$or": [{"userId": str(user_id)}, {"user_id": str(user_id)}]})
+    phone_candidates = build_phone_candidates(phone)
+    if phone_candidates:
+        queries.append({
+            "$or": [
+                {"phone": {"$in": phone_candidates}},
+                {"ownerPhone": {"$in": phone_candidates}},
+                {"mobile": {"$in": phone_candidates}},
+            ]
+        })
+    email_clauses = build_email_clauses(email)
+    if email_clauses:
+        queries.append({"$or": email_clauses})
+
+    for query in queries:
+        profile = await database.collection("partner_profiles").find_one(query)
+        if profile:
+            return profile
+        admin_profile = await database.collection("admin_partners").find_one(query)
+        if admin_profile:
+            return admin_profile
+
+    if user_id:
+        partner_link = await database.collection("partners").find_one({"user_id": str(user_id)})
+        if partner_link:
+            pid = partner_link.get("partner_id") or partner_link.get("partnerId")
+            if pid:
+                pid_query = {"$or": [{"_id": str(pid)}, {"partnerId": str(pid)}]}
+                profile = (
+                    await database.collection("partner_profiles").find_one(pid_query)
+                    or await database.collection("admin_partners").find_one(pid_query)
+                )
+                if profile:
+                    return profile
+    return None
+
+
+def compute_partner_auth_state(profile: Optional[Dict[str, Any]], user: Optional[User] = None) -> Dict[str, Any]:
+    """Compute canonical onboarding, verification, contact, and status flags for a partner."""
+    raw_user_status = getattr(user, "status", None) if user else None
+    user_status_str = str(getattr(raw_user_status, "value", raw_user_status) or "").strip().lower()
+
+    if not profile:
+        return {
+            "partner_id": getattr(user, "linked_id", None) if user else None,
+            "is_verified": False,
+            "is_onboarded": False,
+            "user_status": UserStatus.suspended if user_status_str == "suspended" else UserStatus.pending,
+            "business_name": getattr(user, "display_name", None) if user else None,
+            "city": getattr(user, "city", None) if user else None,
+            "phone": getattr(user, "phone", None) if user else None,
+            "email": getattr(user, "email", None) if user else None,
+        }
+
+    partner_id = str(profile.get("partnerId") or profile.get("_id") or (getattr(user, "linked_id", None) if user else "") or "")
+    profile_status = str(profile.get("status") or "").strip().lower()
+    kyc_status = str(profile.get("kycStatus") or "").strip().lower()
+    is_suspended = profile_status == "suspended" or user_status_str == "suspended"
+    is_verified = (
+        profile.get("isVerified") is True
+        or profile_status in ("active", "approved")
+        or kyc_status in ("verified", "approved")
+    )
+    is_onboarded = bool(
+        is_verified
+        or (profile_status != "not_registered" and profile.get("isOnboarded") is not False)
+    )
+    if is_suspended:
+        user_status = UserStatus.suspended
+    elif is_verified:
+        user_status = UserStatus.active
+    else:
+        user_status = UserStatus.pending
+
+    prof_phone = profile.get("phone") or profile.get("ownerPhone") or profile.get("mobile")
+    prof_email = profile.get("email") or profile.get("ownerEmail") or profile.get("businessEmail")
+    return {
+        "partner_id": partner_id,
+        "is_verified": is_verified,
+        "is_onboarded": is_onboarded,
+        "user_status": user_status,
+        "business_name": (
+            profile.get("businessName")
+            or profile.get("storeName")
+            or profile.get("name")
+            or profile.get("ownerName")
+            or (getattr(user, "display_name", None) if user else None)
+        ),
+        "city": profile.get("city") or (getattr(user, "city", None) if user else None) or "Kasganj",
+        "phone": str(prof_phone).strip() if prof_phone else (getattr(user, "phone", None) if user else None),
+        "email": str(prof_email).strip().lower() if prof_email else (getattr(user, "email", None) if user else None),
+    }
+
+
 async def find_rider_profile_for_user(
     user_id: Optional[str] = None,
     linked_id: Optional[str] = None,
@@ -285,58 +402,74 @@ class UserRepository:
                 return
 
         elif user.role == Role.partner:
-            # Look for existing partner profile by userId or phone
-            profile = await database.collection("partner_profiles").find_one({
-                "$or": [
-                    {"userId": user.id},
-                    {"phone": {"$in": phone_candidates}},
-                    {"ownerPhone": {"$in": phone_candidates}},
-                ]
-            })
-            if profile:
-                partner_id = profile.get("partnerId") or profile.get("_id")
-                is_verified = bool(profile.get("isVerified", False) or profile.get("status") == "active")
-                business_name = profile.get("businessName") or profile.get("name") or user.display_name
-                city = profile.get("city") or user.city or "Kasganj"
+            # Look for existing partner profile by userId, linkedId, phone, OR registered email
+            profile = await find_partner_profile_for_user(
+                user_id=user.id,
+                linked_id=user.linked_id,
+                phone=user.phone,
+                email=user.email,
+            )
+            state = compute_partner_auth_state(profile, user)
+            partner_id = state["partner_id"]
+            if profile and partner_id:
+                is_verified = state["is_verified"]
+                is_onboarded = state["is_onboarded"]
+                business_name = state["business_name"] or user.display_name
+                city = state["city"] or user.city or "Kasganj"
+                resolved_phone = user.phone or state["phone"]
+                resolved_email = user.email or state["email"]
 
+                profile_patch: Dict[str, Any] = {"partnerId": str(partner_id)}
+                if not profile.get("userId"):
+                    profile_patch["userId"] = user.id
                 await database.collection("partner_profiles").update_one(
                     {"_id": profile["_id"]},
-                    {"$set": {"userId": user.id, "partnerId": str(partner_id)}}
+                    {"$set": profile_patch},
                 )
                 await database.collection("partners").update_one(
                     {"user_id": user.id},
                     {"$set": {"partner_id": str(partner_id), "user_id": user.id}},
-                    upsert=True
+                    upsert=True,
                 )
-                await self.update(user.id, {
+                user_patch: Dict[str, Any] = {
                     "linked_id": str(partner_id),
                     "linked_partner_id": str(partner_id),
-                    "is_onboarded": True,
+                    "is_onboarded": is_onboarded,
                     "is_verified": is_verified,
-                    "status": "active" if is_verified else "pending_verification",
+                    "status": state["user_status"].value,
                     "display_name": business_name,
                     "city": city,
-                })
+                }
+                if resolved_phone and not user.phone:
+                    user_patch["phone"] = resolved_phone
+                if resolved_email and not user.email:
+                    user_patch["email"] = resolved_email
+                await self.update(user.id, user_patch)
                 user.linked_id = str(partner_id)
-                user.is_onboarded = True
+                user.is_onboarded = is_onboarded
                 user.is_verified = is_verified
-                user.status = UserStatus.active if is_verified else UserStatus.pending
+                user.status = state["user_status"]
                 user.display_name = business_name
                 user.city = city
+                if resolved_phone and not user.phone:
+                    user.phone = resolved_phone
+                if resolved_email and not user.email:
+                    user.email = resolved_email
                 return
             else:
-                # NO partner profile found in partner_profiles (user has not completed registration yet)
-                await self.update(user.id, {
-                    "linked_id": None,
-                    "linked_partner_id": None,
-                    "is_onboarded": False,
-                    "is_verified": False,
-                    "status": "pending",
-                })
+                # NO partner profile found (user has not completed registration yet)
+                if user.status not in (UserStatus.suspended, UserStatus.blocked):
+                    await self.update(user.id, {
+                        "linked_id": None,
+                        "linked_partner_id": None,
+                        "is_onboarded": False,
+                        "is_verified": False,
+                        "status": "pending",
+                    })
+                    user.status = UserStatus.pending
                 user.linked_id = None
                 user.is_onboarded = False
                 user.is_verified = False
-                user.status = UserStatus.pending
                 return
 
         name = ROLE_COLLECTIONS[user.role]
@@ -400,6 +533,23 @@ class UserRepository:
             elif phone:
                 existing = await self.by_phone(phone, role=role)
 
+        if not existing and role == Role.partner and (phone or email):
+            prof = await find_partner_profile_for_user(phone=phone, email=email)
+            if prof:
+                prof_uid = prof.get("userId") or prof.get("user_id")
+                if prof_uid:
+                    by_uid_doc = await self._c.find_one({"_id": str(prof_uid), "role": role.value})
+                    if by_uid_doc:
+                        existing = User.from_document(by_uid_doc)
+                if not existing:
+                    prof_phone = prof.get("phone") or prof.get("ownerPhone") or prof.get("mobile")
+                    if prof_phone:
+                        existing = await self.by_phone(str(prof_phone), role=role)
+                if not existing:
+                    prof_email = prof.get("email") or prof.get("ownerEmail") or prof.get("businessEmail")
+                    if prof_email:
+                        existing = await self.by_email(str(prof_email), role=role)
+
         if existing:
             changes: Dict[str, Any] = {}
             if existing.role != role:
@@ -414,9 +564,10 @@ class UserRepository:
             if phone and phone != existing.phone:
                 changes["phone"] = phone
                 existing.phone = phone
-            if email and email != existing.email:
-                changes["email"] = email
-                existing.email = email
+            clean_in_email = email.strip().lower() if email else None
+            if clean_in_email and clean_in_email != (existing.email or "").strip().lower():
+                changes["email"] = clean_in_email
+                existing.email = clean_in_email
             if display_name and display_name != existing.display_name and (
                 not existing.display_name or existing.display_name == "QuickPress User" or "@" in existing.display_name
             ):
@@ -427,7 +578,7 @@ class UserRepository:
                 existing.photo_url = photo_url
             if changes:
                 await self.update(existing.id, changes)
-            if not existing.linked_id:
+            if not existing.linked_id or (role == Role.partner and not existing.is_onboarded):
                 await self._ensure_role_profile(existing)
             return existing, False
 
@@ -487,6 +638,73 @@ class UserRepository:
         await self._ensure_role_profile(created)
         refreshed = await self.by_id(created.id)
         return refreshed or created
+
+    async def resolve_registered_partner_for_email(
+        self, email: str
+    ) -> tuple[Optional[User], Optional[Dict[str, Any]]]:
+        """Resolve an already-registered Partner User + Store profile from an email address."""
+        clean_email = str(email or "").strip().lower()
+        if not clean_email or "@" not in clean_email:
+            return None, None
+
+        existing_user = await self.by_email(clean_email, role=Role.partner)
+        prof = await find_partner_profile_for_user(
+            user_id=existing_user.id if existing_user else None,
+            linked_id=existing_user.linked_id if existing_user else None,
+            phone=existing_user.phone if existing_user else None,
+            email=clean_email,
+        )
+        if not prof:
+            if existing_user and (
+                existing_user.is_onboarded
+                or existing_user.is_verified
+                or existing_user.linked_id
+            ):
+                return existing_user, None
+            return None, None
+
+        canonical: Optional[User] = existing_user
+        if not canonical:
+            prof_uid = prof.get("userId") or prof.get("user_id")
+            if prof_uid:
+                by_uid = await self.by_id(str(prof_uid))
+                if by_uid and by_uid.role == Role.partner:
+                    canonical = by_uid
+        if not canonical:
+            prof_phone = prof.get("phone") or prof.get("ownerPhone") or prof.get("mobile")
+            if prof_phone:
+                canonical = await self.by_phone(str(prof_phone), role=Role.partner)
+
+        state = compute_partner_auth_state(prof, canonical)
+        if canonical:
+            patch_data: Dict[str, Any] = {}
+            if not canonical.email or canonical.email.strip().lower() != clean_email:
+                patch_data["email"] = clean_email
+                canonical.email = clean_email
+            if patch_data:
+                await self.update(canonical.id, patch_data)
+            await self._ensure_role_profile(canonical)
+            refreshed = await self.by_id(canonical.id)
+            return (refreshed or canonical), prof
+
+        # Admin-created or legacy profile without a users doc yet: create & link cleanly
+        new_user = User(
+            id=str(uuid.uuid4()),
+            firebase_uid=f"email-{clean_email}-partner",
+            role=Role.partner,
+            phone=state["phone"],
+            email=clean_email,
+            display_name=state["business_name"] or clean_email.split("@")[0],
+            city=state["city"],
+            linked_id=state["partner_id"] or None,
+            status=state["user_status"],
+            is_verified=state["is_verified"],
+            is_onboarded=state["is_onboarded"],
+        )
+        created = await self.create(new_user)
+        await self._ensure_role_profile(created)
+        refreshed = await self.by_id(created.id)
+        return (refreshed or created), prof
 
 
 class RefreshTokenRepository:

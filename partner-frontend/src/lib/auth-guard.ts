@@ -21,13 +21,15 @@ export function isPartnerOnboarded(sess: any): boolean {
 
   const acc = sess.account || sess;
 
-  // Explicit false flags always mean not onboarded
-  if (acc.isOnboarded === false || acc.is_onboarded === false || sess.isOnboarded === false) {
-    return false;
-  }
-
-  // Explicit true flags mean onboarded
-  if (acc.isOnboarded === true || acc.is_onboarded === true || sess.isOnboarded === true) {
+  // If approved/verified, partner is definitely onboarded
+  if (
+    sess.isVerified === true ||
+    acc.isVerified === true ||
+    sess.isApproved === true ||
+    acc.isApproved === true ||
+    String(sess.status).toLowerCase() === "approved" ||
+    String(acc.status).toLowerCase() === "approved"
+  ) {
     return true;
   }
 
@@ -45,16 +47,14 @@ export function isPartnerOnboarded(sess: any): boolean {
     return true;
   }
 
-  // If approved/verified, partner is definitely onboarded
-  if (
-    sess.isVerified === true ||
-    acc.isVerified === true ||
-    sess.isApproved === true ||
-    acc.isApproved === true ||
-    String(sess.status).toLowerCase() === "approved" ||
-    String(acc.status).toLowerCase() === "approved"
-  ) {
+  // Explicit true flags mean onboarded
+  if (acc.isOnboarded === true || acc.is_onboarded === true || sess.isOnboarded === true) {
     return true;
+  }
+
+  // Explicit false flags mean not onboarded when no linked store or verification exists
+  if (acc.isOnboarded === false || acc.is_onboarded === false || sess.isOnboarded === false) {
+    return false;
   }
 
   return false;

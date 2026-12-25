@@ -23,6 +23,8 @@ import { isFirebaseConfigured } from "./firebase-config";
 export const AUTH_ENDPOINTS = {
   sendOtp: "/api/auth/phone/send-otp",
   verifyOtp: "/api/auth/phone/verify",
+  sendEmailOtp: "/api/auth/email/send-otp",
+  verifyEmailOtp: "/api/auth/email/verify",
   google: "/api/auth/google",
   apple: "/api/auth/apple",
   me: "/api/auth/me",
@@ -82,6 +84,44 @@ export async function verifyPhoneOtp(
       code,
       role: role(explicitRole),
       referral_code: referralCode ? referralCode.trim().toUpperCase() : undefined,
+    },
+    { anonymous: true },
+  );
+  return persist(session);
+}
+
+/* ------------------------------------------------------------------ email */
+
+/** POST /api/auth/email/send-otp — Sends login OTP to a registered partner/user email. */
+export async function sendEmailLoginOtp(
+  email: string,
+  explicitRole?: AccountRole,
+): Promise<RequestOtpResult> {
+  const audit = await apiPostJson<{ ok: true; expiresInSeconds: number; isNewAccount: boolean }>(
+    AUTH_ENDPOINTS.sendEmailOtp,
+    { email: email.trim().toLowerCase(), role: role(explicitRole) },
+    { anonymous: true, timeoutMs: 35000 },
+  );
+  return {
+    ok: true,
+    devOtp: "",
+    expiresInSeconds: audit?.expiresInSeconds ?? 300,
+    isNewAccount: false,
+  };
+}
+
+/** POST /api/auth/email/verify — Verifies login Email OTP and issues JWT AuthSession. */
+export async function verifyEmailLoginOtp(
+  email: string,
+  code: string,
+  explicitRole?: AccountRole,
+): Promise<AuthSession> {
+  const session = await apiPostJson<AuthSession>(
+    AUTH_ENDPOINTS.verifyEmailOtp,
+    {
+      email: email.trim().toLowerCase(),
+      code: code.trim(),
+      role: role(explicitRole),
     },
     { anonymous: true },
   );

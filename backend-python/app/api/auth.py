@@ -29,9 +29,11 @@ from app.models.auth import (
     AuthSessionResponse,
     LogoutRequest,
     RefreshRequest,
+    SendEmailOtpRequest,
     SendOtpRequest,
     SendOtpResponse,
     SocialLoginRequest,
+    VerifyEmailOtpLoginRequest,
     VerifyPhoneRequest,
 )
 from app.models.user import Role, User, UserStatus
@@ -125,28 +127,14 @@ async def _enrich_account(account: AccountResponse, user: User) -> AccountRespon
                         ]
                     })
                 )
-            if not prof and user.id:
-                prof = (
-                    await database.find_one("partner_profiles", {"userId": user.id})
-                    or await database.find_one("admin_partners", {"userId": user.id})
-                )
-            if not prof and user.email:
-                clean_email = user.email.strip().lower()
-                prof = (
-                    await database.find_one("partner_profiles", {
-                        "$or": [
-                            {"email": clean_email},
-                            {"ownerEmail": clean_email},
-                            {"businessEmail": clean_email},
-                        ]
-                    })
-                    or await database.find_one("admin_partners", {
-                        "$or": [
-                            {"email": clean_email},
-                            {"ownerEmail": clean_email},
-                            {"businessEmail": clean_email},
-                        ]
-                    })
+            if not prof:
+                from app.db.repositories import find_partner_profile_for_user
+
+                prof = await find_partner_profile_for_user(
+                    user_id=user.id,
+                    linked_id=pid,
+                    phone=user.phone,
+                    email=user.email,
                 )
 
             if prof:
@@ -158,6 +146,12 @@ async def _enrich_account(account: AccountResponse, user: User) -> AccountRespon
                     account.linkedId = resolved_pid
                 if prof.get("city") and not account.city:
                     account.city = str(prof.get("city"))
+                prof_phone = prof.get("phone") or prof.get("ownerPhone") or prof.get("mobile")
+                if prof_phone and not account.phone:
+                    account.phone = str(prof_phone).strip()
+                prof_email = prof.get("email") or prof.get("ownerEmail") or prof.get("businessEmail")
+                if prof_email and not account.email:
+                    account.email = str(prof_email).strip().lower()
 
                 status_str = str(prof.get("status", "")).lower()
                 is_verified = bool(
@@ -186,6 +180,10 @@ async def _enrich_account(account: AccountResponse, user: User) -> AccountRespon
                     user_updates["display_name"] = real_name
                 if resolved_pid and user.linked_id != resolved_pid:
                     user_updates["linked_id"] = resolved_pid
+                if prof_phone and not user.phone:
+                    user_updates["phone"] = str(prof_phone).strip()
+                if prof_email and not user.email:
+                    user_updates["email"] = str(prof_email).strip().lower()
                 if is_verified and not user.is_verified:
                     user_updates["is_verified"] = True
                     user_updates["status"] = "active"
@@ -562,6 +560,156 @@ async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSes
             pass
 
     return await _issue_session(user, is_new=is_new)
+
+
+@router.post("/email/send-otp", response_model=SendOtpResponse)
+async def send_email_login_otp(payload: SendEmailOtpRequest, request: Request) -> SendOtpResponse:
+    """Send a 6-digit login OTP to an already-registered Email/Gmail (e.g. Partner Store Login)."""
+    import secrets
+    from app.core.otp_guard import enforce_email_otp_send_guard, extract_client_ip
+
+    if payload.role in (Role.admin, Role.super_admin, Role.operations, Role.support, Role.finance):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin login requires password and 2FA via the Admin Console.",
+        )
+
+    clean_email = str(payload.email or "").strip().lower()
+    if not clean_email or "@" not in clean_email or "." not in clean_email.split("@")[-1]:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid email address.")
+
+    owner_name = clean_email.split("@")[0].replace(".", " ").title()
+    if payload.role == Role.partner:
+        existing_user, prof = await users.resolve_registered_partner_for_email(clean_email)
+        if not existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No partner store is registered with this email. Please sign in with your registered mobile number or Google to register.",
+            )
+        if existing_user.status == UserStatus.blocked:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has been blocked.")
+        if prof:
+            owner_name = str(prof.get("ownerName") or prof.get("businessName") or existing_user.display_name or owner_name)
+        elif existing_user.display_name:
+            owner_name = existing_user.display_name
+    else:
+        existing_user = await users.by_email(clean_email, role=payload.role)
+        if not existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No account is registered with this email address.",
+            )
+        if existing_user.display_name:
+            owner_name = existing_user.display_name
+
+    settings = get_settings()
+    ttl_seconds = max(60, int(getattr(settings, "otp_ttl_seconds", 300) or 300))
+    await enforce_email_otp_send_guard(clean_email, f"{payload.role.value}_email_login", extract_client_ip(request))
+
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = datetime.now(timezone.utc).timestamp() + ttl_seconds
+    collection = f"{payload.role.value}_email_login_otps"
+    await database.update(
+        collection,
+        {"email": clean_email},
+        {
+            "email": clean_email,
+            "role": payload.role.value,
+            "otp": otp_code,
+            "expiresAt": expires_at,
+            "verified": False,
+            "updatedAt": datetime.now(timezone.utc).isoformat(),
+        },
+        upsert=True,
+    )
+
+    if payload.role == Role.partner:
+        from app.core.email_service import send_partner_email_otp
+
+        res = await send_partner_email_otp(
+            to_email=clean_email,
+            otp_code=otp_code,
+            owner_name=owner_name,
+            purpose="login",
+        )
+    elif payload.role == Role.rider:
+        from app.core.email_service import send_rider_email_otp
+
+        res = await send_rider_email_otp(
+            to_email=clean_email,
+            otp_code=otp_code,
+            rider_name=owner_name,
+            purpose="login",
+        )
+    else:
+        from app.core.email_service import send_otp_email
+
+        res = await send_otp_email(
+            to_email=clean_email,
+            otp=otp_code,
+            purpose="Account Login",
+            recipient_name=owner_name,
+        )
+
+    if isinstance(res, dict) and res.get("ok") is False and res.get("delivered") is not True:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Failed to send login email OTP: {res.get('error') or 'Email gateway error'}",
+        )
+
+    return SendOtpResponse(
+        ok=True,
+        expiresInSeconds=ttl_seconds,
+        isNewAccount=False,
+        channel="email",
+    )
+
+
+@router.post("/email/verify", response_model=AuthSessionResponse)
+async def verify_email_login_otp(payload: VerifyEmailOtpLoginRequest) -> AuthSessionResponse:
+    """Verify Email OTP for an already-registered non-admin account and issue full session."""
+    from app.core.otp_guard import verify_stored_email_otp
+
+    if payload.role in (Role.admin, Role.super_admin, Role.operations, Role.support, Role.finance):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin accounts cannot log in via public email OTP.",
+        )
+
+    clean_email = str(payload.email or "").strip().lower()
+    if not clean_email or "@" not in clean_email:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid email address.")
+
+    clean_code = str(payload.code or payload.otp or "").strip()
+    if not clean_code or len(clean_code) != 6 or not clean_code.isdigit():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid 6-digit OTP.")
+
+    collection = f"{payload.role.value}_email_login_otps"
+    await verify_stored_email_otp(
+        collection,
+        clean_email,
+        clean_code,
+        rate_key=f"em_login:{payload.role.value}:{clean_email}",
+        expired_detail="Email OTP has expired. Please request a new code.",
+        missing_detail="No active email OTP found. Please request a new code.",
+        invalid_detail="Invalid OTP code. Please enter the code sent to your email.",
+    )
+
+    user: User | None = None
+    if payload.role == Role.partner:
+        user, _ = await users.resolve_registered_partner_for_email(clean_email)
+    else:
+        user = await users.by_email(clean_email, role=payload.role)
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Registered account not found for this email.",
+        )
+    if user.status == UserStatus.blocked:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has been blocked.")
+
+    return await _issue_session(user, is_new=False)
 
 
 @router.post("/google", response_model=AuthSessionResponse)

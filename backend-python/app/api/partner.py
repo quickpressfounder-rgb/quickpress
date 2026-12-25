@@ -399,8 +399,12 @@ async def send_partner_email_verification_otp(body: dict, request: Request) -> d
 
 @public_router.post("/verify/email/verify-otp")
 @router.post("/verify/email/verify-otp")
-async def verify_partner_email_otp(body: dict) -> dict:
+async def verify_partner_email_otp(
+    body: dict,
+    user: Optional[User] = Depends(optional_user),
+) -> dict:
     from app.core.otp_guard import verify_stored_email_otp
+    from app.db.repositories import users
 
     raw_email = str(body.get("email") or "").strip().lower()
     otp = str(body.get("otp") or body.get("code") or "").strip()
@@ -409,6 +413,9 @@ async def verify_partner_email_otp(body: dict) -> dict:
         raise HTTPException(status_code=400, detail="Please provide a valid email address")
     if not otp or len(otp) != 6 or not otp.isdigit():
         raise HTTPException(status_code=400, detail="Please provide a valid 6-digit OTP")
+
+    if user:
+        await _assert_partner_email_available(raw_email, user.id)
 
     await verify_stored_email_otp(
         "partner_email_verifications",
@@ -422,9 +429,14 @@ async def verify_partner_email_otp(body: dict) -> dict:
     await database.update(
         "partner_email_verifications",
         {"email": raw_email},
-        {"method": "otp"},
+        {
+            "method": "otp",
+            **({"userId": user.id} if user else {}),
+        },
         upsert=True,
     )
+    if user and (not user.email or user.email.strip().lower() != raw_email):
+        await users.update(user.id, {"email": raw_email})
 
     return {
         "ok": True,
@@ -943,21 +955,17 @@ async def get_partner_verification_status(
             or await database.find_one("admin_partners", {"userId": uid})
         )
 
-    if not prof and phone_candidates:
-        prof = (
-            await database.find_one("partner_profiles", {
-                "$or": [
-                    {"phone": {"$in": phone_candidates}},
-                    {"ownerPhone": {"$in": phone_candidates}},
-                ]
-            })
-            or await database.find_one("admin_partners", {
-                "$or": [
-                    {"phone": {"$in": phone_candidates}},
-                    {"mobile": {"$in": phone_candidates}},
-                ]
-            })
+    if not prof:
+        from app.db.repositories import find_partner_profile_for_user
+
+        prof = await find_partner_profile_for_user(
+            user_id=str(u_doc.get("_id") or u_doc.get("id")) if u_doc else (user.id if user else None),
+            linked_id=pid,
+            phone=target_phone,
+            email=(u_doc.get("email") if u_doc else None) or (user.email if user else None),
         )
+        if prof and not pid:
+            pid = str(prof.get("_id") or prof.get("partnerId") or "")
 
     pv = None
     if pid:

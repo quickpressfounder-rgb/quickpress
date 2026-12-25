@@ -8,8 +8,10 @@ import {
   logout as logoutSession,
   refreshSession,
   restoreSession,
+  sendEmailLoginOtp as sendEmailOtpService,
   sendPhoneOtp,
   signInWithGoogle,
+  verifyEmailLoginOtp as verifyEmailOtpService,
   verifyPhoneOtp,
   warmUpGoogleAuth,
 } from "../core/auth-service";
@@ -109,6 +111,16 @@ export async function requestOtp(phone: string) {
 export async function verifyOtp(phone: string, code: string): Promise<PartnerSession> {
   const e164 = toE164(phone);
   return toPartnerSession(await verifyPhoneOtp(e164, code, ROLE));
+}
+
+export async function requestEmailLoginOtp(email: string) {
+  const cleanEmail = email.trim().toLowerCase();
+  const result = await sendEmailOtpService(cleanEmail, ROLE);
+  return { ok: true as const, email: cleanEmail, expiresInSec: result.expiresInSeconds };
+}
+
+export async function verifyEmailLoginOtp(email: string, code: string): Promise<PartnerSession> {
+  return toPartnerSession(await verifyEmailOtpService(email.trim().toLowerCase(), code.trim(), ROLE));
 }
 
 export async function loginWithGoogle(): Promise<PartnerSession> {

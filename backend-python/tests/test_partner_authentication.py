@@ -445,3 +445,179 @@ async def test_no_706513_otp_bypass_and_send_cooldown_enforced(partner_test_user
         settings.allow_test_otp_bypass = orig_bypass
         settings.whatsapp_phone_number_id = orig_wa_id
         settings.whatsapp_access_token = orig_wa_tok
+
+
+@pytest.mark.asyncio
+async def test_registered_partner_google_and_email_login_never_reopens_registration():
+    """When a partner is already registered with an email/Gmail (even if original signup used
+    phone OTP and email is only on partner_profiles), Google login and Email OTP login resolve
+    their existing partner store with isOnboarded=True and NEVER send them back to registration."""
+    import uuid
+    from unittest.mock import AsyncMock, patch
+    from app.core.rate_limiter import rate_limiter
+
+    uid = str(uuid.uuid4())
+    store_id = f"PRT-GMAIL-{uid[:6].upper()}"
+    phone = "+919876599881"
+    gmail = "registered.partner.test@gmail.com"
+
+    # Simulate partner who signed up with phone OTP (`users.email` initially blank)
+    # and completed registration saving `email` in `partner_profiles`.
+    created_phone_user = await users.create_phone_user(phone=phone, role=Role.partner)
+    await users.update(created_phone_user.id, {"email": None, "is_onboarded": False, "is_verified": False, "linked_id": None})
+    await database.insert("partner_profiles", {
+        "_id": store_id,
+        "partnerId": store_id,
+        "userId": created_phone_user.id,
+        "businessName": "Sunrise Express Laundry",
+        "ownerName": "Ramesh Sharma",
+        "phone": phone,
+        "email": gmail,
+        "city": "Kasganj",
+        "status": "active",
+        "isVerified": True,
+        "isOnboarded": True,
+    })
+
+    # Also seed a second partner currently under KYC review (submitted, awaiting approval)
+    pending_uid = str(uuid.uuid4())
+    pending_store_id = f"PRT-PEND-{pending_uid[:6].upper()}"
+    pending_phone = "+919876599882"
+    pending_gmail = "pending.partner.test@gmail.com"
+    pending_user = await users.create_phone_user(phone=pending_phone, role=Role.partner)
+    await users.update(pending_user.id, {"email": None, "is_onboarded": False, "is_verified": False, "linked_id": None})
+    await database.insert("partner_profiles", {
+        "_id": pending_store_id,
+        "partnerId": pending_store_id,
+        "userId": pending_user.id,
+        "businessName": "Pending Clean Hub",
+        "ownerName": "Suresh Verma",
+        "phone": pending_phone,
+        "email": pending_gmail,
+        "city": "Kasganj",
+        "status": "under_verification",
+        "isVerified": False,
+        "isOnboarded": True,
+    })
+
+    transport = ASGITransport(app=app)
+    rate_limiter.clear_key(f"em_login:partner:{gmail}")
+    try:
+        async with AsyncClient(transport=transport, base_url="https://test") as client:
+            # 1. Verified partner logs in via Google (Gmail) -> stays linked to real store
+            with patch(
+                "app.api.auth.verify_id_token_async",
+                new=AsyncMock(
+                    return_value={
+                        "uid": f"google-uid-{uid[:8]}",
+                        "email": gmail.upper(),
+                        "email_verified": True,
+                        "display_name": "Ramesh Gmail",
+                        "provider": "google",
+                    }
+                ),
+            ):
+                g_resp = await client.post(
+                    "/api/auth/google",
+                    json={"id_token": "valid_google_token_mock", "role": "partner"},
+                )
+            assert g_resp.status_code == 200, g_resp.text
+            g_body = g_resp.json()
+            assert g_body["account"]["id"] == created_phone_user.id
+            assert g_body["account"]["linkedId"] == store_id
+            assert g_body["account"]["isOnboarded"] is True
+            assert g_body["account"]["isVerified"] is True
+            assert g_body["account"]["phone"] == phone
+
+            # Subsequent /auth/me & /partner/verification-status never revert isOnboarded to False
+            headers = {"Authorization": f"Bearer {g_body['token']}"}
+            me_resp = await client.get("/api/auth/me", headers=headers)
+            assert me_resp.status_code == 200
+            assert me_resp.json()["isOnboarded"] is True
+            assert me_resp.json()["linkedId"] == store_id
+
+            vs_resp = await client.get("/api/partner/verification-status", headers=headers)
+            assert vs_resp.status_code == 200
+            assert vs_resp.json()["isOnboarded"] is True
+            assert vs_resp.json()["isVerified"] is True
+            assert vs_resp.json()["partnerId"] == store_id
+
+            # 2. Submitted/pending partner logs in via Google -> isOnboarded=True -> goes to /registration-submitted, NOT /registration
+            with patch(
+                "app.api.auth.verify_id_token_async",
+                new=AsyncMock(
+                    return_value={
+                        "uid": f"google-pend-{pending_uid[:8]}",
+                        "email": pending_gmail,
+                        "email_verified": True,
+                        "provider": "google",
+                    }
+                ),
+            ):
+                p_resp = await client.post(
+                    "/api/auth/google",
+                    json={"id_token": "valid_google_pending_token", "role": "partner"},
+                )
+            assert p_resp.status_code == 200, p_resp.text
+            assert p_resp.json()["account"]["isOnboarded"] is True
+            assert p_resp.json()["account"]["isVerified"] is False
+            assert p_resp.json()["account"]["linkedId"] == pending_store_id
+
+            # 3. Direct Email OTP login works ONLY for registered partners, rejects 706513, enforces cooldown
+            unreg_resp = await client.post(
+                "/api/auth/email/send-otp",
+                json={"email": "nobody.unregistered@gmail.com", "role": "partner"},
+            )
+            assert unreg_resp.status_code == 404
+
+            admin_email_resp = await client.post(
+                "/api/auth/email/send-otp",
+                json={"email": gmail, "role": "admin"},
+            )
+            assert admin_email_resp.status_code == 403
+
+            sent_capture: list[dict] = []
+
+            async def _capture_email(*args, **kwargs):
+                sent_capture.append({"args": args, "kwargs": kwargs})
+                return {"ok": True, "provider": "smtp"}
+
+            with (
+                patch("app.core.email_service.send_partner_email_otp", side_effect=_capture_email),
+                patch(
+                    "app.core.email_rate_limiter.email_rate_limiter.check_and_increment",
+                    new=AsyncMock(return_value=(True, 4, 30)),
+                ),
+            ):
+                send_ok = await client.post(
+                    "/api/auth/email/send-otp",
+                    json={"email": gmail, "role": "partner"},
+                )
+            assert send_ok.status_code == 200, send_ok.text
+            assert send_ok.json()["channel"] == "email"
+            assert len(sent_capture) == 1
+            assert sent_capture[0]["kwargs"]["purpose"] == "login"
+            otp_code = sent_capture[0]["kwargs"]["otp_code"]
+
+            # 706513 is strictly rejected
+            if otp_code != "706513":
+                bad_verify = await client.post(
+                    "/api/auth/email/verify",
+                    json={"email": gmail, "code": "706513", "role": "partner"},
+                )
+                assert bad_verify.status_code == 400
+
+            rate_limiter.clear_key(f"em_login:partner:{gmail}")
+            ok_verify = await client.post(
+                "/api/auth/email/verify",
+                json={"email": gmail, "code": otp_code, "role": "partner"},
+            )
+            assert ok_verify.status_code == 200, ok_verify.text
+            v_data = ok_verify.json()
+            assert v_data["account"]["id"] == created_phone_user.id
+            assert v_data["account"]["linkedId"] == store_id
+            assert v_data["account"]["isOnboarded"] is True
+            assert v_data["account"]["isVerified"] is True
+            assert v_data["account"]["phone"] == phone
+    finally:
+        rate_limiter.clear_key(f"em_login:partner:{gmail}")

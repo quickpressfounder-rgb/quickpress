@@ -26,6 +26,18 @@ class SendOtpResponse(BaseModel):
     channel: str = "whatsapp"
 
 
+class SendEmailOtpRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=180)
+    role: Role
+
+
+class VerifyEmailOtpLoginRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=180)
+    code: Optional[str] = None
+    otp: Optional[str] = None
+    role: Role
+
+
 class VerifyPhoneRequest(BaseModel):
     id_token: str = ""
     code: Optional[str] = None
