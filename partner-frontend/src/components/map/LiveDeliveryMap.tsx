@@ -53,7 +53,8 @@ export function LiveDeliveryMap({
   const ctrlRef = useRef<MapLibreController | null>(null);
   const markersRef = useRef<{ rider?: any; dest?: any; store?: any }>({});
   const lastRouteKeyRef = useRef("");
-  const hasFittedRef = useRef(false);
+  const fittedPointsCountRef = useRef<number>(0);
+  const lastPhaseFittedRef = useRef<string | null>(null);
 
   const [mapReady, setMapReady] = useState(false);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
@@ -199,8 +200,15 @@ export function LiveDeliveryMap({
         }
       }
 
-      if (!hasFittedRef.current && pointsCount > 0) {
-        hasFittedRef.current = true;
+      const currentPhase = phase || "pickup";
+      const shouldFit =
+        pointsCount > 0 &&
+        (lastPhaseFittedRef.current !== currentPhase ||
+          (pointsCount >= 2 && fittedPointsCountRef.current < 2));
+
+      if (shouldFit) {
+        lastPhaseFittedRef.current = currentPhase;
+        fittedPointsCountRef.current = pointsCount;
         if (pointsCount > 1) {
           try {
             map.fitBounds(bounds, { padding: 44, maxZoom: 16, duration: 700 });
@@ -215,7 +223,7 @@ export function LiveDeliveryMap({
     return () => {
       cancelled = true;
     };
-  }, [mapReady, riderLocation, destinationLocation, storeLocation]);
+  }, [mapReady, riderLocation, destinationLocation, storeLocation, phase]);
 
   const handleRecenter = () => {
     const focus = storeLocation || riderLocation || destinationLocation || defaultCenter;

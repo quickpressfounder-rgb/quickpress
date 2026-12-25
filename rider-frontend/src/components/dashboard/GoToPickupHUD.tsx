@@ -74,6 +74,7 @@ import {
 } from "../../lib/captain-audio";
 import { InAppVoiceNavigationModal } from "../navigation/InAppVoiceNavigationModal";
 import {
+  createNavigationTrackerState,
   fetchStreetRoute,
   smoothNavHeading,
   distancePointToPolylineMeters,
@@ -81,6 +82,7 @@ import {
   voiceNavEngine,
   type ManeuverType,
   type NavigationStep,
+  type NavigationTrackerState,
 } from "../../lib/voice-navigation-engine";
 import {
   createBlinkitMap,
@@ -318,7 +320,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   onBackToTrips,
 }) => {
   const navigate = useNavigate();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
   // Guard safe defaults & merge latest persisted monotonic state so Back + Reopen never resets stage
   const safeOrder = resolveMergedOrderState(order || ({} as ActiveOrderData));
@@ -333,6 +335,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const mapCtrlRef = useRef<MapLibreController | null>(null);
   const [hudMapReady, setHudMapReady] = useState(false);
   const activeRouteCoordsRef = useRef<[number, number][]>([]);
+  const hudNavStepsRef = useRef<NavigationStep[]>([]);
+  const hudNavTrackerRef = useRef<NavigationTrackerState>(createNavigationTrackerState());
+  const hudLastTurnHighlightRef = useRef<{ lat: number; lng: number } | null>(null);
   const lastRerouteAtRef = useRef<number>(0);
 
   const [navCameraMode, setNavCameraMode] = useState<"follow" | "overview">("follow");
@@ -1734,19 +1739,31 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               [dest.lat, dest.lng],
             ];
         activeRouteCoordsRef.current = points;
+        hudNavStepsRef.current = routeData.steps || [];
+        hudNavTrackerRef.current = createNavigationTrackerState();
         setRouteDistKm(Number(routeData.totalDistanceKm.toFixed(1)));
         setRouteEtaMins(routeData.totalDurationMins);
         setTrafficDelayMins(routeData.trafficDelayMinutes || 0);
         if (routeData.totalDistanceMeters > 0) setDistanceMeters(routeData.totalDistanceMeters);
 
+        const initialProgress = voiceNavEngine.evaluateRouteProgress(
+          startPoint,
+          dest,
+          activeDestTitle,
+          points,
+          hudNavStepsRef.current,
+          hudNavTrackerRef.current,
+          24,
+          { speak: false }
+        );
+        hudLastTurnHighlightRef.current = initialProgress.turnHighlight;
+
         if (routeData.steps && routeData.steps.length > 0) {
-          setRoadSteps(routeData.steps);
-          const sNext =
-            routeData.steps.find((s) => s.maneuver !== "depart") || routeData.steps[0]!;
-          setNextTurnManeuver(sNext.maneuver);
-          setNextTurnDistanceM(sNext.distanceMeters);
-          setNextStepText(routeData.steps[1]?.instructionEn || routeData.steps[1]?.instructionHi || "");
-          setNextTurnInstruction(sNext.instructionEn || sNext.instructionHi);
+          setRoadSteps(initialProgress.upcomingSteps.length > 0 ? initialProgress.upcomingSteps : routeData.steps);
+          setNextTurnManeuver(initialProgress.currentManeuver);
+          setNextTurnDistanceM(initialProgress.turnDistanceMeters);
+          setNextStepText(initialProgress.nextTurnText || "");
+          setNextTurnInstruction(initialProgress.instruction);
         }
 
         const showDashedPreview =
@@ -1756,14 +1773,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           validGeo(customerCoords) &&
           validGeo(storeCoords);
 
-        const nextTurnPt =
-          (routeData.steps.find((s) => s.maneuver !== "depart") || routeData.steps[0])?.coordinate || null;
-
         ctrl.setRoutes({
-          coords: points,
+          coords: initialProgress.remainingCoords.length >= 2 ? initialProgress.remainingCoords : points,
+          completedCoords: initialProgress.completedCoords,
           lineColor: isStoreDrop ? "#2563EB" : "#05AC5F",
           casingColor: "#FFFFFF",
-          turnHighlight: nextTurnPt,
+          turnHighlight: initialProgress.turnHighlight,
           showDirectionArrows: true,
           secondaryDashedCoords: showDashedPreview
             ? [
@@ -1824,18 +1839,61 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     const directDistM = validGeo(activeDestCoords)
       ? getDistanceKm(validCap.lat, validCap.lng, activeDestCoords.lat, activeDestCoords.lng) * 1000
       : null;
-    if (directDistM !== null && Number.isFinite(directDistM)) {
+
+    let markerPos = validCap;
+    const isNavLeg = stage === "en_route_pickup" || stage === "in_trip";
+    if (isNavLeg && validGeo(activeDestCoords) && activeRouteCoordsRef.current.length >= 2) {
+      const progress = voiceNavEngine.evaluateRouteProgress(
+        validCap,
+        activeDestCoords,
+        activeDestTitle,
+        activeRouteCoordsRef.current,
+        hudNavStepsRef.current,
+        hudNavTrackerRef.current,
+        24,
+        { speak: !showVoiceNavModal && !isMapDismissedRef.current }
+      );
+      if (progress.offRouteMeters <= 35) {
+        markerPos = progress.snappedPos;
+      }
+      hudLastTurnHighlightRef.current = progress.turnHighlight;
+      setDistanceMeters(progress.distanceMeters);
+      setRouteDistKm(Number(progress.distanceKm.toFixed(1)));
+      setRouteEtaMins(progress.etaMinutes);
+      setNextTurnManeuver(progress.currentManeuver);
+      setNextTurnDistanceM(progress.turnDistanceMeters);
+      setNextTurnInstruction(progress.instruction);
+      setNextStepText(progress.nextTurnText || "");
+      if (progress.upcomingSteps.length > 0) {
+        setRoadSteps(progress.upcomingSteps);
+      }
+
+      if (mapCtrlRef.current && navCameraMode !== "overview") {
+        const isStoreDrop = currentLeg === "pickup_to_store" && stage === "in_trip";
+        mapCtrlRef.current.setRoutes({
+          coords:
+            progress.remainingCoords.length >= 2
+              ? progress.remainingCoords
+              : activeRouteCoordsRef.current,
+          completedCoords: progress.completedCoords,
+          lineColor: isStoreDrop ? "#2563EB" : "#05AC5F",
+          casingColor: "#FFFFFF",
+          turnHighlight: progress.turnHighlight,
+          showDirectionArrows: true,
+        });
+      }
+    } else if (directDistM !== null && Number.isFinite(directDistM)) {
       setDistanceMeters(Math.round(directDistM));
       setRouteDistKm(Number((directDistM / 1000).toFixed(1)));
     }
 
     if (captainMarkerRef.current) {
-      captainMarkerRef.current.setLngLat([validCap.lng, validCap.lat]);
+      captainMarkerRef.current.setLngLat([markerPos.lng, markerPos.lat]);
       captainMarkerRef.current.setRotation(captainBearingRef.current);
     }
     if (navCameraMode === "follow" && mapCtrlRef.current) {
       mapCtrlRef.current.map.easeTo({
-        center: [validCap.lng, validCap.lat],
+        center: [markerPos.lng, markerPos.lat],
         zoom: directDistM !== null && directDistM <= 150 ? 18 : 17.2,
         pitch: 44,
         bearing: captainBearingRef.current,
@@ -1986,8 +2044,6 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     triggerHaptic();
     setIsInAppNavActive(true);
     setShowVoiceNavModal(true);
-    const text = `नेविगेशन शुरू हुआ। ${activeDestTitle} की तरफ चलें।`;
-    speakText(text);
     toast.info(t("In-App GPS Navigation active to {dest}", { dest: activeDestTitle }));
   };
 
@@ -2854,7 +2910,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   {roadSteps.map((st, idx) => (
                     <div key={st.id || idx} className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-slate-50 text-[11px] font-semibold">
                       <span className="truncate">
-                        {idx + 1}. {st.instructionEn || st.instructionHi}
+                        {idx + 1}. {language.startsWith("hi") ? st.instructionHi : st.instructionEn || st.instructionHi}
                       </span>
                       <span className="text-slate-500 font-mono shrink-0">
                         {st.distanceMeters >= 1000 ? `${(st.distanceMeters / 1000).toFixed(1)}km` : `${st.distanceMeters}m`}
@@ -4172,7 +4228,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         targetCoords={activeDestCoords}
         targetName={activeDestTitle}
         targetAddress={activeDestAddress}
-        targetPhone={order.customerPhone}
+        targetPhone={activeDestPhone}
         orderNumber={order.orderId}
         phaseLabel={
           currentLeg === "pickup_to_store"
@@ -4566,7 +4622,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 type="button"
                 onClick={() => {
                   setShowQuickPressMapsModal(false);
-                  launchTurnByTurnGoogleMaps(activeDestCoords, captainCoords, activeDestTitle);
+                  launchExternalGoogleMapsApp(activeDestCoords, captainCoords, activeDestTitle);
                 }}
                 className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >

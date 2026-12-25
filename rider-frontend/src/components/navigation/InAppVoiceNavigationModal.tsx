@@ -12,11 +12,12 @@ import {
   Navigation,
   PhoneCall,
   RotateCcw,
+  RotateCw,
+  ShieldCheck,
   Sun,
   Moon,
   Volume2,
   VolumeX,
-  X,
 } from "lucide-react";
 import {
   voiceNavEngine,
@@ -56,7 +57,18 @@ export type InAppVoiceNavProps = {
 function formatArrivalClock(etaMinutes: number): string {
   if (etaMinutes <= 0) return "Now";
   const dt = new Date(Date.now() + etaMinutes * 60000);
-  return dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  return dt.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+}
+
+function isValidCoord(pt?: { lat?: number | null; lng?: number | null } | null): pt is { lat: number; lng: number } {
+  return Boolean(
+    pt &&
+      typeof pt.lat === "number" &&
+      typeof pt.lng === "number" &&
+      Number.isFinite(pt.lat) &&
+      Number.isFinite(pt.lng) &&
+      (Math.abs(pt.lat) > 0.001 || Math.abs(pt.lng) > 0.001)
+  );
 }
 
 export function InAppVoiceNavigationModal({
@@ -89,6 +101,13 @@ export function InAppVoiceNavigationModal({
   } | null>(null);
 
   const [bearing, setBearing] = useState<number>(0);
+  const bearingRef = useRef<number>(0);
+  bearingRef.current = bearing;
+  const [liveEngineCoords, setLiveEngineCoords] = useState<{ lat: number; lng: number } | null>(() => {
+    const snap = riderLocationEngine.getCurrentLocation();
+    return snap && isValidCoord(snap) ? { lat: snap.lat, lng: snap.lng } : null;
+  });
+  const hasLoadedInitialRouteRef = useRef<boolean>(false);
   const [mapTheme, setMapTheme] = useState<"light" | "dark">("light");
   const [isCameraLocked, setIsCameraLocked] = useState<boolean>(true);
   const isCameraLockedRef = useRef<boolean>(true);
@@ -114,7 +133,13 @@ export function InAppVoiceNavigationModal({
   const [routeSteps, setRouteSteps] = useState<NavigationStep[]>([]);
   const [routeCoordinates, setRouteCoordinates] = useState<[number, number][]>([]);
 
-  const currentRiderPos = riderCoords || { lat: targetCoords.lat, lng: targetCoords.lng };
+  const effectiveRiderCoords = isValidCoord(riderCoords)
+    ? { lat: riderCoords.lat, lng: riderCoords.lng }
+    : isValidCoord(liveEngineCoords)
+      ? liveEngineCoords
+      : null;
+  const hasValidRiderGps = Boolean(effectiveRiderCoords);
+  const currentRiderPos = effectiveRiderCoords || { lat: targetCoords.lat, lng: targetCoords.lng };
 
   // Smooth 60FPS marker + 3D camera interpolation state
   const animatedPosRef = useRef<{ lat: number; lng: number }>(currentRiderPos);
@@ -169,10 +194,13 @@ export function InAppVoiceNavigationModal({
     [updateCameraAndMarker]
   );
 
-  // Sync live speed & heading from RiderLocationEngine
+  // Sync live GPS, speed & heading from RiderLocationEngine
   useEffect(() => {
     if (!isOpen) return;
     return riderLocationEngine.subscribe((loc) => {
+      if (isValidCoord(loc)) {
+        setLiveEngineCoords({ lat: loc.lat, lng: loc.lng });
+      }
       if (typeof loc.speed === "number" && loc.speed >= 0) {
         const kmh = Math.round(loc.speed * 3.6);
         speedKmhRef.current = kmh;
@@ -255,7 +283,8 @@ export function InAppVoiceNavigationModal({
         routeData.coordinates,
         routeData.steps,
         trackerRef.current,
-        speedKmhRef.current || 24
+        speedKmhRef.current || 24,
+        { speak: false }
       );
       setCurrentManeuver(progress.currentManeuver);
       setCurrentInstruction(progress.instruction);
@@ -279,15 +308,16 @@ export function InAppVoiceNavigationModal({
     if (!isOpen) return;
     let isMounted = true;
     setIsCameraLocked(true);
+    hasLoadedInitialRouteRef.current = false;
 
     async function initMap() {
       if (typeof window === "undefined" || !mapContainerRef.current) return;
 
       const ctrl = await createBlinkitMap(mapContainerRef.current, {
         center: currentRiderPos,
-        zoom: 17.6,
-        pitch: 50,
-        bearing,
+        zoom: hasValidRiderGps ? 17.6 : 15.6,
+        pitch: hasValidRiderGps ? 50 : 0,
+        bearing: bearingRef.current,
         layer: mapTheme === "dark" ? "night" : "roadmap",
         onUserDrag: () => setIsCameraLocked(false),
       });
@@ -305,17 +335,20 @@ export function InAppVoiceNavigationModal({
         rotationAlignment: "map",
       })
         .setLngLat([currentRiderPos.lng, currentRiderPos.lat])
-        .setRotation(bearing)
+        .setRotation(bearingRef.current)
         .addTo(map);
 
       destMarkerRef.current = new (ml as any).Marker({
-        element: createDestinationPinElement("target"),
+        element: createDestinationPinElement("target", targetName),
         anchor: "bottom",
       })
         .setLngLat([targetCoords.lng, targetCoords.lat])
         .addTo(map);
 
-      await loadStreetRoute(currentRiderPos, true);
+      if (hasValidRiderGps) {
+        hasLoadedInitialRouteRef.current = true;
+        await loadStreetRoute(currentRiderPos, true);
+      }
     }
 
     void initMap();
@@ -369,31 +402,39 @@ export function InAppVoiceNavigationModal({
 
   // Move marker cleanly along snapped road, evaluate monotonic turns, trim route, and reroute if >45m off polyline
   useEffect(() => {
-    if (!isOpen || !riderCoords) return;
+    if (!isOpen || !effectiveRiderCoords) return;
+
+    if (!hasLoadedInitialRouteRef.current && mapCtrlRef.current) {
+      hasLoadedInitialRouteRef.current = true;
+      void loadStreetRoute(effectiveRiderCoords, true);
+      return;
+    }
 
     const nextHeading = smoothNavHeading(
       prevRiderPosRef.current,
-      riderCoords,
-      bearing,
+      effectiveRiderCoords,
+      bearingRef.current,
       speedKmhRef.current,
       gpsHeadingRef.current
     );
-    if (nextHeading !== bearing) {
+    if (nextHeading !== bearingRef.current) {
+      bearingRef.current = nextHeading;
       setBearing(nextHeading);
     }
-    prevRiderPosRef.current = riderCoords;
+    prevRiderPosRef.current = effectiveRiderCoords;
 
     const progress = voiceNavEngine.evaluateRouteProgress(
-      riderCoords,
+      effectiveRiderCoords,
       targetCoords,
       targetName,
       routeCoordinates,
       routeSteps,
       trackerRef.current,
-      speedKmhRef.current || 24
+      speedKmhRef.current || 24,
+      { speak: true }
     );
 
-    const displayPos = progress.offRouteMeters <= 32 ? progress.snappedPos : riderCoords;
+    const displayPos = progress.offRouteMeters <= 32 ? progress.snappedPos : effectiveRiderCoords;
     smoothlyMoveMarker(displayPos, nextHeading);
 
     if (progress.arrivedJustNow) {
@@ -437,23 +478,23 @@ export function InAppVoiceNavigationModal({
         lastRerouteAtRef.current = now;
         setIsRerouting(true);
         const rerouteMsg = language.startsWith("hi")
-          ? "Naya route nikala ja raha hai"
+          ? "नया तेज़ रूट निकाला जा रहा है"
           : "Re-calculating fastest route";
         voiceNavEngine.speak(rerouteMsg, true);
-        void loadStreetRoute(riderCoords, false).finally(() => {
+        void loadStreetRoute(effectiveRiderCoords, false).finally(() => {
           setTimeout(() => setIsRerouting(false), 1800);
         });
       }
     }
   }, [
-    riderCoords,
+    effectiveRiderCoords?.lat,
+    effectiveRiderCoords?.lng,
     isOpen,
     targetCoords,
     targetName,
     targetAddress,
     routeSteps,
     routeCoordinates,
-    bearing,
     language,
     smoothlyMoveMarker,
     loadStreetRoute,
@@ -474,7 +515,7 @@ export function InAppVoiceNavigationModal({
       center: [currentRiderPos.lng, currentRiderPos.lat],
       zoom: 17.6,
       pitch: 50,
-      bearing,
+      bearing: bearingRef.current,
       duration: 650,
     });
   };
@@ -509,8 +550,10 @@ export function InAppVoiceNavigationModal({
     );
   };
 
-  const renderManeuverIcon = (maneuver: ManeuverType = currentManeuver) => {
-    const cls = "size-6 text-white stroke-[2.6]";
+  const renderManeuverIcon = (
+    maneuver: ManeuverType = currentManeuver,
+    cls: string = "size-6 text-white stroke-[2.6]"
+  ) => {
     switch (maneuver) {
       case "turn-right":
         return <CornerUpRight className={cls} />;
@@ -520,6 +563,8 @@ export function InAppVoiceNavigationModal({
         return <CornerDownRight className={cls} />;
       case "slight-left":
         return <CornerDownLeft className={cls} />;
+      case "roundabout":
+        return <RotateCw className={cls} />;
       case "u-turn":
         return <RotateCcw className={cls} />;
       case "arrived":
@@ -550,11 +595,13 @@ export function InAppVoiceNavigationModal({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="text-xl font-extrabold tabular-nums">
-                  {isArrived
-                    ? t("Arrived")
-                    : turnDistanceMeters >= 1000
-                      ? `${(turnDistanceMeters / 1000).toFixed(1)} km`
-                      : `${turnDistanceMeters || distanceMeters} m`}
+                  {!hasValidRiderGps
+                    ? t("Locating GPS...")
+                    : isArrived
+                      ? t("Arrived")
+                      : turnDistanceMeters >= 1000
+                        ? `${(turnDistanceMeters / 1000).toFixed(1)} km`
+                        : `${turnDistanceMeters || distanceMeters} m`}
                 </span>
                 {isRerouting && (
                   <span className="px-2 py-0.5 rounded-full bg-[#F8CB46] text-zinc-950 text-[10px] font-extrabold uppercase">
@@ -605,6 +652,9 @@ export function InAppVoiceNavigationModal({
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-emerald-100/70">
+                      {renderManeuverIcon(st.maneuver, "size-3.5 text-[#086217] stroke-[2.4]")}
+                    </span>
                     <span className="text-[10px] font-mono font-extrabold text-emerald-700 shrink-0">
                       {idx + 1}.
                     </span>
@@ -697,10 +747,15 @@ export function InAppVoiceNavigationModal({
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2 flex-wrap">
               <span className="text-2xl font-extrabold text-[#0C831F] tabular-nums">
-                {isArrived ? t("Arrived") : `${etaMinutes} min`}
+                {!hasValidRiderGps
+                  ? t("GPS...")
+                  : isArrived
+                    ? t("Arrived")
+                    : `${etaMinutes} min`}
               </span>
               <span className="text-sm font-extrabold text-zinc-500 tabular-nums">
-                ({distanceKm} km) · {formatArrivalClock(etaMinutes)}
+                ({distanceMeters > 0 && distanceMeters < 1000 ? `${distanceMeters} m` : `${distanceKm} km`}) ·{" "}
+                {formatArrivalClock(etaMinutes)}
               </span>
               {trafficDelayMins > 0 && (
                 <span className="text-[11px] font-extrabold text-amber-700 tabular-nums">
@@ -714,6 +769,20 @@ export function InAppVoiceNavigationModal({
             <p className="text-[11px] font-semibold text-zinc-500 truncate">
               {targetAddress}
             </p>
+            {onArrived && hasValidRiderGps && (
+              <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[11px] font-bold bg-[#F8F9FB] border-[#DDE5ED] text-[#475467]">
+                <ShieldCheck
+                  className={`size-3.5 shrink-0 ${distanceMeters <= 150 ? "text-[#05AC5F]" : "text-[#667085]"}`}
+                />
+                <span className={distanceMeters <= 150 ? "text-[#048A4C]" : ""}>
+                  {distanceMeters <= 150
+                    ? t("Within 150m geofence · Ready to confirm")
+                    : t("{dist} to 150m arrival zone", {
+                        dist: distanceMeters >= 1000 ? `${distanceKm} km` : `${distanceMeters} m`,
+                      })}
+                </span>
+              </div>
+            )}
           </div>
 
           {targetPhone && (

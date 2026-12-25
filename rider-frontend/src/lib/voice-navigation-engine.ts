@@ -197,8 +197,10 @@ class VoiceNavigationEngine {
     routeCoordinates: [number, number][],
     steps: NavigationStep[] = [],
     tracker: NavigationTrackerState = createNavigationTrackerState(),
-    avgSpeedKmh: number = 24
+    avgSpeedKmh: number = 24,
+    options?: { speak?: boolean }
   ): NavigationProgressResult {
+    const shouldSpeak = options?.speak !== false;
     const straightKm = getDistanceKm(riderPos.lat, riderPos.lng, targetPos.lat, targetPos.lng);
     const straightMeters = Math.round(straightKm * 1000);
 
@@ -235,9 +237,9 @@ class VoiceNavigationEngine {
     if (straightMeters <= 42 || (hasPolyline && split.remainingMeters <= 35 && straightMeters <= 75)) {
       const arrivedJustNow = !tracker.arrivedAnnounced;
       tracker.arrivedAnnounced = true;
-      const instructionHi = `Aap ${targetName} par pahunch gaye hain!`;
+      const instructionHi = `आप ${targetName} पर पहुँच गए हैं!`;
       const instructionEn = `You have arrived at ${targetName}!`;
-      if (arrivedJustNow) {
+      if (arrivedJustNow && shouldSpeak) {
         this.speak(isHi ? instructionHi : instructionEn, true);
       }
       return {
@@ -307,26 +309,30 @@ class VoiceNavigationEngine {
       let instructionHi: string;
       let instructionEn: string;
 
+      const roundedDist = turnDistM >= 200 ? Math.round(turnDistM / 10) * 10 : turnDistM;
+      const distLabelHi =
+        roundedDist >= 1000 ? `${(roundedDist / 1000).toFixed(1)} कि.मी.` : `${roundedDist} मीटर`;
+      const distLabelEn =
+        roundedDist >= 1000 ? `${(roundedDist / 1000).toFixed(1)} km` : `${roundedDist} m`;
+
       if (turnDistM <= 45) {
         instructionHi = nextStep.streetName
-          ? `Ab ${street} par ${turnHi}`
-          : `Ab ${turnHi}`;
+          ? `अब ${street} पर ${turnHi}`
+          : `अब ${turnHi}`;
         instructionEn = nextStep.streetName
           ? `Turn now: ${turnEn} onto ${street}`
           : `${turnEn} now`;
       } else if (turnDistM <= 150) {
         instructionHi = nextStep.streetName
-          ? `${turnDistM} meter aage ${street} par ${turnHi}`
-          : `${turnDistM} meter aage ${turnHi}`;
+          ? `${turnDistM} मीटर आगे ${street} पर ${turnHi}`
+          : `${turnDistM} मीटर आगे ${turnHi}`;
         instructionEn = nextStep.streetName
           ? `In ${turnDistM}m, ${turnEn} onto ${street}`
           : `In ${turnDistM}m, ${turnEn}`;
       } else {
-        const distLabelHi = turnDistM >= 1000 ? `${(turnDistM / 1000).toFixed(1)} km` : `${Math.round(turnDistM / 10) * 10} m`;
-        const distLabelEn = turnDistM >= 1000 ? `${(turnDistM / 1000).toFixed(1)} km` : `${Math.round(turnDistM / 10) * 10} m`;
         instructionHi = nextStep.streetName
-          ? `${distLabelHi} seedhe chalein · Phir ${street} par ${turnHi}`
-          : `${distLabelHi} seedhe chalein · Phir ${turnHi}`;
+          ? `${distLabelHi} सीधे चलें · फिर ${street} पर ${turnHi}`
+          : `${distLabelHi} सीधे चलें · फिर ${turnHi}`;
         instructionEn = nextStep.streetName
           ? `Continue ${distLabelEn} · Then ${turnEn} onto ${street}`
           : `Continue ${distLabelEn} · Then ${turnEn}`;
@@ -338,20 +344,20 @@ class VoiceNavigationEngine {
         flags.execute = true;
         flags.near = true;
         flags.prepare = true;
-        this.speak(isHi ? instructionHi : instructionEn, true);
+        if (shouldSpeak) this.speak(isHi ? instructionHi : instructionEn, true);
       } else if (turnDistM > 55 && turnDistM <= 140 && !flags.near) {
         flags.near = true;
         flags.prepare = true;
-        this.speak(isHi ? instructionHi : instructionEn, false);
+        if (shouldSpeak) this.speak(isHi ? instructionHi : instructionEn, false);
       } else if (turnDistM > 160 && turnDistM <= 340 && !flags.prepare) {
         flags.prepare = true;
         const prepHi = nextStep.streetName
-          ? `300 meter aage ${street} par ${turnHi}`
-          : `300 meter aage ${turnHi}`;
+          ? `300 मीटर आगे ${street} पर ${turnHi}`
+          : `300 मीटर आगे ${turnHi}`;
         const prepEn = nextStep.streetName
           ? `In 300 meters, ${turnEn} onto ${street}`
           : `In 300 meters, ${turnEn}`;
-        this.speak(isHi ? prepHi : prepEn, false);
+        if (shouldSpeak) this.speak(isHi ? prepHi : prepEn, false);
       }
 
       const nextTurnDistDelta =
@@ -389,7 +395,7 @@ class VoiceNavigationEngine {
     }
 
     // Fallback straight final leg
-    const fallbackHi = `${targetName} ki taraf ${distMeters > 1000 ? `${distKm} km` : `${distMeters} m`} seedhe chalein`;
+    const fallbackHi = `${targetName} की तरफ ${distMeters > 1000 ? `${distKm} कि.मी.` : `${distMeters} मीटर`} सीधे चलें`;
     const fallbackEn = `Continue ${distMeters > 1000 ? `${distKm} km` : `${distMeters} m`} toward ${targetName}`;
     return {
       distanceMeters: distMeters,
@@ -426,23 +432,23 @@ class VoiceNavigationEngine {
 function getTurnWord(maneuver: ManeuverType, isHindi: boolean): string {
   switch (maneuver) {
     case "turn-left":
-      return isHindi ? "baayen mudein" : "Turn Left";
+      return isHindi ? "बाएँ मुड़ें" : "Turn Left";
     case "turn-right":
-      return isHindi ? "daayen mudein" : "Turn Right";
+      return isHindi ? "दाएँ मुड़ें" : "Turn Right";
     case "slight-left":
-      return isHindi ? "halka baayen rahein" : "Keep Left";
+      return isHindi ? "हल्का बाएँ रहें" : "Keep Left";
     case "slight-right":
-      return isHindi ? "halka daayen rahein" : "Keep Right";
+      return isHindi ? "हल्का दाएँ रहें" : "Keep Right";
     case "u-turn":
-      return isHindi ? "U-turn lein" : "Make a U-Turn";
+      return isHindi ? "यू-टर्न लें" : "Make a U-Turn";
     case "roundabout":
-      return isHindi ? "gol chakkar se exit lein" : "Take roundabout exit";
+      return isHindi ? "गोल चक्कर से निकलें" : "Take roundabout exit";
     case "arrived":
-      return isHindi ? "destination par pahunche" : "Arrived";
+      return isHindi ? "गंतव्य पर पहुँच गए" : "Arrived";
     case "depart":
     case "straight":
     default:
-      return isHindi ? "seedhe chalein" : "Continue straight";
+      return isHindi ? "सीधे चलें" : "Continue straight";
   }
 }
 
@@ -688,7 +694,7 @@ function generateFallbackSteps(
       id: "step_start",
       maneuver: "depart",
       instructionEn: `Head towards ${targetName}`,
-      instructionHi: `${targetName} ki taraf chalein`,
+      instructionHi: `${targetName} की तरफ चलें`,
       distanceMeters: Math.min(250, Math.round(totalM * 0.3)),
       streetName: "Main Road",
       coordinate: { lat: start.lat, lng: start.lng },
@@ -697,7 +703,7 @@ function generateFallbackSteps(
       id: "step_turn",
       maneuver: "turn-right",
       instructionEn: `Turn towards ${targetName}`,
-      instructionHi: `${targetName} ki taraf mudein`,
+      instructionHi: `${targetName} की तरफ मुड़ें`,
       distanceMeters: Math.round(totalM * 0.5),
       streetName: targetName,
       coordinate: { lat: midPt[0], lng: midPt[1] },
@@ -706,7 +712,7 @@ function generateFallbackSteps(
       id: "step_dest",
       maneuver: "arrived",
       instructionEn: `Arriving at ${targetName}`,
-      instructionHi: `Aap ${targetName} par pahunchne wale hain`,
+      instructionHi: `आप ${targetName} पर पहुँचने वाले हैं`,
       distanceMeters: 40,
       streetName: targetName,
       coordinate: { lat: end.lat, lng: end.lng },
@@ -759,33 +765,33 @@ function buildEnglishStep(mType: ManeuverType, street: string, dist: number): st
 function buildHindiStep(mType: ManeuverType, street: string, dist: number): string {
   switch (mType) {
     case "turn-left":
-      return `${street} par baayen mudein`;
+      return `${street} पर बाएँ मुड़ें`;
     case "turn-right":
-      return `${street} par daayen mudein`;
+      return `${street} पर दाएँ मुड़ें`;
     case "slight-left":
-      return `${street} par halka baayen rahein`;
+      return `${street} पर हल्का बाएँ रहें`;
     case "slight-right":
-      return `${street} par halka daayen rahein`;
+      return `${street} पर हल्का दाएँ रहें`;
     case "roundabout":
-      return `Gol chakkar se ${street} par niklein`;
+      return `गोल चक्कर से ${street} पर निकलें`;
     case "arrived":
-      return `${street} par pahunch gaye hain`;
+      return `${street} पर पहुँच गए हैं`;
     default:
-      return `${street} par ${dist} meter seedhe chalein`;
+      return `${street} पर ${dist} मीटर सीधे चलें`;
   }
 }
 
 function translateInstructionToHindi(en: string, mType: ManeuverType, streetName?: string): string {
   const street = (streetName || "").trim();
-  const suffix = street ? `${street} par ` : "";
-  if (mType === "turn-left") return `${suffix}baayen mudein`;
-  if (mType === "turn-right") return `${suffix}daayen mudein`;
-  if (mType === "slight-left") return `${suffix}halka baayen rahein`;
-  if (mType === "slight-right") return `${suffix}halka daayen rahein`;
-  if (mType === "u-turn") return `${suffix}U-turn lein`;
-  if (mType === "roundabout") return `Gol chakkar se ${street || "aage"} niklein`;
-  if (mType === "arrived") return "Destination par pahunch gaye hain";
-  return street ? `${street} par seedhe chalein` : (en || "Seedhe chalte rahein");
+  const suffix = street ? `${street} पर ` : "";
+  if (mType === "turn-left") return `${suffix}बाएँ मुड़ें`;
+  if (mType === "turn-right") return `${suffix}दाएँ मुड़ें`;
+  if (mType === "slight-left") return `${suffix}हल्का बाएँ रहें`;
+  if (mType === "slight-right") return `${suffix}हल्का दाएँ रहें`;
+  if (mType === "u-turn") return `${suffix}यू-टर्न लें`;
+  if (mType === "roundabout") return `गोल चक्कर से ${street || "आगे"} निकलें`;
+  if (mType === "arrived") return "गंतव्य पर पहुँच गए हैं";
+  return street ? `${street} पर सीधे चलें` : (en || "सीधे चलते रहें");
 }
 
 export function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, ExternalLink, Layers, Moon, Navigation, Sun, ZoomIn, ZoomOut } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
 import { riderLocationEngine } from "../../lib/rider-location-service";
@@ -9,6 +9,8 @@ import {
   createCaptainPuckElement,
   createDestinationPinElement,
   createSurgeHotspotElement,
+  lerpAngle,
+  snapAndSplitPolyline,
   type MapLibreController,
   type RiderMapLayerType,
 } from "../../lib/maplibre-engine";
@@ -118,8 +120,15 @@ export function LiveDeliveryMap({
   const prevRiderRef = useRef<{ lat: number; lng: number } | null>(null);
   const lastBearingRef = useRef<number>(0);
   const lastRouteCoordsRef = useRef<{ rLat: number; rLng: number; tLat: number; tLng: number } | null>(null);
+  const fullRouteRef = useRef<[number, number][]>([]);
+  const lastSegHintRef = useRef<number>(0);
+  const routeStatsRef = useRef<{ totalKm: number; totalMins: number } | null>(null);
+  const animatedPosRef = useRef<{ lat: number; lng: number } | null>(null);
+  const animatedHeadingRef = useRef<number>(0);
+  const animFrameRef = useRef<number | null>(null);
   const hasRouteDrawnRef = useRef<boolean>(false);
   const lastFittedPhaseRef = useRef<string | null>(null);
+  const lastFittedPointsCountRef = useRef<number>(0);
   const hasCenteredInitialRef = useRef<boolean>(false);
   const hasRealRouteEtaRef = useRef<boolean>(false);
 
@@ -130,6 +139,48 @@ export function LiveDeliveryMap({
 
   const activeLayer = activeLayerOverride || internalLayer;
   const defaultCenter = riderLocation || destinationLocation || storeLocation || { lat: 27.813, lng: 78.647 };
+
+  const animateRiderMarker = useCallback(
+    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 680) => {
+      const marker = riderMarkerRef.current;
+      if (!marker) return;
+
+      if (!animatedPosRef.current) {
+        animatedPosRef.current = { ...targetPos };
+        animatedHeadingRef.current = targetHeading;
+        marker.setLngLat([targetPos.lng, targetPos.lat]);
+        marker.setRotation(targetHeading);
+        return;
+      }
+
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      const startPos = { ...animatedPosRef.current };
+      const startHeading = animatedHeadingRef.current;
+      const startTime = performance.now();
+
+      const frame = (now: number) => {
+        const progress = Math.min(1, (now - startTime) / durationMs);
+        const ease = 1 - Math.pow(1 - progress, 3);
+        const lat = startPos.lat + (targetPos.lat - startPos.lat) * ease;
+        const lng = startPos.lng + (targetPos.lng - startPos.lng) * ease;
+        const heading = lerpAngle(startHeading, targetHeading, ease);
+        animatedPosRef.current = { lat, lng };
+        animatedHeadingRef.current = heading;
+        try {
+          marker.setLngLat([lng, lat]);
+          marker.setRotation(heading);
+        } catch { }
+        if (progress < 1) {
+          animFrameRef.current = requestAnimationFrame(frame);
+        } else {
+          animFrameRef.current = null;
+        }
+      };
+
+      animFrameRef.current = requestAnimationFrame(frame);
+    },
+    []
+  );
 
   useEffect(() => {
     const dest = destinationLocation || storeLocation;
@@ -168,8 +219,10 @@ export function LiveDeliveryMap({
 
     return () => {
       isMounted = false;
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       riderMarkerRef.current?.remove?.();
       riderMarkerRef.current = null;
+      animatedPosRef.current = null;
       destMarkerRef.current?.remove?.();
       destMarkerRef.current = null;
       storeMarkerRef.current?.remove?.();
@@ -215,7 +268,8 @@ export function LiveDeliveryMap({
       const bounds = new (ml as any).LngLatBounds();
       let pointsCount = 0;
 
-      // 1. Captain Directional Puck
+      // 1. Captain Directional Puck (moved smoothly below once snapped onto polyline)
+      let rawRiderPos: { lat: number; lng: number } | null = null;
       if (riderLocation?.lat && riderLocation?.lng) {
         if (prevRiderRef.current) {
           const moved = getDistanceKm(prevRiderRef.current.lat, prevRiderRef.current.lng, riderLocation.lat, riderLocation.lng);
@@ -231,21 +285,13 @@ export function LiveDeliveryMap({
         } else {
           prevRiderRef.current = { lat: riderLocation.lat, lng: riderLocation.lng };
         }
-
-        if (!riderMarkerRef.current) {
-          riderMarkerRef.current = new (ml as any).Marker({
-            element: createCaptainPuckElement(phase === "online" ? "online" : "nav"),
-            rotationAlignment: "map",
-          })
-            .setLngLat([riderLocation.lng, riderLocation.lat])
-            .setRotation(lastBearingRef.current)
-            .addTo(map);
-        } else {
-          riderMarkerRef.current.setLngLat([riderLocation.lng, riderLocation.lat]);
-          riderMarkerRef.current.setRotation(lastBearingRef.current);
-        }
+        rawRiderPos = { lat: riderLocation.lat, lng: riderLocation.lng };
         bounds.extend([riderLocation.lng, riderLocation.lat]);
         pointsCount++;
+      } else if (riderMarkerRef.current) {
+        riderMarkerRef.current.remove();
+        riderMarkerRef.current = null;
+        animatedPosRef.current = null;
       }
 
       // 2. Customer Pin
@@ -327,15 +373,23 @@ export function LiveDeliveryMap({
         }
       });
 
-      // 5. Real Street Route Line
+      // 5. Real Street Route Line + Progressive Route Splitting + 60FPS Snap
       const targetPoint = destinationLocation || storeLocation;
       if (riderLocation && targetPoint) {
         const lastR = lastRouteCoordsRef.current;
+        const preSplit =
+          fullRouteRef.current.length >= 2
+            ? snapAndSplitPolyline(
+                { lat: riderLocation.lat, lng: riderLocation.lng },
+                fullRouteRef.current,
+                lastSegHintRef.current
+              )
+            : null;
         const shouldRefetchRoute =
           !lastR ||
           !hasRouteDrawnRef.current ||
-          Math.abs(lastR.rLat - riderLocation.lat) > 0.0008 ||
-          Math.abs(lastR.rLng - riderLocation.lng) > 0.0008 ||
+          fullRouteRef.current.length < 2 ||
+          (preSplit && preSplit.offRouteMeters > 55 && Math.abs(lastR.rLat - riderLocation.lat) > 0.0004) ||
           Math.abs(lastR.tLat - targetPoint.lat) > 0.0001 ||
           Math.abs(lastR.tLng - targetPoint.lng) > 0.0001;
 
@@ -352,35 +406,105 @@ export function LiveDeliveryMap({
             targetAddressName || "Target"
           );
           if (cancelled) return;
-          hasRealRouteEtaRef.current = true;
-          setDistanceKm(Number(routeData.totalDistanceKm.toFixed(1)));
-          setEtaMins(routeData.totalDurationMins);
-          riderLocationEngine.reportNavEta(routeData.totalDurationMins, routeData.totalDistanceKm);
-
-          const polylineCoords: [number, number][] =
+          fullRouteRef.current =
             routeData.coordinates.length >= 2
               ? routeData.coordinates
               : [
                   [riderLocation.lat, riderLocation.lng],
                   [targetPoint.lat, targetPoint.lng],
                 ];
+          lastSegHintRef.current = 0;
+          routeStatsRef.current = {
+            totalKm: Math.max(0.1, routeData.totalDistanceKm),
+            totalMins: Math.max(1, routeData.totalDurationMins),
+          };
+          hasRealRouteEtaRef.current = true;
+          setDistanceKm(Number(routeData.totalDistanceKm.toFixed(1)));
+          setEtaMins(routeData.totalDurationMins);
+          riderLocationEngine.reportNavEta(routeData.totalDurationMins, routeData.totalDistanceKm);
+        }
+
+        if (fullRouteRef.current.length >= 2) {
+          const split = snapAndSplitPolyline(
+            { lat: riderLocation.lat, lng: riderLocation.lng },
+            fullRouteRef.current,
+            lastSegHintRef.current
+          );
+          lastSegHintRef.current = split.segmentIndex;
+
+          const remKm = Number((split.remainingMeters / 1000).toFixed(1));
+          const stats = routeStatsRef.current;
+          const dynEta =
+            split.remainingMeters <= 45
+              ? 0
+              : stats
+                ? Math.max(1, Math.round(stats.totalMins * Math.min(1.15, (split.remainingMeters / 1000) / stats.totalKm)))
+                : Math.max(1, Math.round(((split.remainingMeters / 1000) / 24) * 60));
+
+          setDistanceKm(remKm);
+          setEtaMins(dynEta);
+          riderLocationEngine.reportNavEta(dynEta, remKm);
+
+          const displayPos =
+            split.offRouteMeters <= 35 ? split.snapped : { lat: riderLocation.lat, lng: riderLocation.lng };
+
+          if (!riderMarkerRef.current) {
+            riderMarkerRef.current = new (ml as any).Marker({
+              element: createCaptainPuckElement(phase === "online" ? "online" : "nav"),
+              rotationAlignment: "map",
+            })
+              .setLngLat([displayPos.lng, displayPos.lat])
+              .setRotation(lastBearingRef.current)
+              .addTo(map);
+            animatedPosRef.current = { ...displayPos };
+            animatedHeadingRef.current = lastBearingRef.current;
+          } else {
+            animateRiderMarker(displayPos, lastBearingRef.current);
+          }
 
           ctrl.setRoutes({
-            coords: polylineCoords,
+            coords:
+              split.remainingCoords.length >= 2 ? split.remainingCoords : fullRouteRef.current,
+            completedCoords: split.completedCoords,
             lineColor: phase === "delivery" ? "#2563EB" : "#05AC5F",
             casingColor: "#FFFFFF",
             showDirectionArrows: true,
           });
           hasRouteDrawnRef.current = true;
         }
-      } else if (hasRouteDrawnRef.current) {
-        ctrl.clearRoutes();
-        hasRouteDrawnRef.current = false;
-        lastRouteCoordsRef.current = null;
+      } else {
+        if (rawRiderPos) {
+          if (!riderMarkerRef.current) {
+            riderMarkerRef.current = new (ml as any).Marker({
+              element: createCaptainPuckElement(phase === "online" ? "online" : "nav"),
+              rotationAlignment: "map",
+            })
+              .setLngLat([rawRiderPos.lng, rawRiderPos.lat])
+              .setRotation(lastBearingRef.current)
+              .addTo(map);
+            animatedPosRef.current = { ...rawRiderPos };
+            animatedHeadingRef.current = lastBearingRef.current;
+          } else {
+            animateRiderMarker(rawRiderPos, lastBearingRef.current);
+          }
+        }
+        if (hasRouteDrawnRef.current) {
+          ctrl.clearRoutes();
+          fullRouteRef.current = [];
+          hasRouteDrawnRef.current = false;
+          lastRouteCoordsRef.current = null;
+        }
       }
 
-      if (pointsCount > 0 && lastFittedPhaseRef.current !== (phase || "default")) {
-        lastFittedPhaseRef.current = phase || "default";
+      const phaseKey = phase || "default";
+      const shouldFitBounds =
+        pointsCount > 0 &&
+        (lastFittedPhaseRef.current !== phaseKey ||
+          (pointsCount >= 2 && lastFittedPointsCountRef.current < 2));
+
+      if (shouldFitBounds) {
+        lastFittedPhaseRef.current = phaseKey;
+        lastFittedPointsCountRef.current = pointsCount;
         if (pointsCount > 1) {
           try {
             map.fitBounds(bounds, { padding: 48, maxZoom: 16, duration: 700 });
@@ -408,6 +532,7 @@ export function LiveDeliveryMap({
     phase,
     targetAddressName,
     onSurgeClick,
+    animateRiderMarker,
     t,
   ]);
 
@@ -424,7 +549,7 @@ export function LiveDeliveryMap({
 
   const handleToggleLayer = () => {
     triggerHaptic(40);
-    const order: GoogleMapLayerType[] = ["roadmap", "night", "satellite", "traffic"];
+    const order: GoogleMapLayerType[] = ["roadmap", "night", "satellite"];
     const currIdx = order.indexOf(activeLayer);
     const nextLayer = order[(currIdx + 1) % order.length] ?? "roadmap";
     setInternalLayer(nextLayer);

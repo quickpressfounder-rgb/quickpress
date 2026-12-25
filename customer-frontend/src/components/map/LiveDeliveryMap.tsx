@@ -71,7 +71,9 @@ export function LiveDeliveryMap({
   const fullRouteRef = useRef<[number, number][]>([]);
   const lastSegHintRef = useRef<number>(0);
   const lastRouteFetchRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
-  const hasInitialFitRef = useRef(false);
+  const fittedPointsCountRef = useRef<number>(0);
+  const lastPhaseFittedRef = useRef<string | null>(null);
+  const routeStatsRef = useRef<{ totalKm: number; totalMins: number } | null>(null);
 
   const animatedRiderPosRef = useRef<{ lat: number; lng: number } | null>(null);
   const animatedHeadingRef = useRef<number>(0);
@@ -80,6 +82,8 @@ export function LiveDeliveryMap({
 
   const [mapReady, setMapReady] = useState(false);
   const [layer, setLayer] = useState<RiderMapLayerType>("roadmap");
+  const [roadRemainingMeters, setRoadRemainingMeters] = useState<number | null>(null);
+  const [roadEtaMins, setRoadEtaMins] = useState<number | null>(null);
 
   const defaultCenter = { lat: 27.813, lng: 78.647 };
 
@@ -260,6 +264,12 @@ export function LiveDeliveryMap({
               if (decoded && decoded.length > 1) {
                 fullRouteRef.current = decoded.map((pt) => [pt.latitude, pt.longitude]);
                 lastSegHintRef.current = 0;
+                routeStatsRef.current = {
+                  totalKm: Math.max(0.1, routeResult.distanceKm),
+                  totalMins: Math.max(1, routeResult.etaMinutes),
+                };
+                setRoadRemainingMeters(routeResult.distanceMeters || Math.round(routeResult.distanceKm * 1000));
+                setRoadEtaMins(routeResult.etaMinutes);
               }
             }
           } catch {
@@ -306,6 +316,16 @@ export function LiveDeliveryMap({
           lastSegHintRef.current = split.segmentIndex;
           displayRiderPos = split.offRouteMeters <= 35 ? split.snapped : { lat: riderLocation.lat, lng: riderLocation.lng };
 
+          setRoadRemainingMeters(split.remainingMeters);
+          const stats = routeStatsRef.current;
+          setRoadEtaMins(
+            split.remainingMeters <= 45
+              ? 0
+              : stats
+                ? Math.max(1, Math.round(stats.totalMins * Math.min(1.15, (split.remainingMeters / 1000) / stats.totalKm)))
+                : Math.max(1, Math.round(((split.remainingMeters / 1000) / 22) * 60))
+          );
+
           const secondaryDashed =
             phase === "pickup" && storeDistinct && storeLocation
               ? ([
@@ -320,7 +340,7 @@ export function LiveDeliveryMap({
                 ? split.remainingCoords
                 : fullRouteRef.current,
             completedCoords: split.completedCoords,
-            lineColor: "#05AC5F",
+            lineColor: phase === "delivery" ? "#2563EB" : "#05AC5F",
             casingColor: "#FFFFFF",
             secondaryDashedCoords: secondaryDashed,
             secondaryColor: "#2563EB",
@@ -362,8 +382,15 @@ export function LiveDeliveryMap({
         }
       }
 
-      if (!hasInitialFitRef.current && pointsCount > 0) {
-        hasInitialFitRef.current = true;
+      const currentPhaseKey = phase || "delivery";
+      const shouldFit =
+        pointsCount > 0 &&
+        (lastPhaseFittedRef.current !== currentPhaseKey ||
+          (pointsCount >= 2 && fittedPointsCountRef.current < 2));
+
+      if (shouldFit) {
+        lastPhaseFittedRef.current = currentPhaseKey;
+        fittedPointsCountRef.current = pointsCount;
         if (pointsCount > 1) {
           try {
             map.fitBounds(bounds, { padding: 52, maxZoom: 16.2, pitch: 28, duration: 750 });
@@ -419,11 +446,22 @@ export function LiveDeliveryMap({
     }
   };
 
-  const liveDistanceKm =
+  const fallbackDistKm =
     riderLocation?.lat && riderLocation?.lng && destinationLocation?.lat && destinationLocation?.lng
       ? getDistanceKm(riderLocation.lat, riderLocation.lng, destinationLocation.lat, destinationLocation.lng)
       : storeLocation?.lat && storeLocation?.lng && destinationLocation?.lat && destinationLocation?.lng
         ? getDistanceKm(storeLocation.lat, storeLocation.lng, destinationLocation.lat, destinationLocation.lng)
+        : null;
+
+  const badgeDistanceLabel =
+    roadRemainingMeters !== null
+      ? roadRemainingMeters < 1000
+        ? `${roadRemainingMeters} m`
+        : `${(roadRemainingMeters / 1000).toFixed(1)} km`
+      : fallbackDistKm !== null
+        ? fallbackDistKm < 1
+          ? `${Math.round(fallbackDistKm * 1000)} m`
+          : `${fallbackDistKm} km`
         : null;
 
   return (
@@ -432,11 +470,13 @@ export function LiveDeliveryMap({
     >
       <div ref={mapContainerRef} className="absolute inset-0 size-full z-0" />
 
-      {liveDistanceKm !== null ? (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-[#DDE5ED] bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#0C0C0C]">
+      {badgeDistanceLabel !== null ? (
+        <div className="pointer-events-none absolute bottom-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-[#DDE5ED] bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#0C0C0C] shadow-xs">
           <span className="size-2 rounded-full bg-[#05AC5F]" />
           <span>
-            {riderLocation?.lat ? `${liveDistanceKm} km away` : `${liveDistanceKm} km route`}
+            {riderLocation?.lat
+              ? `${badgeDistanceLabel} away${roadEtaMins !== null ? (roadEtaMins <= 0 ? " · Arriving" : ` · ~${roadEtaMins} min`) : ""}`
+              : `${badgeDistanceLabel} route`}
           </span>
         </div>
       ) : null}
