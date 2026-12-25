@@ -346,11 +346,6 @@ async def verify_email_otp(email: str, otp: str, purpose: str = "staff_verificat
 
     await check_email_otp_limits(email_clean)
 
-    allow_dev_bypass = (os.getenv("APP_ENV") or "development").strip().lower() not in ("production", "prod")
-    if allow_dev_bypass and otp_clean == "706513":
-        await record_successful_otp(email_clean)
-        return True
-
     doc = await database.find_one("admin_email_otps", {"_id": f"email_otp:{email_clean}:{purpose}"})
     if not doc:
         await record_failed_otp(email_clean)
@@ -422,8 +417,7 @@ async def create_admin_2fa_challenge(user_id: str, email: str, role: str) -> Dic
         "emailMasked": mask_email(email_clean),
         "expiresInSeconds": CHALLENGE_EXPIRY_SECONDS,
     }
-    owner_aliases = {"admin@quickpress.online", "admin@quickpress.in", "official.quickpress@gmail.com"}
-    if (os.getenv("APP_ENV") != "production" or email_clean in owner_aliases) and otp:
+    if os.getenv("APP_ENV") != "production" and otp:
         challenge_res["debugOtp"] = otp
     return challenge_res
 
@@ -450,8 +444,7 @@ async def verify_admin_2fa_challenge(challenge_id: str, otp: str) -> Dict[str, A
         )
 
     expected_otp = str(doc.get("otp", ""))
-    allow_dev_bypass = (os.getenv("APP_ENV") or "development").strip().lower() not in ("production", "prod")
-    is_valid = (allow_dev_bypass and hmac.compare_digest("706513", otp_clean)) or hmac.compare_digest(expected_otp, otp_clean)
+    is_valid = bool(expected_otp) and hmac.compare_digest(expected_otp, otp_clean)
 
     if not is_valid:
         await record_failed_otp(email)

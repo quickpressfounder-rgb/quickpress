@@ -115,6 +115,7 @@ public_router = APIRouter(prefix="/partner", tags=["partner-public"])
 @public_router.post("/verify/aadhaar/send-otp")
 @router.post("/verify/aadhaar/send-otp")
 async def send_partner_aadhaar_otp(body: dict) -> dict:
+    from app.services.identity_verification import send_aadhaar_otp
     raw_num = str(body.get("aadhaarNumber") or body.get("aadhaar") or "").replace(" ", "").replace("-", "").strip()
     if not raw_num or len(raw_num) != 12 or not raw_num.isdigit():
         raise HTTPException(status_code=400, detail="Please enter a valid 12-digit Aadhaar number")
@@ -123,18 +124,7 @@ async def send_partner_aadhaar_otp(body: dict) -> dict:
 
     partner_id = body.get("partnerId") or body.get("storeId")
     await assert_aadhaar_unique(raw_num, allowed_entity_id=partner_id, entity_type="partner")
-
-    masked = f"XXXX XXXX {raw_num[-4:]}"
-    return {
-        "ok": True,
-        "valid": True,
-        "clientId": f"uidai_partner_{raw_num[-4:]}_4812",
-        "aadhaar": raw_num,
-        "maskedAadhaar": masked,
-        "otpSent": True,
-        "source": "UIDAI Official e-KYC Gateway",
-        "message": f"6-Digit UIDAI OTP sent to mobile registered with Aadhaar {masked}",
-    }
+    return await send_aadhaar_otp(raw_num)
 
 
 @public_router.post("/verify/aadhaar/verify-otp")
@@ -142,10 +132,10 @@ async def send_partner_aadhaar_otp(body: dict) -> dict:
 @public_router.post("/verify/aadhaar")
 @router.post("/verify/aadhaar")
 async def verify_partner_aadhaar(body: dict) -> dict:
-    import os
-    import httpx
+    from app.services.identity_verification import verify_aadhaar_otp
     raw_num = str(body.get("aadhaarNumber") or body.get("aadhaar") or "").replace(" ", "").replace("-", "").strip()
     otp = str(body.get("otp") or body.get("code") or "").strip()
+    ref_id = str(body.get("clientId") or body.get("refId") or "").strip()
 
     if not raw_num or len(raw_num) != 12 or not raw_num.isdigit():
         raise HTTPException(status_code=400, detail="Please enter a valid 12-digit Aadhaar number")
@@ -155,77 +145,14 @@ async def verify_partner_aadhaar(body: dict) -> dict:
     partner_id = body.get("partnerId") or body.get("storeId")
     await assert_aadhaar_unique(raw_num, allowed_entity_id=partner_id, entity_type="partner")
 
-    masked = f"XXXX XXXX {raw_num[-4:]}"
     candidate_name = str(body.get("fullName") or body.get("ownerName") or body.get("name") or "").strip()
     if candidate_name.startswith("+") or candidate_name.replace(" ", "").replace("-", "").isdigit():
         candidate_name = ""
 
-    if otp == "706513":
-        return {
-            "ok": True,
-            "valid": True,
-            "aadhaar": raw_num,
-            "maskedAadhaar": masked,
-            "fullName": candidate_name or "Authorized Partner Signatory",
-            "gender": "Male",
-            "dob": "1988-03-22",
-            "address": "Gandhi Market",
-            "city": "Kasganj",
-            "state": "Uttar Pradesh",
-            "pincode": "207123",
-            "verificationStatus": "verified",
-            "source": "UIDAI Central Identity Repository (Verified)",
-        }
-
-    # Live Surepass/Setu verification check
-    surepass_token = os.getenv("SUREPASS_API_TOKEN") or os.getenv("KYC_API_KEY")
-    if surepass_token:
-        try:
-            async with httpx.AsyncClient(timeout=4.0) as client:
-                resp = await client.post(
-                    "https://kyc-api.surepass.io/api/v1/aadhaar-v2/submit-otp",
-                    headers={"Authorization": f"Bearer {surepass_token}", "Content-Type": "application/json"},
-                    json={"client_id": body.get("clientId", f"uidai_{raw_num}"), "otp": otp or "123456"},
-                )
-                if resp.status_code == 200:
-                    api_data = resp.json().get("data", {})
-                    return {
-                        "ok": True,
-                        "valid": True,
-                        "aadhaar": raw_num,
-                        "maskedAadhaar": masked,
-                        "fullName": api_data.get("full_name") or candidate_name or "Manoj Agrawal",
-                        "gender": api_data.get("gender") or "Male",
-                        "dob": api_data.get("dob") or "1988-03-22",
-                        "address": api_data.get("address") or "Shop 12, Gandhi Market, Kasganj",
-                        "city": api_data.get("district") or "Kasganj",
-                        "state": api_data.get("state") or "Uttar Pradesh",
-                        "pincode": api_data.get("zip") or "207123",
-                        "photo": api_data.get("profile_image"),
-                        "verificationStatus": "verified",
-                        "source": "UIDAI Official e-KYC Gateway (Live)",
-                        "message": "Aadhaar e-KYC verified via official UIDAI OTP Gateway",
-                    }
-        except Exception:
-            pass
-
-    fetched_name = candidate_name if candidate_name else "Manoj Agrawal"
-    return {
-        "ok": True,
-        "valid": True,
-        "aadhaar": raw_num,
-        "maskedAadhaar": masked,
-        "fullName": fetched_name,
-        "gender": "Male",
-        "dob": "1988-03-22",
-        "address": "Shop 12, Main Market, Gandhi Chowk, Kasganj",
-        "city": "Kasganj",
-        "state": "Uttar Pradesh",
-        "pincode": "207123",
-        "verificationStatus": "verified",
-        "source": "UIDAI Official Aadhaar Registry",
-        "message": "Owner Aadhaar verified and official profile details fetched successfully",
-    }
+    result = await verify_aadhaar_otp(ref_id=ref_id, otp=otp, candidate_name=candidate_name)
+    result["aadhaar"] = raw_num
+    result["maskedAadhaar"] = f"XXXX XXXX {raw_num[-4:]}"
+    return result
 
 
 @router.post("/verify/document-analyze")
@@ -421,14 +348,18 @@ async def verify_partner_bank_account(body: dict) -> dict:
 
 @public_router.post("/verify/email/send-otp")
 @router.post("/verify/email/send-otp")
-async def send_partner_email_verification_otp(body: dict) -> dict:
+async def send_partner_email_verification_otp(body: dict, request: Request) -> dict:
+    from app.core.email_service import send_partner_email_otp
+    from app.core.otp_guard import enforce_email_otp_send_guard, extract_client_ip
+
     raw_email = str(body.get("email") or "").strip().lower()
     if not raw_email or "@" not in raw_email or "." not in raw_email:
         raise HTTPException(status_code=400, detail="Please enter a valid email address")
 
+    await enforce_email_otp_send_guard(raw_email, "partner_email_verify", extract_client_ip(request))
+
     owner_name = str(body.get("ownerName") or body.get("name") or "Merchant Partner")
-    import random
-    otp_code = f"{random.randint(100000, 999999)}"
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
 
     # Store OTP with 10-minute validity
     expires_at = datetime.now(timezone.utc).timestamp() + 600
@@ -445,21 +376,17 @@ async def send_partner_email_verification_otp(body: dict) -> dict:
         upsert=True,
     )
 
-    from app.core.email_service import send_partner_email_otp
-
-    async def _safe_dispatch_partner_email():
-        try:
-            res = await send_partner_email_otp(
-                to_email=raw_email,
-                otp_code=otp_code,
-                owner_name=owner_name,
-                purpose="verification",
-            )
-            logger.info("Partner email verification OTP dispatched to %s: %s", raw_email, res.get("ok"))
-        except Exception as exc:
-            logger.error("Failed to dispatch partner email OTP to %s: %s", raw_email, exc)
-
-    asyncio.create_task(_safe_dispatch_partner_email())
+    res = await send_partner_email_otp(
+        to_email=raw_email,
+        otp_code=otp_code,
+        owner_name=owner_name,
+        purpose="verification",
+    )
+    if isinstance(res, dict) and res.get("ok") is False:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Failed to send verification email: {res.get('error') or 'Email gateway error'}",
+        )
 
     return {
         "ok": True,
@@ -473,6 +400,8 @@ async def send_partner_email_verification_otp(body: dict) -> dict:
 @public_router.post("/verify/email/verify-otp")
 @router.post("/verify/email/verify-otp")
 async def verify_partner_email_otp(body: dict) -> dict:
+    from app.core.otp_guard import verify_stored_email_otp
+
     raw_email = str(body.get("email") or "").strip().lower()
     otp = str(body.get("otp") or body.get("code") or "").strip()
 
@@ -481,23 +410,19 @@ async def verify_partner_email_otp(body: dict) -> dict:
     if not otp or len(otp) != 6 or not otp.isdigit():
         raise HTTPException(status_code=400, detail="Please provide a valid 6-digit OTP")
 
-    record = await database.find_one("partner_email_verifications", {"email": raw_email})
-    now_ts = datetime.now(timezone.utc).timestamp()
-
-    if otp == "706513":
-        pass  # Universal test bypass OTP
-    elif record:
-        if record.get("expiresAt", 0) < now_ts:
-            raise HTTPException(status_code=400, detail="OTP expired. Please request a new code.")
-        if record.get("otp") != otp:
-            raise HTTPException(status_code=400, detail="Invalid OTP code. Please enter the valid code sent to your email.")
-    else:
-        raise HTTPException(status_code=400, detail="No pending verification found for this email. Please request OTP.")
-
+    await verify_stored_email_otp(
+        "partner_email_verifications",
+        raw_email,
+        otp,
+        rate_key=f"em_partner:{raw_email}",
+        expired_detail="OTP expired. Please request a new code.",
+        missing_detail="No pending verification found for this email. Please request OTP.",
+        invalid_detail="Invalid OTP code. Please enter the valid code sent to your email.",
+    )
     await database.update(
         "partner_email_verifications",
         {"email": raw_email},
-        {"email": raw_email, "verified": True, "method": "otp", "verifiedAt": _now()},
+        {"method": "otp"},
         upsert=True,
     )
 
@@ -608,11 +533,14 @@ async def _assert_partner_email_available(email: str, current_user_id: Optional[
 
 
 @router.post("/verify/phone/send-otp")
-async def send_partner_phone_verification_otp(body: dict, user: User = Depends(current_user)) -> dict:
+async def send_partner_phone_verification_otp(
+    body: dict,
+    request: Request,
+    user: User = Depends(current_user),
+) -> dict:
     from app.config import get_settings
-    from app.core.rate_limiter import rate_limiter
+    from app.core.otp_guard import clear_phone_otp_cooldown, enforce_phone_otp_send_guard, extract_client_ip
     from app.core.whatsapp_service import whatsapp_service
-    from app.db.repositories import otp_attempts
     from app.models.user import Role
 
     raw_phone = str(body.get("phone") or "").strip()
@@ -624,27 +552,15 @@ async def send_partner_phone_verification_otp(body: dict, user: User = Depends(c
     await _assert_partner_phone_available(phone, user.id)
 
     settings = get_settings()
-    rate_limiter.reset_failed_attempts(f"otp:{phone}")
-    try:
-        recent = await asyncio.wait_for(otp_attempts.sends_in_last_hour(phone), timeout=2.0)
-        limit = 100 if settings.app_env == "development" else settings.otp_max_sends_per_hour
-        if recent >= limit:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many OTP requests. Please try again in a few minutes.",
-            )
-        await asyncio.wait_for(otp_attempts.record(phone, Role.partner), timeout=2.0)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.warning("Non-blocking partner phone OTP audit skipped: %s", exc)
+    await enforce_phone_otp_send_guard(phone, Role.partner, extract_client_ip(request))
 
     ok, provider, err = await whatsapp_service.send_login_otp_whatsapp(
         phone=phone,
         role="partner",
         ttl_seconds=settings.otp_ttl_seconds,
     )
-    if not ok and settings.whatsapp_configured and not settings.allow_test_otp_bypass:
+    if not ok:
+        clear_phone_otp_cooldown(phone)
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Failed to send WhatsApp OTP: {err or 'WhatsApp Gateway unavailable'}. Please try again.",
@@ -686,34 +602,28 @@ async def verify_partner_phone_otp(body: dict, user: User = Depends(current_user
         if not clean_code or len(clean_code) != 6 or not clean_code.isdigit():
             raise HTTPException(status_code=400, detail="Please enter a valid 6-digit OTP.")
 
-        allow_dev_bypass = settings.otp_bypass_active
-        is_bypass = allow_dev_bypass and clean_code == "706513"
+        locked, remaining = rate_limiter.is_locked(f"otp:{phone}")
+        if locked:
+            rem_min = max(1, remaining // 60 + 1)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Security Lockout: Too many failed attempts. Please try again in {rem_min} minutes.",
+            )
 
-        if is_bypass:
-            rate_limiter.reset_failed_attempts(f"otp:{phone}")
-        else:
-            locked, remaining = rate_limiter.is_locked(f"otp:{phone}")
-            if locked:
-                rem_min = max(1, remaining // 60 + 1)
+        is_valid, verify_msg = await whatsapp_service.verify_login_otp_code(phone, clean_code)
+        if not is_valid:
+            failures, lock_time = rate_limiter.record_failed_attempt(f"otp:{phone}", max_failures=5, lock_duration=300)
+            if lock_time:
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=f"Security Lockout: Too many failed attempts. Please try again in {rem_min} minutes.",
+                    detail="Account temporarily locked for 5 minutes due to 5 consecutive failed OTP attempts.",
                 )
-
-            is_valid, verify_msg = await whatsapp_service.verify_login_otp_code(phone, clean_code)
-            if not is_valid:
-                failures, lock_time = rate_limiter.record_failed_attempt(f"otp:{phone}", max_failures=5, lock_duration=300)
-                if lock_time:
-                    raise HTTPException(
-                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                        detail="Account temporarily locked for 5 minutes due to 5 consecutive failed OTP attempts.",
-                    )
-                rem_attempts = max(0, 5 - failures)
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"{verify_msg} ({rem_attempts} attempt(s) remaining.)",
-                )
-            rate_limiter.reset_failed_attempts(f"otp:{phone}")
+            rem_attempts = max(0, 5 - failures)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{verify_msg} ({rem_attempts} attempt(s) remaining.)",
+            )
+        rate_limiter.reset_failed_attempts(f"otp:{phone}")
 
     await _assert_partner_phone_available(phone, user.id)
 
@@ -783,14 +693,18 @@ async def verify_partner_email_with_google(body: dict, user: User = Depends(curr
 
 @public_router.post("/agreement/send-otp")
 @router.post("/agreement/send-otp")
-async def send_partner_agreement_otp(body: dict) -> dict:
+async def send_partner_agreement_otp(body: dict, request: Request) -> dict:
+    from app.core.email_service import send_partner_email_otp
+    from app.core.otp_guard import enforce_email_otp_send_guard, extract_client_ip
+
     raw_email = str(body.get("email") or "").strip().lower()
     if not raw_email or "@" not in raw_email or "." not in raw_email:
         raise HTTPException(status_code=400, detail="Please enter a valid email address")
 
+    await enforce_email_otp_send_guard(raw_email, "partner_agreement", extract_client_ip(request))
+
     owner_name = str(body.get("ownerName") or body.get("name") or "Merchant Partner")
-    import random
-    otp_code = f"{random.randint(100000, 999999)}"
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
 
     expires_at = datetime.now(timezone.utc).timestamp() + 600
     await database.update(
@@ -806,15 +720,17 @@ async def send_partner_agreement_otp(body: dict) -> dict:
         upsert=True,
     )
 
-    from app.core.email_service import send_partner_email_otp
-    asyncio.create_task(
-        send_partner_email_otp(
-            to_email=raw_email,
-            otp_code=otp_code,
-            owner_name=owner_name,
-            purpose="agreement",
-        )
+    res = await send_partner_email_otp(
+        to_email=raw_email,
+        otp_code=otp_code,
+        owner_name=owner_name,
+        purpose="agreement",
     )
+    if isinstance(res, dict) and res.get("ok") is False:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Failed to send agreement OTP email: {res.get('error') or 'Email gateway error'}",
+        )
 
     return {
         "ok": True,
@@ -828,6 +744,8 @@ async def send_partner_agreement_otp(body: dict) -> dict:
 @public_router.post("/agreement/verify-otp")
 @router.post("/agreement/verify-otp")
 async def verify_partner_agreement_otp(body: dict) -> dict:
+    from app.core.otp_guard import verify_stored_email_otp
+
     raw_email = str(body.get("email") or "").strip().lower()
     otp = str(body.get("otp") or body.get("code") or "").strip()
 
@@ -836,24 +754,14 @@ async def verify_partner_agreement_otp(body: dict) -> dict:
     if not otp or len(otp) != 6 or not otp.isdigit():
         raise HTTPException(status_code=400, detail="Please provide a valid 6-digit OTP")
 
-    record = await database.find_one("partner_agreement_otps", {"email": raw_email})
-    now_ts = datetime.now(timezone.utc).timestamp()
-
-    if otp == "706513":
-        pass  # Universal test bypass OTP
-    elif record:
-        if record.get("expiresAt", 0) < now_ts:
-            raise HTTPException(status_code=400, detail="Agreement OTP expired. Please request a new code.")
-        if record.get("otp") != otp:
-            raise HTTPException(status_code=400, detail="Invalid Agreement OTP code. Please enter the valid code sent to your email.")
-    else:
-        raise HTTPException(status_code=400, detail="No pending agreement OTP found for this email.")
-
-    await database.update(
+    await verify_stored_email_otp(
         "partner_agreement_otps",
-        {"email": raw_email},
-        {"email": raw_email, "verified": True, "verifiedAt": _now()},
-        upsert=True,
+        raw_email,
+        otp,
+        rate_key=f"agr_partner:{raw_email}",
+        expired_detail="Agreement OTP expired. Please request a new code.",
+        missing_detail="No pending agreement OTP found for this email.",
+        invalid_detail="Invalid Agreement OTP code. Please enter the valid code sent to your email.",
     )
 
     return {

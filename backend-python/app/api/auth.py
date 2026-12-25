@@ -388,11 +388,11 @@ def _normalize_phone(phone: str) -> str:
 
 
 @router.post("/phone/send-otp", response_model=SendOtpResponse)
-async def send_otp(payload: SendOtpRequest) -> SendOtpResponse:
+async def send_otp(payload: SendOtpRequest, request: Request) -> SendOtpResponse:
     """Dispatches 6-digit login OTP via Meta WhatsApp Cloud API (or optional SMS fallback)."""
+    from app.core.otp_guard import clear_phone_otp_cooldown, enforce_phone_otp_send_guard, extract_client_ip
     from app.core.whatsapp_service import whatsapp_service
     from app.core.sms_service import sms_service
-    from app.core.rate_limiter import rate_limiter
 
     settings = get_settings()
     phone = _normalize_phone(payload.phone)
@@ -414,22 +414,8 @@ async def send_otp(payload: SendOtpRequest) -> SendOtpResponse:
                     detail="Admin account not found for this phone number.",
                 )
 
-    # When a fresh OTP is requested (initial send or resend), reset failed attempt counter & lockouts
-    rate_limiter.reset_failed_attempts(f"otp:{phone}")
-
-    try:
-        recent = await asyncio.wait_for(otp_attempts.sends_in_last_hour(phone), timeout=2.0)
-        limit = 100 if settings.app_env == "development" else settings.otp_max_sends_per_hour
-        if recent >= limit:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many OTP requests. Please try again in a few minutes.",
-            )
-        await asyncio.wait_for(otp_attempts.record(phone, payload.role), timeout=2.0)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        _log.warning("Non-blocking OTP audit/rate check skipped: %s", exc)
+    client_ip = extract_client_ip(request)
+    await enforce_phone_otp_send_guard(phone, payload.role, client_ip)
 
     try:
         existing = await asyncio.wait_for(users.by_phone(phone, payload.role), timeout=2.0)
@@ -456,14 +442,12 @@ async def send_otp(payload: SendOtpRequest) -> SendOtpResponse:
             err = f"{err or 'WhatsApp failed'}; SMS fallback: {sms_err}"
 
     if not ok:
+        clear_phone_otp_cooldown(phone)
         _log.warning("WhatsApp/OTP Dispatch failed (%s): %s", provider, err)
-        if settings.whatsapp_configured and not settings.allow_test_otp_bypass:
-            # Never return HTTP 502 from FastAPI behind Cloudflare (Cloudflare strips CORS headers on 502)
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Failed to send WhatsApp OTP: {err or 'WhatsApp Gateway unavailable'}. Please try again or use Login with Google.",
-            )
-        used_channel = "bypass_sandbox"
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Failed to send WhatsApp OTP: {err or 'WhatsApp Gateway unavailable'}. Please try again or use Login with Google.",
+        )
 
     return SendOtpResponse(
         expiresInSeconds=settings.otp_ttl_seconds,
@@ -508,19 +492,13 @@ async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSes
                 )
 
     clean_code = (payload.code or "").strip()
-    allow_dev_bypass = settings.otp_bypass_active and payload.role not in (Role.admin, Role.super_admin)
-    is_bypass = allow_dev_bypass and clean_code == "706513"
-
-    if is_bypass:
-        rate_limiter.reset_failed_attempts(f"otp:{phone}")
-    else:
-        locked, remaining = rate_limiter.is_locked(f"otp:{phone}")
-        if locked:
-            rem_min = max(1, remaining // 60 + 1)
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Security Lockout: Too many failed attempts. Please try again in {rem_min} minutes or click Resend OTP.",
-            )
+    locked, remaining = rate_limiter.is_locked(f"otp:{phone}")
+    if locked:
+        rem_min = max(1, remaining // 60 + 1)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Security Lockout: Too many failed attempts. Please try again in {rem_min} minutes.",
+        )
 
     # 2. Real OTP Code Verification (Mandatory if Firebase token was not verified)
     if not clean_code:
@@ -529,17 +507,14 @@ async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSes
             detail="Verification code (OTP) or valid Firebase authentication token is required.",
         )
 
-    if is_bypass:
-        is_valid, verify_msg = True, "Dev sandbox OTP bypass verified."
-    else:
-        is_valid, verify_msg = await whatsapp_service.verify_login_otp_code(phone, clean_code)
+    is_valid, verify_msg = await whatsapp_service.verify_login_otp_code(phone, clean_code)
 
     if not is_valid:
         failures, lock_time = rate_limiter.record_failed_attempt(f"otp:{phone}", max_failures=5, lock_duration=300)
         if lock_time:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Account temporarily locked for 5 minutes due to 5 consecutive failed OTP attempts. You can click Resend OTP for a fresh code.",
+                detail="Account temporarily locked for 5 minutes due to 5 consecutive failed OTP attempts.",
             )
         remaining_attempts = max(0, 5 - failures)
         raise HTTPException(
@@ -818,7 +793,7 @@ async def admin_login(payload: dict, request: Request) -> dict:
         "expiresInSeconds": challenge["expiresInSeconds"],
         "message": f"2FA OTP code has been dispatched to {challenge['emailMasked']}.",
     }
-    if (os.getenv("APP_ENV") != "production" or email in owner_emails) and challenge.get("debugOtp"):
+    if os.getenv("APP_ENV") != "production" and challenge.get("debugOtp"):
         res_data["debugOtp"] = challenge["debugOtp"]
     return res_data
 

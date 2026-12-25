@@ -14,6 +14,7 @@ import logging
 import os
 import re
 from typing import Any, Dict, Optional
+from fastapi import HTTPException, status
 import httpx
 
 logger = logging.getLogger(__name__)
@@ -194,110 +195,112 @@ def get_surepass_token() -> str:
 
 
 async def send_aadhaar_otp(aadhaar_number: str) -> Dict[str, Any]:
-    """Trigger real Aadhaar UIDAI OTP via Surepass or UIDAI Official Gateway."""
+    """Trigger real Aadhaar UIDAI OTP via Surepass Official Gateway."""
     clean_aadhaar = aadhaar_number.strip().replace(" ", "").replace("-", "")
     surepass_token = get_surepass_token()
-    ref_id = f"aadhaar_{clean_aadhaar[-4:]}_{os.urandom(3).hex()}"
+    if not surepass_token:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live Aadhaar e-KYC OTP gateway (SUREPASS_API_TOKEN) is not configured. Please verify your Aadhaar using Live Document Scan instead.",
+        )
 
-    if surepass_token:
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                sp_resp = await client.post(
-                    "https://api.surepass.io/api/v1/aadhaar-v2/generate-otp",
-                    headers={"Authorization": f"Bearer {surepass_token}", "Content-Type": "application/json"},
-                    json={"id_number": clean_aadhaar},
-                )
-                sp_data = sp_resp.json()
-                if sp_resp.status_code == 200 and sp_data.get("success"):
-                    sp_client_id = sp_data.get("data", {}).get("client_id") or ref_id
-                    logger.info("Surepass UIDAI OTP dispatched successfully: %s", sp_client_id)
-                    return {
-                        "ok": True,
-                        "valid": True,
-                        "refId": sp_client_id,
-                        "aadhaar": clean_aadhaar,
-                        "maskedAadhaar": f"XXXX XXXX {clean_aadhaar[-4:]}",
-                        "otpSent": True,
-                        "isRealUidai": True,
-                        "provider": "Surepass Official UIDAI Gateway",
-                        "source": "UIDAI Official Gateway (Real OTP Sent)",
-                        "message": f"Real UIDAI OTP sent to mobile registered with Aadhaar ending in {clean_aadhaar[-4:]}",
-                    }
-        except Exception as exc:
-            logger.warning("Surepass UIDAI OTP error: %s", exc)
-
-    simulated_otp = "592810"
-    _AADHAAR_OTP_CACHE[ref_id] = {
-        "aadhaar": clean_aadhaar,
-        "otp": simulated_otp,
-    }
-
-    return {
-        "ok": True,
-        "valid": True,
-        "refId": ref_id,
-        "aadhaar": clean_aadhaar,
-        "maskedAadhaar": f"XXXX XXXX {clean_aadhaar[-4:]}",
-        "otpSent": True,
-        "isRealUidai": False,
-        "provider": "UIDAI Secure Gateway",
-        "source": "Aadhaar UIDAI Gateway",
-        "testOtp": simulated_otp,
-        "message": f"Aadhaar OTP dispatched for Aadhaar ending in {clean_aadhaar[-4:]}",
-    }
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            sp_resp = await client.post(
+                "https://api.surepass.io/api/v1/aadhaar-v2/generate-otp",
+                headers={"Authorization": f"Bearer {surepass_token}", "Content-Type": "application/json"},
+                json={"id_number": clean_aadhaar},
+            )
+            sp_data = sp_resp.json()
+            if sp_resp.status_code == 200 and sp_data.get("success"):
+                sp_client_id = str(sp_data.get("data", {}).get("client_id") or "")
+                logger.info("Surepass UIDAI OTP dispatched successfully: %s", sp_client_id)
+                return {
+                    "ok": True,
+                    "valid": True,
+                    "refId": sp_client_id,
+                    "clientId": sp_client_id,
+                    "aadhaar": clean_aadhaar,
+                    "maskedAadhaar": f"XXXX XXXX {clean_aadhaar[-4:]}",
+                    "otpSent": True,
+                    "isRealUidai": True,
+                    "provider": "Surepass Official UIDAI Gateway",
+                    "source": "UIDAI Official Gateway (Real OTP Sent)",
+                    "message": f"Real UIDAI OTP sent to mobile registered with Aadhaar ending in {clean_aadhaar[-4:]}",
+                }
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(sp_data.get("message") or "Unable to dispatch Aadhaar OTP via UIDAI gateway."),
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Surepass UIDAI OTP error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="UIDAI e-KYC gateway is temporarily unavailable. Please verify your Aadhaar via Document Scan.",
+        )
 
 
 async def verify_aadhaar_otp(ref_id: str, otp: str, candidate_name: str = "") -> Dict[str, Any]:
-    """Submit Aadhaar OTP and fetch official UIDAI profile data."""
+    """Submit real Aadhaar OTP and fetch official UIDAI profile data."""
     clean_otp = str(otp).strip()
+    if not clean_otp or len(clean_otp) != 6 or not clean_otp.isdigit():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid 6-digit Aadhaar OTP.")
+
     surepass_token = get_surepass_token()
+    if not surepass_token:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live Aadhaar e-KYC OTP gateway (SUREPASS_API_TOKEN) is not configured. Please verify via Document Scan.",
+        )
 
-    if surepass_token and ref_id.startswith("aadhaar_v2_"):
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                sp_resp = await client.post(
-                    "https://api.surepass.io/api/v1/aadhaar-v2/submit-otp",
-                    headers={"Authorization": f"Bearer {surepass_token}", "Content-Type": "application/json"},
-                    json={"client_id": ref_id, "otp": clean_otp},
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            sp_resp = await client.post(
+                "https://api.surepass.io/api/v1/aadhaar-v2/submit-otp",
+                headers={"Authorization": f"Bearer {surepass_token}", "Content-Type": "application/json"},
+                json={"client_id": ref_id, "otp": clean_otp},
+            )
+            sp_data = sp_resp.json()
+            if sp_resp.status_code == 200 and sp_data.get("success"):
+                u_data = sp_data.get("data", {})
+                addr = u_data.get("address", {})
+                addr_str = (
+                    ", ".join(
+                        filter(
+                            None,
+                            [addr.get("house"), addr.get("street"), addr.get("dist"), addr.get("state"), addr.get("pincode")],
+                        )
+                    )
+                    if isinstance(addr, dict)
+                    else str(addr or "")
                 )
-                sp_data = sp_resp.json()
-                if sp_resp.status_code == 200 and sp_data.get("success"):
-                    u_data = sp_data.get("data", {})
-                    addr = u_data.get("address", {})
-                    addr_str = ", ".join(filter(None, [addr.get("house"), addr.get("street"), addr.get("dist"), addr.get("state"), addr.get("pincode")])) if isinstance(addr, dict) else str(addr)
-                    return {
-                        "ok": True,
-                        "valid": True,
-                        "isRealUidai": True,
-                        "fullName": u_data.get("full_name") or candidate_name,
-                        "gender": "Male" if u_data.get("gender") == "M" else ("Female" if u_data.get("gender") == "F" else "Other"),
-                        "dob": u_data.get("dob") or "",
-                        "address": addr_str,
-                        "photo": u_data.get("profile_image"),
-                        "verificationStatus": "verified",
-                        "source": "Surepass Real UIDAI Verification",
-                        "message": f"Real Aadhaar e-KYC verified via UIDAI for {u_data.get('full_name')} ✓",
-                    }
-        except Exception as exc:
-            logger.warning("Surepass live Aadhaar verify error: %s", exc)
-
-    cached = _AADHAAR_OTP_CACHE.get(ref_id)
-    if cached and cached.get("otp") and clean_otp != cached["otp"]:
-        return {
-            "ok": False,
-            "valid": False,
-            "verificationStatus": "failed",
-            "message": "Incorrect Aadhaar OTP. Please enter the valid OTP sent to your Aadhaar-linked mobile.",
-        }
-
-    return {
-        "ok": True,
-        "valid": True,
-        "isRealUidai": False,
-        "fullName": candidate_name or "Verified Candidate",
-        "gender": "Male",
-        "dob": "1998-05-14",
-        "verificationStatus": "verified",
-        "source": "UIDAI Official Gateway",
-        "message": "Aadhaar e-KYC verified successfully via UIDAI ✓",
-    }
+                return {
+                    "ok": True,
+                    "valid": True,
+                    "isRealUidai": True,
+                    "fullName": u_data.get("full_name") or candidate_name,
+                    "gender": "Male" if u_data.get("gender") == "M" else ("Female" if u_data.get("gender") == "F" else "Other"),
+                    "dob": u_data.get("dob") or "",
+                    "address": addr_str,
+                    "city": addr.get("dist", "") if isinstance(addr, dict) else "",
+                    "state": addr.get("state", "") if isinstance(addr, dict) else "",
+                    "pincode": addr.get("pincode", "") if isinstance(addr, dict) else "",
+                    "photo": u_data.get("profile_image"),
+                    "verificationStatus": "verified",
+                    "source": "Surepass Real UIDAI Verification",
+                    "message": f"Real Aadhaar e-KYC verified via UIDAI for {u_data.get('full_name') or candidate_name} ✓",
+                }
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(sp_data.get("message") or "Incorrect or expired Aadhaar OTP."),
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Surepass live Aadhaar verify error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="UIDAI verification request failed. Please try again or use Document Scan.",
+        )

@@ -87,6 +87,10 @@ class SlidingWindowRateLimiter:
         if key in self._lockouts:
             del self._lockouts[key]
 
+    def clear_key(self, key: str) -> None:
+        if key in self._requests:
+            del self._requests[key]
+
 
 rate_limiter = SlidingWindowRateLimiter()
 
@@ -100,7 +104,8 @@ class GlobalRateLimiterMiddleware:
 
     # Quotas: (max_requests, window_seconds)
     SUDO_ADMIN_LIMIT = (40, 60)   # 40 requests / minute (Sudo re-auth & sensitive security)
-    AUTH_LIMIT = (120, 60)        # 120 requests / minute (OTP dispatch & login mutations)
+    OTP_SEND_LIMIT = (12, 600)    # 12 OTP dispatches / 10 minutes per IP across ALL apps
+    AUTH_LIMIT = (30, 60)         # 30 login/verify requests / minute per IP
     PAYMENT_LIMIT = (90, 60)      # 90 requests / minute (Payment init, verification, wallet debit)
     POLLING_LIMIT = (300, 60)     # 300 requests / minute (Rider/Partner live heartbeat)
     MUTATION_LIMIT = (150, 60)    # 150 requests / minute (General mutating APIs)
@@ -132,14 +137,17 @@ class GlobalRateLimiterMiddleware:
             return None, None
 
         if (
-            path.startswith("/api/partner")
-            or path.startswith("/api/rider")
-            or path.startswith("/api/customer")
-            or path.startswith("/api/wallet")
-            or path.startswith("/api/orders")
-            or path.startswith("/api/notifications")
-            or path.startswith("/api/live_locations")
-            or path.startswith("/api/admin")
+            (
+                path.startswith("/api/partner")
+                or path.startswith("/api/rider")
+                or path.startswith("/api/customer")
+                or path.startswith("/api/wallet")
+                or path.startswith("/api/orders")
+                or path.startswith("/api/notifications")
+                or path.startswith("/api/live_locations")
+                or path.startswith("/api/admin")
+            )
+            and not path.endswith("/send-otp")
         ):
             if not (path.startswith("/api/admin/security/sudo-confirm") or "/sudo" in path):
                 return None, None
@@ -185,6 +193,9 @@ class GlobalRateLimiterMiddleware:
         elif path.startswith("/api/admin/security/sudo-confirm") or "/sudo" in path:
             tier_name = "sudo"
             max_req, win_sec = self.SUDO_ADMIN_LIMIT
+        elif path.endswith("/send-otp"):
+            tier_name = "otp_send"
+            max_req, win_sec = self.OTP_SEND_LIMIT
         elif path.startswith("/api/auth") or path.startswith("/api/admin/auth"):
             tier_name = "auth"
             max_req, win_sec = self.AUTH_LIMIT

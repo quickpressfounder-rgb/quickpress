@@ -70,7 +70,9 @@ class Settings(BaseSettings):
 
     # --- OTP ------------------------------------------------------------
     otp_ttl_seconds: int = 300
-    otp_max_sends_per_hour: int = 50
+    otp_max_sends_per_hour: int = 5
+    otp_resend_cooldown_seconds: int = 30
+    otp_ip_max_sends_per_10m: int = 15
     allow_test_otp_bypass: bool = False
 
     # --- Razorpay Payment Gateway (Sole Official Gateway) ----------------
@@ -215,7 +217,7 @@ class Settings(BaseSettings):
 
     @property
     def otp_bypass_active(self) -> bool:
-        return self.app_env != "production" or not self.whatsapp_configured or self.allow_test_otp_bypass
+        return False
 
     @property
     def fast2sms_configured(self) -> bool:

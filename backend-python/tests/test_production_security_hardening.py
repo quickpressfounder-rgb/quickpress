@@ -43,15 +43,15 @@ async def test_otp_bypass_blocked_in_production(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_otp_bypass_allowed_in_dev(monkeypatch):
-    """Ensure dev sandbox OTP bypass remains available in non-production environments."""
+async def test_otp_bypass_always_disabled_even_in_dev(monkeypatch):
+    """Ensure 706513 / sandbox OTP bypass stays permanently disabled even in dev."""
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("ALLOW_TEST_OTP_BYPASS", "true")
     monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1234567890")
     monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "dev_meta_token")
 
     dev_settings = Settings()
-    assert dev_settings.otp_bypass_active is True
+    assert dev_settings.otp_bypass_active is False
 
 
 def test_razorpay_webhook_signature_enforced_in_production(monkeypatch):

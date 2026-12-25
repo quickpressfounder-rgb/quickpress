@@ -68,7 +68,7 @@ class SmsService:
                 return True, code, msg_id, None
 
         # 4. Production safeguard: never simulate OTP delivery when no SMS gateway is configured
-        is_prod = (getattr(settings, "app_env", "") or "").strip().lower() == "production" and not getattr(settings, "allow_test_otp_bypass", False)
+        is_prod = (getattr(settings, "app_env", "") or "").strip().lower() == "production"
         if is_prod:
             logger.warning("SMS OTP requested in production for +%s without Fast2SMS/MSG91 keys.", clean_phone[-4:])
             return False, "", "", "No SMS gateway configured (FAST2SMS_API_KEY / MSG91_AUTH_KEY missing)"
@@ -119,7 +119,7 @@ class SmsService:
         if settings.msg91_configured:
             return await self._send_msg91(clean_phone, message)
 
-        is_prod = (getattr(settings, "app_env", "") or "").strip().lower() == "production" and not getattr(settings, "allow_test_otp_bypass", False)
+        is_prod = (getattr(settings, "app_env", "") or "").strip().lower() == "production"
         if is_prod:
             return False, "", "No SMS gateway configured (FAST2SMS_API_KEY / MSG91_AUTH_KEY missing)"
 

@@ -333,11 +333,12 @@ async def test_google_login_dual_token_verification_and_single_pass_upsert():
 
 
 @pytest.mark.asyncio
-async def test_temporary_706513_otp_bypass_when_whatsapp_not_connected(partner_test_users):
-    """When ALLOW_TEST_OTP_BYPASS is enabled until Meta registration completes,
-    send-otp falls back cleanly without 422 and verify accepts 706513 for non-admin roles."""
+async def test_no_706513_otp_bypass_and_send_cooldown_enforced(partner_test_users):
+    """Ensure 706513 OTP bypass is permanently dead (even if ALLOW_TEST_OTP_BYPASS=true),
+    failed WhatsApp dispatch returns 422 instead of bypass_sandbox, and send-otp enforces 30s cooldown."""
     from unittest.mock import AsyncMock, patch
     from app.config import get_settings
+    from app.core.rate_limiter import rate_limiter
     from app.models.user import User, UserStatus
 
     settings = get_settings()
@@ -345,17 +346,21 @@ async def test_temporary_706513_otp_bypass_when_whatsapp_not_connected(partner_t
     orig_bypass = settings.allow_test_otp_bypass
     orig_wa_id = settings.whatsapp_phone_number_id
     orig_wa_tok = settings.whatsapp_access_token
+    phone = "+919876540011"
+    for prefix in ("otp", "otp_cd", "otp_hr"):
+        rate_limiter.clear_key(f"{prefix}:{phone}")
+
     try:
-        settings.app_env = "production"
+        settings.app_env = "development"
         settings.allow_test_otp_bypass = True
         settings.whatsapp_phone_number_id = "123456"
         settings.whatsapp_access_token = "pending_meta_token"
 
         stub_cust = User(
-            id="cust_bypass_test_1",
-            firebase_uid="phone-+919876540011-customer",
+            id="cust_real_otp_test_1",
+            firebase_uid=f"phone-{phone}-customer",
             role=Role.customer,
-            phone="+919876540011",
+            phone=phone,
             status=UserStatus.active,
             is_verified=True,
             is_onboarded=True,
@@ -369,38 +374,73 @@ async def test_temporary_706513_otp_bypass_when_whatsapp_not_connected(partner_t
                     new_callable=AsyncMock,
                     return_value=(False, "whatsapp_cloud", "Meta #133010: Account not registered."),
                 ),
-                patch("app.api.auth.users.by_phone", new=AsyncMock(return_value=None)),
-                patch("app.api.auth.users.create_phone_user", new=AsyncMock(return_value=stub_cust)),
+                patch(
+                    "app.api.auth.users.by_phone",
+                    new=AsyncMock(side_effect=lambda p, role=None: None if role in (Role.admin, Role.super_admin) else stub_cust),
+                ),
                 patch("app.api.auth.database.find_one", new=AsyncMock(return_value=None)),
             ):
-                s_resp = await client.post(
+                fail_resp = await client.post(
                     "/api/auth/phone/send-otp",
-                    json={"phone": "+919876540011", "role": "customer"},
+                    json={"phone": phone, "role": "customer"},
                 )
-                assert s_resp.status_code == 200
-                assert s_resp.json()["channel"] == "bypass_sandbox"
+                assert fail_resp.status_code == 422
 
-                v_resp = await client.post(
-                    "/api/auth/phone/verify",
-                    json={"phone": "+919876540011", "role": "customer", "code": "706513"},
-                )
-                assert v_resp.status_code == 200
-                assert v_resp.json()["account"]["id"] == "cust_bypass_test_1"
+                # Cooldown was rolled back on failed gateway send; real WhatsApp send succeeds
+                with patch(
+                    "app.core.whatsapp_service.whatsapp_service.send_login_otp_whatsapp",
+                    new_callable=AsyncMock,
+                    return_value=(True, "whatsapp_cloud", "wamid.real123"),
+                ):
+                    ok_send = await client.post(
+                        "/api/auth/phone/send-otp",
+                        json={"phone": phone, "role": "customer"},
+                    )
+                    assert ok_send.status_code == 200
+                    assert ok_send.json()["channel"] == "whatsapp"
 
-                # Wrong code is still rejected cleanly
-                bad_resp = await client.post(
-                    "/api/auth/phone/verify",
-                    json={"phone": "+919876540011", "role": "customer", "code": "111111"},
-                )
-                assert bad_resp.status_code == 400
+                    # Immediate resend within 30s must be blocked with 429
+                    cd_resp = await client.post(
+                        "/api/auth/phone/send-otp",
+                        json={"phone": phone, "role": "customer"},
+                    )
+                    assert cd_resp.status_code == 429
+                    assert "Retry-After" in cd_resp.headers
 
-                # Admin role never uses phone OTP bypass
-                admin_resp = await client.post(
-                    "/api/auth/phone/verify",
-                    json={"phone": "+919876540011", "role": "admin", "code": "706513"},
-                )
-                assert admin_resp.status_code == 403
+                # Hardcoded 706513 MUST NEVER work even in development with ALLOW_TEST_OTP_BYPASS=true
+                with patch(
+                    "app.core.whatsapp_service.whatsapp_service.verify_login_otp_code",
+                    new_callable=AsyncMock,
+                    return_value=(False, "Invalid OTP code."),
+                ):
+                    bypass_resp = await client.post(
+                        "/api/auth/phone/verify",
+                        json={"phone": phone, "role": "customer", "code": "706513"},
+                    )
+                    assert bypass_resp.status_code == 400
+
+                # Real OTP verification succeeds, and admin role never uses phone OTP login
+                with patch(
+                    "app.core.whatsapp_service.whatsapp_service.verify_login_otp_code",
+                    new_callable=AsyncMock,
+                    return_value=(True, None),
+                ):
+                    real_resp = await client.post(
+                        "/api/auth/phone/verify",
+                        json={"phone": phone, "role": "customer", "code": "482910"},
+                    )
+                    assert real_resp.status_code == 200
+                    assert real_resp.json()["account"]["id"] == "cust_real_otp_test_1"
+
+                    # Admin role never uses phone OTP login
+                    admin_resp = await client.post(
+                        "/api/auth/phone/verify",
+                        json={"phone": phone, "role": "admin", "code": "482910"},
+                    )
+                    assert admin_resp.status_code == 403
     finally:
+        for prefix in ("otp", "otp_cd", "otp_hr"):
+            rate_limiter.clear_key(f"{prefix}:{phone}")
         settings.app_env = orig_env
         settings.allow_test_otp_bypass = orig_bypass
         settings.whatsapp_phone_number_id = orig_wa_id

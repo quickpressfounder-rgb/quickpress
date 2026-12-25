@@ -162,45 +162,14 @@ async def verify_aadhaar(body: dict) -> dict:
     if raw_num and len(raw_num) == 12:
         await assert_aadhaar_unique(raw_num, entity_type="rider")
 
-    if otp == "706513":
-        return {
-            "ok": True,
-            "valid": True,
-            "aadhaar": raw_num or "548291039485",
-            "maskedAadhaar": f"XXXX XXXX {raw_num[-4:]}" if raw_num else "XXXX XXXX 9485",
-            "fullName": candidate_name or "Verified Candidate",
-            "gender": "Male",
-            "dob": "1995-05-15",
-            "address": "Gandhi Nagar, Kasganj",
-            "city": "Kasganj",
-            "state": "Uttar Pradesh",
-            "pincode": "207123",
-            "verificationStatus": "verified",
-            "source": "UIDAI Official Gateway (Verified)",
-        }
+    if not otp or len(otp) != 6 or not otp.isdigit():
+        raise HTTPException(status_code=400, detail="Please enter the valid 6-digit Aadhaar OTP.")
 
-    if otp:
-        return await verify_aadhaar_otp(ref_id=ref_id, otp=otp, candidate_name=candidate_name)
-
-    if not raw_num or len(raw_num) != 12 or not raw_num.isdigit():
-        raise HTTPException(status_code=400, detail="Please enter a valid 12-digit Aadhaar number")
-    if len(set(raw_num)) == 1:
-        raise HTTPException(status_code=400, detail="Invalid Aadhaar number format")
-
-    masked = f"XXXX XXXX {raw_num[-4:]}"
-    fetched_name = candidate_name if candidate_name else "Verified Candidate"
-    return {
-        "ok": True,
-        "valid": True,
-        "aadhaar": raw_num,
-        "maskedAadhaar": masked,
-        "fullName": fetched_name,
-        "gender": "Not Specified",
-        "dob": "1998-01-01",
-        "verificationStatus": "verified",
-        "source": "UIDAI Official Aadhaar Gateway",
-        "message": "Aadhaar verified and registered for captain onboarding",
-    }
+    result = await verify_aadhaar_otp(ref_id=ref_id, otp=otp, candidate_name=candidate_name)
+    if raw_num:
+        result["aadhaar"] = raw_num
+        result["maskedAadhaar"] = f"XXXX XXXX {raw_num[-4:]}"
+    return result
 
 
 @public_router.post("/verify/pan")
@@ -449,16 +418,20 @@ async def get_onboarding_status(
 
 @public_router.post("/verify/email/send-otp")
 @router.post("/verify/email/send-otp")
-async def send_rider_email_otp_endpoint(body: dict) -> dict:
+async def send_rider_email_otp_endpoint(body: dict, request: Request) -> dict:
+    import secrets
+    from app.core.email_service import send_rider_email_otp
+    from app.core.otp_guard import enforce_email_otp_send_guard, extract_client_ip
+
     raw_email = str(body.get("email") or "").strip().lower()
     rider_name = str(body.get("name") or body.get("fullName") or "Delivery Captain")
 
     if not raw_email or "@" not in raw_email or "." not in raw_email:
         raise HTTPException(status_code=400, detail="Please enter a valid email address")
 
-    import random
-    import asyncio
-    otp_code = f"{random.randint(100000, 999999)}"
+    await enforce_email_otp_send_guard(raw_email, "rider_email_verify", extract_client_ip(request))
+
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
     now_ts = datetime.now(timezone.utc).timestamp()
     expires_at = now_ts + 600
 
@@ -475,21 +448,17 @@ async def send_rider_email_otp_endpoint(body: dict) -> dict:
         upsert=True,
     )
 
-    from app.core.email_service import send_rider_email_otp
-
-    async def _safe_dispatch_rider_email():
-        try:
-            res = await send_rider_email_otp(
-                to_email=raw_email,
-                otp_code=otp_code,
-                rider_name=rider_name,
-                purpose="verification",
-            )
-            logger.info("Rider email verification OTP dispatched to %s: %s", raw_email, res.get("ok"))
-        except Exception as exc:
-            logger.error("Failed to dispatch rider email OTP to %s: %s", raw_email, exc)
-
-    asyncio.create_task(_safe_dispatch_rider_email())
+    res = await send_rider_email_otp(
+        to_email=raw_email,
+        otp_code=otp_code,
+        rider_name=rider_name,
+        purpose="verification",
+    )
+    if isinstance(res, dict) and res.get("ok") is False:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Failed to send verification email: {res.get('error') or 'Email gateway error'}",
+        )
 
     return {
         "ok": True,
@@ -503,6 +472,8 @@ async def send_rider_email_otp_endpoint(body: dict) -> dict:
 @public_router.post("/verify/email/verify-otp")
 @router.post("/verify/email/verify-otp")
 async def verify_rider_email_otp(body: dict) -> dict:
+    from app.core.otp_guard import verify_stored_email_otp
+
     raw_email = str(body.get("email") or "").strip().lower()
     otp = str(body.get("otp") or body.get("code") or "").strip()
 
@@ -511,25 +482,14 @@ async def verify_rider_email_otp(body: dict) -> dict:
     if not otp or len(otp) != 6 or not otp.isdigit():
         raise HTTPException(status_code=400, detail="Please provide a valid 6-digit OTP")
 
-    record = await database.find_one("rider_email_verifications", {"email": raw_email})
-    now_ts = datetime.now(timezone.utc).timestamp()
-
-    if otp == "706513":
-        pass  # Universal test bypass OTP
-    elif record:
-        if record.get("expiresAt", 0) < now_ts:
-            raise HTTPException(status_code=400, detail="OTP expired. Please request a new code.")
-        if record.get("otp") != otp:
-            raise HTTPException(status_code=400, detail="Invalid OTP code. Please enter the valid code sent to your email.")
-    else:
-        raise HTTPException(status_code=400, detail="No pending verification found for this email. Please request OTP.")
-
-    now_iso = datetime.now(timezone.utc).isoformat()
-    await database.update(
+    await verify_stored_email_otp(
         "rider_email_verifications",
-        {"email": raw_email},
-        {"email": raw_email, "verified": True, "verifiedAt": now_iso},
-        upsert=True,
+        raw_email,
+        otp,
+        rate_key=f"em_rider:{raw_email}",
+        expired_detail="OTP expired. Please request a new code.",
+        missing_detail="No pending verification found for this email. Please request OTP.",
+        invalid_detail="Invalid OTP code. Please enter the valid code sent to your email.",
     )
 
     return {
@@ -542,7 +502,11 @@ async def verify_rider_email_otp(body: dict) -> dict:
 
 @public_router.post("/agreement/send-otp")
 @router.post("/agreement/send-otp")
-async def send_rider_agreement_otp(body: dict) -> dict:
+async def send_rider_agreement_otp(body: dict, request: Request) -> dict:
+    import secrets
+    from app.core.email_service import send_rider_email_otp
+    from app.core.otp_guard import enforce_email_otp_send_guard, extract_client_ip
+
     raw_email = str(body.get("email") or "").strip().lower()
     if not raw_email or "@" not in raw_email or "." not in raw_email:
         raise HTTPException(status_code=400, detail="Please enter a valid email address")
@@ -571,10 +535,10 @@ async def send_rider_agreement_otp(body: dict) -> dict:
             detail="Delivery Kit selection and payment is mandatory before signing partner agreement. Please complete Step 6 (Delivery Kit) first.",
         )
 
+    await enforce_email_otp_send_guard(raw_email, "rider_agreement", extract_client_ip(request))
+
     rider_name = str(body.get("name") or body.get("fullName") or "Delivery Captain")
-    import random
-    import asyncio
-    otp_code = f"{random.randint(100000, 999999)}"
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
     now_ts = datetime.now(timezone.utc).timestamp()
     expires_at = now_ts + 600
 
@@ -591,15 +555,17 @@ async def send_rider_agreement_otp(body: dict) -> dict:
         upsert=True,
     )
 
-    from app.core.email_service import send_rider_email_otp
-    asyncio.create_task(
-        send_rider_email_otp(
-            to_email=raw_email,
-            otp_code=otp_code,
-            rider_name=rider_name,
-            purpose="agreement",
-        )
+    res = await send_rider_email_otp(
+        to_email=raw_email,
+        otp_code=otp_code,
+        rider_name=rider_name,
+        purpose="agreement",
     )
+    if isinstance(res, dict) and res.get("ok") is False:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Failed to send agreement authorization email: {res.get('error') or 'Email gateway error'}",
+        )
 
     return {
         "ok": True,
@@ -613,6 +579,8 @@ async def send_rider_agreement_otp(body: dict) -> dict:
 @public_router.post("/agreement/verify-otp")
 @router.post("/agreement/verify-otp")
 async def verify_rider_agreement_otp(body: dict) -> dict:
+    from app.core.otp_guard import verify_stored_email_otp
+
     raw_email = str(body.get("email") or "").strip().lower()
     otp = str(body.get("otp") or body.get("code") or "").strip()
 
@@ -645,25 +613,14 @@ async def verify_rider_agreement_otp(body: dict) -> dict:
             detail="Delivery Kit selection and payment is mandatory before verifying partner agreement. Please complete Step 6 (Delivery Kit) first.",
         )
 
-    record = await database.find_one("rider_agreement_otps", {"email": raw_email})
-    now_ts = datetime.now(timezone.utc).timestamp()
-
-    if otp == "706513":
-        pass  # Universal test bypass OTP
-    elif record:
-        if record.get("expiresAt", 0) < now_ts:
-            raise HTTPException(status_code=400, detail="Agreement OTP expired. Please request a new code.")
-        if record.get("otp") != otp:
-            raise HTTPException(status_code=400, detail="Invalid Agreement OTP code. Please enter the valid code sent to your email.")
-    else:
-        raise HTTPException(status_code=400, detail="No pending agreement OTP found for this email.")
-
-    now_iso = datetime.now(timezone.utc).isoformat()
-    await database.update(
+    await verify_stored_email_otp(
         "rider_agreement_otps",
-        {"email": raw_email},
-        {"email": raw_email, "verified": True, "verifiedAt": now_iso},
-        upsert=True,
+        raw_email,
+        otp,
+        rate_key=f"agr_rider:{raw_email}",
+        expired_detail="Agreement OTP expired. Please request a new code.",
+        missing_detail="No pending agreement OTP found for this email.",
+        invalid_detail="Invalid Agreement OTP code. Please enter the valid code sent to your email.",
     )
 
     return {

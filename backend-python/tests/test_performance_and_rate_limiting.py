@@ -97,6 +97,7 @@ async def test_global_rate_limiter_options_and_ip_extraction():
     assert res.status_code == 200
 
     # 2. Check middleware configured rate limit quotas
-    assert middleware.AUTH_LIMIT == (120, 60)
+    assert middleware.OTP_SEND_LIMIT == (12, 600)
+    assert middleware.AUTH_LIMIT == (30, 60)
     assert middleware.GLOBAL_LIMIT == (600, 60)
 
