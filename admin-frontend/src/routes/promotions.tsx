@@ -786,11 +786,10 @@ export function PromotionsPage() {
                   key={idx}
                   type="button"
                   onClick={() => setActiveHeroSlideIndex(idx)}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    activeHeroSlideIndex % heroSliderSlides.length === idx
-                      ? "w-6 bg-[#05AC5F]"
-                      : "w-2 bg-zinc-300 hover:bg-zinc-400"
-                  }`}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${activeHeroSlideIndex % heroSliderSlides.length === idx
+                    ? "w-6 bg-[#05AC5F]"
+                    : "w-2 bg-zinc-300 hover:bg-zinc-400"
+                    }`}
                   title={`Go to slide ${idx + 1}`}
                 />
               ))}
@@ -803,11 +802,10 @@ export function PromotionsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("stories")}
-            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === "stories"
-                ? "border-amber-500 text-zinc-950 font-black"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
+            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${activeTab === "stories"
+              ? "border-amber-500 text-zinc-950 font-black"
+              : "border-transparent text-zinc-500 hover:text-zinc-800"
+              }`}
           >
             <Film className="size-4" />
             <span>App Stories & Bubbles ({stories.length})</span>
@@ -815,11 +813,10 @@ export function PromotionsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("banners")}
-            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === "banners"
-                ? "border-amber-500 text-zinc-950 font-black"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
+            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${activeTab === "banners"
+              ? "border-amber-500 text-zinc-950 font-black"
+              : "border-transparent text-zinc-500 hover:text-zinc-800"
+              }`}
           >
             <Gift className="size-4" />
             <span>Drawer Offer Banners ({banners.length})</span>
@@ -827,11 +824,10 @@ export function PromotionsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("blogs")}
-            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === "blogs"
-                ? "border-[#22c55e] text-zinc-950 font-black"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
+            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${activeTab === "blogs"
+              ? "border-[#22c55e] text-zinc-950 font-black"
+              : "border-transparent text-zinc-500 hover:text-zinc-800"
+              }`}
           >
             <BookOpen className="size-4" />
             <span>Blog Articles &amp; Sliders ({blogs.length})</span>
@@ -839,11 +835,10 @@ export function PromotionsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("careers")}
-            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === "careers"
-                ? "border-emerald-600 text-zinc-950 font-black"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
+            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${activeTab === "careers"
+              ? "border-emerald-600 text-zinc-950 font-black"
+              : "border-transparent text-zinc-500 hover:text-zinc-800"
+              }`}
           >
             <Briefcase className="size-4" />
             <span>Careers &amp; Open Roles ({careerJobs.length})</span>
@@ -851,11 +846,10 @@ export function PromotionsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("seo")}
-            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === "seo"
-                ? "border-blue-600 text-zinc-950 font-black"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
+            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${activeTab === "seo"
+              ? "border-blue-600 text-zinc-950 font-black"
+              : "border-transparent text-zinc-500 hover:text-zinc-800"
+              }`}
           >
             <Globe className="size-4" />
             <span>Website SEO Pages ({seoPages.length})</span>
@@ -869,18 +863,16 @@ export function PromotionsPage() {
               {stories.map((story, idx) => (
                 <div
                   key={story._id || story.id || idx}
-                  className={`bg-white rounded-3xl border ${
-                    story.isActive ? "border-zinc-200/90 shadow-sm" : "border-zinc-200/50 opacity-60 bg-zinc-50/50"
-                  } p-5 flex flex-col justify-between transition hover:shadow-md space-y-4 relative overflow-hidden`}
+                  className={`bg-white rounded-3xl border ${story.isActive ? "border-zinc-200/90 shadow-sm" : "border-zinc-200/50 opacity-60 bg-zinc-50/50"
+                    } p-5 flex flex-col justify-between transition hover:shadow-md space-y-4 relative overflow-hidden`}
                 >
                   {/* Top Status & Controls */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-black text-zinc-400">#{story.priority || idx + 1}</span>
                       <span
-                        className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full text-white ${
-                          story.badgeBg || "bg-blue-600"
-                        }`}
+                        className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full text-white ${story.badgeBg || "bg-blue-600"
+                          }`}
                       >
                         {story.badge}
                       </span>
@@ -893,11 +885,10 @@ export function PromotionsPage() {
                       <button
                         type="button"
                         onClick={() => handleToggleStoryActive(story)}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition ${
-                          story.isActive
-                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                            : "bg-zinc-100 text-zinc-500 border-zinc-200"
-                        }`}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition ${story.isActive
+                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                          : "bg-zinc-100 text-zinc-500 border-zinc-200"
+                          }`}
                       >
                         {story.isActive ? "Live ✓" : "Inactive"}
                       </button>
@@ -1068,9 +1059,8 @@ export function PromotionsPage() {
               {blogs.map((blog, idx) => (
                 <div
                   key={blog._id || blog.id || idx}
-                  className={`bg-white rounded-3xl border ${
-                    blog.isActive ? "border-zinc-200/90 shadow-sm" : "border-zinc-200/50 opacity-60 bg-zinc-50/50"
-                  } p-5 flex flex-col justify-between transition hover:shadow-md space-y-4 relative overflow-hidden`}
+                  className={`bg-white rounded-3xl border ${blog.isActive ? "border-zinc-200/90 shadow-sm" : "border-zinc-200/50 opacity-60 bg-zinc-50/50"
+                    } p-5 flex flex-col justify-between transition hover:shadow-md space-y-4 relative overflow-hidden`}
                 >
                   {/* Top Status & Controls */}
                   <div className="flex items-center justify-between">
@@ -1091,11 +1081,10 @@ export function PromotionsPage() {
                       <button
                         type="button"
                         onClick={() => handleToggleBlogSlider(blog)}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
-                          blog.isSlider
-                            ? "bg-amber-50 text-amber-800 border-amber-300"
-                            : "bg-zinc-50 text-zinc-400 border-zinc-200 hover:text-zinc-700"
-                        }`}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${blog.isSlider
+                          ? "bg-amber-50 text-amber-800 border-amber-300"
+                          : "bg-zinc-50 text-zinc-400 border-zinc-200 hover:text-zinc-700"
+                          }`}
                         title="Toggle Top Carousel Slider"
                       >
                         {blog.isSlider ? "★ In Slider" : "+ Add to Slider"}
@@ -1104,11 +1093,10 @@ export function PromotionsPage() {
                       <button
                         type="button"
                         onClick={() => handleToggleBlogActive(blog)}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
-                          blog.isActive
-                            ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                            : "bg-zinc-100 text-zinc-500 border-zinc-200"
-                        }`}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${blog.isActive
+                          ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                          : "bg-zinc-100 text-zinc-500 border-zinc-200"
+                          }`}
                       >
                         {blog.isActive ? "Published" : "Draft"}
                       </button>
@@ -1222,9 +1210,8 @@ export function PromotionsPage() {
               {careerJobs.map((job, idx) => (
                 <div
                   key={job._id || job.id || idx}
-                  className={`bg-white rounded-3xl border ${
-                    job.isActive ? "border-zinc-200" : "border-zinc-200/60 opacity-60"
-                  } p-5 shadow-xs space-y-4 hover:shadow-md transition flex flex-col justify-between`}
+                  className={`bg-white rounded-3xl border ${job.isActive ? "border-zinc-200" : "border-zinc-200/60 opacity-60"
+                    } p-5 shadow-xs space-y-4 hover:shadow-md transition flex flex-col justify-between`}
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -1232,9 +1219,8 @@ export function PromotionsPage() {
                         {job.department}
                       </span>
                       <span
-                        className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                          job.isActive ? "bg-emerald-100 text-emerald-800" : "bg-zinc-100 text-zinc-500"
-                        }`}
+                        className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${job.isActive ? "bg-emerald-100 text-emerald-800" : "bg-zinc-100 text-zinc-500"
+                          }`}
                       >
                         {job.isActive ? "Active / Hiring" : "Paused"}
                       </span>
@@ -1283,11 +1269,10 @@ export function PromotionsPage() {
                     <button
                       type="button"
                       onClick={() => handleToggleJobActive(job)}
-                      className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer ${
-                        job.isActive
-                          ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
-                          : "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100"
-                      }`}
+                      className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer ${job.isActive
+                        ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                        : "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100"
+                        }`}
                     >
                       {job.isActive ? "Pause Hiring" : "Activate Role"}
                     </button>

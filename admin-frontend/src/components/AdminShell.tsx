@@ -354,9 +354,6 @@ function SidebarNav({
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          <span className="rounded-full bg-accent text-accent-foreground border border-primary/20 px-2 py-0.5 text-[9px] font-black">
-                            V2
-                          </span>
                           <ChevronDown
                             className={`size-3.5 text-muted-foreground transition-transform duration-200 ${
                               isFinanceOpen ? "rotate-180 text-foreground" : ""
@@ -447,7 +444,7 @@ function SidebarNav({
 
 function BrandBlock({ account }: { account?: Account | null | undefined }) {
   const isSuper = isSuperAdminAccount(account);
-  const deptTitle = isSuper ? "Master Operations Console" : (account?.departmentRole || "Staff Console");
+  const deptTitle = isSuper ? "Operations Console" : (account?.departmentRole || "Staff Console");
 
   return (
     <div className="flex items-center justify-between border-b border-sidebar-border px-4 py-4.5 bg-sidebar">
@@ -456,20 +453,10 @@ function BrandBlock({ account }: { account?: Account | null | undefined }) {
           <Shield className="size-4.5" />
         </div>
         <div className="leading-tight">
-          <div className="flex items-center gap-1.5">
-            <span className="text-sm font-black tracking-tight text-sidebar-foreground">
-              Quick<span className="text-primary">Press</span>
-            </span>
-            <span
-              className={`rounded px-1.5 py-0.2 text-[9px] font-black border ${isSuper
-                  ? "bg-accent text-accent-foreground border-primary/25"
-                  : "bg-blue-100 text-blue-900 border-blue-300"
-                }`}
-            >
-              {isSuper ? "ADMIN" : "STAFF"}
-            </span>
-          </div>
-          <p className="truncate text-[10px] font-semibold text-muted-foreground max-w-[145px]">
+          <span className="text-sm font-black tracking-tight text-sidebar-foreground">
+            Quick<span className="text-primary">Press</span>
+          </span>
+          <p className="truncate text-[10px] font-semibold text-muted-foreground max-w-[165px]">
             {deptTitle}
           </p>
         </div>
@@ -742,15 +729,9 @@ export function AdminShell({
 
             {/* Page Title & Subtitle */}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-base sm:text-lg font-black tracking-tight text-foreground">
-                  {title}
-                </h1>
-                <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-accent border border-primary/20 px-2 py-0.5 text-[10px] font-bold text-accent-foreground">
-                  <CheckCircle2 className="size-3" />
-                  <span>Realtime Sync</span>
-                </span>
-              </div>
+              <h1 className="truncate text-base sm:text-lg font-black tracking-tight text-foreground">
+                {title}
+              </h1>
               {subtitleText ? (
                 <p className="hidden truncate text-xs font-medium text-muted-foreground sm:block">
                   {subtitleText}

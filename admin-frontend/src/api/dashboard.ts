@@ -277,6 +277,11 @@ export async function fetchRecentActivity(): Promise<BackendActivity[]> {
   return apiGetJson<BackendActivity[]>("/api/admin/dashboard/activity");
 }
 
+/** GET /api/admin/dashboard/latest-orders (raw typed rows for interactive dashboard table) */
+export async function fetchLatestOrderRows(): Promise<BackendLatestOrderRow[]> {
+  return apiGetJson<BackendLatestOrderRow[]>("/api/admin/dashboard/latest-orders");
+}
+
 /** GET /api/admin/dashboard/latest-orders */
 export async function fetchLatestOrders(): Promise<TableData> {
   const rows = await apiGetJson<BackendLatestOrderRow[]>("/api/admin/dashboard/latest-orders");

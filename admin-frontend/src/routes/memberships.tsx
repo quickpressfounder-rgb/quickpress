@@ -485,20 +485,18 @@ function MembershipsScreen() {
                 return (
                   <div
                     key={plan.id}
-                    className={`relative flex flex-col justify-between rounded-2xl border bg-white p-5 shadow-xs transition-all duration-200 hover:shadow-md ${
-                      plan.popular ? "border-amber-400 ring-2 ring-amber-400/20" : "border-zinc-200"
-                    }`}
+                    className={`relative flex flex-col justify-between rounded-2xl border bg-white p-5 shadow-xs transition-all duration-200 hover:shadow-md ${plan.popular ? "border-amber-400 ring-2 ring-amber-400/20" : "border-zinc-200"
+                      }`}
                   >
                     {/* Top Badges & Actions */}
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wide border ${
-                              isActive
-                                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                : "bg-zinc-100 text-zinc-600 border-zinc-200"
-                            }`}
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wide border ${isActive
+                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                              : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                              }`}
                           >
                             <span className={`size-1.5 rounded-full ${isActive ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"}`} />
                             {plan.status}
@@ -770,11 +768,10 @@ function MembershipsScreen() {
                       const isActive = row.status === "active";
                       return (
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${
-                            isActive
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                              : "bg-zinc-100 text-zinc-600 border-zinc-200"
-                          }`}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${isActive
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                            : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                            }`}
                         >
                           <span className={`size-1.5 rounded-full ${isActive ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"}`} />
                           {row.status.toUpperCase()}
@@ -898,11 +895,10 @@ function MembershipsScreen() {
                       const isSuccess = row.paymentStatus === "paid" || row.paymentStatus === "free";
                       return (
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${
-                            isSuccess
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                              : "bg-rose-50 text-rose-800 border-rose-200"
-                          }`}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border ${isSuccess
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                            : "bg-rose-50 text-rose-800 border-rose-200"
+                            }`}
                         >
                           {row.paymentStatus.toUpperCase()}
                         </span>
@@ -1111,16 +1107,14 @@ function MembershipsScreen() {
                       key={tpl.id}
                       type="button"
                       onClick={() => toggleBenefit(tpl)}
-                      className={`flex items-start gap-2 p-2.5 rounded-xl border text-left transition-all ${
-                        isSelected
-                          ? "border-emerald-500 bg-emerald-50/60 shadow-2xs"
-                          : "border-zinc-200 hover:bg-zinc-50"
-                      }`}
+                      className={`flex items-start gap-2 p-2.5 rounded-xl border text-left transition-all ${isSelected
+                        ? "border-emerald-500 bg-emerald-50/60 shadow-2xs"
+                        : "border-zinc-200 hover:bg-zinc-50"
+                        }`}
                     >
                       <div
-                        className={`flex size-5 items-center justify-center rounded-md border mt-0.5 shrink-0 ${
-                          isSelected ? "bg-emerald-600 border-emerald-600 text-white" : "border-zinc-300 bg-white"
-                        }`}
+                        className={`flex size-5 items-center justify-center rounded-md border mt-0.5 shrink-0 ${isSelected ? "bg-emerald-600 border-emerald-600 text-white" : "border-zinc-300 bg-white"
+                          }`}
                       >
                         {isSelected && <Check className="size-3" />}
                       </div>

@@ -610,8 +610,8 @@ export function CitiesPage() {
                       {currentCity.city} Operations Command
                     </h2>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold">
-                      <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      Live City Hub
+                      <span className="size-1.5 rounded-full bg-emerald-500" />
+                      Active Hub
                     </span>
                     <span className="rounded-md bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 text-xs font-semibold">
                       {currentCity.tier} Metro

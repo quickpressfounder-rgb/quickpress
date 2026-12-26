@@ -305,7 +305,7 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
                   Partner Requests &amp; Approvals Box
                 </h2>
                 {metrics.pending > 0 && (
-                  <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 animate-pulse">
+                  <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
                     <span className="size-2 rounded-full bg-amber-500" />
                     {metrics.pending} Action Required
                   </span>

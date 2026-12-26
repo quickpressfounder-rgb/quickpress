@@ -1350,12 +1350,9 @@ export function StaffPage() {
                     <Cloud className="size-6" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base font-black text-zinc-900">
-                        Cloudflare Zero Trust (Access Groups & SSO) Active
-                      </h3>
-                      <Badge className="bg-emerald-600 text-white text-[10px] font-bold">100% Shielded</Badge>
-                    </div>
+                    <h3 className="text-base font-black text-zinc-900">
+                      Cloudflare Zero Trust (Access Groups &amp; SSO) Active
+                    </h3>
                     <p className="text-xs text-zinc-600 mt-1 max-w-2xl leading-relaxed font-medium">
                       Administrative traffic to <span className="font-mono font-bold text-zinc-900">ops.withquickpress.com</span> is inspected at Cloudflare's perimeter.
                       Corporate team members authenticate via Cloudflare Email OTP and are automatically bound to live database RBAC roles without storing passwords.

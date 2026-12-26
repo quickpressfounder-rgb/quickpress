@@ -1349,10 +1349,6 @@ function PartnersPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-50/80 border border-emerald-200/70 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
-                <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Realtime Sync</span>
-              </div>
               <Button
                 variant="outline"
                 size="sm"
@@ -2775,7 +2771,7 @@ function PartnersPage() {
                 <FileCheck2 className="size-4 text-emerald-600" />
                 <span>Partner Request Box</span>
                 {pendingRequestsCount > 0 && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white animate-pulse">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">
                     {pendingRequestsCount} Pending
                   </span>
                 )}
@@ -2834,7 +2830,7 @@ function PartnersPage() {
                 <FileCheck2 className="size-4 text-blue-600" />
                 <span>Partner Request Box</span>
                 {pendingRequestsCount > 0 && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white animate-pulse">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">
                     {pendingRequestsCount} Pending
                   </span>
                 )}
@@ -2995,7 +2991,7 @@ function PartnersPage() {
                 <FileCheck2 className="size-4 text-blue-600" />
                 <span>Partner Request Box</span>
                 {pendingRequestsCount > 0 ? (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white animate-pulse">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">
                     {pendingRequestsCount} Pending
                   </span>
                 ) : (

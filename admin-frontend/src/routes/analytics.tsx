@@ -572,7 +572,7 @@ export function AnalyticsPage() {
 
                   <div className="flex items-center gap-3">
                     <span className="rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold px-2 py-0.5 border border-emerald-200 flex items-center gap-1">
-                      <span className="size-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                      <span className="size-1.5 rounded-full bg-emerald-600" />
                       Ready
                     </span>
                     <Button

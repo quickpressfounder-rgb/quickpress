@@ -2124,7 +2124,7 @@ export function RidersPage() {
                 <FileCheck2 className="size-4 text-emerald-600" />
                 <span>Rider Request Box</span>
                 {pendingRequestsCount > 0 && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white animate-pulse">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">
                     {pendingRequestsCount} Pending
                   </span>
                 )}
@@ -2283,7 +2283,7 @@ export function RidersPage() {
                 <FileCheck2 className="size-4 text-zinc-500" />
                 <span>Rider Request Box</span>
                 {pendingRequestsCount > 0 && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white animate-pulse">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">
                     {pendingRequestsCount} Pending
                   </span>
                 )}
@@ -2404,7 +2404,7 @@ export function RidersPage() {
               <div className="text-2xl sm:text-3xl font-black text-amber-600 mt-1 tabular-nums flex items-center gap-2">
                 <span>{pendingRequestsCount}</span>
                 {pendingRequestsCount > 0 && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white animate-pulse">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-white">
                     Action
                   </span>
                 )}
