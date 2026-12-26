@@ -1,0 +1,159 @@
+"""Regression tests for Admin Orders Pipeline & Order 360 real-data integrity."""
+
+from __future__ import annotations
+
+import uuid
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app.core.security import create_access_token
+from app.db.admin_repositories import ORDER_STATUS_LABEL, to_admin_order_row
+from app.db.client import database
+from app.db.repositories import users as user_repository
+from app.main import create_app
+from app.models.user import Role, User, UserStatus
+
+
+async def _make_admin_headers() -> dict[str, str]:
+    admin = await user_repository.create(
+        User(
+            id=f"adm-{uuid.uuid4().hex[:8]}",
+            firebase_uid=f"uid-{uuid.uuid4().hex[:8]}",
+            role=Role.admin,
+            phone=f"+9191{uuid.uuid4().int % 100_000_000:08d}",
+            email=f"orders-admin-{uuid.uuid4().hex[:6]}@withquickpress.com",
+            display_name="Orders Audit Admin",
+            photo_url=None,
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+        )
+    )
+    token, _ = create_access_token(admin.id, admin.role.value)
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_order_status_labels_cover_all_pipeline_stages():
+    expected = {
+        "pending_partner_acceptance": "Order placed",
+        "partner_accepted": "Accepted by store",
+        "pickup_rider_assigning": "Assigning pickup captain",
+        "pickup_rider_assigned": "Pickup captain assigned",
+        "picked_up": "Picked up",
+        "store_drop_confirmed": "Store handover confirmed",
+        "processing": "In cleaning",
+        "ready_for_delivery": "Ready for delivery",
+        "delivery_rider_assigning": "Assigning delivery captain",
+        "delivery_rider_reassigning": "Reassigning delivery captain",
+        "delivery_reassignment_required": "Delivery captain reassignment required",
+        "out_for_delivery": "Out for delivery",
+        "delivered": "Delivered",
+        "cancelled": "Cancelled",
+        "refunded": "Refunded",
+    }
+    for slug, label in expected.items():
+        assert ORDER_STATUS_LABEL.get(slug) == label
+
+
+def test_to_admin_order_row_never_uses_raw_status_as_service():
+    doc = {
+        "_id": "ord-qp1091-test",
+        "code": "QP1091",
+        "status": "delivery_rider_reassigning",
+        "customerName": "Prempal Singh",
+        "partnerId": "prt-156115",
+        "partner": {"id": "prt-156115", "name": "LUNDARY KING", "city": "Kasganj"},
+        "items": [{"name": "Shirt hai", "serviceName": "Wash & Iron", "qty": 17, "price": 29}],
+        "totals": {
+            "itemsTotal": 493.0,
+            "delivery": 0.0,
+            "handling": 15.0,
+            "gst": 3.0,
+            "discount": 0.0,
+            "grandTotal": 511.0,
+        },
+        "payment": {"mode": "cod", "status": "pending"},
+        "bagTag": "QP-BAG-1091",
+    }
+    row = to_admin_order_row(doc)
+    assert row["service"] == "Wash & Iron"
+    assert row["service"] != "delivery_rider_reassigning"
+    assert row["status"] == "delivery_rider_reassigning"
+    assert row["statusLabel"] == "Reassigning delivery captain"
+    assert row["amount"] == 511.0
+    assert row["bagTag"] == "QP-BAG-1091"
+    assert row["financials"]["itemsSubtotal"] == 493.0
+    assert row["financials"]["deliveryFee"] == 0.0
+    assert row["financials"]["platformFee"] == 15.0
+    assert row["financials"]["gstAmount"] == 3.0
+    assert row["financials"]["isRealizedRevenue"] is False
+
+
+@pytest.mark.asyncio
+async def test_admin_get_order_360_returns_real_financials_and_otps():
+    headers = await _make_admin_headers()
+    oid = f"ord-{uuid.uuid4().hex[:8]}"
+    await database.insert(
+        "customer_orders",
+        {
+            "_id": oid,
+            "code": f"QP{oid[-4:].upper()}",
+            "status": "delivery_rider_reassigning",
+            "customerName": "Prempal Singh",
+            "customerPhone": "+919999000011",
+            "partnerId": "prt-156115",
+            "partner": {"id": "prt-156115", "name": "LUNDARY KING", "city": "Kasganj"},
+            "rider": {"id": "rdr-1", "name": "Rahul Kumar"},
+            "items": [{"name": "Shirt hai", "serviceName": "Steam Press", "qty": 17, "price": 29}],
+            "totals": {
+                "itemsTotal": 493.0,
+                "delivery": 0.0,
+                "handling": 15.0,
+                "gst": 3.0,
+                "discount": 0.0,
+                "grandTotal": 511.0,
+            },
+            "financialSnapshot": {
+                "itemsSubtotal": 493.0,
+                "deliveryFee": 0.0,
+                "platformFee": 15.0,
+                "totalGst": 3.0,
+                "grandTotal": 511.0,
+                "commissionRate": 0.18,
+                "commission": 88.74,
+                "commissionGst": 15.97,
+                "partnerAmount": 388.29,
+                "riderAmount": 35.0,
+            },
+            "otp": {"pickup": {"code": "2970"}, "dispatch": {"code": "5524"}},
+            "reassignment": {
+                "requested": True,
+                "originalRiderId": "rdr-1",
+                "pickupLegPayout": 25.0,
+                "deliveryLegPayout": 30.0,
+                "dispatchOtp": "5524",
+            },
+            "payment": {"mode": "cod", "status": "pending"},
+            "bagTag": "QP-BAG-1091",
+            "createdAt": "2026-12-26T13:33:00Z",
+        },
+    )
+
+    app = create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get(f"/api/admin/orders/{oid}", headers=headers)
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["serviceLabel"] == "Steam Press"
+        assert body["pickupOtp"] == "2970"
+        assert body["dispatchOtp"] == "5524"
+        assert body["bagTag"] == "QP-BAG-1091"
+        assert body["financials"]["itemsSubtotal"] == 493.0
+        assert body["financials"]["deliveryFee"] == 0.0
+        assert body["financials"]["platformFee"] == 15.0
+        assert body["financials"]["gstAmount"] == 3.0
+        assert body["financials"]["partnerPayout"] == pytest.approx(388.29, abs=0.01)
+        # Never construct synthetic 70% settlement when settlement doc does not exist
+        assert body["settlement"] is None
+        assert body["rider1"]["payout"] == 25.0
+

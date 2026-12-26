@@ -316,6 +316,9 @@ export async function createBlinkitMap(
 
   let activeLayer: RiderMapLayerType = activeLayerInit;
   let lastRouteOpts: RouteLineOptions | null = null;
+  let lastLineColor: string | null = null;
+  let lastCasingColor: string | null = null;
+  let styleLoadedAtLeastOnce = false;
   let usedFallback = false;
   let destroyed = false;
 
@@ -447,13 +450,17 @@ export async function createBlinkitMap(
     const existingPrimary = map.getSource(PRIMARY_SOURCE_ID);
     if (existingPrimary && typeof existingPrimary.setData === "function") {
       existingPrimary.setData(primaryGeoJson);
-      if (map.getLayer(PRIMARY_CASING_LAYER_ID)) {
+      if (casingColor !== lastCasingColor && map.getLayer(PRIMARY_CASING_LAYER_ID)) {
+        lastCasingColor = casingColor;
         map.setPaintProperty(PRIMARY_CASING_LAYER_ID, "line-color", casingColor);
       }
-      if (map.getLayer(PRIMARY_LINE_LAYER_ID)) {
+      if (lineColor !== lastLineColor && map.getLayer(PRIMARY_LINE_LAYER_ID)) {
+        lastLineColor = lineColor;
         map.setPaintProperty(PRIMARY_LINE_LAYER_ID, "line-color", lineColor);
       }
     } else {
+      lastLineColor = lineColor;
+      lastCasingColor = casingColor;
       map.addSource(PRIMARY_SOURCE_ID, { type: "geojson", data: primaryGeoJson });
       map.addLayer({
         id: PRIMARY_CASING_LAYER_ID,
@@ -543,6 +550,7 @@ export async function createBlinkitMap(
 
   map.on("style.load", () => {
     if (!destroyed) {
+      styleLoadedAtLeastOnce = true;
       registerRouteArrowImage(map);
       if (lastRouteOpts) {
         applyRoutesInternal(lastRouteOpts);
@@ -551,9 +559,10 @@ export async function createBlinkitMap(
   });
 
   map.on("error", (ev: any) => {
-    if (destroyed || usedFallback) return;
-    const msg = String(ev?.error?.message || ev?.message || "");
-    if (!map.isStyleLoaded() || msg.toLowerCase().includes("style") || msg.toLowerCase().includes("failed to fetch")) {
+    if (destroyed || usedFallback || styleLoadedAtLeastOnce || map.isStyleLoaded()) return;
+    const msg = String(ev?.error?.message || ev?.message || "").toLowerCase();
+    // Only fall back to raster if the initial vector style JSON itself failed to boot
+    if (msg.includes("style") || msg.includes("openfreemap")) {
       usedFallback = true;
       try {
         map.setStyle(getRasterFallbackStyle());

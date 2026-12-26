@@ -24,19 +24,118 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
   const doorstep = order?.garmentVerification?.doorstepPickup;
   const partnerIntake = order?.garmentVerification?.partnerIntake;
 
-  const bagTag = order?.bagTag || doorstep?.bagTag || partnerIntake?.bagTagReceived || "";
+  const rawStatus = String(order?.rawStatus || order?.status || "").toLowerCase().trim();
+  const isPostPickup = [
+    "picked_up",
+    "picked up",
+    "pickup_otp_verified",
+    "pickup_confirmed",
+    "in_transit_to_store",
+    "at_partner",
+    "at_store",
+    "dropped_at_partner",
+    "store_drop_confirmed",
+    "arrived_store",
+    "processing",
+    "processing_started",
+    "in_wash",
+    "washing",
+    "dry_cleaning",
+    "ironing",
+    "sorting",
+    "drying",
+    "quality_check",
+    "packed",
+    "ready_for_delivery",
+    "ready-for-delivery",
+    "ready",
+    "processing_completed",
+    "completed",
+    "ready for delivery",
+    "delivery_rider_assigning",
+    "delivery_rider_assigned",
+    "delivery_rider_accepted",
+    "delivery_rider_reassigning",
+    "delivery_reassignment_required",
+    "delivery_failed",
+    "delivery_rider_2_assigned",
+    "handover_rider_assigned",
+    "handover_otp_pending",
+    "dispatch_otp_pending",
+    "delivery assigned",
+    "out_for_delivery",
+    "out for delivery",
+    "dispatch_otp_verified",
+    "arrived_at_customer",
+    "delivery_otp_pending",
+    "delivered",
+    "delivery_otp_verified",
+  ].includes(rawStatus);
+
+  const isStoreIntakeComplete = [
+    "store_drop_confirmed",
+    "intake_verified",
+    "processing",
+    "processing_started",
+    "in_wash",
+    "washing",
+    "dry_cleaning",
+    "ironing",
+    "sorting",
+    "drying",
+    "quality_check",
+    "packed",
+    "ready_for_delivery",
+    "ready-for-delivery",
+    "ready",
+    "processing_completed",
+    "completed",
+    "ready for delivery",
+    "delivery_rider_assigning",
+    "delivery_rider_assigned",
+    "delivery_rider_accepted",
+    "delivery_rider_reassigning",
+    "delivery_reassignment_required",
+    "delivery_failed",
+    "delivery_rider_2_assigned",
+    "handover_rider_assigned",
+    "handover_otp_pending",
+    "dispatch_otp_pending",
+    "delivery assigned",
+    "out_for_delivery",
+    "out for delivery",
+    "dispatch_otp_verified",
+    "arrived_at_customer",
+    "delivery_otp_pending",
+    "delivered",
+    "delivery_otp_verified",
+  ].includes(rawStatus);
+
+  const isDoorstepVerified = Boolean(doorstep?.verified || order?.doorstepPiecesVerified || isPostPickup);
+  const isIntakeVerified = Boolean(partnerIntake?.verified || isStoreIntakeComplete);
+  const pickupCaptainName =
+    doorstep?.verifiedBy ||
+    order?.rider1?.name ||
+    (order?.rider && order.rider !== "Unassigned" ? order.rider : undefined) ||
+    "Unassigned";
+
+  const bagTag =
+    order?.bagTag ||
+    doorstep?.bagTag ||
+    partnerIntake?.bagTagReceived ||
+    (order?.reassignment as any)?.bagTag ||
+    "";
   const [viewingPhotoUrl, setViewingPhotoUrl] = useState<string | null>(null);
 
-  // If no bag tag and neither pickup nor intake exists, return null or minimal state
-  const hasCustodyData = Boolean(
-    bagTag || doorstep?.verified || partnerIntake?.verified || order?.doorstepPiecesVerified
-  );
+  const totalItemQty = Array.isArray(order?.items) && order.items.length > 0
+    ? order.items.reduce((sum: number, item: any) => sum + (Number(item?.qty ?? item?.quantity ?? 1) || 1), 0)
+    : 0;
 
-  const doorstepPieces = doorstep?.piecesPickedUp ?? (order?.items?.length || 1);
+  const doorstepPieces = doorstep?.piecesPickedUp ?? (totalItemQty > 0 ? totalItemQty : 0);
   const intakePieces = partnerIntake?.piecesReceived ?? doorstepPieces;
 
   const hasPieceDiscrepancy = Boolean(
-    partnerIntake?.verified && doorstep?.verified && doorstepPieces !== intakePieces
+    isIntakeVerified && isDoorstepVerified && doorstepPieces > 0 && intakePieces > 0 && doorstepPieces !== intakePieces
   );
 
   const hasDiscrepancy = Boolean(
@@ -44,9 +143,10 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
   );
 
   const tagsMatch = Boolean(
-    doorstep?.bagTag &&
-      partnerIntake?.bagTagReceived &&
-      doorstep.bagTag.trim().toUpperCase() === partnerIntake.bagTagReceived.trim().toUpperCase()
+    (doorstep?.bagTag || bagTag) &&
+      (partnerIntake?.bagTagReceived || bagTag) &&
+      String(doorstep?.bagTag || bagTag).trim().toUpperCase() ===
+        String(partnerIntake?.bagTagReceived || bagTag).trim().toUpperCase()
   );
 
   return (
@@ -82,15 +182,20 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
                 <AlertTriangle className="size-3 text-amber-600" />
                 Custody Discrepancy
               </>
-            ) : partnerIntake?.verified ? (
+            ) : isIntakeVerified ? (
               <>
                 <CheckCircle2 className="size-3 text-emerald-600" />
                 Store Custody Verified
               </>
+            ) : isDoorstepVerified ? (
+              <>
+                <Clock className="size-3 text-blue-600" />
+                Picked Up · In Transit to Hub
+              </>
             ) : (
               <>
                 <Clock className="size-3 text-zinc-500" />
-                In Transit / Pending Intake
+                Awaiting Doorstep Pickup
               </>
             )}
           </span>
@@ -110,7 +215,7 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
                 1. Customer Doorstep Handover
               </span>
             </div>
-            {doorstep?.verified || order?.doorstepPiecesVerified ? (
+            {isDoorstepVerified ? (
               <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
                 Verified ✓
               </span>
@@ -125,7 +230,7 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
             <div className="flex items-center justify-between">
               <span className="text-zinc-500">Pickup Captain:</span>
               <span className="font-bold text-zinc-900">
-                {doorstep?.verifiedBy || order?.rider || "Assigned Captain"}
+                {pickupCaptainName}
               </span>
             </div>
 
@@ -139,7 +244,7 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
             <div className="flex items-center justify-between">
               <span className="text-zinc-500">Garment Pieces Picked:</span>
               <span className="font-black text-zinc-950">
-                {doorstepPieces} Garments
+                {doorstepPieces > 0 ? `${doorstepPieces} Garments` : "—"}
               </span>
             </div>
 
@@ -148,7 +253,11 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
               <span className="font-medium text-zinc-700">
                 {doorstep?.verifiedAt
                   ? new Date(doorstep.verifiedAt).toLocaleString()
-                  : order?.placedAt || "—"}
+                  : order?.pickedUpAt
+                  ? new Date(order.pickedUpAt).toLocaleString()
+                  : isDoorstepVerified && order?.placedAt
+                  ? order.placedAt
+                  : "Pending"}
               </span>
             </div>
 
@@ -184,7 +293,7 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
                 2. Store Hub Intake Handshake
               </span>
             </div>
-            {partnerIntake?.verified ? (
+            {isIntakeVerified ? (
               <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
                 Custody Transferred ✓
               </span>
@@ -206,8 +315,8 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
             <div className="flex items-center justify-between">
               <span className="text-zinc-500">Verified Bag Seal:</span>
               <span className="font-mono font-bold text-zinc-900 flex items-center gap-1">
-                {partnerIntake?.bagTagReceived || "—"}
-                {partnerIntake?.verified && tagsMatch && (
+                {partnerIntake?.bagTagReceived || (isIntakeVerified ? bagTag : "") || "—"}
+                {isIntakeVerified && tagsMatch && (
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1 rounded border border-emerald-200">
                     Matched ✓
                   </span>
@@ -218,8 +327,8 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
             <div className="flex items-center justify-between">
               <span className="text-zinc-500">Garments In-Store:</span>
               <span className="font-black text-zinc-950 flex items-center gap-1">
-                {partnerIntake?.piecesReceived ?? "—"}
-                {partnerIntake?.piecesReceived != null && (
+                {isIntakeVerified && intakePieces > 0 ? intakePieces : (partnerIntake?.piecesReceived ?? "—")}
+                {(isIntakeVerified || partnerIntake?.piecesReceived != null) && intakePieces > 0 && (
                   <span
                     className={`text-[10px] font-bold px-1 rounded border ${
                       !hasPieceDiscrepancy
@@ -238,6 +347,12 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
               <span className="font-medium text-zinc-700">
                 {partnerIntake?.verifiedAt
                   ? new Date(partnerIntake.verifiedAt).toLocaleString()
+                  : order?.processingStartedAt
+                  ? new Date(order.processingStartedAt).toLocaleString()
+                  : order?.droppedAtPartnerAt
+                  ? new Date(order.droppedAtPartnerAt).toLocaleString()
+                  : isIntakeVerified && order?.placedAt
+                  ? order.placedAt
                   : "Pending"}
               </span>
             </div>

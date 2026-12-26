@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import {
   Download,
   FileText,
@@ -117,6 +117,7 @@ const STATUS_TABS = [
   { id: "Pending", label: "Pending Acceptance" },
   { id: "Picked up", label: "Picked Up" },
   { id: "Processing", label: "In Processing" },
+  { id: "Ready for delivery", label: "Order Ready / Ride 2" },
   { id: "Out for delivery", label: "Out for Delivery" },
   { id: "Delivered", label: "Delivered" },
   { id: "Cancelled", label: "Cancelled" },
@@ -128,49 +129,85 @@ const STATUS_RANK: Record<string, number> = {
   pending: 1,
   Pending: 1,
   pending_partner_acceptance: 1,
+  new: 1,
+  order_created: 1,
   partner_accepted: 2,
+  accepted: 2,
   Accepted: 2,
+  store_accepted: 2,
   rider_searching: 2,
+  pickup_rider_assigning: 2,
+  rider_pickup_assigning: 2,
+  pickup_assigning: 2,
   pickup_rider_assigned: 2,
   rider_assigned: 2,
   "Pickup Assigned": 2,
   pickup_rider_accepted: 2,
   rider_accepted: 2,
+  arrived_pickup: 2,
   pickup_otp_pending: 2,
   picked_up: 3,
   "Picked up": 3,
+  pickup_otp_verified: 3,
+  pickup_confirmed: 3,
+  in_transit_to_store: 3,
   at_partner: 3,
+  at_store: 3,
+  dropped_at_partner: 3,
+  arrived_store: 3,
+  store_drop_confirmed: 3,
   processing: 4,
   Processing: 4,
+  processing_started: 4,
   in_wash: 4,
   "In wash": 4,
   washing: 4,
   dry_cleaning: 4,
   ironing: 4,
-  ready_for_delivery: 4,
-  "Ready for delivery": 4,
-  completed: 4,
-  ready: 4,
+  sorting: 4,
+  drying: 4,
+  quality_check: 4,
+  packed: 4,
+  store_processing: 4,
+  ready_for_delivery: 5,
+  "ready-for-delivery": 5,
+  "Ready for delivery": 5,
+  processing_completed: 5,
+  completed: 5,
+  ready: 5,
+  delivery_rider_assigning: 5,
   delivery_rider_assigned: 5,
   "Delivery Assigned": 5,
   delivery_rider_accepted: 5,
+  delivery_rider_reassigning: 5,
+  delivery_reassignment_required: 5,
+  delivery_failed: 5,
+  delivery_rider_2_assigned: 5,
+  handover_rider_assigned: 5,
+  handover_otp_pending: 5,
   dispatch_otp_pending: 5,
   out_for_delivery: 5,
+  dispatch_otp_verified: 5,
+  arrived_at_customer: 5,
   "Out for delivery": 5,
   delivery_otp_pending: 5,
   delivered: 6,
+  delivery_otp_verified: 6,
   Delivered: 6,
   cancelled: 99,
+  canceled: 99,
+  rejected: 99,
+  no_rider_found: 99,
   Cancelled: 99,
   refunded: 100,
   Refunded: 100,
 };
 
 const parseOrderAmount = (totalStr?: string) => {
-  if (!totalStr) return 249;
+  if (!totalStr) return 0;
   const clean = totalStr.replace(/[^0-9.]/g, "");
   const parsed = parseFloat(clean);
-  return isNaN(parsed) ? 249 : parsed;
+  return isNaN(parsed) ? 0 : parsed;
 };
 
 const PIPELINE_STAGES = [
@@ -205,24 +242,120 @@ function getOrderStageId(orderOrStatus?: AdminOrder | string): number {
     const o = orderOrStatus;
     if (isOrderRefunded(o)) return 11;
 
-    const isCancelled = o.status === "Cancelled" || (o as any).status === "cancelled";
-    if (isCancelled) return 10;
+    const rawLower = String(o.rawStatus || o.status || "").toLowerCase().trim();
+    if (["cancelled", "canceled", "rejected", "no_rider_found"].includes(rawLower)) return 10;
 
-    return getOrderStageId(o.status);
+    return getOrderStageId(o.rawStatus || o.status);
   }
 
-  const s = orderOrStatus.toLowerCase();
+  const s = orderOrStatus.toLowerCase().trim();
   if (s === "refunded" || s.includes("refund")) return 11;
-  if (s === "cancelled" || s.includes("cancel")) return 10;
-  if (s === "delivered") return 9;
-  if (s.includes("out for delivery") || s.includes("out_for_delivery")) return 8;
-  if (s.includes("delivery") && (s.includes("assigned") || s.includes("accepted"))) return 7;
-  if (s.includes("ready")) return 6;
-  if (s.includes("processing") || s.includes("wash") || s.includes("iron") || s.includes("cleaning")) return 5;
-  if (s.includes("picked up") || s.includes("picked_up") || s.includes("at_partner")) return 4;
-  if (s.includes("pickup") && (s.includes("assigned") || s.includes("searching") || s.includes("accepted"))) return 3;
-  if (s.includes("accepted")) return 2;
+  if (s === "cancelled" || s === "canceled" || s === "rejected" || s === "no_rider_found" || s.includes("cancel")) return 10;
+  if (s === "delivered" || s === "delivery_otp_verified") return 9;
+  if (
+    s === "out_for_delivery" ||
+    s === "out for delivery" ||
+    s === "dispatch_otp_verified" ||
+    s === "arrived_at_customer" ||
+    s === "delivery_otp_pending"
+  ) {
+    return 8;
+  }
+  if (
+    s === "delivery_rider_assigning" ||
+    s === "delivery_rider_assigned" ||
+    s === "delivery_rider_accepted" ||
+    s === "delivery_rider_reassigning" ||
+    s === "delivery_reassignment_required" ||
+    s === "delivery_failed" ||
+    s === "delivery_rider_2_assigned" ||
+    s === "handover_rider_assigned" ||
+    s === "handover_otp_pending" ||
+    s === "dispatch_otp_pending" ||
+    s === "delivery assigned" ||
+    (s.includes("delivery") &&
+      (s.includes("assign") || s.includes("accept") || s.includes("reassign") || s.includes("fail")))
+  ) {
+    return 7;
+  }
+  if (
+    s === "ready_for_delivery" ||
+    s === "ready-for-delivery" ||
+    s === "ready for delivery" ||
+    s === "ready" ||
+    s === "processing_completed" ||
+    s === "completed"
+  ) {
+    return 6;
+  }
+  if (
+    s === "processing" ||
+    s === "processing_started" ||
+    s === "in_wash" ||
+    s === "washing" ||
+    s === "dry_cleaning" ||
+    s === "ironing" ||
+    s === "sorting" ||
+    s === "drying" ||
+    s === "quality_check" ||
+    s === "packed" ||
+    s === "store_processing" ||
+    s.includes("processing") ||
+    s.includes("wash") ||
+    s.includes("iron") ||
+    s.includes("cleaning")
+  ) {
+    return 5;
+  }
+  if (
+    s === "picked_up" ||
+    s === "picked up" ||
+    s === "pickup_otp_verified" ||
+    s === "pickup_confirmed" ||
+    s === "in_transit_to_store" ||
+    s === "at_partner" ||
+    s === "at_store" ||
+    s === "dropped_at_partner" ||
+    s === "arrived_store" ||
+    s === "store_drop_confirmed" ||
+    s === "intake_verified"
+  ) {
+    return 4;
+  }
+  if (
+    s === "pickup_rider_assigning" ||
+    s === "rider_pickup_assigning" ||
+    s === "pickup_assigning" ||
+    s === "pickup_rider_assigned" ||
+    s === "pickup_rider_accepted" ||
+    s === "pickup_otp_pending" ||
+    s === "rider_assigned" ||
+    s === "rider_accepted" ||
+    s === "arrived_pickup" ||
+    s === "pickup assigned" ||
+    (s.includes("pickup") && (s.includes("assign") || s.includes("search") || s.includes("accept")))
+  ) {
+    return 3;
+  }
+  if (s === "partner_accepted" || s === "accepted" || s === "store_accepted" || s === "rider_searching") return 2;
   return 1;
+}
+
+function matchesStatusTab(o: AdminOrder, tabId: string): boolean {
+  if (tabId === "all") return true;
+  if (tabId === "reassigned") return Boolean(o.isReassigned);
+  const refundedFlag = isOrderRefunded(o);
+  if (tabId === "Refunded") return refundedFlag;
+  const stage = getOrderStageId(o);
+  if (tabId === "Cancelled") return stage === 10;
+  if (refundedFlag || stage === 10) return false;
+  if (tabId === "Pending") return stage === 1 || stage === 2 || stage === 3;
+  if (tabId === "Picked up") return stage === 4;
+  if (tabId === "Processing") return stage === 5;
+  if (tabId === "Ready for delivery") return stage === 6 || stage === 7;
+  if (tabId === "Out for delivery") return stage === 8;
+  if (tabId === "Delivered") return stage === 9;
+  return o.status === tabId;
 }
 
 function parseOrderDate(dateStr?: string): Date | null {
@@ -340,8 +473,14 @@ const CANONICAL_ORDER_STATUS_MAP: Record<string, string> = {
   dispatch_otp_pending: "out_for_delivery",
   delivery_otp_pending: "delivery_otp_pending",
   "delivery otp pending": "delivery_otp_pending",
+  delivery_rider_assigning: "delivery_rider_assigning",
+  delivery_rider_reassigning: "delivery_rider_reassigning",
+  delivery_reassignment_required: "delivery_reassignment_required",
   delivered: "delivered",
+  delivery_otp_verified: "delivered",
   cancelled: "cancelled",
+  canceled: "cancelled",
+  rejected: "cancelled",
   refunded: "cancelled",
 };
 
@@ -352,9 +491,21 @@ function toCanonicalOrderStatus(status?: string): string {
 
 export function OrdersPage() {
   const queryClient = useQueryClient();
-  const orders = useQuery({ queryKey: ["admin", "orders"], queryFn: fetchOrders });
-  const riders = useQuery({ queryKey: ["admin", "riders"], queryFn: fetchRiders });
-  const partners = useQuery({ queryKey: ["admin", "partners"], queryFn: () => fetchPartners(1, 100) });
+  const orders = useQuery({
+    queryKey: ["admin", "orders"],
+    queryFn: fetchOrders,
+    placeholderData: keepPreviousData,
+  });
+  const riders = useQuery({
+    queryKey: ["admin", "riders"],
+    queryFn: fetchRiders,
+    placeholderData: keepPreviousData,
+  });
+  const partners = useQuery({
+    queryKey: ["admin", "partners"],
+    queryFn: () => fetchPartners(1, 100),
+    placeholderData: keepPreviousData,
+  });
 
   // Filtering & Search state for Directory
   const [query, setQuery] = useState("");
@@ -369,7 +520,7 @@ export function OrdersPage() {
   const [activeTab, setActiveTab] = useState("all");
   const [city, setCity] = useState("all");
   const [area, setArea] = useState("all");
-  const [actionQueue, setActionQueue] = useState<"all" | "new" | "cancelled" | "delivered" | "refund">("all");
+  const [actionQueue, setActionQueue] = useState<"all" | "new" | "cancelled" | "delivered" | "refund" | "in_wash" | "in_transit">("all");
   const [dateRange, setDateRange] = useState<"today" | "yesterday" | "7d" | "30d" | "this_month" | "all">("all");
   const [selectedPipelineStage, setSelectedPipelineStage] = useState<number | null>(null);
   const [serviceFilter, setServiceFilter] = useState("all");
@@ -379,15 +530,19 @@ export function OrdersPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
-  // Real-time synchronization: Invalidate admin orders on incoming lifecycle events
+  // Debounced real-time synchronization to prevent socket bursts from causing screen flickers
   useEffect(() => {
-    const unsubOrder = onRealtimeEvent("order.created", () => {
-      queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
-    });
-    const unsubStatus = onRealtimeEvent("order.status_changed", () => {
-      queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
-    });
+    let invalidateTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleInvalidate = () => {
+      if (invalidateTimer) clearTimeout(invalidateTimer);
+      invalidateTimer = setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
+      }, 450);
+    };
+    const unsubOrder = onRealtimeEvent("order.created", scheduleInvalidate);
+    const unsubStatus = onRealtimeEvent("order.status_changed", scheduleInvalidate);
     return () => {
+      if (invalidateTimer) clearTimeout(invalidateTimer);
       unsubOrder();
       unsubStatus();
     };
@@ -483,26 +638,25 @@ export function OrdersPage() {
   // Top Dashboard-Grade Order Health & Economics Metrics (Scoped to City & DateRange)
   const orderHealth = useMemo(() => {
     const total = scopedOrders.length;
-    const active = scopedOrders.filter((o) =>
-      [
-        "Pending",
-        "Accepted",
-        "Pickup Assigned",
-        "Picked up",
-        "Processing",
-        "Ready for delivery",
-        "Delivery Assigned",
-        "Out for delivery",
-      ].includes(o.status)
-    ).length;
-    const delivered = scopedOrders.filter((o) => o.status === "Delivered" || (o as any).status === "delivered").length;
+    const active = scopedOrders.filter((o) => {
+      const stageId = getOrderStageId(o);
+      return stageId >= 1 && stageId <= 8;
+    }).length;
+    const delivered = scopedOrders.filter((o) => getOrderStageId(o) === 9).length;
     const delayed = scopedOrders.filter((o) => Boolean((o as any).delayed || (o as any).isDelayed)).length;
     const fulfillmentPct = total > 0 ? Math.min(100, Math.round((delivered / total) * 100)) : 0;
 
-    const gmv = scopedOrders.reduce((sum, o) => sum + parseOrderAmount(o.total), 0);
-    const aov = total > 0 ? Math.round(gmv / total) : 0;
-    const prepaid = scopedOrders.filter((o) => o.payment === "Paid").reduce((sum, o) => sum + parseOrderAmount(o.total), 0);
-    const cod = scopedOrders.filter((o) => o.payment === "COD").reduce((sum, o) => sum + parseOrderAmount(o.total), 0);
+    // Only realize paid/collected, non-cancelled, non-refunded orders in Gross Sales GMV
+    const realizedOrders = scopedOrders.filter((o) => {
+      const stId = getOrderStageId(o);
+      if (stId === 10 || stId === 11) return false;
+      return o.financials ? Boolean(o.financials.isRealizedRevenue) : Boolean(o.paymentReceived);
+    });
+    const gmv = realizedOrders.reduce((sum, o) => sum + parseOrderAmount(o.total), 0);
+    const aov = realizedOrders.length > 0 ? Math.round(gmv / realizedOrders.length) : 0;
+    const realizedCount = realizedOrders.length;
+    const prepaid = realizedOrders.filter((o) => o.payment === "Paid").reduce((sum, o) => sum + parseOrderAmount(o.total), 0);
+    const cod = realizedOrders.filter((o) => o.payment === "COD").reduce((sum, o) => sum + parseOrderAmount(o.total), 0);
     const refunds = scopedOrders.reduce((sum, o) => sum + (o.refundAmount || 0), 0);
 
     const assigned = scopedOrders.filter((o) => o.rider && o.rider !== "Unassigned").length;
@@ -518,6 +672,7 @@ export function OrdersPage() {
       fulfillmentPct,
       gmv,
       aov,
+      realizedCount,
       prepaid,
       cod,
       refunds,
@@ -574,20 +729,28 @@ export function OrdersPage() {
     let refund = 0;
 
     scopedOrders.forEach((o) => {
-      // 1. New Orders: Pending or Accepted without rider
-      if (o.status === "Pending" || (o.status === "Accepted" && (!o.rider || o.rider === "Unassigned"))) {
+      const stageId = getOrderStageId(o);
+      const rawSt = String(o.rawStatus || "").toLowerCase();
+      // 1. Needs Action / Rider: Waiting acceptance, rider searching/reassigning, or stage 1-2/7 without captain
+      if (
+        stageId === 1 ||
+        stageId === 2 ||
+        rawSt === "delivery_rider_reassigning" ||
+        rawSt === "delivery_reassignment_required" ||
+        ((stageId === 3 || stageId === 7) && (!o.rider || o.rider === "Unassigned"))
+      ) {
         newReq++;
       }
       // 2. Cancelled
-      if (o.status === "Cancelled" || (o as any).status === "cancelled") {
+      if (stageId === 10) {
         cancelled++;
       }
       // 3. Delivered
-      if (o.status === "Delivered" || (o as any).status === "delivered") {
+      if (stageId === 9) {
         delivered++;
       }
       // 4. Refund / Dispute
-      if (isOrderRefunded(o)) {
+      if (stageId === 11) {
         refund++;
       }
     });
@@ -669,32 +832,32 @@ export function OrdersPage() {
     });
   }, [allOrders, city]);
 
-  // Performance, pricing and distance metrics for selected City & Area
+  // Performance, pricing and distance metrics for selected City & Area (100% Real Order Financials)
   const cityAreaMetrics = useMemo(() => {
     const totalOrders = cityAreaOrders.length;
-    const activeOrders = cityAreaOrders.filter((o) =>
-      [
-        "Pending",
-        "Accepted",
-        "Pickup Assigned",
-        "Picked up",
-        "Processing",
-        "Ready for delivery",
-        "Delivery Assigned",
-        "Out for delivery",
-      ].includes(o.status)
-    ).length;
-    const deliveredCount = cityAreaOrders.filter((o) => o.status === "Delivered").length;
-    const cancelledCount = cityAreaOrders.filter((o) => o.status === "Cancelled").length;
-    const refundCount = cityAreaOrders.filter((o) => isOrderRefunded(o)).length;
+    const activeOrders = cityAreaOrders.filter((o) => {
+      const stId = getOrderStageId(o);
+      return stId >= 1 && stId <= 8;
+    }).length;
+    const deliveredCount = cityAreaOrders.filter((o) => getOrderStageId(o) === 9).length;
+    const cancelledCount = cityAreaOrders.filter((o) => getOrderStageId(o) === 10).length;
+    const refundCount = cityAreaOrders.filter((o) => getOrderStageId(o) === 11).length;
 
-    const totalGMV = cityAreaOrders.reduce((acc, o) => acc + parseOrderAmount(o.total), 0);
-    const avgOrderValue = totalOrders > 0 ? Math.round(totalGMV / totalOrders) : 0;
-    const partnerEarnings = Math.round(totalGMV * 0.82);
-    const platformCommission = totalGMV - partnerEarnings;
-    const deliveryFeesCollected = totalOrders * 40;
-    const avgDistanceKm = 3.8;
-    const totalDistanceLogisticsKm = Math.round(totalOrders * avgDistanceKm * 2);
+    const realized = cityAreaOrders.filter((o) => {
+      const stId = getOrderStageId(o);
+      if (stId === 10 || stId === 11) return false;
+      return o.financials ? Boolean(o.financials.isRealizedRevenue) : Boolean(o.paymentReceived);
+    });
+
+    const totalGMV = Math.round(realized.reduce((acc, o) => acc + parseOrderAmount(o.total), 0));
+    const avgOrderValue = realized.length > 0 ? Math.round(totalGMV / realized.length) : 0;
+    const partnerEarnings = Math.round(realized.reduce((acc, o) => acc + Number(o.financials?.partnerPayout ?? 0), 0));
+    const platformCommission = Math.round(realized.reduce((acc, o) => acc + Number(o.financials?.platformCommission ?? 0), 0));
+    const deliveryFeesCollected = Math.round(realized.reduce((acc, o) => acc + Number(o.financials?.deliveryFee ?? 0), 0));
+    const withDist = cityAreaOrders.filter((o) => Number(o.distanceKm ?? 0) > 0);
+    const totalDistSum = withDist.reduce((acc, o) => acc + Number(o.distanceKm ?? 0), 0);
+    const avgDistanceKm = withDist.length > 0 ? Number((totalDistSum / withDist.length).toFixed(1)) : 0;
+    const totalDistanceLogisticsKm = Number(totalDistSum.toFixed(1));
 
     return {
       totalOrders,
@@ -712,44 +875,60 @@ export function OrdersPage() {
     };
   }, [cityAreaOrders]);
 
-  // Day-wise report breakdown generation
+  // Day-wise report breakdown generation strictly from real order records grouped by date
   const dayWiseReportData = useMemo(() => {
-    const days = [
-      { label: "Today (Live)", offset: 0, mult: 1.0 },
-      { label: "Yesterday", offset: 1, mult: 0.88 },
-      { label: "23 Sep 2026", offset: 2, mult: 0.94 },
-      { label: "22 Sep 2026", offset: 3, mult: 0.82 },
-      { label: "21 Sep 2026", offset: 4, mult: 0.96 },
-      { label: "20 Sep 2026", offset: 5, mult: 0.79 },
-      { label: "19 Sep 2026", offset: 6, mult: 0.85 },
-    ];
+    const byDate = new Map<string, AdminOrder[]>();
+    cityAreaOrders.forEach((o) => {
+      const d = parseOrderDate(o.placedAt);
+      const ymd = d
+        ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+        : String(o.placedAt || "Unknown").slice(0, 10);
+      const list = byDate.get(ymd) || [];
+      list.push(o);
+      byDate.set(ymd, list);
+    });
 
-    const baseOrders = cityAreaMetrics.totalOrders > 0 ? cityAreaMetrics.totalOrders : 65;
-    const baseGMV = cityAreaMetrics.totalGMV > 0 ? cityAreaMetrics.totalGMV : 24500;
+    const today = new Date();
+    const todayYmd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const yest = new Date(today.getTime() - 86400000);
+    const yestYmd = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, "0")}-${String(yest.getDate()).padStart(2, "0")}`;
 
-    return days.map((d) => {
-      const dayOrd = Math.max(1, Math.round((baseOrders / 7) * d.mult));
-      const dayGMV = Math.round((baseGMV / 7) * d.mult);
-      const aov = dayOrd > 0 ? Math.round(dayGMV / dayOrd) : 320;
-      const dayDelFee = dayOrd * 40;
-      const dayDelivered = Math.max(0, Math.round(dayOrd * 0.88));
-      const dayCancelled = d.offset === 0 ? cityAreaMetrics.cancelledCount : d.offset === 1 ? 1 : 0;
-      const dayRefunds = d.offset === 0 ? cityAreaMetrics.refundCount : 0;
+    const dates = Array.from(byDate.keys()).sort((a, b) => b.localeCompare(a)).slice(0, 14);
+    return dates.map((ymd) => {
+      const list = byDate.get(ymd) || [];
+      const realizedList = list.filter((o) => {
+        const stId = getOrderStageId(o);
+        if (stId === 10 || stId === 11) return false;
+        return o.financials ? Boolean(o.financials.isRealizedRevenue) : Boolean(o.paymentReceived);
+      });
+      const dayOrd = list.length;
+      const dayGMV = Math.round(realizedList.reduce((acc, o) => acc + parseOrderAmount(o.total), 0));
+      const aov = realizedList.length > 0 ? Math.round(dayGMV / realizedList.length) : 0;
+      const dayDelFee = Math.round(realizedList.reduce((acc, o) => acc + Number(o.financials?.deliveryFee ?? 0), 0));
+      const distItems = list.filter((o) => Number(o.distanceKm ?? 0) > 0);
+      const avgDistVal =
+        distItems.length > 0
+          ? `${(distItems.reduce((acc, o) => acc + Number(o.distanceKm ?? 0), 0) / distItems.length).toFixed(1)} km`
+          : "—";
+      const dayDelivered = list.filter((o) => getOrderStageId(o) === 9).length;
+      const dayCancelled = list.filter((o) => getOrderStageId(o) === 10).length;
+      const dayRefunds = list.filter((o) => getOrderStageId(o) === 11).length;
+      const dateLabel = ymd === todayYmd ? `Today (${ymd})` : ymd === yestYmd ? `Yesterday (${ymd})` : ymd;
 
       return {
-        date: d.label,
+        date: dateLabel,
         territory: `${city === "all" ? "All Network" : city}${area !== "all" ? ` • ${area}` : ""}`,
         dayOrd,
         dayGMV,
         aov,
-        avgDist: `${(3.4 + d.mult * 0.5).toFixed(1)} km`,
+        avgDist: avgDistVal,
         dayDelFee,
         dayDelivered,
         dayCancelled,
         dayRefunds,
       };
     });
-  }, [city, area, cityAreaMetrics]);
+  }, [city, area, cityAreaOrders]);
 
   // Filtered rows for Directory Table (Debounced search keystroke - Item 49)
   const rows = useMemo(() => {
@@ -781,31 +960,33 @@ export function OrdersPage() {
 
       // 2. Priority Action Queue Filter
       if (actionQueue === "new") {
-        if (!(order.status === "Pending" || (order.status === "Accepted" && (!order.rider || order.rider === "Unassigned"))))
-          return false;
+        const stId = getOrderStageId(order);
+        const rawSt = String(order.rawStatus || "").toLowerCase();
+        const needsAction =
+          stId === 1 ||
+          stId === 2 ||
+          rawSt === "delivery_rider_reassigning" ||
+          rawSt === "delivery_reassignment_required" ||
+          ((stId === 3 || stId === 7) && (!order.rider || order.rider === "Unassigned"));
+        if (!needsAction) return false;
+      } else if (actionQueue === "in_wash") {
+        const stId = getOrderStageId(order);
+        if (stId !== 5 && stId !== 6) return false;
+      } else if (actionQueue === "in_transit") {
+        const stId = getOrderStageId(order);
+        if (stId !== 3 && stId !== 7 && stId !== 8) return false;
       } else if (actionQueue === "cancelled") {
-        const isCancelled = order.status === "Cancelled" || (order as any).status === "cancelled";
-        if (!isCancelled) return false;
+        const stId = getOrderStageId(order);
+        if (stId !== 10 && stId !== 11) return false;
       } else if (actionQueue === "delivered") {
-        if (order.status !== "Delivered" && (order as any).status !== "delivered") return false;
+        if (getOrderStageId(order) !== 9) return false;
       } else if (actionQueue === "refund") {
         if (!isOrderRefunded(order)) return false;
       }
 
       // 3. Status Tab Filter
-      const isOrderRefundedFlag = isOrderRefunded(order);
-
-      const isOrderCancelled =
-        order.status === "Cancelled" || (order as any).status === "cancelled";
-
-      if (activeTab === "reassigned") {
-        if (!order.isReassigned) return false;
-      } else if (activeTab === "Refunded") {
-        if (!isOrderRefundedFlag) return false;
-      } else if (activeTab === "Cancelled") {
-        if (!isOrderCancelled) return false;
-      } else if (activeTab !== "all") {
-        if (order.status !== activeTab) return false;
+      if (!matchesStatusTab(order, activeTab)) {
+        return false;
       }
 
       // 4. Pipeline Stage Filter (Interactive 11 stages)
@@ -920,7 +1101,7 @@ export function OrdersPage() {
         /* =========================================================================
             VIEW B: ORDERS DIRECTORY & NETWORK OVERVIEW
         ========================================================================= */
-        <div className="space-y-6 animate-in fade-in duration-150">
+        <div className="space-y-6">
           {/* =========================================================================
               SECTION 1: TIMEFRAME PILLS, SCOPE CONTROLS & DUAL VIEW SWITCHER
           ========================================================================= */}
@@ -1041,7 +1222,7 @@ export function OrdersPage() {
                 ₹{orderHealth.gmv.toLocaleString("en-IN")}
               </div>
               <p className="text-[11px] font-bold text-zinc-500 mt-0.5 truncate">
-                AOV: ₹{orderHealth.aov} / basket
+                {orderHealth.realizedCount} paid · AOV ₹{orderHealth.aov} / basket
               </p>
             </div>
 
@@ -1167,7 +1348,7 @@ export function OrdersPage() {
                       </span>
                       {hasItems && (
                         <span
-                          className={`size-1.5 rounded-full animate-pulse ${
+                          className={`size-1.5 rounded-full ${
                             isCancelled ? "bg-rose-500" : isRefunded ? "bg-amber-500" : "bg-emerald-500"
                           }`}
                         />
@@ -1254,11 +1435,11 @@ export function OrdersPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedPipelineStage(5);
-                  setActionQueue("all");
+                  setActionQueue("in_wash");
+                  setSelectedPipelineStage(null);
                 }}
                 className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-                  selectedPipelineStage === 5
+                  actionQueue === "in_wash"
                     ? "bg-purple-600 text-white shadow-xs"
                     : "bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100"
                 }`}
@@ -1272,18 +1453,18 @@ export function OrdersPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedPipelineStage(8);
-                  setActionQueue("all");
+                  setActionQueue("in_transit");
+                  setSelectedPipelineStage(null);
                 }}
                 className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-                  selectedPipelineStage === 8
+                  actionQueue === "in_transit"
                     ? "bg-sky-600 text-white shadow-xs"
                     : "bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100"
                 }`}
               >
                 <span>In Transit</span>
                 <span className="rounded-full bg-sky-200/60 px-1.5 py-0.2 text-[10px] font-black">
-                  {(pipelineCounts[3] ?? 0) + (pipelineCounts[8] ?? 0)}
+                  {(pipelineCounts[3] ?? 0) + (pipelineCounts[7] ?? 0) + (pipelineCounts[8] ?? 0)}
                 </span>
               </button>
 
@@ -1325,7 +1506,7 @@ export function OrdersPage() {
               CITY & AREA WISE PERFORMANCE & DAY-WISE REPORT ENGINE (PRICING & DISTANCE)
           ========================================================================= */}
           {showTerritoryAudit && (
-            <div className="bg-white border border-zinc-200/80 rounded-2xl p-5 shadow-xs space-y-4 animate-in fade-in duration-200">
+            <div className="bg-white border border-zinc-200/80 rounded-2xl p-5 shadow-xs space-y-4">
             {/* Selector Bar */}
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-zinc-100 pb-4">
               <div className="flex items-center gap-2.5">
@@ -1444,7 +1625,7 @@ export function OrdersPage() {
                   <Navigation className="size-3.5 text-emerald-600" />
                 </div>
                 <div className="text-xl font-black text-zinc-900">
-                  {cityAreaMetrics.avgDistanceKm} km{" "}
+                  {cityAreaMetrics.avgDistanceKm > 0 ? `${cityAreaMetrics.avgDistanceKm} km` : "—"}{" "}
                   <span className="text-xs font-normal text-zinc-500">avg route</span>
                 </div>
                 <div className="text-[11px] text-zinc-600 font-medium mt-1">
@@ -1452,14 +1633,11 @@ export function OrdersPage() {
                 </div>
               </div>
 
-              {/* Active In-Flight */}
+                {/* Active In-Flight */}
               <div className="bg-white border border-zinc-200/80 hover:border-emerald-400 transition-colors rounded-xl p-3.5 shadow-2xs">
                 <div className="flex items-center justify-between text-zinc-500 mb-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Active In-Flight</span>
-                  <span className="flex size-2 relative">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full size-2 bg-emerald-500"></span>
-                  </span>
+                  <span className="inline-flex rounded-full size-2 bg-emerald-500"></span>
                 </div>
                 <div className="text-xl font-black text-zinc-900">
                   {cityAreaMetrics.activeOrders}{" "}
@@ -1504,7 +1682,7 @@ export function OrdersPage() {
 
             {/* Expandable Day-Wise Report Breakdown Table */}
             {showDayWiseReport && (
-              <div className="mt-4 border border-zinc-200 rounded-xl overflow-hidden bg-white shadow-xs animate-in fade-in duration-200">
+              <div className="mt-4 border border-zinc-200 rounded-xl overflow-hidden bg-white shadow-xs">
                 <div className="bg-zinc-50/80 px-4 py-3 border-b border-zinc-200 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Calendar className="size-4 text-zinc-600" />
@@ -1540,7 +1718,7 @@ export function OrdersPage() {
                         >
                           <td className="py-2.5 px-4 font-semibold text-zinc-900 flex items-center gap-1.5">
                             {idx === 0 && (
-                              <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+                              <span className="size-2 rounded-full bg-emerald-500" />
                             )}
                             {row.date}
                           </td>
@@ -1589,16 +1767,7 @@ export function OrdersPage() {
             <Tabs value={activeTab} onValueChange={setActiveTab}>
               <TabsList className="flex flex-wrap h-auto p-1 bg-zinc-100/80 rounded-xl gap-1">
                 {STATUS_TABS.map((tab) => {
-                  const countNum =
-                    tab.id === "all"
-                      ? scopedOrders.length
-                      : tab.id === "reassigned"
-                      ? scopedOrders.filter((o) => o.isReassigned).length
-                      : tab.id === "Refunded"
-                      ? scopedOrders.filter(isOrderRefunded).length
-                      : tab.id === "Cancelled"
-                      ? scopedOrders.filter((o) => o.status === "Cancelled" || (o as any).status === "cancelled").length
-                      : scopedOrders.filter((o) => o.status === tab.id).length;
+                  const countNum = scopedOrders.filter((o) => matchesStatusTab(o, tab.id)).length;
 
                   return (
                     <TabsTrigger
@@ -1924,10 +2093,11 @@ export function OrdersPage() {
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {rows.map((r) => {
-                      const amount = parseOrderAmount(r.total);
-                      const partnerPayout = Math.round(amount * 0.82);
-                      const riderPayout = r.isReassigned ? 70 : 45;
-                      const platformMargin = Math.max(0, amount - partnerPayout);
+                      const fin = r.financials;
+                      const amount = fin ? fin.grandTotal : parseOrderAmount(r.total);
+                      const partnerPayout = fin ? Math.round(fin.partnerPayout) : 0;
+                      const riderPayout = fin ? Math.round(fin.riderPayout) : 0;
+                      const platformMargin = fin ? Math.round(fin.platformCommission + fin.platformFee) : 0;
 
                       return (
                         <div
@@ -2172,9 +2342,10 @@ function Order360ReviewsSection({ orderId }: { orderId: string }) {
   const { data: reviews360, isLoading } = useQuery({
     queryKey: ["admin", "order-reviews-360", orderId],
     queryFn: () => fetchOrder360Reviews(orderId),
+    placeholderData: keepPreviousData,
   });
 
-  if (isLoading) {
+  if (isLoading && !reviews360) {
     return (
       <div className="bg-white border border-zinc-200/80 rounded-2xl p-5 shadow-xs text-xs font-bold text-zinc-500">
         Loading 360° mutual ratings audit...
@@ -2332,17 +2503,23 @@ function Order360FullPage({
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "orders", order.id],
     queryFn: () => fetchOrder(order.id),
+    placeholderData: keepPreviousData,
   });
 
-  // Real-time synchronization for Order 360 Full Page
+  // Debounced real-time synchronization for Order 360 Full Page
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const unsub = onRealtimeEvent("order.status_changed", (payload) => {
       const pId = (payload as any)?.orderId || (payload as any)?.id || (payload as any)?.code;
       if (!pId || pId === order.id || pId === (order as any).code) {
-        queryClient.invalidateQueries({ queryKey: ["admin", "orders", order.id] });
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          queryClient.invalidateQueries({ queryKey: ["admin", "orders", order.id] });
+        }, 450);
       }
     });
     return () => {
+      if (timer) clearTimeout(timer);
       unsub();
     };
   }, [order.id, queryClient]);
@@ -2447,14 +2624,20 @@ function Order360FullPage({
     city: order.city || "—",
   };
 
-  const is2Way = Boolean(data?.isReassigned || order.isReassigned || data?.rider1 || data?.rider2);
+  const is2Way = Boolean(data?.isReassigned || order.isReassigned || (data?.rider1 && data?.rider2));
+  const fin = data?.financials ?? order.financials;
+  const isOwnFleetOrder = Boolean(fin?.usesOwnRiders);
   const rider1 = data?.rider1 || {
     id: "",
-    name: order.rider !== "Unassigned" ? order.rider : "Unassigned",
-    phone: "—",
-    vehicle: "Delivery Vehicle",
-    plate: "—",
-    payout: 45,
+    name: isOwnFleetOrder
+      ? "Own Store Fleet"
+      : order.rider !== "Unassigned"
+      ? order.rider
+      : "Unassigned",
+    phone: "",
+    vehicle: isOwnFleetOrder ? "Partner Store Rider" : "Delivery Vehicle",
+    plate: "",
+    payout: fin?.riderPayout ?? 0,
   };
   const rider2 = data?.rider2;
 
@@ -2464,7 +2647,7 @@ function Order360FullPage({
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6">
       {/* 1. TOP HEADER STRIP WITH ACTION BUTTONS */}
       <div className="bg-white border border-zinc-200/80 rounded-2xl p-5 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="flex items-center gap-3.5">
@@ -2700,26 +2883,36 @@ function Order360FullPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {(data?.items || [
-                    { name: "Cotton Shirts (Formal)", qty: 3, price: "₹180" },
-                    { name: "Denim Jeans (Wash & Fold)", qty: 2, price: "₹160" },
-                    { name: "Bedsheet (Double / Dry Clean)", qty: 1, price: "₹149" },
-                  ]).map((item: any, idx: number) => (
-                    <tr key={idx} className="hover:bg-zinc-50/50">
-                      <td className="py-2.5 px-3 font-semibold text-zinc-900">
-                        {item.name}
-                      </td>
-                      <td className="py-2.5 px-3 text-zinc-600">
-                        {order.service || "Premium Laundry"}
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-bold text-zinc-800">
-                        {item.qty}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-black text-zinc-900">
-                        {item.price}
+                  {isLoading && !data ? (
+                    <tr>
+                      <td colSpan={4} className="py-4 px-3 text-center text-zinc-500 font-medium">
+                        Loading verified garment items...
                       </td>
                     </tr>
-                  ))}
+                  ) : (data?.items || []).length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-4 px-3 text-center text-zinc-500 font-medium">
+                        No garment line items recorded on this order.
+                      </td>
+                    </tr>
+                  ) : (
+                    (data?.items || []).map((item: any, idx: number) => (
+                      <tr key={idx} className="hover:bg-zinc-50/50">
+                        <td className="py-2.5 px-3 font-semibold text-zinc-900">
+                          {item.name}
+                        </td>
+                        <td className="py-2.5 px-3 text-zinc-600">
+                          {item.service || data?.service || order.service || "Standard Laundry"}
+                        </td>
+                        <td className="py-2.5 px-3 text-center font-bold text-zinc-800">
+                          {item.qty}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-black text-zinc-900">
+                          {item.price}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -2735,7 +2928,9 @@ function Order360FullPage({
                 </h3>
               </div>
               <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
-                Est. Route: {data?.distanceKm || 3.8} km
+                {data?.distanceKm && data.distanceKm > 0
+                  ? `Est. Route: ${data.distanceKm} km`
+                  : "Route Distance: —"}
               </span>
             </div>
 
@@ -2747,91 +2942,163 @@ function Order360FullPage({
                 </p>
                 <div className="flex justify-between text-xs text-zinc-700">
                   <span>Items Subtotal</span>
-                  <span className="font-semibold">₹{data?.rawTotals?.subtotal || 340}</span>
+                  <span className="font-semibold">
+                    ₹{(data?.rawTotals?.subtotal ?? fin?.itemsSubtotal ?? 0).toLocaleString("en-IN")}
+                  </span>
                 </div>
                 <div className="flex justify-between text-xs text-zinc-700">
                   <span>Logistics &amp; Delivery Fee</span>
-                  <span className="font-semibold">₹{data?.rawTotals?.deliveryFee || 40}</span>
+                  <span className="font-semibold">
+                    ₹{(data?.rawTotals?.deliveryFee ?? fin?.deliveryFee ?? 0).toLocaleString("en-IN")}
+                  </span>
                 </div>
+                {(data?.rawTotals?.platformFee ?? fin?.platformFee ?? 0) > 0 && (
+                  <div className="flex justify-between text-xs text-zinc-700">
+                    <span>Platform &amp; Handling Fee</span>
+                    <span className="font-semibold">
+                      ₹{(data?.rawTotals?.platformFee ?? fin?.platformFee ?? 0).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between text-xs text-zinc-700">
-                  <span>GST / Taxes (18%)</span>
-                  <span className="font-semibold">₹{data?.rawTotals?.tax || 22}</span>
+                  <span>GST / Taxes</span>
+                  <span className="font-semibold">
+                    ₹{(data?.rawTotals?.tax ?? fin?.gstAmount ?? 0).toLocaleString("en-IN")}
+                  </span>
                 </div>
                 <div className="flex justify-between text-xs text-emerald-700">
                   <span>Discount / Coupon</span>
-                  <span className="font-semibold">-₹{data?.rawTotals?.discount || 0}</span>
+                  <span className="font-semibold">
+                    -₹{(data?.rawTotals?.discount ?? 0).toLocaleString("en-IN")}
+                  </span>
                 </div>
                 <Separator />
                 <div className="flex justify-between text-sm font-black text-zinc-900 pt-0.5">
                   <span>Grand Total</span>
-                  <span className="text-emerald-700">{order.total}</span>
+                  <span className="text-emerald-700">
+                    ₹{(data?.rawTotals?.grandTotal ?? fin?.grandTotal ?? parseOrderAmount(order.total)).toLocaleString("en-IN")}
+                  </span>
                 </div>
-                <div className="text-[10px] text-zinc-400 font-mono">
-                  Payment Mode: {order.payment}
+                <div className="text-[10px] text-zinc-500 font-mono">
+                  Payment Mode: {data?.payment ?? order.payment} ·{" "}
+                  {fin?.paymentReceived ?? order.paymentReceived ? "Payment Confirmed" : "Awaiting Payment"}
                 </div>
               </div>
 
               {/* Double-Entry Payment Details & Dividing Split Ledger */}
-              <div className="bg-white rounded-2xl p-4 space-y-3 border border-zinc-200/90 shadow-2xs">
-                <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
-                  <div className="flex items-center gap-1.5">
-                    <IndianRupee className="size-4 text-zinc-950" />
-                    <span className="text-xs font-black text-zinc-950 uppercase tracking-wider">
-                      Payment Dividing &amp; Settlement Ledger
-                    </span>
-                  </div>
-                  <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-800 border border-emerald-200">
-                    100% Reconciled
-                  </span>
-                </div>
+              {(() => {
+                const isVoidedFin = Boolean(fin?.isCancelled || fin?.isRefunded || isCancelled);
+                const partnerShareVal = isVoidedFin ? 0 : Math.round(fin?.partnerPayout ?? 0);
+                const riderShareVal = isVoidedFin ? 0 : Math.round(fin?.riderPayout ?? 0);
+                const platformCommVal = isVoidedFin ? 0 : Math.round(fin?.platformCommission ?? 0);
+                const platformFeeVal = isVoidedFin ? 0 : Math.round(fin?.platformFee ?? 0);
+                const gstVal = isVoidedFin ? 0 : Math.round(fin?.gstAmount ?? 0);
+                const totalAllocated = Math.round(partnerShareVal + riderShareVal + platformCommVal + platformFeeVal + gstVal);
+                const stlStatusRaw = String(data?.settlementStatus || order.settlementStatus || data?.settlement?.status || "PENDING").toUpperCase();
+                const stlBadgeText = fin?.isRefunded
+                  ? "Refunded / Reversed"
+                  : isVoidedFin
+                  ? "Voided (Cancelled)"
+                  : stlStatusRaw === "SETTLED"
+                  ? "Settled"
+                  : fin?.paymentReceived
+                  ? "Realized · Pending Payout"
+                  : "Pending Collection";
+                const disbursalLabel = fin?.isRefunded
+                  ? "Refund Reversed in Ledger"
+                  : isVoidedFin
+                  ? "Voided (₹0 Payout)"
+                  : data?.settlement?.utr
+                  ? `Settled via UTR ${data.settlement.utr}`
+                  : stlStatusRaw === "SETTLED"
+                  ? "Settled to Beneficiary Wallet"
+                  : fin?.paymentReceived
+                  ? "Accruing in Pending Settlement Cycle"
+                  : "Awaiting Customer Payment Confirmation";
+                return (
+                  <div className="bg-white rounded-2xl p-4 space-y-3 border border-zinc-200/90 shadow-2xs">
+                    <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
+                      <div className="flex items-center gap-1.5">
+                        <IndianRupee className="size-4 text-zinc-950" />
+                        <span className="text-xs font-black text-zinc-950 uppercase tracking-wider">
+                          Payment Dividing &amp; Settlement Ledger
+                        </span>
+                      </div>
+                      <span
+                        className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-black border ${
+                          fin?.isRefunded || isVoidedFin
+                            ? "bg-rose-50 text-rose-800 border-rose-200"
+                            : stlStatusRaw === "SETTLED"
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                            : "bg-amber-50 text-amber-800 border-amber-200"
+                        }`}
+                      >
+                        {stlBadgeText}
+                      </span>
+                    </div>
 
-                {/* Gateway & Transaction Telemetry */}
-                <div className="grid grid-cols-2 gap-2 text-xs bg-zinc-50 rounded-xl p-2.5 border border-zinc-200/70">
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Method &amp; Gateway</p>
-                    <p className="font-black text-zinc-950 mt-0.5">{order.payment}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Transaction Ref</p>
-                    <p className="font-mono text-[11px] font-black text-zinc-800 mt-0.5">TXN-{order.id.slice(0, 8)}</p>
-                  </div>
-                </div>
+                    {/* Gateway & Transaction Telemetry */}
+                    <div className="grid grid-cols-2 gap-2 text-xs bg-zinc-50 rounded-xl p-2.5 border border-zinc-200/70">
+                      <div>
+                        <p className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Method &amp; Gateway</p>
+                        <p className="font-black text-zinc-950 mt-0.5">
+                          {data?.payment ?? order.payment}
+                          {isOwnFleetOrder ? " · Own Fleet" : ""}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Transaction / UTR Ref</p>
+                        <p className="font-mono text-[11px] font-black text-zinc-800 mt-0.5 truncate">
+                          {data?.transactionId || order.transactionId || data?.settlement?.utr || "Not Generated"}
+                        </p>
+                      </div>
+                    </div>
 
-                {/* The 3-Way Dividing Split Table */}
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between py-1 border-b border-zinc-100">
-                    <span className="font-bold text-zinc-700">1. Partner Merchant Store (82%)</span>
-                    <span className="font-black text-zinc-950 tabular-nums">
-                      ₹{Math.round(parseOrderAmount(order.total) * 0.82).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between py-1 border-b border-zinc-100">
-                    <span className="font-bold text-zinc-700">2. Delivery Captain Pilot Fee</span>
-                    <span className="font-black text-zinc-950 tabular-nums">
-                      ₹{is2Way ? 70 : 45}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between py-1 border-b border-zinc-100">
-                    <span className="font-bold text-zinc-700">3. Platform Commission &amp; Fee (18%)</span>
-                    <span className="font-black text-zinc-950 tabular-nums">
-                      ₹{(parseOrderAmount(order.total) - Math.round(parseOrderAmount(order.total) * 0.82)).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                </div>
+                    {/* The 3-Way Dividing Split Table */}
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center justify-between py-1 border-b border-zinc-100">
+                        <span className="font-bold text-zinc-700">
+                          1. Partner Merchant Share ({fin?.commissionRatePct ? `${Math.max(0, 100 - fin.commissionRatePct).toFixed(1)}% base` : "Real"})
+                        </span>
+                        <span className="font-black text-zinc-950 tabular-nums">
+                          ₹{partnerShareVal.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between py-1 border-b border-zinc-100">
+                        <span className="font-bold text-zinc-700">
+                          2. Delivery Captain Pilot Fee {isOwnFleetOrder ? "(Own Store Rider)" : ""}
+                        </span>
+                        <span className="font-black text-zinc-950 tabular-nums">
+                          ₹{riderShareVal.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between py-1 border-b border-zinc-100">
+                        <span className="font-bold text-zinc-700">
+                          3. Platform Comm. ({fin?.commissionRatePct ?? 0}%){platformFeeVal > 0 ? " + Fee" : ""} &amp; GST
+                        </span>
+                        <span className="font-black text-zinc-950 tabular-nums">
+                          ₹{(platformCommVal + platformFeeVal + gstVal).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </div>
 
-                {/* Reconciled Balance Verification */}
-                <div className="bg-zinc-50 rounded-xl p-2.5 border border-zinc-200/70 flex items-center justify-between text-xs font-black">
-                  <span className="text-zinc-600">Total Divided &amp; Disbursed:</span>
-                  <span className="text-zinc-950 text-sm tabular-nums">
-                    ₹{parseOrderAmount(order.total).toLocaleString("en-IN")}
-                  </span>
-                </div>
+                    {/* Reconciled Balance Verification */}
+                    <div className="bg-zinc-50 rounded-xl p-2.5 border border-zinc-200/70 flex items-center justify-between text-xs font-black">
+                      <span className="text-zinc-600">Allocated Order Total:</span>
+                      <span className="text-zinc-950 text-sm tabular-nums">
+                        ₹{(totalAllocated || (data?.rawTotals?.grandTotal ?? fin?.grandTotal ?? 0)).toLocaleString("en-IN")}
+                      </span>
+                    </div>
 
-                <div className="text-[11px] text-zinc-500 flex items-center justify-between pt-0.5">
-                  <span>Disbursal Method:</span>
-                  <strong className="text-emerald-700 font-black">Direct Auto-Disbursed (Escrow)</strong>
-                </div>
-              </div>
+                    <div className="text-[11px] text-zinc-500 flex items-center justify-between pt-0.5">
+                      <span>Settlement Status:</span>
+                      <strong className={stlStatusRaw === "SETTLED" ? "text-emerald-700 font-black" : "text-zinc-800 font-bold"}>
+                        {disbursalLabel}
+                      </strong>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -3008,13 +3275,13 @@ function Order360FullPage({
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-zinc-600">Pickup OTP:</span>
                   <span className="font-mono font-black text-indigo-700">
-                    {data?.pickupOtp || "#4819"}
+                    {data?.pickupOtp || "—"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-zinc-600">Dispatch / Delivery OTP:</span>
                   <span className="font-mono font-black text-emerald-700">
-                    {data?.dispatchOtp || data?.deliveryOtp || "#7204"}
+                    {data?.dispatchOtp || data?.deliveryOtp || "—"}
                   </span>
                 </div>
               </div>
@@ -3034,17 +3301,17 @@ function Order360FullPage({
               <p className="font-bold text-sm text-zinc-900">{order.customer}</p>
               <div className="flex items-center gap-2 text-xs text-zinc-700">
                 <MapPin className="size-3.5 text-zinc-400 shrink-0" />
-                <span>{data?.address || `Station Road, ${order.city}`}</span>
+                <span>{data?.address || order.city || "—"}</span>
               </div>
               <div className="flex items-center gap-2 text-xs text-zinc-700">
                 <Clock className="size-3.5 text-zinc-400 shrink-0" />
-                <span>Slot: {data?.slot || "Today • Evening (04:00 PM - 07:00 PM)"}</span>
+                <span>Slot: {data?.slot || "—"}</span>
               </div>
 
               {/* Contact Bar */}
               <div className="pt-1 flex items-center gap-2">
                 <a
-                  href={`tel:${data?.phone || order.phone || "+91 98765 00000"}`}
+                  href={data?.phone || order.phone ? `tel:${data?.phone || order.phone}` : undefined}
                   className="flex-1 flex items-center justify-center gap-1.5 h-8 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-bold border border-emerald-200 transition-all active:scale-95"
                 >
                   <Phone className="size-3.5" />

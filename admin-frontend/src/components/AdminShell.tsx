@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Bell,
   ChevronDown,
@@ -448,38 +448,54 @@ export function AdminShell({
 
   // Live Active Orders Drawer across the entire Admin Console (Geofence Admin Alerts disabled)
   const [activeOrders, setActiveOrders] = useState<AdminOrder[]>([]);
+  const activeOrdersSigRef = useRef<string>("");
+  const lastActiveOrdersLoadAtRef = useRef<number>(0);
   const [monitorOpen, setMonitorOpen] = useState(false);
   const [inspectedOrder, setInspectedOrder] = useState<OrderDetail | null>(null);
   const [inspectLoading, setInspectLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
-    const loadActiveOrders = async () => {
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const loadActiveOrders = async (force = false) => {
       if (!canAccessModule("orders", account)) return;
+      const now = Date.now();
+      if (!force && now - lastActiveOrdersLoadAtRef.current < 4000) return;
+      lastActiveOrdersLoadAtRef.current = now;
       try {
         const all = await fetchOrders();
         if (!active) return;
         const live = all.filter(
           (o) => !["Delivered", "Cancelled", "Refunded"].includes(o.status)
         );
-        setActiveOrders(live);
+        const nextSig = live.map((o) => `${o.id}:${o.status}:${o.rawStatus || ""}`).join("|");
+        if (nextSig !== activeOrdersSigRef.current) {
+          activeOrdersSigRef.current = nextSig;
+          setActiveOrders(live);
+        }
       } catch {
         /* ignore background poll failure */
       }
     };
-    void loadActiveOrders();
+
+    const scheduleLoad = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void loadActiveOrders(true);
+      }, 600);
+    };
+
+    void loadActiveOrders(true);
     const timer = setInterval(() => {
-      void loadActiveOrders();
-    }, 20000);
+      void loadActiveOrders(false);
+    }, 30000);
     const leaveRoom = joinRoom("admins");
-    const unsubOrderCreated = onRealtimeEvent("order.created", () => {
-      void loadActiveOrders();
-    });
-    const unsubOrderStatus = onRealtimeEvent("order.status_changed", () => {
-      void loadActiveOrders();
-    });
+    const unsubOrderCreated = onRealtimeEvent("order.created", scheduleLoad);
+    const unsubOrderStatus = onRealtimeEvent("order.status_changed", scheduleLoad);
     return () => {
       active = false;
+      if (debounceTimer) clearTimeout(debounceTimer);
       clearInterval(timer);
       leaveRoom();
       unsubOrderCreated();

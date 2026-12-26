@@ -48,7 +48,7 @@ def test_to_admin_order_row_does_not_mark_delivered_cod_or_paid_as_refunded():
         "code": "QP1090",
         "status": "cancelled",
         "paymentStatus": "refunded",
-        "payment": {"mode": "upi", "refundStatus": "refunded"},
+        "payment": {"mode": "upi", "paid": True, "refundStatus": "refunded"},
         "refundAmount": 350.0,
         "totals": {"grandTotal": 350.0},
     }

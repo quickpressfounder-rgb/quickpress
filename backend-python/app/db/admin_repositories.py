@@ -40,25 +40,66 @@ from app.services import order_lifecycle as lifecycle
 ORDER_STATUS_LABEL: Dict[str, str] = {
     "pending_partner_acceptance": "Order placed",
     "placed": "Order placed",
-    "rider_accepted": "Rider accepted",
+    "pending": "Order placed",
+    "new": "Order placed",
+    "order_created": "Order placed",
     "partner_accepted": "Accepted by store",
-    "rider_assigned": "Rider assigned",
-    "pickup_rider_assigned": "Pickup rider assigned",
-    "pickup_rider_accepted": "Pickup rider accepted",
+    "accepted": "Accepted by store",
+    "store_accepted": "Accepted by store",
+    "rider_searching": "Searching for captain",
+    "pickup_rider_assigning": "Assigning pickup captain",
+    "rider_pickup_assigning": "Assigning pickup captain",
+    "pickup_assigning": "Assigning pickup captain",
+    "pickup_rider_assigned": "Pickup captain assigned",
+    "rider_assigned": "Pickup captain assigned",
+    "pickup_rider_accepted": "Pickup captain on the way",
+    "rider_accepted": "Pickup captain on the way",
+    "arrived_pickup": "Arrived at pickup",
+    "pickup_otp_pending": "Pickup OTP verification",
     "picked_up": "Picked up",
+    "pickup_otp_verified": "Picked up",
+    "pickup_confirmed": "Picked up",
+    "in_transit_to_store": "In transit to store",
     "at_partner": "Reached store",
     "at_store": "Reached store",
+    "dropped_at_partner": "Reached store",
+    "arrived_store": "Reached store",
     "store_drop_confirmed": "Store handover confirmed",
     "processing": "In cleaning",
     "processing_started": "In cleaning",
+    "in_wash": "In cleaning",
+    "washing": "In cleaning",
+    "dry_cleaning": "Dry cleaning",
+    "ironing": "Steam ironing",
+    "sorting": "Sorting & tagging",
+    "drying": "Drying",
+    "quality_check": "Quality check",
+    "packed": "Packed",
     "ready": "Ready for delivery",
     "ready_for_delivery": "Ready for delivery",
+    "processing_completed": "Ready for delivery",
     "completed": "Ready for delivery",
+    "delivery_rider_assigning": "Assigning delivery captain",
+    "delivery_rider_assigned": "Delivery captain assigned",
+    "delivery_rider_accepted": "Delivery captain on the way",
+    "delivery_rider_reassigning": "Reassigning delivery captain",
+    "delivery_reassignment_required": "Delivery captain reassignment required",
+    "delivery_failed": "Delivery captain delayed",
+    "delivery_rider_2_assigned": "Delivery captain 2 assigned",
+    "handover_rider_assigned": "Delivery captain assigned",
+    "handover_otp_pending": "Dispatch OTP verification",
+    "dispatch_otp_pending": "Dispatch OTP verification",
+    "dispatch_otp_verified": "Out for delivery",
     "out_for_delivery": "Out for delivery",
+    "arrived_at_customer": "Captain at doorstep",
     "delivery_otp_pending": "Delivery OTP verification",
     "delivery_otp_verified": "Delivered",
     "delivered": "Delivered",
     "cancelled": "Cancelled",
+    "canceled": "Cancelled",
+    "rejected": "Cancelled",
+    "no_rider_found": "Cancelled",
+    "refunded": "Refunded",
 }
 
 
@@ -397,6 +438,36 @@ def to_admin_order_row(
     else:
         resolved_pay_status = raw_pay_status or "pending"
 
+    items_list = order.get("items") or []
+    first_item = items_list[0] if items_list and isinstance(items_list[0], dict) else {}
+    resolved_service = (
+        order.get("serviceLabel")
+        or order.get("service")
+        or first_item.get("serviceName")
+        or first_item.get("service")
+        or "Standard Laundry"
+    )
+    resolved_distance = float(
+        order.get("distanceKm")
+        or order.get("distance")
+        or (order.get("routing") or {}).get("distanceKm")
+        or 0.0
+    )
+    resolved_txn_id = (
+        payment.get("transactionId")
+        or payment.get("razorpayPaymentId")
+        or payment.get("paymentId")
+        or (settlement_doc or {}).get("utr")
+        or (fin_doc or {}).get("transactionRef")
+        or ""
+    )
+    resolved_settlement_status = (
+        (settlement_doc or {}).get("status")
+        or (fin_doc or {}).get("settlementStatus")
+        or order.get("settlementStatus")
+        or ("REVERSED" if (real_refunded or is_order_cancelled_or_refunded(order, fin_doc=fin_doc, stl_doc=settlement_doc)) else ("SETTLED" if order.get("settledAt") else "PENDING"))
+    )
+
     return {
         "id": str(order.get("_id") or order.get("id")),
         "code": order.get("code") or f"ORD-{(str(order.get('_id') or ''))[:8]}",
@@ -411,25 +482,28 @@ def to_admin_order_row(
         "pincode": pincode,
         "lat": lat,
         "lng": lng,
-        "pickupSlot": order.get("pickupSlot") or order.get("slot") or "Today 10:00 AM - 12:00 PM",
-        "deliverySlot": order.get("deliverySlot") or "Tomorrow 04:00 PM - 06:00 PM",
+        "pickupSlot": order.get("pickupSlot") or order.get("slot") or "",
+        "deliverySlot": order.get("deliverySlot") or "",
         "partner": partner.get("name", "") or "QuickPress Main Hub",
         "partnerId": partner.get("id") or order.get("partnerId"),
         "partnerPhone": partner.get("phone", ""),
-        "rider": (rider or {}).get("name", "Unassigned"),
-        "riderId": (rider or {}).get("id") or order.get("riderId"),
-        "riderPhone": (rider or {}).get("phone", ""),
+        "rider": (rider or {}).get("name") or (order.get("deliveryRider") or {}).get("name") or "Unassigned",
+        "riderId": (rider or {}).get("id") or order.get("riderId") or (order.get("deliveryRider") or {}).get("id"),
+        "riderPhone": (rider or {}).get("phone", "") or (order.get("deliveryRider") or {}).get("phone", ""),
         "status": order.get("status"),
         "statusLabel": status_label(order),
         "amount": totals.get("grandTotal", 0),
-        "service": order.get("serviceLabel") or "Standard Laundry",
+        "service": resolved_service,
+        "distanceKm": resolved_distance,
+        "transactionId": resolved_txn_id,
+        "settlementStatus": resolved_settlement_status,
         "placedOn": (order.get("createdAt") or order.get("created_at") or "")[:10],
         "placedAt": order.get("createdAt") or order.get("created_at") or "",
         "city": partner.get("city", "") or address.get("city", "") or "Kasganj",
         "paymentMode": order.get("paymentMode") or payment.get("mode", "cod"),
         "paymentStatus": resolved_pay_status,
         "paymentReceived": pay_received,
-        "items": order.get("items") or [],
+        "items": items_list,
         "totals": totals,
         "cancellationReason": order.get("cancellationReason") or order.get("cancelledReason") or order.get("refundReason") or (order.get("meta") or {}).get("reason") or "",
         "cancelledReason": order.get("cancellationReason") or order.get("cancelledReason") or "",

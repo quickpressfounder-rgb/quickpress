@@ -232,6 +232,39 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
     rides = await database.find_many("rides", {"orderId": canonical_id})
     settlement = await database.find_one("order_settlements", {"orderId": canonical_id})
 
+    # Fetch rides, settlement, financials, and partner profile associated with this order
+    fin_doc = await database.find_one("order_financials", {"$or": [{"orderId": canonical_id}, {"_id": canonical_id}]})
+    partner_id_val = str((order.get("partner") or {}).get("id") or order.get("partnerId") or order.get("partner_id") or "").strip()
+    partner_doc = None
+    if partner_id_val:
+        partner_doc = await database.find_one(
+            "partner_profiles",
+            {"$or": [{"_id": partner_id_val}, {"partnerId": partner_id_val}, {"id": partner_id_val}]},
+        )
+
+    ride_fare_sum = 0.0
+    for r in rides:
+        if str(r.get("status") or "").upper() in ("CANCELLED", "EXPIRED", "NO_RIDER_FOUND"):
+            continue
+        f_val = float(
+            r.get("riderTotalEarnings")
+            or r.get("estimatedEarning")
+            or r.get("roundTripTotalFare")
+            or r.get("baseFare")
+            or 0.0
+        )
+        if f_val > 0:
+            ride_fare_sum = round(ride_fare_sum + f_val, 2)
+
+    from app.db.admin_repositories import _compute_real_order_financials, status_label
+    real_financials = _compute_real_order_financials(
+        order,
+        fin_doc=fin_doc,
+        settlement_doc=settlement,
+        partner_doc=partner_doc,
+        ride_fare=ride_fare_sum if ride_fare_sum > 0 else None,
+    )
+
     # Detailed Rider 1 (Pickup Captain) and Rider 2 (Delivery Captain) resolution
     reassignment = order.get("reassignment")
     if not reassignment and order.get("meta", {}).get("reassignment"):
@@ -241,31 +274,50 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
     rider2_info = None
 
     if reassignment:
-        r1_id = reassignment.get("originalRiderId") or order.get("originalRiderId")
+        r1_id = reassignment.get("originalRiderId") or order.get("originalRiderId") or order.get("pickupRiderId")
         if r1_id:
             r1_doc = await database.find_one("rider_profiles", {"$or": [{"_id": r1_id}, {"riderId": r1_id}]}) or {}
+            pickup_ride = next((r for r in rides if r.get("rideType") == "pickup" and r.get("riderId") == r1_id), None)
+            r1_payout = float(
+                (pickup_ride or {}).get("riderTotalEarnings")
+                or (pickup_ride or {}).get("estimatedEarning")
+                or reassignment.get("pickupLegPayout")
+                or 0.0
+            )
             rider1_info = {
                 "id": r1_id,
                 "name": r1_doc.get("fullName") or r1_doc.get("name") or "Rider 1 (Pickup Captain)",
                 "phone": r1_doc.get("phone") or "",
                 "vehicle": r1_doc.get("vehicleType") or "Bike",
                 "plate": r1_doc.get("vehicleNumber") or r1_doc.get("plate") or "",
-                "payout": float(reassignment.get("pickupLegPayout") or 35.0),
+                "payout": r1_payout,
                 "role": "Pickup Only (Opted out at store)",
             }
-        r2_id = reassignment.get("assignedTransferRiderId") or order.get("transferRiderId") or order.get("assignedRiderId")
+        r2_id = (
+            reassignment.get("assignedTransferRiderId")
+            or order.get("transferRiderId")
+            or order.get("deliveryRiderId")
+            or (order.get("deliveryRider") or {}).get("id")
+        )
         if r2_id and r2_id != r1_id:
             r2_doc = await database.find_one("rider_profiles", {"$or": [{"_id": r2_id}, {"riderId": r2_id}]}) or {}
+            del_ride = next((r for r in rides if r.get("rideType") in ("delivery", "handover_delivery") and r.get("riderId") == r2_id), None)
+            r2_payout = float(
+                (del_ride or {}).get("riderTotalEarnings")
+                or (del_ride or {}).get("estimatedEarning")
+                or reassignment.get("deliveryLegPayout")
+                or 0.0
+            )
             rider2_info = {
                 "id": r2_id,
                 "name": r2_doc.get("fullName") or r2_doc.get("name") or "Rider 2 (Delivery Captain)",
                 "phone": r2_doc.get("phone") or "",
                 "vehicle": r2_doc.get("vehicleType") or "Bike",
                 "plate": r2_doc.get("vehicleNumber") or r2_doc.get("plate") or "",
-                "payout": float(reassignment.get("deliveryLegPayout") or 35.0),
-                "role": "Delivery Only (+20% Bonus)",
+                "payout": r2_payout,
+                "role": "Delivery Only",
             }
-    else:
+    elif not real_financials["usesOwnRiders"]:
         # Single Continuous Ride: Captain 1 handles both pickup and delivery legs!
         c1_id = order.get("assignedRiderId") or order.get("riderId") or (order.get("rider") or {}).get("id")
         if not c1_id and rides:
@@ -275,10 +327,10 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
                     break
         if c1_id:
             c1_doc = await database.find_one("rider_profiles", {"$or": [{"_id": c1_id}, {"riderId": c1_id}]}) or {}
-            total_fare = float(order.get("pricing", {}).get("deliveryFee") or 70.0)
+            total_fare = float(real_financials.get("riderPayout") or 0.0)
             rider1_info = {
                 "id": c1_id,
-                "name": c1_doc.get("fullName") or c1_doc.get("name") or "Captain 1 (Continuous Ride)",
+                "name": c1_doc.get("fullName") or c1_doc.get("name") or (order.get("rider") or {}).get("name") or "Captain 1 (Continuous Ride)",
                 "phone": c1_doc.get("phone") or "",
                 "vehicle": c1_doc.get("vehicleType") or "Bike",
                 "plate": c1_doc.get("vehicleNumber") or c1_doc.get("plate") or "",
@@ -294,34 +346,28 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
             rc["_id"] = str(rc["_id"])
         sanitized_rides.append(rc)
 
-    # Sanitize settlement or construct estimated breakdown
+    # Return real stored settlement if present (never construct synthetic percentages)
     sanitized_settlement = None
     if settlement:
         sanitized_settlement = dict(settlement)
         if "_id" in sanitized_settlement:
             sanitized_settlement["_id"] = str(sanitized_settlement["_id"])
-    elif reassignment:
-        grand_total = float(order.get("totals", {}).get("grandTotal") or order.get("pricing", {}).get("total") or 149.0)
-        p1 = float(reassignment.get("pickupLegPayout") or 35.0)
-        p2 = float(reassignment.get("deliveryLegPayout") or 35.0)
-        p_net = round(max(0.0, grand_total * 0.7), 2)
-        plat_fee = round(max(0.0, grand_total - (p_net + p1 + p2)), 2)
-        sanitized_settlement = {
-            "orderId": canonical_id,
-            "customerTotal": grand_total,
-            "partnerNet": p_net,
-            "rider1Payout": p1,
-            "rider2Payout": p2,
-            "platformFee": plat_fee,
-            "status": "SETTLED" if reassignment.get("handoverCompleted") else "PENDING_HANDOVER",
-        }
+
+    otp_block = order.get("otp") if isinstance(order.get("otp"), dict) else {}
+    def _extract_otp(key: str) -> Optional[str]:
+        val = otp_block.get(key)
+        if isinstance(val, dict):
+            return val.get("code")
+        return val
 
     dispatch_otp = (
         order.get("dispatchOtp")
         or (reassignment or {}).get("dispatchOtp")
         or (reassignment or {}).get("handoverOtp")
-        or (order.get("otp", {}).get("dispatch") if isinstance(order.get("otp", {}).get("dispatch"), str) else (order.get("otp", {}).get("dispatch") or {}).get("code"))
+        or _extract_otp("dispatch")
     )
+    pickup_otp = order.get("pickupOtp") or _extract_otp("pickup")
+    delivery_otp = order.get("deliveryOtp") or _extract_otp("delivery")
 
     from app.db.review_repositories import review_repository
     reviews_360 = await review_repository.get_360_reviews_by_order(canonical_id)
@@ -329,33 +375,76 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
     from app.services import order_lifecycle as lifecycle
     _ADMIN_STAGES = [
         ("placed", "Order Placed", (lifecycle.PLACED, lifecycle.PENDING, "placed", "pending_partner_acceptance", "new", "ORDER_CREATED")),
-        ("partner_accepted", "Partner Store Accepted", (lifecycle.PARTNER_ACCEPTED, "partner_accepted", "accepted")),
-        ("rider_assigned", "Delivery Captain Dispatched", (lifecycle.PICKUP_RIDER_ASSIGNED, lifecycle.RIDER_ASSIGNED, lifecycle.RIDER_SEARCHING, lifecycle.PICKUP_RIDER_ACCEPTED, lifecycle.RIDER_ACCEPTED, "pickup_rider_assigned", "rider_assigned")),
-        ("picked_up", "Picked Up from Customer", (lifecycle.PICKED_UP, lifecycle.AT_PARTNER, "picked_up", "at_partner", "dropped_at_partner")),
-        ("processing", "Laundry Processing / Ironing", (lifecycle.PROCESSING, lifecycle.IRONING, "processing", "washing", "dry_cleaning")),
-        ("ready", "Processed & Ready for Delivery", (lifecycle.READY_FOR_DELIVERY, lifecycle.READY, lifecycle.COMPLETED, "ready_for_delivery", "ready", "completed")),
-        ("out_for_delivery", "Out for Doorstep Delivery", (lifecycle.OUT_FOR_DELIVERY, lifecycle.DELIVERY_RIDER_ASSIGNED, lifecycle.DELIVERY_RIDER_ACCEPTED, lifecycle.DELIVERY_OTP_PENDING, "out_for_delivery")),
-        ("delivered", "Delivered to Customer", (lifecycle.DELIVERED, "delivered")),
+        ("partner_accepted", "Partner Store Accepted", (lifecycle.PARTNER_ACCEPTED, "partner_accepted", "accepted", "store_accepted", "rider_searching")),
+        ("rider_assigned", "Delivery Captain Dispatched", (lifecycle.PICKUP_RIDER_ASSIGNED, lifecycle.RIDER_ASSIGNED, lifecycle.RIDER_SEARCHING, lifecycle.PICKUP_RIDER_ACCEPTED, lifecycle.RIDER_ACCEPTED, "pickup_rider_assigning", "rider_pickup_assigning", "pickup_rider_assigned", "rider_assigned", "pickup_otp_pending", "arrived_pickup")),
+        ("picked_up", "Picked Up from Customer", (lifecycle.PICKED_UP, lifecycle.AT_PARTNER, "picked_up", "pickup_otp_verified", "pickup_confirmed", "in_transit_to_store", "at_partner", "at_store", "dropped_at_partner", "store_drop_confirmed")),
+        ("processing", "Laundry Processing / Ironing", (lifecycle.PROCESSING, lifecycle.IRONING, "processing", "processing_started", "in_wash", "washing", "dry_cleaning", "ironing", "sorting", "drying", "quality_check", "packed")),
+        ("ready", "Processed & Ready for Delivery", (lifecycle.READY_FOR_DELIVERY, lifecycle.READY, lifecycle.COMPLETED, "ready_for_delivery", "ready", "processing_completed", "completed", "delivery_rider_assigning", "delivery_rider_reassigning", "delivery_reassignment_required", "delivery_rider_assigned", "delivery_rider_accepted", "delivery_rider_2_assigned", "handover_rider_assigned", "dispatch_otp_pending")),
+        ("out_for_delivery", "Out for Doorstep Delivery", (lifecycle.OUT_FOR_DELIVERY, lifecycle.DELIVERY_RIDER_ASSIGNED, lifecycle.DELIVERY_RIDER_ACCEPTED, lifecycle.DELIVERY_OTP_PENDING, "out_for_delivery", "dispatch_otp_verified", "arrived_at_customer", "delivery_otp_pending")),
+        ("delivered", "Delivered to Customer", (lifecycle.DELIVERED, "delivered", "delivery_otp_verified")),
     ]
     admin_timeline = lifecycle._timeline(order, _ADMIN_STAGES)
+
+    items_list = order.get("items") or []
+    first_item = items_list[0] if items_list and isinstance(items_list[0], dict) else {}
+    resolved_service_label = (
+        order.get("serviceLabel")
+        or order.get("service")
+        or first_item.get("serviceName")
+        or first_item.get("service")
+        or "Standard Laundry"
+    )
+    resolved_bag_tag = (
+        order.get("bagTag")
+        or ((order.get("garmentVerification") or {}).get("doorstepPickup") or {}).get("bagTag")
+        or ((order.get("garmentVerification") or {}).get("partnerIntake") or {}).get("bagTagReceived")
+    )
+    payment_block = order.get("payment") if isinstance(order.get("payment"), dict) else {}
+    resolved_txn_id = (
+        payment_block.get("transactionId")
+        or payment_block.get("razorpayPaymentId")
+        or payment_block.get("paymentId")
+        or (sanitized_settlement or {}).get("utr")
+        or (fin_doc or {}).get("transactionRef")
+        or ""
+    )
+    resolved_stl_status = (
+        (sanitized_settlement or {}).get("status")
+        or (fin_doc or {}).get("settlementStatus")
+        or order.get("settlementStatus")
+        or ("REVERSED" if (real_financials["isCancelled"] or real_financials["isRefunded"]) else ("SETTLED" if order.get("settledAt") else "PENDING"))
+    )
 
     return {
         **{k: v for k, v in order.items() if k != "_id"},
         "id": canonical_id,
+        "serviceLabel": resolved_service_label,
+        "statusLabel": status_label(order),
         "timeline": admin_timeline,
         "auditTrail": audit_trail,
         "rides": sanitized_rides,
         "settlement": sanitized_settlement,
+        "settlementStatus": resolved_stl_status,
+        "transactionId": resolved_txn_id,
+        "financials": real_financials,
+        "paymentReceived": real_financials["paymentReceived"],
+        "bagTag": resolved_bag_tag,
         "custody": order.get("custody", "partner" if reassignment else "customer"),
         "reassignment": reassignment,
         "isReassigned": bool(reassignment),
         "isContinuousRide": not bool(reassignment),
         "continuousRideStatus": (
-            "Split Handover Ride (Captain 1 ➔ Captain 2)"
-            if reassignment
-            else "Full Continuous Ride (Captain 1)"
+            "Own Store Fleet"
+            if real_financials["usesOwnRiders"]
+            else (
+                "Split Handover Ride (Captain 1 ➔ Captain 2)"
+                if reassignment
+                else "Full Continuous Ride (Captain 1)"
+            )
         ),
         "dispatchOtp": dispatch_otp,
+        "pickupOtp": pickup_otp,
+        "deliveryOtp": delivery_otp,
         "rider1": rider1_info,
         "rider2": rider2_info,
         "reviews360": reviews_360,

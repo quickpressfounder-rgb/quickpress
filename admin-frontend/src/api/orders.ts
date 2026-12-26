@@ -102,6 +102,9 @@ export type AdminOrder = {
     custodyStatus?: string;
   };
   doorstepPiecesVerified?: boolean;
+  distanceKm?: number;
+  transactionId?: string;
+  settlementStatus?: string;
   financials?: AdminOrderFinancials;
 };
 
@@ -143,6 +146,7 @@ type AdminOrderRow = {
   rider: string;
   status: keyof typeof ORDER_STATUS_LABEL;
   statusLabel: string;
+  service?: string;
   amount: number;
   placedOn: string;
   city: string;
@@ -159,7 +163,14 @@ type AdminOrderRow = {
   isReassigned?: boolean;
   reassignment?: any;
   custody?: string;
+  bagTag?: string;
+  garmentVerification?: any;
+  doorstepPiecesVerified?: boolean;
   hasDefectsReported?: boolean;
+  distanceKm?: number;
+  transactionId?: string;
+  settlementStatus?: string;
+  totals?: Record<string, any>;
   financials?: AdminOrderFinancials;
 };
 
@@ -168,29 +179,64 @@ const money = (value: number) => `₹${value.toLocaleString("en-IN")}`;
 /** Lifecycle status → the label this console displays. */
 const STATUS_LABEL: Record<string, OrderStatus> = {
   placed: "Pending",
+  pending: "Pending",
+  new: "Pending",
+  order_created: "Pending",
   pending_partner_acceptance: "Pending",
   partner_accepted: "Accepted",
+  accepted: "Accepted",
+  store_accepted: "Accepted",
   rider_searching: "Accepted",
+  pickup_rider_assigning: "Pickup Assigned",
+  rider_pickup_assigning: "Pickup Assigned",
+  pickup_assigning: "Pickup Assigned",
   pickup_rider_assigned: "Pickup Assigned",
   rider_assigned: "Pickup Assigned",
   pickup_rider_accepted: "Pickup Assigned",
   rider_accepted: "Pickup Assigned",
+  arrived_pickup: "Pickup Assigned",
   pickup_otp_pending: "Pickup Assigned",
   picked_up: "Picked up",
+  pickup_otp_verified: "Picked up",
+  pickup_confirmed: "Picked up",
+  in_transit_to_store: "Picked up",
   at_partner: "Picked up",
+  at_store: "Picked up",
+  dropped_at_partner: "Picked up",
+  arrived_store: "Picked up",
+  store_drop_confirmed: "Picked up",
   processing: "Processing",
+  processing_started: "Processing",
+  in_wash: "Processing",
   washing: "Processing",
   dry_cleaning: "Processing",
   ironing: "Processing",
+  sorting: "Processing",
+  drying: "Processing",
+  quality_check: "Processing",
+  packed: "Processing",
+  store_processing: "Processing",
   ready_for_delivery: "Ready for delivery",
+  "ready-for-delivery": "Ready for delivery",
   ready: "Ready for delivery",
+  processing_completed: "Ready for delivery",
   completed: "Ready for delivery",
+  delivery_rider_assigning: "Delivery Assigned",
   delivery_rider_assigned: "Delivery Assigned",
   delivery_rider_accepted: "Delivery Assigned",
+  delivery_rider_reassigning: "Delivery Assigned",
+  delivery_reassignment_required: "Delivery Assigned",
+  delivery_failed: "Delivery Assigned",
+  delivery_rider_2_assigned: "Delivery Assigned",
+  handover_rider_assigned: "Delivery Assigned",
+  handover_otp_pending: "Delivery Assigned",
   dispatch_otp_pending: "Delivery Assigned",
   out_for_delivery: "Out for delivery",
+  dispatch_otp_verified: "Out for delivery",
+  arrived_at_customer: "Out for delivery",
   delivery_otp_pending: "Out for delivery",
   delivered: "Delivered",
+  delivery_otp_verified: "Delivered",
   cancelled: "Cancelled",
   canceled: "Cancelled",
   rejected: "Cancelled",
@@ -220,24 +266,25 @@ function toAdminOrder(row: AdminOrderRow): AdminOrder {
           row.financials?.paymentReceived ??
           ["paid", "completed", "captured", "settled", "collected", "success"].includes(rawPayStLower)
       );
+    const numericAmount = Number(row.amount ?? row.totals?.['grandTotal'] ?? row.financials?.grandTotal ?? 0) || 0;
 
   return {
     id: row.code,
     code: row.code,
     customer: row.customer,
     phone: "",
-    service: row.statusLabel,
+    service: row.service || "Standard Laundry",
     city: row.city,
     partner: row.partner,
     rider: row.rider,
-    status: isRefunded ? "Refunded" : (STATUS_LABEL[rawStatusLower] ?? "Pending"),
+    status: isRefunded ? "Refunded" : isCancelledStatus ? "Cancelled" : (STATUS_LABEL[rawStatusLower] ?? "Pending"),
     rawStatus: row.status,
     payment: isRefunded ? "Refunded" : isCodMode ? "COD" : "Paid",
     ...(row.paymentMode !== undefined ? { paymentMode: row.paymentMode } : {}),
     ...(row.paymentStatus !== undefined ? { paymentStatus: row.paymentStatus } : {}),
     paymentReceived: isPaymentReceived,
     placedAt: row.placedOn,
-    total: money(row.amount),
+    total: money(numericAmount),
     ...(row.cancellationReason !== undefined ? { cancellationReason: row.cancellationReason } : {}),
     ...(row.cancelledBy !== undefined ? { cancelledBy: row.cancelledBy } : {}),
     ...(row.slaBreached !== undefined ? { slaBreached: row.slaBreached } : {}),
@@ -248,6 +295,12 @@ function toAdminOrder(row: AdminOrderRow): AdminOrder {
     ...(row.isReassigned !== undefined ? { isReassigned: row.isReassigned } : {}),
     ...(row.reassignment !== undefined ? { reassignment: row.reassignment } : {}),
     ...(row.custody !== undefined ? { custody: row.custody } : {}),
+    ...(row.bagTag !== undefined ? { bagTag: row.bagTag } : {}),
+    ...(row.garmentVerification !== undefined ? { garmentVerification: row.garmentVerification } : {}),
+    ...(row.doorstepPiecesVerified !== undefined ? { doorstepPiecesVerified: row.doorstepPiecesVerified } : {}),
+    ...(row.distanceKm !== undefined ? { distanceKm: row.distanceKm } : {}),
+    ...(row.transactionId !== undefined ? { transactionId: row.transactionId } : {}),
+    ...(row.settlementStatus !== undefined ? { settlementStatus: row.settlementStatus } : {}),
     hasDefectsReported: Boolean(row.hasDefectsReported || (row as any).garmentDefects?.length > 0 || (row as any).garment_defects?.length > 0),
     ...(row.financials ? { financials: row.financials } : {}),
   };
@@ -260,7 +313,7 @@ export async function fetchOrders(): Promise<AdminOrder[]> {
 }
 
 export type OrderDetail = AdminOrder & {
-  items: { name: string; qty: number; price: string }[];
+  items: { name: string; service?: string; qty: number; price: string }[];
   timeline: { label: string; at: string; done: boolean }[];
   address: string;
   slot: string;
@@ -325,6 +378,7 @@ export type OrderDetail = AdminOrder & {
   rawTotals?: {
     subtotal?: number;
     deliveryFee?: number;
+    platformFee?: number;
     tax?: number;
     discount?: number;
     grandTotal?: number;
@@ -346,39 +400,73 @@ export const STATUS_RANK: Record<string, number> = {
   partner_accepted: 2,
   accepted: 2,
   Accepted: 2,
+  store_accepted: 2,
   rider_searching: 2,
+  pickup_rider_assigning: 2,
+  rider_pickup_assigning: 2,
+  pickup_assigning: 2,
   pickup_rider_assigned: 2,
   rider_assigned: 2,
   "Pickup Assigned": 2,
   pickup_rider_accepted: 2,
   rider_accepted: 2,
+  arrived_pickup: 2,
   pickup_otp_pending: 2,
   picked_up: 3,
   "Picked up": 3,
+  pickup_otp_verified: 3,
+  pickup_confirmed: 3,
+  in_transit_to_store: 3,
   at_partner: 3,
+  at_store: 3,
   dropped_at_partner: 3,
+  arrived_store: 3,
+  store_drop_confirmed: 3,
   processing: 4,
   Processing: 4,
+  processing_started: 4,
   in_wash: 4,
   "In wash": 4,
   washing: 4,
   dry_cleaning: 4,
   ironing: 4,
+  sorting: 4,
+  drying: 4,
+  quality_check: 4,
+  packed: 4,
+  store_processing: 4,
   ready_for_delivery: 5,
+  "ready-for-delivery": 5,
   "Ready for delivery": 5,
+  processing_completed: 5,
   completed: 5,
   ready: 5,
+  delivery_rider_assigning: 5,
   delivery_rider_assigned: 5,
   "Delivery Assigned": 5,
   delivery_rider_accepted: 5,
+  delivery_rider_reassigning: 5,
+  delivery_reassignment_required: 5,
+  delivery_failed: 5,
+  delivery_rider_2_assigned: 5,
+  handover_rider_assigned: 5,
+  handover_otp_pending: 5,
   dispatch_otp_pending: 5,
   out_for_delivery: 5,
+  dispatch_otp_verified: 5,
+  arrived_at_customer: 5,
   "Out for delivery": 5,
   delivery_otp_pending: 5,
   delivered: 6,
+  delivery_otp_verified: 6,
   Delivered: 6,
   cancelled: 99,
+  canceled: 99,
+  rejected: 99,
+  no_rider_found: 99,
   Cancelled: 99,
+  refunded: 100,
+  Refunded: 100,
 };
 
 /** GET /api/admin/orders/{id} */
@@ -407,54 +495,110 @@ export async function fetchOrder(id: string): Promise<OrderDetail> {
     stageRank: number;
     statuses: string[];
     fallbackTime?: string;
+    timestampKeys?: string[];
   }[] = [
     {
       label: "Order placed",
       stageRank: 1,
       statuses: ["placed", "pending", "pending_partner_acceptance", "new", "order_created"],
       fallbackTime: createdAt,
+      timestampKeys: ["createdAt", "placedAt"],
     },
     {
       label: "Partner accepted",
       stageRank: 2,
-      statuses: ["partner_accepted", "accepted", "store_accepted"],
+      statuses: ["partner_accepted", "accepted", "store_accepted", "rider_searching"],
+      timestampKeys: ["acceptedAt", "partnerAcceptedAt"],
     },
     {
       label: "Rider assigned",
       stageRank: 2,
       statuses: [
+        "pickup_rider_assigning",
+        "rider_pickup_assigning",
+        "pickup_assigning",
         "pickup_rider_assigned",
         "rider_assigned",
         "rider_searching",
         "pickup_rider_accepted",
         "rider_accepted",
+        "arrived_pickup",
         "pickup_otp_pending",
       ],
+      timestampKeys: ["riderAssignedAt", "pickupRiderAssignedAt", "arrivedAtPickupAt"],
     },
     {
       label: "Picked up",
       stageRank: 3,
-      statuses: ["picked_up", "at_partner", "dropped_at_partner"],
+      statuses: [
+        "picked_up",
+        "pickup_otp_verified",
+        "pickup_confirmed",
+        "in_transit_to_store",
+        "at_partner",
+        "at_store",
+        "dropped_at_partner",
+        "arrived_store",
+        "store_drop_confirmed",
+      ],
+      timestampKeys: ["pickedUpAt", "pickupCompletedAt", "droppedAtPartnerAt", "droppedAtStoreAt"],
     },
     {
       label: "In Processing",
       stageRank: 4,
-      statuses: ["processing", "washing", "ironing", "dry_cleaning", "in_wash"],
+      statuses: [
+        "processing",
+        "processing_started",
+        "washing",
+        "ironing",
+        "dry_cleaning",
+        "in_wash",
+        "sorting",
+        "drying",
+        "quality_check",
+        "packed",
+        "store_processing",
+      ],
+      timestampKeys: ["processingStartedAt", "intakeVerifiedAt"],
     },
     {
       label: "Processing completed",
       stageRank: 5,
-      statuses: ["ready_for_delivery", "ready", "completed"],
+      statuses: [
+        "ready_for_delivery",
+        "ready-for-delivery",
+        "ready",
+        "processing_completed",
+        "completed",
+        "delivery_rider_assigning",
+        "delivery_rider_reassigning",
+        "delivery_reassignment_required",
+        "delivery_failed",
+        "delivery_rider_assigned",
+        "delivery_rider_accepted",
+        "delivery_rider_2_assigned",
+        "handover_rider_assigned",
+        "handover_otp_pending",
+        "dispatch_otp_pending",
+      ],
+      timestampKeys: ["readyAt", "completedAt", "processingCompletedAt"],
     },
     {
       label: "Out for delivery",
       stageRank: 5,
-      statuses: ["out_for_delivery", "delivery_rider_assigned", "delivery_rider_accepted", "delivery_otp_pending"],
+      statuses: [
+        "out_for_delivery",
+        "dispatch_otp_verified",
+        "arrived_at_customer",
+        "delivery_otp_pending",
+      ],
+      timestampKeys: ["outForDeliveryAt", "dispatchedAt", "arrivedAtCustomerAt"],
     },
     {
       label: "Delivered",
       stageRank: 6,
-      statuses: ["delivered"],
+      statuses: ["delivered", "delivery_otp_verified"],
+      timestampKeys: ["deliveredAt"],
     },
   ];
 
@@ -479,13 +623,25 @@ export async function fetchOrder(id: string): Promise<OrderDetail> {
     // 3. Stage 0 is ALWAYS done for an existing order
     const isFirstStage = idx === 0;
 
-    // 4. Milestone done evaluation with forward progression
+    // 4. Milestone done evaluation with forward progression (stageRank 5 only marks "Processing completed" done, not "Out for delivery" unless dispatched!)
+    const isOutForDeliveryStage = stage.label === "Out for delivery";
+    const hasDispatched = [
+      "out_for_delivery",
+      "dispatch_otp_verified",
+      "arrived_at_customer",
+      "delivery_otp_pending",
+      "delivered",
+      "delivery_otp_verified",
+    ].includes(currentRawStatus) || Boolean(order.dispatchedAt || order.outForDeliveryAt);
+
     let done = Boolean(matchedEvent) || Boolean(bStep?.done);
-    if (!done && !isCancelled) {
+    if (isOutForDeliveryStage && !hasDispatched && currentRawStatus !== "delivered") {
+      done = false;
+    } else if (!done && !isCancelled) {
       if (isFirstStage) {
         done = true;
       } else if (currentRank >= stage.stageRank) {
-        done = true;
+        done = !isOutForDeliveryStage || hasDispatched;
       }
     }
 
@@ -495,11 +651,20 @@ export async function fetchOrder(id: string): Promise<OrderDetail> {
     }
 
     // 5. Compute formatted time string
+    let directTs: string | undefined;
+    for (const k of stage.timestampKeys || []) {
+      if (order[k]) {
+        directTs = order[k];
+        break;
+      }
+    }
     let atStr = "—";
     if (matchedEvent?.at) {
       atStr = time(matchedEvent.at);
     } else if (bStep?.at || bStep?.time) {
       atStr = time(bStep.at || bStep.time);
+    } else if (done && directTs) {
+      atStr = time(directTs);
     } else if (done) {
       if (isFirstStage && createdAt) {
         atStr = time(createdAt);
@@ -542,39 +707,71 @@ export async function fetchOrder(id: string): Promise<OrderDetail> {
     order.meta?.reason ||
     "";
 
+  const itemsArr: any[] = Array.isArray(order.items) ? order.items : [];
+  const firstItem = itemsArr[0] && typeof itemsArr[0] === "object" ? itemsArr[0] : {};
+  const resolvedService =
+    order.serviceLabel ||
+    order.service ||
+    firstItem.serviceName ||
+    firstItem.service ||
+    "Standard Laundry";
+
   return {
     ...toAdminOrder({
       id: order.id || order._id,
       code: order.code,
       customer: order.customer?.name || order.customerName || "Customer",
       partner: order.partner?.name || "QuickPress Partner",
-      rider: order.rider?.name ?? "Unassigned",
+      rider: order.rider?.name ?? order.deliveryRider?.name ?? "Unassigned",
       status: order.status,
       statusLabel: ORDER_STATUS_LABEL[order.status as keyof typeof ORDER_STATUS_LABEL] ?? order.status,
-      amount: order.totals?.grandTotal || order.pricing?.total || 0,
+      service: resolvedService,
+      amount: order.financials?.grandTotal ?? order.totals?.grandTotal ?? order.pricing?.total ?? 0,
       placedOn: new Date(order.createdAt || Date.now()).toLocaleDateString("en-CA"),
       city: order.partner?.city || order.address?.city || "",
-      paymentMode: order.payment?.mode || order.payment?.method || "online",
+      paymentMode: order.payment?.mode || order.payment?.method || order.paymentMode || "online",
+      paymentStatus: order.paymentStatus || order.payment?.status,
+      paymentReceived: order.paymentReceived ?? order.financials?.paymentReceived,
       cancellationReason: cancReason,
       cancelledBy: order.cancelledBy,
       slaBreached: order.slaBreached,
       autoCancelled: order.autoCancelled,
-      refundStatus: order.payment?.refundStatus || order.paymentStatus,
+      refundStatus: order.payment?.refundStatus || order.paymentStatus || order.refundStatus,
       refundAmount: order.refundAmount,
       refundDate: order.refundDate,
       isReassigned: Boolean(order.reassignment || order.isReassigned),
       reassignment: order.reassignment,
       custody: order.custody,
+      bagTag: order.bagTag || order.garmentVerification?.doorstepPickup?.bagTag || order.garmentVerification?.partnerIntake?.bagTagReceived,
+      garmentVerification: order.garmentVerification,
+      doorstepPiecesVerified: order.doorstepPiecesVerified,
+      distanceKm: Number(order.distanceKm ?? order.distance ?? order.routing?.distanceKm ?? 0),
+      transactionId: order.transactionId,
+      settlementStatus: order.settlementStatus || order.settlement?.status,
+      totals: order.totals,
+      financials: order.financials,
     }),
     phone: order.customer?.phone || order.customerPhone || "",
-    service: order.serviceLabel || "Laundry Service",
-    address: `${order.address?.line || order.address?.street || ""}, ${order.address?.city || ""}`,
-    slot: `${order.pickup?.date || "Today"} · ${order.pickup?.slot || order.slot || ""}`,
+    service: resolvedService,
+    address:
+      order.address?.formatted ||
+      [
+        order.address?.line || order.address?.street || order.address?.addressLine,
+        order.address?.area,
+        order.address?.city,
+        order.address?.pincode || order.address?.zip,
+      ]
+        .filter(Boolean)
+        .join(", "),
+    slot:
+      order.pickup?.slot || order.pickupSlot || order.slot
+        ? `${order.pickup?.date ? `${order.pickup.date} · ` : ""}${order.pickup?.slot || order.pickupSlot || order.slot}`
+        : "",
     cancellationReason: cancReason,
     cancelledBy: order.cancelledBy,
     slaBreached: order.slaBreached,
     autoCancelled: order.autoCancelled,
-    refundStatus: order.payment?.refundStatus || order.paymentStatus,
+    refundStatus: order.payment?.refundStatus || order.paymentStatus || order.refundStatus,
     refundAmount: order.refundAmount,
     refundDate: order.refundDate,
     reassignment: order.reassignment || null,
@@ -597,11 +794,16 @@ export async function fetchOrder(id: string): Promise<OrderDetail> {
       (typeof order.otp?.delivery === "object" ? order.otp?.delivery?.code : order.otp?.delivery) ||
       "",
     isReassigned: Boolean(order.reassignment || order.isReassigned),
-    items: (order.items || []).map((item: any) => ({
-      name: item.name,
-      qty: item.qty || item.quantity || 1,
-      price: money((item.qty || item.quantity || 1) * (item.price || 0)),
-    })),
+    items: itemsArr.map((item: any) => {
+      const qty = Number(item.qty ?? item.quantity ?? 1) || 1;
+      const lineTotal = Number(item.total ?? item.lineTotal ?? qty * Number(item.price ?? item.unitPrice ?? 0)) || 0;
+      return {
+        name: item.name || item.title || "Laundry Garment",
+        service: item.serviceName || item.service || resolvedService,
+        qty,
+        price: money(lineTotal),
+      };
+    }),
     timeline,
     partnerData: {
       id: order.partnerId || order.partner?.id || "",
@@ -617,13 +819,40 @@ export async function fetchOrder(id: string): Promise<OrderDetail> {
       vehicle: order.rider?.vehicle || "Delivery Vehicle",
       plate: order.rider?.plate || "",
     },
-    distanceKm: order.distanceKm || order.distance || order.routing?.distanceKm || 3.8,
+    distanceKm: Number(order.distanceKm ?? order.distance ?? order.routing?.distanceKm ?? 0),
     rawTotals: {
-      subtotal: order.totals?.subtotal || order.pricing?.subtotal || 220,
-      deliveryFee: order.totals?.deliveryFee || order.pricing?.deliveryFee || 40,
-      tax: order.totals?.tax || order.pricing?.tax || 18,
-      discount: order.totals?.discount || order.pricing?.discount || 0,
-      grandTotal: order.totals?.grandTotal || order.pricing?.total || 278,
+      subtotal: Number(
+        order.financials?.itemsSubtotal ??
+          order.totals?.itemsTotal ??
+          order.totals?.subtotal ??
+          order.pricing?.subtotal ??
+          0
+      ),
+      deliveryFee: Number(
+        order.financials?.deliveryFee ??
+          order.totals?.deliveryFee ??
+          order.totals?.delivery ??
+          order.pricing?.deliveryFee ??
+          0
+      ),
+      platformFee: Number(
+        order.financials?.platformFee ??
+          order.totals?.handling ??
+          order.totals?.platformFee ??
+          order.pricing?.platformFee ??
+          0
+      ),
+      tax: Number(
+        order.financials?.gstAmount ??
+          order.totals?.gst ??
+          order.totals?.tax ??
+          order.pricing?.tax ??
+          0
+      ),
+      discount: Number(order.totals?.discount ?? order.pricing?.discount ?? 0),
+      grandTotal: Number(
+        order.financials?.grandTotal ?? order.totals?.grandTotal ?? order.pricing?.total ?? 0
+      ),
     },
     auditTrail: order.auditTrail || order.events || [],
     reviews360: order.reviews360 || null,

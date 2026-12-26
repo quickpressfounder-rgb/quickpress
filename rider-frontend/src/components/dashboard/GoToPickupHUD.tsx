@@ -368,6 +368,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const hudNavTrackerRef = useRef<NavigationTrackerState>(createNavigationTrackerState());
   const hudLastTurnHighlightRef = useRef<{ lat: number; lng: number } | null>(null);
   const lastRerouteAtRef = useRef<number>(0);
+  const lastGpsCameraAtRef = useRef<number>(0);
+  const lastGpsRoutePaintAtRef = useRef<number>(0);
+  const lastGpsCameraPosRef = useRef<{ lat: number; lng: number; bearing: number } | null>(null);
 
   const [navCameraMode, setNavCameraMode] = useState<"follow" | "overview">("follow");
   const navCameraModeRef = useRef<"follow" | "overview">("follow");
@@ -2058,18 +2061,30 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         markerPos = progress.snappedPos;
       }
       hudLastTurnHighlightRef.current = progress.turnHighlight;
-      setDistanceMeters(progress.distanceMeters);
-      setRouteDistKm(Number(progress.distanceKm.toFixed(1)));
-      setRouteEtaMins(progress.etaMinutes);
-      setNextTurnManeuver(progress.currentManeuver);
-      setNextTurnDistanceM(progress.turnDistanceMeters);
-      setNextTurnInstruction(progress.instruction);
-      setNextStepText(progress.nextTurnText || "");
+      setDistanceMeters((prev) => (prev === progress.distanceMeters ? prev : progress.distanceMeters));
+      const nextDistKmVal = Number(progress.distanceKm.toFixed(1));
+      setRouteDistKm((prev) => (prev === nextDistKmVal ? prev : nextDistKmVal));
+      setRouteEtaMins((prev) => (prev === progress.etaMinutes ? prev : progress.etaMinutes));
+      setNextTurnManeuver((prev) => (prev === progress.currentManeuver ? prev : progress.currentManeuver));
+      setNextTurnDistanceM((prev) => (Math.abs(prev - progress.turnDistanceMeters) < 5 ? prev : progress.turnDistanceMeters));
+      setNextTurnInstruction((prev) => (prev === progress.instruction ? prev : progress.instruction));
+      const nextSubText = progress.nextTurnText || "";
+      setNextStepText((prev) => (prev === nextSubText ? prev : nextSubText));
       if (progress.upcomingSteps.length > 0) {
-        setRoadSteps(progress.upcomingSteps);
+        setRoadSteps((prev) =>
+          prev.length === progress.upcomingSteps.length && prev[0]?.id === progress.upcomingSteps[0]?.id
+            ? prev
+            : progress.upcomingSteps
+        );
       }
 
-      if (mapCtrlRef.current && navCameraMode !== "overview") {
+      const nowRouteTs = Date.now();
+      if (
+        mapCtrlRef.current &&
+        navCameraMode !== "overview" &&
+        nowRouteTs - lastGpsRoutePaintAtRef.current >= 1200
+      ) {
+        lastGpsRoutePaintAtRef.current = nowRouteTs;
         const isStoreDrop = currentLeg === "pickup_to_store" && stage === "in_trip";
         mapCtrlRef.current.setRoutes({
           coords:
@@ -2084,8 +2099,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         });
       }
     } else if (directDistM !== null && Number.isFinite(directDistM)) {
-      setDistanceMeters(Math.round(directDistM));
-      setRouteDistKm(Number((directDistM / 1000).toFixed(1)));
+      const roundedDistM = Math.round(directDistM);
+      const roundedDistKm = Number((directDistM / 1000).toFixed(1));
+      setDistanceMeters((prev) => (prev === roundedDistM ? prev : roundedDistM));
+      setRouteDistKm((prev) => (prev === roundedDistKm ? prev : roundedDistKm));
     }
 
     if (captainMarkerRef.current) {
@@ -2093,13 +2110,29 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       captainMarkerRef.current.setRotation(captainBearingRef.current);
     }
     if (navCameraMode === "follow" && mapCtrlRef.current) {
-      mapCtrlRef.current.map.easeTo({
-        center: [markerPos.lng, markerPos.lat],
-        zoom: directDistM !== null && directDistM <= 150 ? 18 : 17.2,
-        pitch: 44,
-        bearing: captainBearingRef.current,
-        duration: 500,
-      });
+      const nowCamTs = Date.now();
+      const prevCam = lastGpsCameraPosRef.current;
+      const movedM = prevCam
+        ? getDistanceKm(prevCam.lat, prevCam.lng, markerPos.lat, markerPos.lng) * 1000
+        : 999;
+      const bearingDelta = prevCam
+        ? Math.abs(((captainBearingRef.current - prevCam.bearing + 540) % 360) - 180)
+        : 180;
+      if (nowCamTs - lastGpsCameraAtRef.current >= 900 && (movedM >= 4 || bearingDelta >= 8)) {
+        lastGpsCameraAtRef.current = nowCamTs;
+        lastGpsCameraPosRef.current = {
+          lat: markerPos.lat,
+          lng: markerPos.lng,
+          bearing: captainBearingRef.current,
+        };
+        mapCtrlRef.current.map.easeTo({
+          center: [markerPos.lng, markerPos.lat],
+          zoom: directDistM !== null && directDistM <= 150 ? 18 : 17.2,
+          pitch: 44,
+          bearing: captainBearingRef.current,
+          duration: 420,
+        });
+      }
     }
 
     // Automatic Off-Route Detection (>45m off route polyline -> auto reroute throttled to 6s)
@@ -3064,14 +3097,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               ? "min-h-[180px]"
               : "min-h-[260px]"
           }`}
+          style={{ transform: "translateZ(0)", WebkitBackfaceVisibility: "hidden" }}
         >
-          <div className="relative w-full h-full overflow-hidden">
+          <div className="relative w-full h-full overflow-hidden" style={{ isolation: "isolate" }}>
             <div ref={mapContainerRef} className="w-full h-full z-0" style={{ touchAction: "none" }} />
 
             {/* Blinkit-Style Floating Top Turn-by-Turn Navigation Header Over Free Map */}
             <div
               className="absolute inset-x-3.5 z-20 pointer-events-auto flex flex-col gap-2"
-              style={{ top: "max(calc(env(safe-area-inset-top, 0px) + 12px), 44px)" }}
+              style={{ top: "max(calc(env(safe-area-inset-top, 0px) + 12px), 44px)", transform: "translateZ(0)" }}
             >
               <div className="flex items-start justify-between gap-2">
                 <button
@@ -3182,7 +3216,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               )}
 
               {showHudTurnsList && roadSteps.length > 0 && (
-                <div className="rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200 shadow-xl p-2.5 space-y-1 max-h-44 overflow-y-auto text-slate-900">
+                <div className="rounded-2xl bg-white border border-slate-200 shadow-xl p-2.5 space-y-1 max-h-44 overflow-y-auto text-slate-900">
                   {roadSteps.map((st, idx) => (
                     <div key={st.id || idx} className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-slate-50 text-[11px] font-semibold">
                       <span className="truncate">
@@ -3289,6 +3323,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
       {/* Sleek Bottom Sheet Card Over Free Map (expands when map dismissed) */}
       <div
+        style={{ transform: "translateZ(0)", WebkitBackfaceVisibility: "hidden" }}
         className={`relative z-30 bg-white ${stage === "store_processing" || stage === "completed" || isMapDismissed
           ? "flex-1 max-h-none flex flex-col overflow-hidden"
           : isSheetCollapsed
@@ -3383,7 +3418,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         <div className={`px-4 pt-1 pb-5 space-y-3 ${stage === "store_processing" || stage === "completed" ? "p-0" : ""}`}>
           {/* STAGE 1: Inside Pickup Zone -> Swipable Yellow Arrived Slider */}
           {stage === "en_route_pickup" && (
-            <div className="pt-1 animate-in fade-in duration-200">
+            <div className="pt-1">
               <SwipeSlider
                 variant="yellow"
                 label={t("Swipe to Arrived")}
@@ -3741,7 +3776,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="space-y-3 animate-in fade-in duration-200">
+                <div className="space-y-3">
                   {/* Clean White & Green Payment Verified Strip (Zero Ticks, Zero Badges) */}
                   <div className="px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
                     <span className="text-xs font-semibold text-emerald-900">

@@ -433,8 +433,23 @@ export function RiderOrdersScreen() {
     };
     const handleActiveOrderSync = (e: any) => {
       if (e?.detail) {
-        activeOrderRef.current = e.detail;
-        setActiveOrder(e.detail);
+        const next = e.detail;
+        const prev = activeOrderRef.current as any;
+        const sameSignature =
+          prev &&
+          String(prev.orderId || prev.id || "") === String(next.orderId || next.id || "") &&
+          String(prev.stage || "") === String(next.stage || "") &&
+          String(prev.currentLeg || "") === String(next.currentLeg || "") &&
+          String(prev.canonicalStatus || prev.status || "") === String(next.canonicalStatus || next.status || "") &&
+          Boolean(prev.showDedicatedOtpScreen) === Boolean(next.showDedicatedOtpScreen) &&
+          String(prev.dedicatedOtpMode || "") === String(next.dedicatedOtpMode || "") &&
+          Boolean(prev.isWaitingPartnerHandoverConfirm) === Boolean(next.isWaitingPartnerHandoverConfirm) &&
+          Boolean(prev.isPaid) === Boolean(next.isPaid) &&
+          String(prev.paymentStatus || "") === String(next.paymentStatus || "");
+        activeOrderRef.current = next;
+        if (!sameSignature) {
+          setActiveOrder(next);
+        }
       }
     };
     window.addEventListener("qp:active_order_updated", handleActiveOrderUpdate);
