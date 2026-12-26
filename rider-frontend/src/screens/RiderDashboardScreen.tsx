@@ -165,8 +165,13 @@ export function RiderDashboardScreen() {
         if (targetId && !String(targetId).startsWith("TEST-")) {
           fetchRiderOrder(targetId)
             .then((serverOrder: any) => {
-              const s = String(serverOrder?.status || serverOrder?.canonicalStatus || "").toLowerCase();
-              if (["delivered", "completed", "cancelled", "failed"].includes(s)) {
+              if ((serverOrder as any)?._fromOfflineCache) return;
+              const s = String(serverOrder?.canonicalStatus || serverOrder?.status || "").toLowerCase();
+              const isCompletedDelivered = s === "completed" && Boolean(serverOrder?.deliveredAt || serverOrder?.deliveryOtpVerified);
+              if (
+                ["delivered", "delivery_otp_verified", "cancelled", "failed", "delivery_rider_reassigning", "delivery_reassignment_required"].includes(s) ||
+                isCompletedDelivered
+              ) {
                 localStorage.removeItem("qp_active_rider_order");
                 localStorage.removeItem("qp_active_delivery_order");
                 setSavedActiveOrder(null);

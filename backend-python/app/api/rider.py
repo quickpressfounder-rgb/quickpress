@@ -2059,6 +2059,16 @@ async def push_location(body: dict, user: User = Depends(current_user)) -> dict:
         lat_f = float(lat)
         lng_f = float(lng)
 
+        # Debounce coarse cell-tower/network GPS fallbacks (>250m accuracy) so background drift never triggers false teleportation
+        coarse_acc = False
+        if accuracy is not None:
+            try:
+                coarse_acc = float(accuracy) > 250.0
+            except (TypeError, ValueError):
+                coarse_acc = False
+        if coarse_acc:
+            return {"ok": True, "lat": lat_f, "lng": lng_f, "coarseIgnored": True}
+
         # 2. Anti-Spoofing: Driver Telematics & Velocity Jump Check (Phase 2 Rule 3)
         user_candidate_id = getattr(user, "id", "")
         r_profile = await database.find_one(

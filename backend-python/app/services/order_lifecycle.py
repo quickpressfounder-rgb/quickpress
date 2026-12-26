@@ -1510,10 +1510,27 @@ def to_partner_order(order: Dict[str, Any]) -> Dict[str, Any]:
                 STORE_DROP_CONFIRMED,
                 PROCESSING_STARTED,
                 PROCESSING,
+                SORTING,
                 WASHING,
+                DRYING,
+                DRY_CLEANING,
+                IRONING,
+                QUALITY_CHECK,
+                PACKED,
+                PROCESSING_COMPLETED,
                 READY,
                 READY_FOR_DELIVERY,
+                DELIVERY_RIDER_ASSIGNING,
+                DELIVERY_RIDER_ASSIGNED,
+                DELIVERY_RIDER_2_ASSIGNED,
+                DELIVERY_RIDER_ACCEPTED,
+                DISPATCH_OTP_PENDING,
+                DISPATCH_OTP_VERIFIED,
                 OUT_FOR_DELIVERY,
+                DELIVERY_OTP_PENDING,
+                DELIVERY_OTP_VERIFIED,
+                HANDOVER_RIDER_ASSIGNED,
+                HANDOVER_OTP_PENDING,
                 DELIVERED,
                 COMPLETED,
             )
@@ -1681,8 +1698,55 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         )
     )
 
-    task_type = "delivery" if status in (READY_FOR_DELIVERY, READY, OUT_FOR_DELIVERY, DELIVERY_OTP_PENDING, DELIVERED) else "pickup"
+    delivery_phase_statuses = {
+        READY,
+        READY_FOR_DELIVERY,
+        COMPLETED,
+        DELIVERY_RIDER_ASSIGNING,
+        DELIVERY_RIDER_ASSIGNED,
+        DELIVERY_RIDER_2_ASSIGNED,
+        DELIVERY_RIDER_ACCEPTED,
+        DISPATCH_OTP_PENDING,
+        DISPATCH_OTP_VERIFIED,
+        OUT_FOR_DELIVERY,
+        DELIVERY_OTP_PENDING,
+        DELIVERY_OTP_VERIFIED,
+        DELIVERY_FAILED,
+        DELIVERY_RIDER_REASSIGNING,
+        DELIVERY_REASSIGNMENT_REQUIRED,
+        HANDOVER_RIDER_ASSIGNED,
+        HANDOVER_OTP_PENDING,
+        DELIVERED,
+    }
+    task_type = "delivery" if status in delivery_phase_statuses else "pickup"
     is_own_fleet = bool(order.get("usesOwnRiders") or order.get("deliveryFleetMode") == "partner_own_fleet")
+
+    delivery_rider_obj = _safe_dict(order.get("deliveryRider"))
+    pickup_rider_obj = _safe_dict(order.get("pickupRider"))
+    transfer_rider_obj = _safe_dict(order.get("transferRider") or reassignment_obj.get("transferRider"))
+    resolved_delivery_rider_id = str(
+        delivery_rider_obj.get("id")
+        or order.get("deliveryRiderId")
+        or transfer_rider_obj.get("id")
+        or order.get("transferRiderId")
+        or reassignment_obj.get("assignedTransferRiderId")
+        or ("" if status in (DELIVERY_RIDER_REASSIGNING, DELIVERY_REASSIGNMENT_REQUIRED) else (order.get("assignedRiderId") or rider_obj.get("id") or order.get("riderId") or ""))
+        or ""
+    ).strip()
+    resolved_pickup_rider_id = str(
+        pickup_rider_obj.get("id")
+        or order.get("pickupRiderId")
+        or order.get("originalRiderId")
+        or reassignment_obj.get("originalRiderId")
+        or rider_obj.get("id")
+        or order.get("riderId")
+        or ""
+    ).strip()
+    effective_rider_id = (
+        resolved_delivery_rider_id
+        if task_type == "delivery"
+        else str(resolved_pickup_rider_id or order.get("assignedRiderId") or "").strip()
+    )
 
     return {
         "id": order_id_of(order),
@@ -1690,7 +1754,12 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
         "usesOwnRiders": is_own_fleet,
         "isOwnFleetTask": is_own_fleet,
-        "riderId": rider_obj.get("id", "") or str(order.get("assignedRiderId") or order.get("riderId") or ""),
+        "riderId": effective_rider_id,
+        "assignedRiderId": str(order.get("assignedRiderId") or effective_rider_id or "").strip(),
+        "deliveryRiderId": resolved_delivery_rider_id,
+        "pickupRiderId": resolved_pickup_rider_id,
+        "originalRiderId": str(order.get("originalRiderId") or reassignment_obj.get("originalRiderId") or resolved_pickup_rider_id or "").strip(),
+        "transferRiderId": str(order.get("transferRiderId") or reassignment_obj.get("assignedTransferRiderId") or "").strip(),
         "code": order.get("code", "") or order.get("orderCode", ""),
         "taskType": task_type,
         "status": RIDER_STATUS.get(status, "assigned"),
@@ -1773,10 +1842,27 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
                 STORE_DROP_CONFIRMED,
                 PROCESSING_STARTED,
                 PROCESSING,
+                SORTING,
                 WASHING,
+                DRYING,
+                DRY_CLEANING,
+                IRONING,
+                QUALITY_CHECK,
+                PACKED,
+                PROCESSING_COMPLETED,
                 READY,
                 READY_FOR_DELIVERY,
+                DELIVERY_RIDER_ASSIGNING,
+                DELIVERY_RIDER_ASSIGNED,
+                DELIVERY_RIDER_2_ASSIGNED,
+                DELIVERY_RIDER_ACCEPTED,
+                DISPATCH_OTP_PENDING,
+                DISPATCH_OTP_VERIFIED,
                 OUT_FOR_DELIVERY,
+                DELIVERY_OTP_PENDING,
+                DELIVERY_OTP_VERIFIED,
+                HANDOVER_RIDER_ASSIGNED,
+                HANDOVER_OTP_PENDING,
                 DELIVERED,
                 COMPLETED,
             )

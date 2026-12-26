@@ -271,19 +271,20 @@ async def record_geofence_bypass_incident(
         "detectedAt": now,
     }
 
-    # 1. Mark order & rides so this ride is NEVER counted in rider's completed trips / incentives / leaderboard
+    # 1. Mark order & rides ONLY for actual stage checkpoint violations (never penalize whole orders on noisy background GPS telemetry)
     target_order_ids: List[str] = []
-    if canonical_id and canonical_id != "LIVE_GPS":
-        target_order_ids = [canonical_id]
-    elif rider_id:
-        active_orders = await database.find_many(
-            ORDERS_COLLECTION,
-            {
-                "$or": [{"riderId": rider_id}, {"assignedRiderId": rider_id}, {"rider.id": rider_id}],
-                "status": {"$nin": ["delivered", "completed", "cancelled", "refunded"]},
-            },
-        ) or []
-        target_order_ids = [str(o.get("_id") or o.get("id")) for o in active_orders if o.get("_id") or o.get("id")]
+    if stage != "PUSH_LOCATION":
+        if canonical_id and canonical_id != "LIVE_GPS":
+            target_order_ids = [canonical_id]
+        elif rider_id:
+            active_orders = await database.find_many(
+                ORDERS_COLLECTION,
+                {
+                    "$or": [{"riderId": rider_id}, {"assignedRiderId": rider_id}, {"rider.id": rider_id}],
+                    "status": {"$nin": ["delivered", "completed", "cancelled", "refunded"]},
+                },
+            ) or []
+            target_order_ids = [str(o.get("_id") or o.get("id")) for o in active_orders if o.get("_id") or o.get("id")]
 
     for oid in target_order_ids:
         existing_ord = await database.find_one(ORDERS_COLLECTION, {"_id": oid}) or {}

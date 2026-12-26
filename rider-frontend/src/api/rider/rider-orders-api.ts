@@ -235,7 +235,7 @@ export async function fetchRiderOrder(orderId: string): Promise<RiderOrder> {
     return await apiGetJson<RiderOrder>(`/api/rider/orders/${orderId}`);
   } catch (err) {
     const cached = readCachedRiderOrders().find((o) => o.orderId === orderId || (o as any).id === orderId);
-    if (cached) return cached;
+    if (cached) return { ...(cached as any), _fromOfflineCache: true } as RiderOrder;
     throw err;
   }
 }

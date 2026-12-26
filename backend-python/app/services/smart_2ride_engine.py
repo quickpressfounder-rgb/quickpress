@@ -813,6 +813,16 @@ class Smart2RideEngine:
             delivery_otp = now_otp_2["delivery"]
 
         now_dt = datetime.now(timezone.utc)
+        delivery_sla_seconds = 900  # 15 minutes realistic store return & dispatch OTP window
+        try:
+            g_cfg = await database.find_one("admin_settings", {"_id": "global_settings"})
+            if isinstance(g_cfg, dict) and isinstance(g_cfg.get("dispatch"), dict):
+                cfg_sec = g_cfg["dispatch"].get("deliveryStoreReturnSlaSeconds")
+                if cfg_sec is not None:
+                    delivery_sla_seconds = max(300, int(cfg_sec))
+        except Exception:
+            delivery_sla_seconds = 900
+
         fresh_status = lifecycle.order_status(now_order_2) if isinstance(now_order_2, dict) else lifecycle.order_status(order)
         order_update: Dict[str, Any] = {
             "ride2Id": ride_doc["_id"],
@@ -826,11 +836,12 @@ class Smart2RideEngine:
             order_update["status"] = lifecycle.READY_FOR_DELIVERY
         if not has_opted_out and orig_rider_id:
             order_update["assignedRiderId"] = str(orig_rider_id)
+            order_update["deliveryRiderId"] = str(orig_rider_id)
             order_update["riderId"] = str(orig_rider_id)
             order_update["rider"] = assigned_rider_obj
             order_update["deliveryRider"] = assigned_rider_obj
-            order_update["deliveryAcceptDeadline"] = (now_dt + timedelta(seconds=120)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-            order_update["deliverySlaSeconds"] = 120
+            order_update["deliveryAcceptDeadline"] = (now_dt + timedelta(seconds=delivery_sla_seconds)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+            order_update["deliverySlaSeconds"] = delivery_sla_seconds
 
         await database.collection(ORDERS_COLLECTION).update_one(
             {"_id": canonical_id},
@@ -847,7 +858,7 @@ class Smart2RideEngine:
             "assignedRiderId": assigned_rider_id,
             "autoAssignedRiderId": assigned_rider_id,
             "continuousRide": is_continuous,
-            "deliverySlaSeconds": 120 if is_continuous else 0,
+            "deliverySlaSeconds": delivery_sla_seconds if is_continuous else 0,
             "orderCode": str(order.get("code") or order.get("orderCode") or canonical_id[:8]),
             "partnerName": partner_name or "QuickPress Partner Store",
             "partnerAddress": pickup_addr or "",
@@ -887,8 +898,8 @@ class Smart2RideEngine:
             pass
 
         if is_continuous:
-            # Start 120-second (2-minute) Store Arrival & Acceptance SLA timer
-            self._schedule_delivery_store_sla_timer(canonical_id, str(orig_rider_id), seconds=120)
+            # Start realistic Store Return & Acceptance SLA timer (default 900s = 15 min)
+            self._schedule_delivery_store_sla_timer(canonical_id, str(orig_rider_id), seconds=delivery_sla_seconds)
 
             # Ring Captain-1 loudly via FCM push even if app is backgrounded/locked (NO secret code leaked)
             try:
@@ -925,22 +936,21 @@ class Smart2RideEngine:
                 await rider_notification_repository.create(
                     rider_id=str(orig_rider_id),
                     title="📦 Order Packed & Ready for Delivery!",
-                    message=f"Order #{order.get('code') or canonical_id[:8]} packed by store. Collect at store & enter Partner's 4-digit Dispatch Code within 2 minutes to start delivery.",
+                    message=f"Order #{order.get('code') or canonical_id[:8]} packed by store. Collect at store & enter Partner's 4-digit Dispatch Code within {max(1, delivery_sla_seconds // 60)} minutes to start delivery.",
                     kind="order_ready",
                 )
             except Exception:
                 pass
-            logger.info("Single Continuous Ride retained for Captain %s on order %s with 2-minute store SLA timer", orig_rider_id, canonical_id)
+            logger.info("Single Continuous Ride retained for Captain %s on order %s with %ds store SLA timer", orig_rider_id, canonical_id, delivery_sla_seconds)
         else:
             # Start sequential auto-dispatch for Captain 2 with +20% bonus
             asyncio.create_task(self.dispatch_next_offer(ride_doc["_id"]))
 
         return ride_doc
 
-    def _schedule_delivery_store_sla_timer(self, order_id: str, rider_id: str, seconds: int = 120) -> None:
-        """Starts 120-second (2-minute) SLA timer for rider to accept and reach store.
-        If rider does not verify Dispatch OTP at the store within 2 minutes:
-        System auto-triggers delivery reassignment to Rider 2 with 20% pool transfer!
+    def _schedule_delivery_store_sla_timer(self, order_id: str, rider_id: str, seconds: int = 900) -> None:
+        """Starts realistic store return SLA timer (default 900s = 15 min) for continuous rider.
+        Never yanks trip if Dispatch OTP is already verified or Captain has already arrived at store.
         """
         async def _timer():
             try:
@@ -949,7 +959,20 @@ class Smart2RideEngine:
                 if not order:
                     return
                 current_st = lifecycle.order_status(order)
-                if current_st in (lifecycle.READY_FOR_DELIVERY, lifecycle.READY, lifecycle.DELIVERY_RIDER_ASSIGNED, "dispatch_otp_pending"):
+                if current_st in (
+                    lifecycle.READY_FOR_DELIVERY,
+                    lifecycle.READY,
+                    lifecycle.DELIVERY_RIDER_ASSIGNED,
+                    lifecycle.DELIVERY_RIDER_ACCEPTED,
+                    lifecycle.DISPATCH_OTP_PENDING,
+                    "dispatch_otp_pending",
+                ):
+                    if order.get("dispatchOtpVerified") or order.get("riderArrivedAtStore"):
+                        logger.info(
+                            "Skipping auto-reassignment on order %s — captain %s already at store or dispatch verified",
+                            order_id, rider_id,
+                        )
+                        return
                     if not order.get("dispatchOtpVerified"):
                         logger.warning(
                             "⏱️ [DELIVERY SLA BREACH] Rider %s failed to report to store within %ds for order %s. Auto-reassigning Rider 2!",
@@ -1763,10 +1786,17 @@ class Smart2RideEngine:
                     return curr
                 raise ValueError("RIDE_ALREADY_ASSIGNED: Another delivery partner has already accepted this trip.")
 
-            # Mark this rider's offer as accepted
-            await database.collection(RIDE_ASSIGNMENTS_COLLECTION).update_one(
-                {"rideId": ride_id, "riderId": rider_id},
-                {"$set": {"status": "accepted", "updatedAt": now}},
+            # Mark this rider's offer as accepted across both offer collections
+            await asyncio.gather(
+                database.collection(RIDE_ASSIGNMENTS_COLLECTION).update_one(
+                    {"rideId": ride_id, "riderId": rider_id},
+                    {"$set": {"status": "accepted", "updatedAt": now}},
+                ),
+                database.collection("rider_offers").update_one(
+                    {"rideId": ride_id, "riderId": rider_id},
+                    {"$set": {"status": "accepted", "updatedAt": now}},
+                ),
+                return_exceptions=True,
             )
 
             # Notify all competing pending wave captains via FCM to stop background alarm/overlay immediately
@@ -1861,21 +1891,30 @@ class Smart2RideEngine:
                     except Exception:
                         pass
 
+            is_deliv_leg = ride.get("rideType") in ("delivery", "handover_delivery")
+            order_accept_patch: Dict[str, Any] = {
+                "assignedRiderId": rider_id,
+                "originalRiderId": orig_r_id,
+                "transferRider": rider_party if ride.get("rideType") == "handover_delivery" else None,
+                "transferRiderId": rider_id if ride.get("rideType") == "handover_delivery" else None,
+                "rider": rider_party if ride.get("rideType") != "handover_delivery" else None,
+                "riderId": rider_id if ride.get("rideType") != "handover_delivery" else None,
+                "rider_id": rider_id if ride.get("rideType") != "handover_delivery" else None,
+                "status": target_status,
+                "updatedAt": now,
+            }
+            if is_deliv_leg:
+                order_accept_patch["deliveryRiderId"] = rider_id
+                order_accept_patch["deliveryRider"] = rider_party
+                order_accept_patch["riderDeliveryOptOut"] = False
+                order_accept_patch["reassignmentRequired"] = False
+            else:
+                order_accept_patch["pickupRiderId"] = rider_id
+                order_accept_patch["pickupRider"] = rider_party
+
             await database.collection(ORDERS_COLLECTION).update_one(
                 {"_id": order_id},
-                {
-                    "$set": {
-                        "assignedRiderId": rider_id,
-                        "originalRiderId": orig_r_id,
-                        "transferRider": rider_party if ride.get("rideType") == "handover_delivery" else None,
-                        "transferRiderId": rider_id if ride.get("rideType") == "handover_delivery" else None,
-                        "rider": rider_party if ride.get("rideType") != "handover_delivery" else None,
-                        "riderId": rider_id if ride.get("rideType") != "handover_delivery" else None,
-                        "rider_id": rider_id if ride.get("rideType") != "handover_delivery" else None,
-                        "status": target_status,
-                        "updatedAt": now,
-                    }
-                },
+                {"$set": order_accept_patch},
             )
 
             order = await lifecycle.find_order(order_id)
@@ -2604,6 +2643,10 @@ class Smart2RideEngine:
             "partnerId": partner_id,
         }
 
+        sla_timer = self._active_timers.pop(f"store_sla_{canonical_id}", None)
+        if sla_timer:
+            sla_timer.cancel()
+
         await database.collection(ORDERS_COLLECTION).update_one(
             {"_id": canonical_id},
             {
@@ -2613,6 +2656,8 @@ class Smart2RideEngine:
                     "otp.delivery": delivery_record,
                     "deliveryOtp": str(delivery_record.get("code") or ""),
                     "dispatchOtpVerified": True,
+                    "riderDeliveryOptOut": False,
+                    "reassignmentRequired": False,
                     "custodyAudit": custody_audit,
                     "dispatchedAt": now,
                     "dispatchVerifiedAt": now,
@@ -2768,11 +2813,17 @@ class Smart2RideEngine:
             "partnerId": partner_id,
         }
 
+        sla_timer = self._active_timers.pop(f"store_sla_{canonical_id}", None)
+        if sla_timer:
+            sla_timer.cancel()
+
         # Update order status to OUT_FOR_DELIVERY and set custody & rider assignment
         order_update_fields: Dict[str, Any] = {
             "status": lifecycle.OUT_FOR_DELIVERY,
             "otp.dispatch": dispatch_record,
             "dispatchOtpVerified": True,
+            "riderDeliveryOptOut": False,
+            "reassignmentRequired": False,
             "custodyAudit": custody_audit,
             "dispatchedAt": now,
             "custody": "rider",

@@ -161,11 +161,16 @@ function formatTimerClock(secs: number): string {
 const ACTIVE_DELIVERY_STATUSES = new Set([
   "ready_for_delivery",
   "ready",
+  "ready-for-delivery",
   "delivery_rider_assigning",
   "delivery_rider_assigned",
+  "delivery_rider_2_assigned",
   "delivery_rider_accepted",
+  "handover_rider_assigned",
+  "handover_otp_pending",
   "dispatch",
   "dispatch_otp_pending",
+  "dispatch_otp_verified",
   "out_for_delivery",
   "arrived_at_customer",
   "delivery_otp_pending",
@@ -286,12 +291,17 @@ function buildActiveOrderFromPayload(payload: any, orderId: string, forceDeliver
     partnerCoords,
     pickupCoords: validCoord(payload?.pickupCoords?.lat, payload?.pickupCoords?.lng) || (isDelivery ? partnerCoords : customerCoords),
     dropCoords: validCoord(payload?.dropCoords?.lat, payload?.dropCoords?.lng) || (isDelivery ? customerCoords : partnerCoords),
+    rideId: payload?.rideId || payload?.rideDoc?._id || undefined,
+    taskType: isDelivery ? "delivery" : (payload?.taskType || "pickup"),
+    assignedRiderId: payload?.assignedRiderId || undefined,
+    deliveryRiderId: payload?.deliveryRiderId || undefined,
+    pickupRiderId: payload?.pickupRiderId || undefined,
     rideType: isDelivery ? "delivery" : (payload?.rideType || "pickup"),
     currentLeg: isDelivery ? "store_to_customer" : "pickup_to_store",
     stage:
       canon === "out_for_delivery" || canon === "dispatch_otp_verified" || canon === "delivery_otp_pending"
         ? "in_trip"
-        : canon === "ready_for_delivery" || canon === "ready"
+        : canon === "ready_for_delivery" || canon === "ready" || canon === "ready-for-delivery" || canon === "delivery_rider_accepted" || canon === "delivery_rider_2_assigned"
           ? "ready_pickup_store"
           : (payload?.stage as any),
     dedicatedOtpMode:
@@ -468,8 +478,9 @@ export function RiderOrdersScreen() {
           if (targetId) {
             fetchRiderOrder(targetId)
               .then((serverOrder: any) => {
+                if ((serverOrder as any)?._fromOfflineCache) return;
                 const s = String(serverOrder?.canonicalStatus || serverOrder?.status || "").toLowerCase();
-                if (ACTIVE_DELIVERY_STATUSES.has(s)) {
+                if (ACTIVE_DELIVERY_STATUSES.has(s) || String(serverOrder?.taskType || "").toLowerCase() === "delivery") {
                   const upgraded = {
                     ...parsed,
                     ...buildActiveOrderFromPayload(serverOrder, targetId, true),
@@ -482,8 +493,13 @@ export function RiderOrdersScreen() {
                   setActiveOrder(upgraded);
                   return;
                 }
-                const isPickupLeg = parsed?.rideType !== "delivery" && parsed?.rideType !== "handover_delivery" && parsed?.currentLeg !== "store_to_customer";
+                const isPickupLeg =
+                  parsed?.rideType !== "delivery" &&
+                  parsed?.rideType !== "handover_delivery" &&
+                  parsed?.currentLeg !== "store_to_customer" &&
+                  String(serverOrder?.taskType || "").toLowerCase() !== "delivery";
                 const isPickupHandedOffToStore = isPickupLeg && isPickupLegSupersededStatus(s, Boolean(serverOrder?.partnerHandoverConfirmed));
+                const isReassigned = ["delivery_rider_reassigning", "delivery_reassignment_required"].includes(s);
                 const isTerminal = ["delivered", "completed", "cancelled", "failed", "delivery_rider_reassigning", "delivery_reassignment_required"].includes(s);
                 const isFinished = isTerminal || isPickupHandedOffToStore;
                 if (isFinished) {
@@ -501,9 +517,13 @@ export function RiderOrdersScreen() {
                   setActiveOrder(null);
                   if (!isPickupHandedOffToStore) {
                     toast.info(
-                      t("Order #{code} was completed.", {
-                        code: parsed.orderCode || targetId.slice(-6).toUpperCase(),
-                      })
+                      isReassigned
+                        ? t("Order #{code} delivery was reassigned to another captain.", {
+                            code: parsed.orderCode || targetId.slice(-6).toUpperCase(),
+                          })
+                        : t("Order #{code} was completed.", {
+                            code: parsed.orderCode || targetId.slice(-6).toUpperCase(),
+                          })
                     );
                   }
                 }
@@ -587,15 +607,27 @@ export function RiderOrdersScreen() {
         if (!id) return;
         confirmedWaitingIds.add(id);
 
+        const isDeliveryOrd = ACTIVE_DELIVERY_STATUSES.has(st) || String((ord as any).taskType || "").toLowerCase() === "delivery";
         const reassignedAway =
           Boolean((ord as any).riderDeliveryOptOut) ||
           ["delivery_rider_reassigning", "delivery_reassignment_required", "delivery_failed"].includes(st);
-        const ordRiderId = String((ord as any).riderId || (ord as any).assignedRiderId || "");
+        const ordRiderId = String(
+          isDeliveryOrd
+            ? ((ord as any).deliveryRiderId || (ord as any).transferRiderId || (ord as any).assignedRiderId || (ord as any).riderId || "")
+            : ((ord as any).pickupRiderId || (ord as any).assignedRiderId || (ord as any).riderId || "")
+        );
         const assignedToMe = !ordRiderId || !myId || sameRiderIdentity(ordRiderId, myId);
 
         if (TERMINAL_CLEAR_WAITING_STATUSES.has(st) || st === "rejected" || st === "expired" || reassignedAway || !assignedToMe) {
           mergedMap.delete(id);
           if (curActiveId && (curActiveId === id || curActive?.orderCode === ord.orderCode || curActive?.orderCode === ord.code)) {
+            if (reassignedAway) {
+              toast.info(
+                t("Order #{code} delivery was reassigned to another captain.", {
+                  code: String(curActive?.orderCode || ord.orderCode || id.slice(-6).toUpperCase()),
+                })
+              );
+            }
             clearActiveOrderState();
           }
           return;
@@ -746,8 +778,9 @@ export function RiderOrdersScreen() {
       if (curActiveId && !curActiveConfirmedAlive) {
         try {
           const srvOrd: any = await fetchRiderOrder(curActiveId);
+          if ((srvOrd as any)?._fromOfflineCache) return;
           const st = String(srvOrd?.canonicalStatus || srvOrd?.status || "").toLowerCase();
-          if (ACTIVE_DELIVERY_STATUSES.has(st)) {
+          if (ACTIVE_DELIVERY_STATUSES.has(st) || String(srvOrd?.taskType || "").toLowerCase() === "delivery") {
             const upgraded = {
               ...(curActive || {}),
               ...buildActiveOrderFromPayload(srvOrd, curActiveId, true),
@@ -763,7 +796,8 @@ export function RiderOrdersScreen() {
           const isCurPickup =
             curActive?.rideType !== "delivery" &&
             curActive?.rideType !== "handover_delivery" &&
-            curActive?.currentLeg !== "store_to_customer";
+            curActive?.currentLeg !== "store_to_customer" &&
+            String(srvOrd?.taskType || "").toLowerCase() !== "delivery";
           const curHandedOver = isCurPickup && isPickupLegSupersededStatus(st, Boolean(srvOrd?.partnerHandoverConfirmed));
           if (
             TERMINAL_CLEAR_WAITING_STATUSES.has(st) ||
@@ -772,6 +806,13 @@ export function RiderOrdersScreen() {
             Boolean(srvOrd?.autoCancelled) ||
             curHandedOver
           ) {
+            if (["delivery_rider_reassigning", "delivery_reassignment_required"].includes(st)) {
+              toast.info(
+                t("Order #{code} delivery was reassigned to another captain.", {
+                  code: String(curActive?.orderCode || srvOrd?.orderCode || curActiveId.slice(-6).toUpperCase()),
+                })
+              );
+            }
             clearActiveOrderState();
           }
         } catch (err: any) {
@@ -1140,54 +1181,69 @@ export function RiderOrdersScreen() {
             );
           }
         }
-      } else if (
-        ev === "order.cancelled" ||
-        ev === "ride.cancelled" ||
-        ev === "rider.ride_cancelled" ||
-        ev === "order.delivered" ||
-        ev === "order.completed" ||
-        String(eventData?.status || "").toLowerCase() === "cancelled"
-      ) {
-        const cId = String(targetOrderId || eventData?.id || eventData?._id || "");
-        const cRideId = String(eventData?.rideId || "");
-        const cCode = String(eventData?.code || eventData?.orderCode || "").toUpperCase();
-        const matchesIdOrCode = (obj: any) => {
-          if (!obj) return false;
-          const oId = String(obj.orderId || obj.id || obj._id || "");
-          const oRide = String(obj.rideId || "");
-          const oCode = String(obj.orderCode || obj.code || "").toUpperCase();
-          return Boolean(
-            (cId && (oId === cId || oRide === cId)) ||
-            (cRideId && (oId === cRideId || oRide === cRideId)) ||
-            (cCode && oCode === cCode)
-          );
-        };
-        if (cId || cRideId || cCode) {
-          setOffers((prev) => prev.filter((o) => !matchesIdOrCode(o)));
-          setWaitingOrders((prev) => {
-            const next = prev.filter((w) => !matchesIdOrCode(w));
-            try {
-              localStorage.setItem(WAITING_ORDERS_STORAGE_KEY, JSON.stringify(next));
-            } catch { }
-            return next;
-          });
-          setActiveOrder((prev) => {
-            if (matchesIdOrCode(prev)) {
-              try {
-                localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
-                localStorage.removeItem("qp_active_delivery_order");
-                window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
-              } catch { }
-              activeOrderRef.current = null;
-              setIsHudMinimized(false);
-              try {
-                stopOrderAlertSound();
-                stopBackgroundOrderRing();
-              } catch { }
-              return null;
+      } else {
+        const stEvtLower = String(eventData?.canonicalStatus || eventData?.status || "").toLowerCase();
+        const isPartnerReadyEvent =
+          stEvtLower === "ready_for_delivery" ||
+          stEvtLower === "ready" ||
+          stEvtLower === "ready-for-delivery" ||
+          Boolean(eventData?.dispatchOtpPending);
+        const isGenuineTerminalCompletion =
+          ev === "order.completed" &&
+          !isPartnerReadyEvent &&
+          (stEvtLower === "delivered" || stEvtLower === "delivery_otp_verified" || Boolean(eventData?.deliveredAt || eventData?.completedAt));
+        if (
+          ev === "order.cancelled" ||
+          ev === "ride.cancelled" ||
+          ev === "rider.ride_cancelled" ||
+          ev === "order.delivered" ||
+          isGenuineTerminalCompletion ||
+          stEvtLower === "cancelled"
+        ) {
+          const cId = String(targetOrderId || eventData?.id || eventData?._id || "");
+          const cRideId = String(eventData?.rideId || "");
+          const cCode = String(eventData?.code || eventData?.orderCode || "").toUpperCase();
+          const matchesIdOrCode = (obj: any) => {
+            if (!obj) return false;
+            const oId = String(obj.orderId || obj.id || obj._id || "");
+            const oRide = String(obj.rideId || "");
+            const oCode = String(obj.orderCode || obj.code || "").toUpperCase();
+            if (ev === "ride.cancelled" && cRideId && oRide && cRideId !== oRide) {
+              return false;
             }
-            return prev;
-          });
+            return Boolean(
+              (cId && (oId === cId || oRide === cId)) ||
+              (cRideId && (oId === cRideId || oRide === cRideId)) ||
+              (cCode && oCode === cCode)
+            );
+          };
+          if (cId || cRideId || cCode) {
+            setOffers((prev) => prev.filter((o) => !matchesIdOrCode(o)));
+            setWaitingOrders((prev) => {
+              const next = prev.filter((w) => !matchesIdOrCode(w));
+              try {
+                localStorage.setItem(WAITING_ORDERS_STORAGE_KEY, JSON.stringify(next));
+              } catch { }
+              return next;
+            });
+            setActiveOrder((prev) => {
+              if (matchesIdOrCode(prev)) {
+                try {
+                  localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
+                  localStorage.removeItem("qp_active_delivery_order");
+                  window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
+                } catch { }
+                activeOrderRef.current = null;
+                setIsHudMinimized(false);
+                try {
+                  stopOrderAlertSound();
+                  stopBackgroundOrderRing();
+                } catch { }
+                return null;
+              }
+              return prev;
+            });
+          }
         }
       }
 

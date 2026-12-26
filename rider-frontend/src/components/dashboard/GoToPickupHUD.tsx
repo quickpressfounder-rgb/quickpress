@@ -192,6 +192,11 @@ export interface ActiveOrderData {
   isOwnFleetTask?: boolean | undefined;
   usesOwnRiders?: boolean | undefined;
   employerPartnerName?: string | undefined;
+  rideId?: string | undefined;
+  taskType?: string | undefined;
+  assignedRiderId?: string | undefined;
+  deliveryRiderId?: string | undefined;
+  pickupRiderId?: string | undefined;
 }
 
 interface GoToPickupHUDProps {
@@ -234,17 +239,24 @@ function inferLegFromOrder(ord: any): "pickup_to_store" | "store_to_customer" {
   if (
     s === "ready_for_delivery" ||
     s === "ready" ||
-    s === "out_for_delivery" ||
     s === "ready-for-delivery" ||
+    s === "delivery_rider_assigning" ||
+    s === "delivery_rider_assigned" ||
+    s === "delivery_rider_2_assigned" ||
+    s === "delivery_rider_accepted" ||
+    s === "handover_rider_assigned" ||
+    s === "handover_otp_pending" ||
     s === "dispatch_otp_pending" ||
     s === "dispatch_otp_verified" ||
+    s === "out_for_delivery" ||
+    s === "arrived_at_customer" ||
     s === "delivery_otp_pending" ||
     s === "delivery_otp_verified" ||
     s === "delivered"
   ) {
     return "store_to_customer";
   }
-  if (ord.rideType === "delivery" || ord.rideType === "handover_delivery") {
+  if (ord.rideType === "delivery" || ord.rideType === "handover_delivery" || ord.taskType === "delivery") {
     return "store_to_customer";
   }
   // Never flip Leg 1 store drop wait ("at_partner"/"at_store" with unconfirmed handover) into Leg 2 delivery
@@ -1027,26 +1039,49 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         if ((liveOrder as any)?.riderArrivedAtCustomer || (liveOrder as any)?.arrivedCustomerAt || s === "arrived_at_customer") {
           setHasArrivedAtCustomer(true);
         }
-        const isDeliveryPhase = [
-          "ready_for_delivery",
-          "ready",
-          "ready-for-delivery",
-          "dispatch_otp_pending",
-          "out_for_delivery",
-          "dispatch_otp_verified",
-          "arrived_at_customer",
-          "delivery_otp_pending",
-        ].includes(s);
+        const isDeliveryPhase =
+          String((liveOrder as any)?.taskType || "").toLowerCase() === "delivery" ||
+          [
+            "ready_for_delivery",
+            "ready",
+            "ready-for-delivery",
+            "delivery_rider_assigning",
+            "delivery_rider_assigned",
+            "delivery_rider_2_assigned",
+            "delivery_rider_accepted",
+            "handover_rider_assigned",
+            "handover_otp_pending",
+            "dispatch_otp_pending",
+            "out_for_delivery",
+            "dispatch_otp_verified",
+            "arrived_at_customer",
+            "delivery_otp_pending",
+          ].includes(s);
         const isPickupHandedOff =
           !isDeliveryPhase &&
           currentLegRef.current === "pickup_to_store" &&
           order.rideType !== "delivery" &&
           order.rideType !== "handover_delivery" &&
+          order.taskType !== "delivery" &&
           isPickupLegSupersededStatus(s, partnerConfirmed);
 
+        // Skip destructive state exit if response came only from stale offline cache
+        const fromOfflineCache = Boolean((liveOrder as any)?._fromOfflineCache);
+
         // Monotonic forward state sync from live server record (prevents stale stage on Resume)
-        if (!isPickupHandedOff && !["delivered", "completed", "cancelled", "failed"].includes(s)) {
-          if (s === "ready_for_delivery" || s === "ready" || s === "dispatch_otp_pending") {
+        if (!isPickupHandedOff && !["delivered", "completed", "cancelled", "failed", "delivery_rider_reassigning", "delivery_reassignment_required"].includes(s)) {
+          if (
+            s === "ready_for_delivery" ||
+            s === "ready" ||
+            s === "ready-for-delivery" ||
+            s === "dispatch_otp_pending" ||
+            s === "delivery_rider_assigning" ||
+            s === "delivery_rider_assigned" ||
+            s === "delivery_rider_2_assigned" ||
+            s === "delivery_rider_accepted" ||
+            s === "handover_rider_assigned" ||
+            s === "handover_otp_pending"
+          ) {
             setIsWaitingPartnerHandoverConfirm(false);
             setCurrentLeg("store_to_customer");
             setStage("ready_pickup_store", "store_to_customer");
@@ -1066,7 +1101,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           }
         }
 
-        if (["delivered", "completed", "cancelled", "failed"].includes(s) || isPickupHandedOff) {
+        if (!fromOfflineCache && (["delivered", "completed", "cancelled", "failed", "delivery_rider_reassigning", "delivery_reassignment_required"].includes(s) || isPickupHandedOff)) {
+          const isReassigned = ["delivery_rider_reassigning", "delivery_reassignment_required"].includes(s);
           const isTerminalOrReassigned = [
             "delivered",
             "completed",
@@ -1089,7 +1125,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
             } catch { }
             toast.info(
-              isWaitingProcessing
+              isReassigned
+                ? t("Order #{code} delivery was reassigned to another captain.", { code: order.orderCode || targetId.slice(-6).toUpperCase() })
+                : isWaitingProcessing
                 ? t("Handover confirmed! Order #{code} moved to Waiting tab.", { code: order.orderCode || targetId.slice(-6).toUpperCase() })
                 : isPickupHandedOff
                   ? t("Trip #{code} pickup completed and handed to store.", { code: order.orderCode || targetId.slice(-6).toUpperCase() })

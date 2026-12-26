@@ -4244,7 +4244,7 @@ class AdminDashboardRepository:
 
         online_riders = [r for r in riders if r.get("isOnline") is True]
         busy_rider_ids = {
-            str(o.get("rider", {}).get("id") or o.get("riderId") or "")
+            str((o.get("rider") or {}).get("id") or o.get("riderId") or "")
             for o in active_orders if o.get("rider") or o.get("riderId")
         }
         busy_riders = [r for r in online_riders if str(r.get("_id") or r.get("id")) in busy_rider_ids]

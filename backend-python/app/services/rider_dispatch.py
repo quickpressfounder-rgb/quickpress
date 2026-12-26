@@ -604,9 +604,12 @@ class RiderDispatchEngine:
             lifecycle.READY,
             lifecycle.READY_FOR_DELIVERY,
             lifecycle.COMPLETED,
+            lifecycle.DELIVERY_RIDER_ASSIGNING,
             lifecycle.DELIVERY_RIDER_ASSIGNED,
+            lifecycle.DELIVERY_RIDER_2_ASSIGNED,
             lifecycle.DELIVERY_RIDER_ACCEPTED,
             lifecycle.DISPATCH_OTP_PENDING,
+            lifecycle.DELIVERY_RIDER_REASSIGNING,
             lifecycle.DELIVERY_REASSIGNMENT_REQUIRED,
         )
 
@@ -618,9 +621,12 @@ class RiderDispatchEngine:
                         lifecycle.READY,
                         lifecycle.READY_FOR_DELIVERY,
                         lifecycle.COMPLETED,
+                        lifecycle.DELIVERY_RIDER_ASSIGNING,
                         lifecycle.DELIVERY_RIDER_ASSIGNED,
+                        lifecycle.DELIVERY_RIDER_2_ASSIGNED,
                         lifecycle.DELIVERY_RIDER_ACCEPTED,
                         lifecycle.DISPATCH_OTP_PENDING,
+                        lifecycle.DELIVERY_RIDER_REASSIGNING,
                         lifecycle.DELIVERY_REASSIGNMENT_REQUIRED,
                     ]
                 },
@@ -631,7 +637,10 @@ class RiderDispatchEngine:
                 "riderId": rider_id,
                 "rider_id": rider_id,
                 "deliveryRider": rider_party,
+                "deliveryRiderId": rider_id,
                 "assignedRiderId": rider_id,
+                "riderDeliveryOptOut": False,
+                "reassignmentRequired": False,
                 "status": target_status,
                 "updatedAt": now,
             }
