@@ -501,8 +501,24 @@ async def dispatch_order_transition_notifications(
             or (metadata or {}).get("reason")
             or ""
         ).strip()
+        is_admin_override = bool((metadata or {}).get("adminOverride") or str(actor_role or "").lower() == "admin")
+        suppress_alarm = bool((metadata or {}).get("suppressAlarm") or is_admin_override)
+        suppress_extra: Dict[str, str] = (
+            {
+                "suppressAlarm": "true",
+                "adminOverride": "true" if is_admin_override else "false",
+                "actorRole": str(actor_role or "admin"),
+            }
+            if suppress_alarm
+            else {}
+        )
 
         tasks = []
+        if suppress_alarm:
+            if partner_id:
+                tasks.append(_push_stop_ring(partner_id, role="partner", order_id=order_id, order_code=code))
+            if rider_id:
+                tasks.append(_push_stop_ring(rider_id, role="rider", order_id=order_id, order_code=code))
 
         # ---------------- PARTNER_ACCEPTED ----------------
         if target == "partner_accepted":
@@ -558,6 +574,7 @@ async def dispatch_order_transition_notifications(
                         title=f"New Pickup Task: #{code}",
                         message=f"You have been assigned to pick up Order #{code} from {customer_name}.",
                         order_id=order_id,
+                        extra_data=suppress_extra or None,
                     )
                 )
             tasks.append(
@@ -591,6 +608,7 @@ async def dispatch_order_transition_notifications(
                         description=f"{rider_name} accepted pickup for #{code}.",
                         order_id=order_id,
                         order_code=code,
+                        extra_data=suppress_extra or None,
                     )
                 )
 
@@ -615,6 +633,7 @@ async def dispatch_order_transition_notifications(
                         description=f"{rider_name} picked up #{code} and is bringing garments to your store.",
                         order_id=order_id,
                         order_code=code,
+                        extra_data=suppress_extra or None,
                     )
                 )
             tasks.append(
@@ -647,6 +666,7 @@ async def dispatch_order_transition_notifications(
                         description=f"Order #{code} has arrived at store. Please start cleaning.",
                         order_id=order_id,
                         order_code=code,
+                        extra_data=suppress_extra or None,
                     )
                 )
 
@@ -716,6 +736,7 @@ async def dispatch_order_transition_notifications(
                         description=f"{rider_name} is delivering Order #{code} to {customer_name}.",
                         order_id=order_id,
                         order_code=code,
+                        extra_data=suppress_extra or None,
                     )
                 )
             tasks.append(
@@ -750,6 +771,7 @@ async def dispatch_order_transition_notifications(
                         kind="delivered",
                         order_id=order_id,
                         order_code=code,
+                        extra_data=suppress_extra or None,
                     )
                 )
             if rider_id:
@@ -759,6 +781,7 @@ async def dispatch_order_transition_notifications(
                         title=f"Order #{code} Delivered",
                         message=f"Order #{code} delivery completed. Earnings added to your wallet.",
                         order_id=order_id,
+                        extra_data=suppress_extra or None,
                     )
                 )
             tasks.append(
@@ -780,6 +803,7 @@ async def dispatch_order_transition_notifications(
                 "cancelledAt": cancelled_at_val,
                 "cancelledBy": str(actor_role or "system"),
                 "reason": str(reason or "Order cancelled"),
+                **(suppress_extra or {}),
             }
             # Collect ALL riders who accepted or were assigned (Leg-1 pickup or Leg-2 delivery)
             pickup_rider_dict = order.get("pickupRider") if isinstance(order.get("pickupRider"), dict) else {}

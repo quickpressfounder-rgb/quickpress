@@ -135,7 +135,10 @@ def to_admin_order_row(order: Dict[str, Any]) -> Dict[str, Any]:
         "cancelledBy": order.get("cancelledBy") or "",
         "slaBreached": order.get("slaBreached") or False,
         "autoCancelled": bool(order.get("autoCancelled")),
-        "refundStatus": payment.get("refundStatus") or order.get("paymentStatus") or "",
+        "refundStatus": (
+            str(payment.get("refundStatus") or order.get("refundStatus") or "").strip()
+            or (str(order.get("paymentStatus") or payment.get("status") or "").strip() if "refund" in str(order.get("paymentStatus") or payment.get("status") or "").lower() else "")
+        ),
         "refundAmount": order.get("refundAmount") or 0.0,
         "refundDate": order.get("refundDate") or "",
         "isReassigned": bool(order.get("reassignment") or order.get("isReassigned")),
@@ -184,8 +187,9 @@ class AdminOrderRepository:
                     {"payment.status": "refunded"},
                     {"paymentStatus": "refunded"},
                     {"payment": "Refunded"},
-                    {"refundStatus": {"$exists": True, "$ne": None}},
-                    {"refund_status": {"$exists": True, "$ne": None}},
+                    {"refundStatus": {"$regex": "refund", "$options": "i"}},
+                    {"refund_status": {"$regex": "refund", "$options": "i"}},
+                    {"refundAmount": {"$gt": 0}},
                 ]
             elif status.lower() in ("cancelled", "canceled"):
                 query["$or"] = [
@@ -349,8 +353,8 @@ class AdminOrderRepository:
             lifecycle.CANCELLED,
             actor_id="admin",
             actor_role="admin",
-            metadata={"reason": reason or "Cancelled by admin"},
-            changes={"cancelledReason": reason or "Cancelled by admin"},
+            metadata={"reason": reason or "Cancelled by admin", "adminOverride": True, "suppressAlarm": True},
+            changes={"cancelledReason": reason or "Cancelled by admin", "suppressAlarm": True},
         )
         return to_admin_order_row(updated)
 
@@ -403,7 +407,11 @@ class AdminOrderRepository:
         now = now_iso()
 
         # Sync lifecycle custody, handover & OTP flags so Admin recovery unblocks any stuck Partner/Rider flow cleanly
-        extra_changes: Dict[str, Any] = {"status": canonical_status}
+        extra_changes: Dict[str, Any] = {
+            "status": canonical_status,
+            "suppressAlarm": True,
+            "lastAdminManualUpdateAt": now,
+        }
         tgt_rank = lifecycle.status_forward_rank(canonical_status)
         if tgt_rank >= lifecycle.status_forward_rank(lifecycle.PARTNER_ACCEPTED):
             extra_changes["partnerAccepted"] = True
@@ -432,7 +440,11 @@ class AdminOrderRepository:
             canonical_status,
             actor_id="admin",
             actor_role="admin",
-            metadata={"reason": reason or f"Admin override to {canonical_status}", "adminOverride": True},
+            metadata={
+                "reason": reason or f"Admin override to {canonical_status}",
+                "adminOverride": True,
+                "suppressAlarm": True,
+            },
             changes=extra_changes,
             force=True,
         )
@@ -472,7 +484,9 @@ class AdminOrderRepository:
                 extra_data={
                     "status": canonical_status,
                     "canonicalStatus": canonical_status,
+                    "actorRole": "admin",
                     "adminOverride": True,
+                    "suppressAlarm": True,
                     "dispatchOtpVerified": bool(extra_changes.get("dispatchOtpVerified")),
                     "partnerHandoverConfirmed": bool(extra_changes.get("partnerHandoverConfirmed")),
                 },
@@ -481,7 +495,13 @@ class AdminOrderRepository:
                 await broadcast_order_event(
                     "order.out_for_delivery",
                     updated,
-                    extra_data={"status": "out_for_delivery", "dispatchOtpVerified": True, "adminOverride": True},
+                    extra_data={
+                        "status": "out_for_delivery",
+                        "dispatchOtpVerified": True,
+                        "actorRole": "admin",
+                        "adminOverride": True,
+                        "suppressAlarm": True,
+                    },
                 )
         except Exception:
             pass

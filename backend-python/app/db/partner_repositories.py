@@ -1333,6 +1333,28 @@ class PartnerOrderRepository:
         }
         res = await self._transition(partner_id, order_id, lifecycle.PARTNER_ACCEPTED, changes=changes)
 
+        # Immediately silence ringing alarms on any second phone/tab logged into this Partner Store
+        try:
+            import asyncio
+            from app.services.socket_service import sio
+            from app.services.order_notifications import _push_stop_ring
+
+            canon_oid = str(order.get("_id") or order_id)
+            ord_code = str(order.get("code") or canon_oid)
+            stop_payload = {
+                "orderId": canon_oid,
+                "id": canon_oid,
+                "code": ord_code,
+                "orderCode": ord_code,
+                "partnerId": str(partner_id),
+                "type": "order.stop_ring",
+            }
+            await sio.emit("order.stop_ring", stop_payload, room=f"partner:{partner_id}")
+            await sio.emit("order.stop_ring", stop_payload, room="partners")
+            asyncio.create_task(_push_stop_ring(partner_id, role="partner", order_id=canon_oid, order_code=ord_code))
+        except Exception:
+            pass
+
         # Trigger automatic QuickPress Captain dispatch ONLY when store uses QuickPress Fleet
         if not is_own_fleet:
             import asyncio

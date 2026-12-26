@@ -4435,6 +4435,36 @@ async def accept_order(order_id: str, user: User = Depends(current_user)) -> dic
             {"$set": own_claim_set},
         )
         updated_own = await lifecycle.find_order(canonical_ord_id)
+        try:
+            import asyncio
+            from app.services.socket_service import sio
+            from app.core.fcm import send_fcm_push
+
+            stop_payload = {
+                "orderId": str(canonical_ord_id),
+                "orderCode": str((updated_own or customer_order or {}).get("code") or canonical_ord_id),
+                "claimedBy": str(rider_id),
+                "type": "order.stop_ring",
+            }
+            await sio.emit("ride.claimed", stop_payload, room="riders")
+            await sio.emit("order.claimed", stop_payload, room="riders")
+            await sio.emit("order.stop_ring", stop_payload, room=f"rider:{rider_id}")
+            await sio.emit("order.stop_ring", stop_payload, room="riders")
+            asyncio.create_task(
+                send_fcm_push(
+                    [str(rider_id)],
+                    title="",
+                    body="",
+                    data={
+                        **stop_payload,
+                        "role": "rider",
+                        "kind": "order-stop-ring",
+                    },
+                    role="rider",
+                )
+            )
+        except Exception:
+            pass
         if updated_own:
             return await rider_delivery_repository._enrich_real_locations(
                 updated_own, lifecycle.to_rider_delivery(updated_own)

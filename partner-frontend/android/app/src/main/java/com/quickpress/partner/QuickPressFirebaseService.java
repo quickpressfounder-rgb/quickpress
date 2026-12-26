@@ -87,6 +87,10 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 return;
             }
 
+            boolean suppressAlarm = "true".equalsIgnoreCase(data.get("suppressAlarm"))
+                || "true".equalsIgnoreCase(data.get("adminOverride"))
+                || "admin".equalsIgnoreCase(data.get("actorRole"));
+
             boolean isCancelEvent = "order-cancelled".equals(kind)
                 || "order.cancelled".equals(type)
                 || "ride.cancelled".equals(type)
@@ -95,7 +99,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
 
             if (isCancelEvent) {
                 MainActivity.stopBackgroundOrderRingDirectly(getApplicationContext());
-                if ("partner".equalsIgnoreCase(cancelledBy)) {
+                if (suppressAlarm || "partner".equalsIgnoreCase(cancelledBy)) {
                     return;
                 }
                 String dedupKey = (orderId != null && !orderId.isEmpty()) ? orderId : orderCode;
@@ -111,14 +115,13 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 return;
             }
 
-            boolean isUrgentOrder = "quickpress_urgent_dispatch".equals(channelId)
+            boolean isUrgentOrder = !suppressAlarm && ("quickpress_urgent_dispatch".equals(channelId)
                 || "quickpress_urgent_dispatch_v2".equals(channelId)
                 || "true".equalsIgnoreCase(ringBell)
                 || "true".equalsIgnoreCase(wakeScreen)
                 || "new_order_offer".equals(type)
                 || "order.created".equals(type)
-                || "order-new".equals(kind)
-                || (orderCode != null && !orderCode.isEmpty());
+                || "order-new".equals(kind));
 
             if (isUrgentOrder) {
                 Log.d(TAG, "⚡ Starting Zomato-style PartnerOrderRingService for order: " + orderCode);

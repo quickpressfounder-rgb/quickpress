@@ -207,6 +207,14 @@ export function initRiderSocket(): Socket | null {
         console.log("[RiderSocket] Ride Claimed event:", data);
         handleOrderEvent({ ...data, event: "ride.claimed" });
       });
+      socket.on("order.claimed", (data) => {
+        console.log("[RiderSocket] Order Claimed event:", data);
+        handleOrderEvent({ ...data, event: "order.claimed" });
+      });
+      socket.on("order.stop_ring", (data) => {
+        console.log("[RiderSocket] Instant Stop Ring event:", data);
+        handleOrderEvent({ ...(data || {}), event: "order.stop_ring" });
+      });
       socket.on("order.rider_offer", handleOffer);
       socket.on("new_order_offer", handleOffer);
       socket.on("order.offer", handleOffer);

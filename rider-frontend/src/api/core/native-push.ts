@@ -120,13 +120,34 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
         try {
           getBridge()?.stopBackgroundOrderRing?.();
         } catch {}
+        try {
+          const { stopOrderAlertSound } = await import("@/lib/captain-audio");
+          stopOrderAlertSound();
+        } catch {}
         return;
       }
+      const suppressAlarm =
+        String(data["suppressAlarm"] || "").toLowerCase() === "true" ||
+        String(data["adminOverride"] || "").toLowerCase() === "true" ||
+        String(data["actorRole"] || "").toLowerCase() === "admin";
+      const isUrgentDispatch =
+        !suppressAlarm &&
+        (data["channel_id"] === "quickpress_urgent_dispatch" ||
+          data["channel_id"] === "quickpress_urgent_dispatch_v2" ||
+          String(data["ring_bell"] || "").toLowerCase() === "true" ||
+          String(data["wake_screen"] || "").toLowerCase() === "true" ||
+          ["new_order_offer", "order.rider_offer", "order.offer", "dispatch.offer"].includes(
+            String(data["type"] || "")
+          ) ||
+          ["order-new", "rider-offer"].includes(String(data["kind"] || "")));
+
       console.log("[NativePush] Notification received in foreground:", notification);
-      try {
-        const { playOrderAlertSound } = await import("@/lib/captain-audio");
-        playOrderAlertSound();
-      } catch {}
+      if (isUrgentDispatch) {
+        try {
+          const { playOrderAlertSound } = await import("@/lib/captain-audio");
+          playOrderAlertSound();
+        } catch {}
+      }
       try {
         const { toast } = await import("sonner");
         toast.info(notification.title || "QuickPress Ride Dispatch", {

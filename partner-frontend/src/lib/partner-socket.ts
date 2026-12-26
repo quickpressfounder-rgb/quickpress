@@ -216,6 +216,9 @@ export function initPartnerSocket(): Socket | null {
       );
       socket.on("order.status_changed", handleOrder);
       socket.on("order.stage_updated", handleOrder);
+      socket.on("order.stop_ring", (data) =>
+        handleOrder({ ...(data || {}), event: "order.stop_ring" })
+      );
 
       // Partner store online/offline & real-time approval events
       socket.on("partner.status_changed", handleStatus);

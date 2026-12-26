@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, useEffect } from "react";
 import {
-  Sparkles,
+  Megaphone,
   Plus,
   Trash2,
   Edit3,
@@ -206,7 +206,7 @@ export function PromotionsPage() {
       tagline: isGoogleForm ? "Help us improve Kasganj delivery routes" : "Exclusive opportunity for QuickPress riders",
       badge: isGoogleForm ? "GOOGLE FORM" : "FEATURED",
       badgeBg: isGoogleForm ? "bg-blue-600" : "bg-emerald-600",
-      gradient: isGoogleForm ? "from-blue-700 via-indigo-900 to-slate-950" : "from-emerald-700 via-teal-800 to-slate-900",
+      gradient: isGoogleForm ? "from-blue-600 via-blue-700 to-indigo-700" : "from-[#05AC5F] via-emerald-600 to-teal-700",
       icon: isGoogleForm ? "" : "",
       imageUrl: "",
       points: [
@@ -533,11 +533,11 @@ export function PromotionsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-5">
           <div>
             <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-500 text-white shadow-xs">
-                <Sparkles className="size-5" />
+              <span className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[#05AC5F] shadow-2xs">
+                <Megaphone className="size-5" />
               </span>
               <h1 className="text-2xl font-black text-zinc-950 tracking-tight">
-                Promotions, Stories & Banners Hub
+                Promotions, Stories &amp; Banners Hub
               </h1>
             </div>
             <p className="text-xs text-zinc-500 mt-1">
@@ -570,7 +570,7 @@ export function PromotionsPage() {
                 <button
                   type="button"
                   onClick={() => handleOpenCreateStory(false)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white active:scale-95 text-xs font-bold transition shadow-sm"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white active:scale-95 text-xs font-bold transition shadow-sm cursor-pointer"
                 >
                   <Plus className="size-3.5" />
                   <span>+ New Story</span>
@@ -581,7 +581,7 @@ export function PromotionsPage() {
               <button
                 type="button"
                 onClick={handleOpenCreateBanner}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white active:scale-95 text-xs font-bold transition shadow-sm"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white active:scale-95 text-xs font-bold transition shadow-sm cursor-pointer"
               >
                 <Plus className="size-3.5" />
                 <span>+ New Banner</span>
@@ -591,7 +591,7 @@ export function PromotionsPage() {
               <button
                 type="button"
                 onClick={handleOpenCreateBlog}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black active:scale-95 text-xs font-black transition shadow-sm cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white active:scale-95 text-xs font-bold transition shadow-sm cursor-pointer"
               >
                 <Plus className="size-3.5" />
                 <span>+ Publish New Blog</span>
@@ -601,7 +601,7 @@ export function PromotionsPage() {
               <button
                 type="button"
                 onClick={handleOpenCreateJob}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white active:scale-95 text-xs font-bold transition shadow-sm cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white active:scale-95 text-xs font-bold transition shadow-sm cursor-pointer"
               >
                 <Plus className="size-3.5" />
                 <span>+ Post New Job Opening</span>
@@ -636,31 +636,30 @@ export function PromotionsPage() {
 
         {/* HERO PROMOTIONS SLIDER PREVIEW & MANAGEMENT BANNER */}
         {heroSliderSlides.length > 0 && (
-          <div className="bg-gradient-to-r from-zinc-900 via-zinc-950 to-black rounded-3xl p-6 sm:p-7 text-white border border-zinc-800 shadow-xl space-y-4 relative overflow-hidden">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-zinc-800/80 pb-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-7 text-zinc-950 border border-zinc-200 shadow-xs space-y-4 relative overflow-hidden">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-zinc-200 pb-4">
               <div className="flex items-center gap-2.5">
-                <span className="p-2 rounded-xl bg-[#22c55e]/20 text-[#22c55e] border border-[#22c55e]/30">
-                  <Sparkles className="size-4" />
+                <span className="p-2 rounded-xl bg-emerald-50 text-[#05AC5F] border border-emerald-200">
+                  <Megaphone className="size-4" />
                 </span>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-black tracking-tight text-white">
-                      Live Promotional Hero Slider
+                    <h3 className="text-sm font-black tracking-tight text-zinc-950">
+                      Promotional Hero Slider
                     </h3>
-                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-[#22c55e] border border-emerald-500/30 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e] animate-pulse" />
-                      <span>{heroSliderSlides.length} Live Slides</span>
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-[#048A4C] border border-emerald-200">
+                      {heroSliderSlides.length} Active Slides
                     </span>
                   </div>
-                  <p className="text-[11px] text-zinc-400">
-                    Live rotating carousel featured on Public Website (<code className="text-zinc-300">/#blog</code>) and Customer App
+                  <p className="text-[11px] text-zinc-500">
+                    Rotating carousel featured on Public Website (<code className="text-zinc-700 bg-zinc-100 px-1 rounded">/#blog</code>) and Customer App
                   </p>
                 </div>
               </div>
 
               {/* Slider Navigation & Quick Controls */}
               <div className="flex items-center gap-2 self-end sm:self-auto">
-                <span className="text-xs font-mono text-zinc-400">
+                <span className="text-xs font-mono text-zinc-500">
                   Slide {(activeHeroSlideIndex % heroSliderSlides.length) + 1} of {heroSliderSlides.length}
                 </span>
                 <button
@@ -670,7 +669,7 @@ export function PromotionsPage() {
                       prev === 0 ? heroSliderSlides.length - 1 : prev - 1
                     )
                   }
-                  className="p-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white transition cursor-pointer"
+                  className="p-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 text-zinc-700 transition cursor-pointer"
                   title="Previous Slide"
                 >
                   <ChevronLeft className="size-4" />
@@ -680,7 +679,7 @@ export function PromotionsPage() {
                   onClick={() =>
                     setActiveHeroSlideIndex((prev) => (prev + 1) % heroSliderSlides.length)
                   }
-                  className="p-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white transition cursor-pointer"
+                  className="p-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 text-zinc-700 transition cursor-pointer"
                   title="Next Slide"
                 >
                   <ChevronRight className="size-4" />
@@ -694,44 +693,44 @@ export function PromotionsPage() {
               if (!currentSlide) return null;
 
               return (
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center bg-zinc-900/80 rounded-2xl p-5 border border-zinc-800">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center bg-[#F9FAFC] rounded-2xl p-5 border border-[#DDE5ED]">
                   {/* Left Column: Image or Gradient */}
                   {currentSlide.image ? (
-                    <div className="md:col-span-4 h-36 rounded-xl overflow-hidden bg-zinc-800 border border-zinc-700 relative shrink-0">
+                    <div className="md:col-span-4 h-36 rounded-xl overflow-hidden bg-zinc-100 border border-zinc-200 relative shrink-0">
                       <img
                         src={currentSlide.image}
                         alt={currentSlide.title}
                         className="w-full h-full object-cover"
                       />
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-xs text-[10px] font-black uppercase text-emerald-400 border border-emerald-500/30">
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-white/95 backdrop-blur-xs text-[10px] font-black uppercase text-[#048A4C] border border-emerald-200 shadow-2xs">
                         {currentSlide.badge}
                       </span>
                     </div>
                   ) : (
-                    <div className="md:col-span-4 h-36 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-900 p-4 flex flex-col justify-between border border-emerald-500/30 shrink-0">
-                      <span className="px-2 py-0.5 rounded-md bg-black/40 text-[10px] font-black uppercase text-white self-start">
+                    <div className="md:col-span-4 h-36 rounded-xl bg-gradient-to-br from-emerald-50 to-teal-50 p-4 flex flex-col justify-between border border-emerald-200 shrink-0">
+                      <span className="px-2 py-0.5 rounded-md bg-[#05AC5F] text-[10px] font-black uppercase text-white self-start">
                         {currentSlide.badge}
                       </span>
-                      <Sparkles className="size-6 text-white/50" />
+                      <Megaphone className="size-6 text-emerald-500/60" />
                     </div>
                   )}
 
                   {/* Right Column: Title, Excerpt, Actions */}
                   <div className="md:col-span-8 space-y-2.5">
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono font-bold text-zinc-400 uppercase">
+                      <span className="text-[10px] font-mono font-bold text-zinc-500 uppercase">
                         Type: {currentSlide.type.toUpperCase()}
                       </span>
-                      <span className="text-[10px] font-mono text-emerald-400">
-                        ★ Live in Hero Slider
+                      <span className="text-[10px] font-semibold text-[#048A4C] bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        Featured in Hero Slider
                       </span>
                     </div>
 
-                    <h4 className="text-base font-black text-white line-clamp-1">
+                    <h4 className="text-base font-black text-zinc-950 line-clamp-1">
                       {currentSlide.title}
                     </h4>
 
-                    <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-zinc-600 line-clamp-2 leading-relaxed">
                       {currentSlide.desc}
                     </p>
 
@@ -741,14 +740,14 @@ export function PromotionsPage() {
                           <button
                             type="button"
                             onClick={() => handleToggleBlogSlider(currentSlide.originalBlog!)}
-                            className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition cursor-pointer"
                           >
                             Remove from Slider
                           </button>
                           <button
                             type="button"
                             onClick={() => handleEditBlog(currentSlide.originalBlog!)}
-                            className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                           >
                             <Edit3 className="size-3.5" />
                             <span>Edit Blog</span>
@@ -760,7 +759,7 @@ export function PromotionsPage() {
                         <button
                           type="button"
                           onClick={() => handleEditBanner(currentSlide.originalBanner!)}
-                          className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                          className="px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                         >
                           <Edit3 className="size-3.5" />
                           <span>Edit Banner</span>
@@ -770,7 +769,7 @@ export function PromotionsPage() {
                       <button
                         type="button"
                         onClick={() => setActiveTab("blogs")}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-500 text-black hover:bg-emerald-400 text-xs font-black transition cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-bold transition cursor-pointer shadow-2xs"
                       >
                         Manage All Blogs &amp; Sliders
                       </button>
@@ -789,8 +788,8 @@ export function PromotionsPage() {
                   onClick={() => setActiveHeroSlideIndex(idx)}
                   className={`h-1.5 rounded-full transition-all cursor-pointer ${
                     activeHeroSlideIndex % heroSliderSlides.length === idx
-                      ? "w-6 bg-[#22c55e]"
-                      : "w-2 bg-zinc-700 hover:bg-zinc-500"
+                      ? "w-6 bg-[#05AC5F]"
+                      : "w-2 bg-zinc-300 hover:bg-zinc-400"
                   }`}
                   title={`Go to slide ${idx + 1}`}
                 />
@@ -1188,7 +1187,7 @@ export function PromotionsPage() {
                 <button
                   type="button"
                   onClick={handleOpenCreateBlog}
-                  className="px-4 py-2 rounded-xl bg-zinc-950 text-white text-xs font-bold font-mono"
+                  className="px-4 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-bold transition cursor-pointer"
                 >
                   Create First Blog
                 </button>
@@ -1213,7 +1212,7 @@ export function PromotionsPage() {
               <button
                 type="button"
                 onClick={handleOpenCreateJob}
-                className="px-3.5 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold transition cursor-pointer shadow-xs"
+                className="px-3.5 py-1.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-bold transition cursor-pointer shadow-xs"
               >
                 + Post New Role
               </button>
@@ -1333,7 +1332,7 @@ export function PromotionsPage() {
                 <button
                   type="button"
                   onClick={handleOpenCreateJob}
-                  className="px-4 py-2 rounded-xl bg-zinc-950 text-white text-xs font-bold font-mono"
+                  className="px-4 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-bold transition cursor-pointer"
                 >
                   Post First Job Role
                 </button>
@@ -1361,9 +1360,9 @@ export function PromotionsPage() {
                 href="https://withquickpress.com/sitemap.xml"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-mono text-xs font-bold transition shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 font-mono text-xs font-bold transition shadow-xs"
               >
-                <Globe className="size-3.5 text-emerald-400" />
+                <Globe className="size-3.5 text-[#05AC5F]" />
                 <span>View Live sitemap.xml</span>
                 <ExternalLink className="size-3" />
               </a>
@@ -1408,7 +1407,7 @@ export function PromotionsPage() {
                     <button
                       type="button"
                       onClick={() => handleEditSeoPage(page)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-bold transition cursor-pointer"
                     >
                       <Edit3 className="size-3.5" />
                       <span>Edit SEO &amp; Story</span>
@@ -1624,9 +1623,9 @@ export function PromotionsPage() {
                 <button
                   type="button"
                   onClick={handleSaveStory}
-                  className="px-5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-xs shadow-sm"
+                  className="px-5 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs shadow-sm cursor-pointer"
                 >
-                  Save & Publish Story
+                  Save &amp; Publish Story
                 </button>
               </div>
             </div>
@@ -1635,34 +1634,38 @@ export function PromotionsPage() {
 
         {/* LIVE MOBILE STORY PREVIEW MODAL */}
         {previewStory && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
-            <div className="relative w-full max-w-sm h-[80vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between bg-gradient-to-b from-slate-900 via-indigo-950 to-black text-white p-6 border-4 border-zinc-700">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/45 backdrop-blur-xs animate-in fade-in duration-200">
+            <div className="relative w-full max-w-sm h-[80vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between bg-white text-zinc-950 p-6 border border-[#DDE5ED]">
               <button
                 type="button"
                 onClick={() => setPreviewStory(null)}
-                className="absolute top-4 right-4 size-8 rounded-full bg-white/20 flex items-center justify-center cursor-pointer text-white z-20"
+                className="absolute top-4 right-4 size-8 rounded-full bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center cursor-pointer text-zinc-700 z-20"
               >
                 ✕
               </button>
 
               <div className="pt-2">
-                <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-rose-500 text-white">
+                <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[#048A4C]">
                   {previewStory.badge}
                 </span>
-                <p className="text-xs text-white/70 mt-1 uppercase tracking-wide">Story Preview</p>
+                <p className="text-xs text-zinc-500 mt-1 uppercase tracking-wide font-semibold">Story Preview</p>
               </div>
 
               <div className="flex flex-col items-center text-center space-y-4 my-auto">
-                <div className="size-20 rounded-3xl bg-white/10 backdrop-blur-md flex items-center justify-center text-4xl border border-white/20">
-                  {previewStory.icon || ""}
+                <div className="size-20 rounded-3xl bg-[#F9FAFC] flex items-center justify-center text-4xl border border-[#DDE5ED] overflow-hidden">
+                  {previewStory.imageUrl ? (
+                    <img src={previewStory.imageUrl} alt={previewStory.title} className="size-full object-cover" />
+                  ) : (
+                    previewStory.icon || <Megaphone className="size-8 text-[#05AC5F]" />
+                  )}
                 </div>
-                <h2 className="text-xl font-black">{previewStory.title}</h2>
-                <p className="text-xs text-white/80">{previewStory.tagline}</p>
+                <h2 className="text-xl font-black text-zinc-950">{previewStory.title}</h2>
+                <p className="text-xs text-zinc-600">{previewStory.tagline}</p>
 
-                <div className="w-full bg-white/10 rounded-2xl p-3 text-left space-y-1.5 text-xs">
+                <div className="w-full bg-[#F9FAFC] border border-[#DDE5ED] rounded-2xl p-3 text-left space-y-1.5 text-xs text-zinc-800">
                   {(previewStory.points || []).map((pt, i) => (
                     <div key={i} className="flex items-start gap-2">
-                      <span className="text-emerald-400">✓</span>
+                      <span className="text-[#05AC5F] font-bold">✓</span>
                       <span>{pt}</span>
                     </div>
                   ))}
@@ -1672,7 +1675,7 @@ export function PromotionsPage() {
               <div className="pb-2">
                 <button
                   type="button"
-                  className="w-full py-3 rounded-2xl bg-amber-400 text-zinc-950 font-black text-xs shadow-lg"
+                  className="w-full py-3 rounded-2xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-black text-xs shadow-sm"
                 >
                   {previewStory.ctaText}
                 </button>
@@ -2110,7 +2113,7 @@ export function PromotionsPage() {
                 <button
                   type="button"
                   onClick={handleSaveJob}
-                  className="px-5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer"
                 >
                   {editingJob._id || editingJob.id ? "Save Changes" : "Post Role"}
                 </button>
@@ -2246,7 +2249,7 @@ export function PromotionsPage() {
                   type="button"
                   disabled={savingSeoPage}
                   onClick={handleSaveSeoPage}
-                  className="px-5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 disabled:opacity-60 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] disabled:opacity-60 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer"
                 >
                   {savingSeoPage ? "Syncing to Googlebot..." : "Save & Update Live SEO"}
                 </button>

@@ -169,11 +169,12 @@ const STATUS_LABEL: Record<string, OrderStatus> = {
 };
 
 function toAdminOrder(row: AdminOrderRow): AdminOrder {
-  const isRefunded =
-    row.status === "refunded" ||
-    row.refundStatus === "completed" ||
-    row.refundStatus === "refunded" ||
-    (Boolean(row.refundAmount) && (row.refundAmount ?? 0) > 0);
+    const rawRefSt = String(row.refundStatus || "").trim().toLowerCase();
+    const isRefunded =
+      String(row.status || "").toLowerCase() === "refunded" ||
+      rawRefSt.includes("refund") ||
+      (rawRefSt === "completed" && String(row.status || "").toLowerCase() !== "delivered") ||
+      (Boolean(row.refundAmount) && (row.refundAmount ?? 0) > 0);
 
   return {
     id: row.code,
@@ -186,7 +187,7 @@ function toAdminOrder(row: AdminOrderRow): AdminOrder {
     rider: row.rider,
     status: isRefunded ? "Refunded" : (STATUS_LABEL[row.status] ?? "Pending"),
     rawStatus: row.status,
-    payment: isRefunded || row.status === "cancelled" ? "Refunded" : row.paymentMode === "cod" ? "COD" : "Paid",
+    payment: isRefunded ? "Refunded" : row.paymentMode === "cod" ? "COD" : "Paid",
     placedAt: row.placedOn,
     total: money(row.amount),
     ...(row.cancellationReason !== undefined ? { cancellationReason: row.cancellationReason } : {}),

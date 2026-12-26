@@ -17,6 +17,7 @@ let masterGain: GainNode | null = null;
 let cachedAudioBuffer: AudioBuffer | null = null;
 const activeSources = new Set<AudioBufferSourceNode | OscillatorNode>();
 let sirenInterval: ReturnType<typeof setInterval> | null = null;
+let safetyTimeout: ReturnType<typeof setTimeout> | null = null;
 let activeHtml5Audio: HTMLAudioElement | null = null;
 let isAudioActive = false;
 let cachedPartnerWavUrl: string | null = null;
@@ -310,10 +311,11 @@ export function startPartnerOrderAlertRing(): void {
     } catch {}
   }
 
-  // Auto safety shutoff after 45 seconds if unacknowledged
-  setTimeout(() => {
+  // Auto safety shutoff after 5 minutes (accept/reject/cancel/stop_ring kills instantaneously in <1ms)
+  if (safetyTimeout) clearTimeout(safetyTimeout);
+  safetyTimeout = setTimeout(() => {
     stopPartnerOrderAlertRing();
-  }, 45000);
+  }, 300_000);
 }
 
 /**
@@ -323,6 +325,10 @@ export function startPartnerOrderAlertRing(): void {
  */
 export function stopPartnerOrderAlertRing(): void {
   isAudioActive = false;
+  if (safetyTimeout) {
+    clearTimeout(safetyTimeout);
+    safetyTimeout = null;
+  }
   if (sirenInterval) {
     clearInterval(sirenInterval);
     sirenInterval = null;

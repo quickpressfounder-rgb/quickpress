@@ -835,6 +835,8 @@ async def transition(
     try:
         from app.services.socket_service import broadcast_order_event
         canonical_event = f"order.{target}"
+        is_admin_override = bool((metadata or {}).get("adminOverride") or str(actor_role or "").lower() == "admin")
+        suppress_alarm = bool((metadata or {}).get("suppressAlarm") or is_admin_override)
         evt_payload = {
             "orderId": order_id_of(updated),
             "id": order_id_of(updated),
@@ -844,6 +846,8 @@ async def transition(
             "target": target,
             "actorRole": actor_role,
             "actorId": actor_id,
+            "adminOverride": is_admin_override,
+            "suppressAlarm": suppress_alarm,
             "cancelledBy": actor_role if target == CANCELLED else updated.get("cancelledBy"),
             "cancelledAt": updated.get("cancelledAt") or (at if target == CANCELLED else None),
             "reason": (metadata or {}).get("reason") or updated.get("cancelledReason"),
@@ -918,6 +922,9 @@ async def transition(
                     )
                 )
                 partner_obj = updated.get("partner") if isinstance(updated.get("partner"), dict) else {}
+                partner_id_str = str(partner_obj.get("id") or updated.get("partnerId") or updated.get("partner_id") or "")
+                is_admin_cancel = bool((metadata or {}).get("adminOverride") or str(actor_role or "").lower() == "admin")
+                suppress_cancel_alarm = bool((metadata or {}).get("suppressAlarm") or is_admin_cancel)
                 cancel_payload = {
                     "orderId": oid,
                     "id": oid,
@@ -927,9 +934,11 @@ async def transition(
                     "cancelledReason": cancel_reason,
                     "cancelledBy": actor_role or "system",
                     "actorRole": actor_role or "system",
+                    "adminOverride": is_admin_cancel,
+                    "suppressAlarm": suppress_cancel_alarm,
                     "cancelledAt": updated.get("cancelledAt") or at,
                     "at": at,
-                    "partnerId": str(partner_obj.get("id") or updated.get("partnerId") or updated.get("partner_id") or ""),
+                    "partnerId": partner_id_str,
                     "riderId": accepted_r_ids[0] if accepted_r_ids else "",
                     "assignedRiderId": accepted_r_ids[0] if accepted_r_ids else "",
                     "acceptedRiderIds": accepted_r_ids,
@@ -938,8 +947,12 @@ async def transition(
                 for ar_id in accepted_r_ids:
                     await sio.emit("ride.cancelled", cancel_payload, room=f"rider:{ar_id}")
                     await sio.emit("order.cancelled", cancel_payload, room=f"rider:{ar_id}")
+                    await sio.emit("order.stop_ring", cancel_payload, room=f"rider:{ar_id}")
                 await sio.emit("ride.cancelled", cancel_payload, room="riders")
                 await sio.emit("order.cancelled", cancel_payload, room="riders")
+                await sio.emit("order.stop_ring", cancel_payload, room="riders")
+                if partner_id_str:
+                    await sio.emit("order.stop_ring", cancel_payload, room=f"partner:{partner_id_str}")
             except Exception:
                 pass
         except Exception as err:

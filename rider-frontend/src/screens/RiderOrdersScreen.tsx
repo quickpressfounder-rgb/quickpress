@@ -345,6 +345,12 @@ export function RiderOrdersScreen() {
 
   const triggerReadyAlertForOrder = (ord: any, rId: string) => {
     if (!rId) return;
+    if (
+      Boolean(ord?.adminOverride || ord?.suppressAlarm) ||
+      String(ord?.actorRole || "").toLowerCase() === "admin"
+    ) {
+      return;
+    }
     const rawSt = String(ord?.canonicalStatus || ord?.status || "").toLowerCase();
     if (
       ord?.dispatchOtpVerified ||
@@ -1060,15 +1066,25 @@ export function RiderOrdersScreen() {
       const ev = eventData?.event || eventData?.type;
       const targetOrderId = eventData?.orderId || eventData?.order?._id;
 
-      if (ev === "ride.claimed") {
+      if (ev === "ride.claimed" || ev === "order.claimed" || ev === "order.stop_ring") {
+        stopOrderAlertSound();
+        stopBackgroundOrderRing();
+        const claimedBy = String(eventData?.claimedBy || eventData?.riderId || "");
+        const myRiderId = session?.riderId || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : "");
         if (targetOrderId) {
-          setOffers((prev) =>
-            prev.map((o) =>
-              o.orderId === targetOrderId || o.id === targetOrderId
-                ? { ...o, isMissed: true, missedReason: t("Sorry, this order was accepted by another captain.") }
-                : o
-            )
-          );
+          if (claimedBy && myRiderId && sameRiderIdentity(claimedBy, myRiderId)) {
+            setOffers((prev) => prev.filter((o) => o.orderId !== targetOrderId && o.id !== targetOrderId));
+            void syncWaitingOrders();
+            void loadOffers(true);
+          } else {
+            setOffers((prev) =>
+              prev.map((o) =>
+                o.orderId === targetOrderId || o.id === targetOrderId
+                  ? { ...o, isMissed: true, missedReason: t("Sorry, this order was accepted by another captain.") }
+                  : o
+              )
+            );
+          }
         }
       } else if (
         ev === "order.cancelled" ||
@@ -1308,6 +1324,7 @@ export function RiderOrdersScreen() {
   const handleAccept = async (offer: OrderOfferItem) => {
     try {
       stopOrderAlertSound();
+      stopBackgroundOrderRing();
       unlockAudioContext();
       triggerHaptic();
       playSuccessChime();

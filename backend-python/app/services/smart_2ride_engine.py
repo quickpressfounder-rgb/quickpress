@@ -1787,18 +1787,20 @@ class Smart2RideEngine:
             )
 
             order_id = ride.get("orderId")
-            if competing_rider_ids:
+            stop_ring_targets = list(dict.fromkeys([str(rider_id)] + competing_rider_ids))
+            if stop_ring_targets:
                 try:
                     from app.core.fcm import send_fcm_push
                     asyncio.create_task(
                         send_fcm_push(
-                            competing_rider_ids,
+                            stop_ring_targets,
                             title="",
                             body="",
                             data={
                                 "orderId": str(order_id or ""),
                                 "orderCode": str(ride.get("orderCode") or ""),
                                 "rideId": str(ride_id),
+                                "claimedBy": str(rider_id),
                                 "role": "rider",
                                 "kind": "order-stop-ring",
                                 "type": "order.stop_ring",
@@ -1881,17 +1883,18 @@ class Smart2RideEngine:
                     at=now,
                 )
 
-            # Broadcast that this ride is now assigned so all other captains' modals dismiss and sirens stop!
-            await sio.emit(
-                "ride.claimed",
-                {"rideId": ride_id, "claimedBy": rider_id, "orderId": order_id},
-                room="riders",
-            )
-            await sio.emit(
-                "order.claimed",
-                {"rideId": ride_id, "claimedBy": rider_id, "orderId": order_id},
-                room="riders",
-            )
+            # Broadcast that this ride is now assigned so all other captains & 2nd phone sessions dismiss/stop sirens immediately!
+            stop_payload = {
+                "rideId": ride_id,
+                "claimedBy": rider_id,
+                "orderId": order_id,
+                "orderCode": str((order or {}).get("code") or ride.get("orderCode") or ""),
+                "type": "order.stop_ring",
+            }
+            await sio.emit("ride.claimed", stop_payload, room="riders")
+            await sio.emit("order.claimed", stop_payload, room="riders")
+            await sio.emit("order.stop_ring", stop_payload, room=f"rider:{rider_id}")
+            await sio.emit("order.stop_ring", stop_payload, room="riders")
             await broadcast_order_event(
                 EVENT_ORDER_RIDER_ASSIGNED,
                 order or {"_id": order_id, "rider": rider_party},

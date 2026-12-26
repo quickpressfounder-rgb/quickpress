@@ -692,6 +692,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
               !cancelledOrderIds.current.has(o.id) &&
               !(o as any).partnerAccepted &&
               !(o as any).partnerAcceptedAt &&
+              !(o as any).suppressAlarm &&
               o.amount > 0
           );
 
@@ -766,14 +767,35 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       const orderId = String(rawOrder?.id || rawOrder?._id || data?.orderId || "").trim();
       const code = String(rawOrder?.code || data?.code || orderId).trim();
       const status = String(rawOrder?.status || data?.status || "new").toLowerCase().trim();
+      const evtNameLower = String(data?.event || data?.type || "").toLowerCase();
+      const isManualAdminUpdate = Boolean(
+        data?.adminOverride ||
+        data?.suppressAlarm ||
+        rawOrder?.suppressAlarm ||
+        String(data?.actorRole || "").toLowerCase() === "admin"
+      );
+
+      if (evtNameLower === "order.stop_ring") {
+        stopOrderAlarm();
+        if (!orderId || incomingOrderRef.current?.id === orderId || incomingOrderRef.current?.code === code) {
+          setIncomingOrder(null);
+        }
+        if (orderId) {
+          acceptedOrderIds.current.add(orderId);
+          writePersistedSet(ACCEPTED_ORDERS_KEY, acceptedOrderIds.current);
+        }
+        void load({ silent: true });
+        return;
+      }
 
       // Check if this is an incoming order event requiring store acceptance
       const isNewOrder =
-        status === "pending_partner_acceptance" ||
-        status === "created" ||
-        status === "new" ||
-        status === "placed" ||
-        !status;
+        !isManualAdminUpdate &&
+        (status === "pending_partner_acceptance" ||
+          status === "created" ||
+          status === "new" ||
+          status === "placed" ||
+          !status);
 
       if (isOperationalRoute() && isNewOrder && (orderId || code)) {
         if (
@@ -871,7 +893,14 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
             } catch { }
           }
 
-          if (matchesStore && !isSelfCancelled && isFreshCancel && !alreadyAlerted && isOperationalRoute()) {
+          if (isManualAdminUpdate) {
+            stopOrderAlarm();
+            if (incomingOrderRef.current?.id === orderId || incomingOrderRef.current?.code === code) {
+              setIncomingOrder(null);
+            }
+          }
+
+          if (matchesStore && !isSelfCancelled && !isManualAdminUpdate && isFreshCancel && !alreadyAlerted && isOperationalRoute()) {
             cancelledBellAlertedRef.current.add(orderId);
             if (typeof window !== "undefined") {
               try {
@@ -917,6 +946,12 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
                     : status;
         const newStage = STATUS_TO_STAGE[resolvedStatus];
         if (newStage) {
+          if (newStage !== "new") {
+            stopOrderAlarm();
+            if (incomingOrderRef.current?.id === orderId || incomingOrderRef.current?.code === code) {
+              setIncomingOrder(null);
+            }
+          }
           if (newStage === "out_for_delivery" || newStage === "completed") {
             readyOrderIds.current.delete(orderId);
             processingOrderIds.current.delete(orderId);

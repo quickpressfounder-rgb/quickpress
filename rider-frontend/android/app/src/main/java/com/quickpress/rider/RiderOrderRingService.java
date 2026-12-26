@@ -36,7 +36,7 @@ public class RiderOrderRingService extends Service {
     public static final String ACTION_CLOSE_OVERLAY = "com.quickpress.rider.ACTION_CLOSE_OVERLAY";
 
     public static final int NOTIFICATION_ID_RING = 9001;
-    private static final long MAX_RING_DURATION_MS = 65_000L;
+    private static final long MAX_RING_DURATION_MS = 300_000L;
 
     private MediaPlayer ringPlayer = null;
     private String activeOrderCode = null;

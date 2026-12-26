@@ -73,6 +73,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
   const readyAlertedRef = useRef<Map<string, number>>(new Map());
   const [cancelledAlert, setCancelledAlert] = useState<CancelledOrderAlertInfo | null>(null);
   const activeRingingOfferRef = useRef<ActiveRingingOffer | null>(null);
+  const locallyAcceptedOfferIdsRef = useRef<Set<string>>(new Set());
 
   const isRecentlyDeclined = (id: string) => {
     if (!id) return false;
@@ -312,9 +313,37 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       handleIncomingOffer(rawOffer);
     });
 
-    // 2. Listen for ride claimed / order assigned events to instantly stop siren & dismiss modal if another captain accepted
+    // 2. Listen for ride claimed / order assigned / stop_ring events to instantly stop siren on ALL competing phones & 2nd phone logged into same Captain ID
     const unsubscribeOrders = subscribeRiderOrders((eventData: any) => {
-      const evType = eventData?.event || "";
+      const evType = String(eventData?.event || eventData?.type || "");
+      const isManualAdminEvent = Boolean(
+        eventData?.adminOverride ||
+        eventData?.suppressAlarm ||
+        String(eventData?.actorRole || "").toLowerCase() === "admin"
+      );
+
+      if (evType === "order.stop_ring") {
+        const stopOrderId = String(eventData?.orderId || eventData?._id || eventData?.id || "").trim();
+        const stopRideId = String(eventData?.rideId || "").trim();
+        const currentOrderId = String(activeRingingOfferRef.current?.orderId || "").trim();
+        const currentRideId = String(activeRingingOfferRef.current?.rideId || "").trim();
+        const matchesCurrent =
+          !activeRingingOfferRef.current ||
+          !stopOrderId ||
+          stopOrderId === currentOrderId ||
+          stopOrderId === currentRideId ||
+          (stopRideId && (stopRideId === currentRideId || stopRideId === currentOrderId));
+
+        if (matchesCurrent) {
+          stopOrderAlertSound();
+          stopBackgroundOrderRing();
+          activeRingingOfferRef.current = null;
+          if (stopOrderId) acceptedOrderIdsRef.current.add(stopOrderId);
+          if (stopRideId) acceptedOrderIdsRef.current.add(stopRideId);
+        }
+        return;
+      }
+
       if (
         evType === "ride.claimed" ||
         evType === "order.claimed" ||
@@ -343,15 +372,27 @@ export const GlobalOrderDispatchListener: React.FC = () => {
             (claimedOrderId && (claimedOrderId === currentOrderId || claimedOrderId === currentRideId)) ||
             (claimedRideId && (claimedRideId === currentRideId || claimedRideId === currentOrderId));
 
-          if (isMatch && claimedBy && claimedBy !== myRiderId) {
-            console.log(
-              `[DispatchListener] Offer ${currentOrderId} was claimed by another Captain (${claimedBy}). Stopping bell.`
-            );
-            declinedOrderIdsRef.current.add(currentOrderId);
-            if (currentRideId) declinedOrderIdsRef.current.add(currentRideId);
+          const acceptedLocally = Boolean(
+            (currentOrderId && locallyAcceptedOfferIdsRef.current.has(currentOrderId)) ||
+            (currentRideId && locallyAcceptedOfferIdsRef.current.has(currentRideId))
+          );
+
+          if (isMatch && (!claimedBy || claimedBy !== myRiderId || !acceptedLocally)) {
             stopOrderAlertSound();
+            stopBackgroundOrderRing();
             activeRingingOfferRef.current = null;
-            toast.info(tRef.current("Yeh order kisi aur Captain ne accept kar liya!"));
+            if (claimedBy && claimedBy === myRiderId) {
+              if (currentOrderId) acceptedOrderIdsRef.current.add(currentOrderId);
+              if (currentRideId) acceptedOrderIdsRef.current.add(currentRideId);
+              toast.info(tRef.current("Order accepted on your other phone — syncing active trip."));
+              try {
+                window.dispatchEvent(new CustomEvent("qp:rider:claimed_elsewhere", { detail: eventData }));
+              } catch {}
+            } else {
+              declinedOrderIdsRef.current.add(currentOrderId);
+              if (currentRideId) declinedOrderIdsRef.current.add(currentRideId);
+              toast.info(tRef.current("Yeh order kisi aur Captain ne accept kar liya!"));
+            }
           }
         }
       }
@@ -404,7 +445,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         const ringReadyForDelivery = () => {
           try {
             const lastAt = readyAlertedRef.current.get(rId) || 0;
-            const shouldPlayAudio = !rId || Date.now() - lastAt > 12_000;
+            const shouldPlayAudio = !isManualAdminEvent && (!rId || Date.now() - lastAt > 12_000);
             if (rId) readyAlertedRef.current.set(rId, Date.now());
 
             if (shouldPlayAudio) {
@@ -554,6 +595,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
 
         if (matchesActiveRingOffer) {
           stopOrderAlertSound();
+          stopBackgroundOrderRing();
           activeRingingOfferRef.current = null;
           if (!wasAcceptedByMe) {
             toast.info(
@@ -576,7 +618,11 @@ export const GlobalOrderDispatchListener: React.FC = () => {
           } catch {}
 
           const cancelTimestamp = eventData?.cancelledAt || eventData?.at || eventData?.timestamp;
-          if (isFreshCancellation(cancelTimestamp) && !hasCancelBellAlreadyAlerted(cancelledOrderId)) {
+          if (
+            !isManualAdminEvent &&
+            isFreshCancellation(cancelTimestamp) &&
+            !hasCancelBellAlreadyAlerted(cancelledOrderId)
+          ) {
             rememberCancelBellAlerted(cancelledOrderId);
             const displayCode = String(
               eventData?.code || eventData?.orderCode || cancelledOrderId.slice(-6).toUpperCase()
@@ -642,6 +688,8 @@ export const GlobalOrderDispatchListener: React.FC = () => {
 
         const targetAcceptId = String(match?.orderId || match?.id || code || offerId || "").trim();
         if (!targetAcceptId) return;
+        locallyAcceptedOfferIdsRef.current.add(targetAcceptId);
+        if (match?.rideId) locallyAcceptedOfferIdsRef.current.add(String(match.rideId));
         await acceptRiderOrder(targetAcceptId);
         if (match) rememberSeenOffer(match);
         activeRingingOfferRef.current = null;
@@ -679,6 +727,8 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         rememberSeenOffer(offer);
         const legType = offer.rideType || (offer.type === "delivery" ? "delivery" : "pickup");
         const oid = String(offer.orderId || offer.id || "").trim();
+        if (oid) locallyAcceptedOfferIdsRef.current.add(oid);
+        if (offer.rideId) locallyAcceptedOfferIdsRef.current.add(String(offer.rideId));
         const keysToPersist = [
           oid ? `${oid}:${legType}` : "",
           offer.rideId ? String(offer.rideId) : "",

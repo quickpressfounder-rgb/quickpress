@@ -21,6 +21,11 @@ import {
   ShieldCheck,
   UserCheck,
   X,
+  ClipboardList,
+  Eye,
+  Package,
+  MapPin,
+  ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -43,6 +48,7 @@ import { adminLogout } from "../api/auth";
 import { clearSession, readSession, subscribeSession } from "../api/core/session-store";
 import { joinRoom, onRealtimeEvent } from "../api/core/socket-client";
 import { fetchGeofenceAlerts, resolveAnomalyAlert, type AnomalyItem } from "../api/finance-api";
+import { fetchOrders, fetchOrder, type AdminOrder, type OrderDetail } from "../api/orders";
 import type { Account, AuthSession } from "@/shared/types";
 
 const NAV_GROUPS = [
@@ -441,8 +447,13 @@ export function AdminShell({
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<any | null>(null);
 
-  // Live Rider Location Bypass Alerts across the entire Admin Console
+  // Live Rider Location Bypass Alerts & Active Orders Drawer across the entire Admin Console
   const [geofenceAlerts, setGeofenceAlerts] = useState<AnomalyItem[]>([]);
+  const [activeOrders, setActiveOrders] = useState<AdminOrder[]>([]);
+  const [monitorOpen, setMonitorOpen] = useState(false);
+  const [monitorTab, setMonitorTab] = useState<"orders" | "alerts">("orders");
+  const [inspectedOrder, setInspectedOrder] = useState<OrderDetail | null>(null);
+  const [inspectLoading, setInspectLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -456,8 +467,25 @@ export function AdminShell({
         /* ignore background poll failure */
       }
     };
+    const loadActiveOrders = async () => {
+      if (!canAccessModule("orders", account)) return;
+      try {
+        const all = await fetchOrders();
+        if (!active) return;
+        const live = all.filter(
+          (o) => !["Delivered", "Cancelled", "Refunded"].includes(o.status)
+        );
+        setActiveOrders(live);
+      } catch {
+        /* ignore background poll failure */
+      }
+    };
     void loadAlerts();
-    const timer = setInterval(loadAlerts, 20000);
+    void loadActiveOrders();
+    const timer = setInterval(() => {
+      void loadAlerts();
+      void loadActiveOrders();
+    }, 20000);
     const leaveRoom = joinRoom("admins");
     const unsubAlert = onRealtimeEvent("admin:geofence_alert", (payload: any) => {
       const rName = String(payload?.riderName || payload?.riderId || "Captain");
@@ -468,13 +496,48 @@ export function AdminShell({
       });
       void loadAlerts();
     });
+    const unsubOrderCreated = onRealtimeEvent("order.created", () => {
+      void loadActiveOrders();
+    });
+    const unsubOrderStatus = onRealtimeEvent("order.status_changed", () => {
+      void loadActiveOrders();
+    });
     return () => {
       active = false;
       clearInterval(timer);
       leaveRoom();
       unsubAlert();
+      unsubOrderCreated();
+      unsubOrderStatus();
     };
-  }, []);
+  }, [account]);
+
+  const handleOpenInlineInspect = async (orderId: string) => {
+    setInspectLoading(true);
+    try {
+      const detail = await fetchOrder(orderId);
+      setInspectedOrder(detail);
+    } catch {
+      toast.error("Could not load order details");
+    } finally {
+      setInspectLoading(false);
+    }
+  };
+
+  const handleOpenOrderPage = (orderId: string) => {
+    setMonitorOpen(false);
+    setInspectedOrder(null);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("qp:admin:inspect_order", { detail: { orderId } }));
+      if (pathname === "/orders") {
+        window.history.replaceState({}, "", `/orders?inspect=${encodeURIComponent(orderId)}`);
+        return;
+      }
+      navigate({ to: `${adminRoutes.orders}?inspect=${encodeURIComponent(orderId)}` as any });
+    } else {
+      navigate({ to: adminRoutes.orders });
+    }
+  };
 
   const handleSearchInput = async (val: string) => {
     setSearchQuery(val);
@@ -614,141 +677,459 @@ export function AdminShell({
               ) : null}
             </div>
 
-            {/* Search Bar with Live Server-Side Auto-Suggest */}
-            <div className="relative hidden md:block">
-              <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
-              <input
-                value={searchQuery}
-                onChange={(e) => handleSearchInput(e.target.value)}
-                onFocus={() => {
-                  if (searchQuery.trim()) setSearchOpen(true);
-                }}
-                placeholder="Search orders, customers, partners, riders..."
-                className="h-9 w-72 rounded-xl border border-zinc-200 bg-zinc-50 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600 shadow-xs"
-              />
-              {isSearching && (
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 size-3 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
-              )}
+            {/* Search Bar + Active Orders & Alerts Header Tab */}
+            <div className="flex items-center gap-2">
+              <div className="relative hidden md:block">
+                <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
+                <input
+                  value={searchQuery}
+                  onChange={(e) => handleSearchInput(e.target.value)}
+                  onFocus={() => {
+                    if (searchQuery.trim()) setSearchOpen(true);
+                  }}
+                  placeholder="Search orders, customers, partners, riders..."
+                  className="h-9 w-72 rounded-xl border border-zinc-200 bg-zinc-50 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600 shadow-xs"
+                />
+                {isSearching && (
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 size-3 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
+                )}
 
-              {/* Global Search Results Dropdown */}
-              {searchOpen && searchResults && (
-                <div className="absolute right-0 top-11 z-50 w-96 rounded-2xl border border-zinc-200 bg-white p-3 shadow-xl backdrop-blur-md">
-                  <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
-                    <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                      Search Results ({searchResults.total})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSearchOpen(false)}
-                      className="text-xs text-zinc-400 hover:text-zinc-600 p-0.5"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  </div>
+                {/* Global Search Results Dropdown */}
+                {searchOpen && searchResults && (
+                  <div className="absolute right-0 top-11 z-50 w-96 rounded-2xl border border-zinc-200 bg-white p-3 shadow-xl backdrop-blur-md">
+                    <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
+                        Search Results ({searchResults.total})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSearchOpen(false)}
+                        className="text-xs text-zinc-400 hover:text-zinc-600 p-0.5"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
 
-                  <div className="mt-2 max-h-80 overflow-y-auto space-y-3 scrollbar-thin">
-                    {/* Orders */}
-                    {searchResults.results.orders.length > 0 && canAccessModule("orders", account) && (
-                      <div>
-                        <p className="text-[10px] font-extrabold uppercase text-emerald-700">Orders</p>
-                        <div className="mt-1 space-y-1">
-                          {searchResults.results.orders.map((ord: any) => (
-                            <div
-                              key={ord.id}
-                              onClick={() => {
-                                setSearchOpen(false);
-                                navigate({ to: adminRoutes.orders });
-                              }}
-                              className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
-                            >
-                              <div>
-                                <span className="font-bold text-zinc-900">#{ord.code}</span>
-                                <span className="text-zinc-500 text-[11px] ml-1.5">{ord.customer}</span>
+                    <div className="mt-2 max-h-80 overflow-y-auto space-y-3 scrollbar-thin">
+                      {/* Orders */}
+                      {searchResults.results.orders.length > 0 && canAccessModule("orders", account) && (
+                        <div>
+                          <p className="text-[10px] font-extrabold uppercase text-emerald-700">Orders</p>
+                          <div className="mt-1 space-y-1">
+                            {searchResults.results.orders.map((ord: any) => (
+                              <div
+                                key={ord.id}
+                                onClick={() => {
+                                  setSearchOpen(false);
+                                  handleOpenOrderPage(ord.id || ord.code);
+                                }}
+                                className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
+                              >
+                                <div>
+                                  <span className="font-bold text-zinc-900">#{ord.code}</span>
+                                  <span className="text-zinc-500 text-[11px] ml-1.5">{ord.customer}</span>
+                                </div>
+                                <span className="text-[10px] font-bold uppercase rounded bg-zinc-100 px-1.5 py-0.5 text-zinc-600">
+                                  {ord.status}
+                                </span>
                               </div>
-                              <span className="text-[10px] font-bold uppercase rounded bg-zinc-100 px-1.5 py-0.5 text-zinc-600">
-                                {ord.status}
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Customers */}
+                      {searchResults.results.customers.length > 0 && canAccessModule("customers", account) && (
+                        <div>
+                          <p className="text-[10px] font-extrabold uppercase text-sky-700">Customers</p>
+                          <div className="mt-1 space-y-1">
+                            {searchResults.results.customers.map((cust: any) => (
+                              <div
+                                key={cust.id}
+                                onClick={() => {
+                                  setSearchOpen(false);
+                                  navigate({ to: adminRoutes.customers });
+                                }}
+                                className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
+                              >
+                                <span className="font-bold text-zinc-900">{cust.name}</span>
+                                <span className="text-zinc-500 text-[11px]">{cust.phone}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Partners */}
+                      {searchResults.results.partners.length > 0 && canAccessModule("partners", account) && (
+                        <div>
+                          <p className="text-[10px] font-extrabold uppercase text-amber-700">Partners</p>
+                          <div className="mt-1 space-y-1">
+                            {searchResults.results.partners.map((prt: any) => (
+                              <div
+                                key={prt.id}
+                                onClick={() => {
+                                  setSearchOpen(false);
+                                  navigate({ to: adminRoutes.partners });
+                                }}
+                                className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
+                              >
+                                <span className="font-bold text-zinc-900">{prt.name}</span>
+                                <span className="text-zinc-500 text-[11px]">{prt.city}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Riders */}
+                      {searchResults.results.riders.length > 0 && canAccessModule("riders", account) && (
+                        <div>
+                          <p className="text-[10px] font-extrabold uppercase text-purple-700">Riders</p>
+                          <div className="mt-1 space-y-1">
+                            {searchResults.results.riders.map((rdr: any) => (
+                              <div
+                                key={rdr.id}
+                                onClick={() => {
+                                  setSearchOpen(false);
+                                  navigate({ to: adminRoutes.riders });
+                                }}
+                                className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
+                              >
+                                <span className="font-bold text-zinc-900">{rdr.name}</span>
+                                <span
+                                  className={`text-[10px] font-bold ${rdr.isOnline ? "text-emerald-600" : "text-zinc-400"
+                                    }`}
+                                >
+                                  {rdr.isOnline ? "● Online" : "Offline"}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {searchResults.total === 0 && (
+                        <p className="text-xs text-zinc-500 text-center py-4">No matching records found.</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Active Orders & Order Alerts Quick-Inspect Tab Right Beside Search Box */}
+              {canAccessModule("orders", account) && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchOpen(false);
+                      setMonitorOpen((prev) => !prev);
+                      if (!monitorOpen && geofenceAlerts.length > 0 && activeOrders.length === 0) {
+                        setMonitorTab("alerts");
+                      }
+                    }}
+                    className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition shadow-xs cursor-pointer ${
+                      monitorOpen
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                        : geofenceAlerts.length > 0
+                          ? "border-rose-200 bg-rose-50/70 text-rose-900 hover:bg-rose-50"
+                          : "border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50"
+                    }`}
+                  >
+                    <ClipboardList className="size-3.5 text-emerald-600 shrink-0" />
+                    <span className="hidden sm:inline">Live Orders</span>
+                    <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white tabular-nums">
+                      {activeOrders.length}
+                    </span>
+                    {geofenceAlerts.length > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-black text-white tabular-nums">
+                        <ShieldAlert className="size-2.5" />
+                        {geofenceAlerts.length}
+                      </span>
+                    )}
+                  </button>
+
+                  {monitorOpen && (
+                    <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-11 z-50 w-[calc(100vw-1.5rem)] sm:w-[460px] rounded-2xl border border-zinc-200 bg-white shadow-2xl overflow-hidden">
+                      <div className="flex items-center justify-between border-b border-zinc-100 bg-zinc-50/80 px-4 py-2.5">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInspectedOrder(null);
+                              setMonitorTab("orders");
+                            }}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                              monitorTab === "orders"
+                                ? "bg-emerald-600 text-white shadow-2xs"
+                                : "text-zinc-600 hover:bg-zinc-200/60"
+                            }`}
+                          >
+                            Active Orders ({activeOrders.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInspectedOrder(null);
+                              setMonitorTab("alerts");
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                              monitorTab === "alerts"
+                                ? "bg-rose-600 text-white shadow-2xs"
+                                : "text-zinc-600 hover:bg-zinc-200/60"
+                            }`}
+                          >
+                            <span>Alerts</span>
+                            {geofenceAlerts.length > 0 && (
+                              <span
+                                className={`rounded-full px-1.5 text-[10px] font-black ${
+                                  monitorTab === "alerts"
+                                    ? "bg-white/25 text-white"
+                                    : "bg-rose-100 text-rose-700"
+                                }`}
+                              >
+                                {geofenceAlerts.length}
                               </span>
-                            </div>
-                          ))}
+                            )}
+                          </button>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMonitorOpen(false);
+                            setInspectedOrder(null);
+                          }}
+                          className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer"
+                          aria-label="Close Active Orders tab"
+                        >
+                          <X className="size-4" />
+                        </button>
                       </div>
-                    )}
 
-                    {/* Customers */}
-                    {searchResults.results.customers.length > 0 && canAccessModule("customers", account) && (
-                      <div>
-                        <p className="text-[10px] font-extrabold uppercase text-sky-700">Customers</p>
-                        <div className="mt-1 space-y-1">
-                          {searchResults.results.customers.map((cust: any) => (
-                            <div
-                              key={cust.id}
-                              onClick={() => {
-                                setSearchOpen(false);
-                                navigate({ to: adminRoutes.customers });
-                              }}
-                              className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
-                            >
-                              <span className="font-bold text-zinc-900">{cust.name}</span>
-                              <span className="text-zinc-500 text-[11px]">{cust.phone}</span>
+                      <div className="max-h-[70vh] overflow-y-auto p-3 space-y-2.5">
+                        {inspectLoading ? (
+                          <div className="py-10 text-center text-xs font-semibold text-zinc-500">
+                            Loading order inspection details...
+                          </div>
+                        ) : inspectedOrder ? (
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between">
+                              <button
+                                type="button"
+                                onClick={() => setInspectedOrder(null)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 px-2.5 py-1 text-[11px] font-bold text-zinc-700 cursor-pointer"
+                              >
+                                <ArrowLeft className="size-3" />
+                                <span>Back to List</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenOrderPage(inspectedOrder.id)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1 text-[11px] font-bold text-white cursor-pointer"
+                              >
+                                <span>Open Full 360°</span>
+                                <ExternalLink className="size-3" />
+                              </button>
                             </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
 
-                    {/* Partners */}
-                    {searchResults.results.partners.length > 0 && canAccessModule("partners", account) && (
-                      <div>
-                        <p className="text-[10px] font-extrabold uppercase text-amber-700">Partners</p>
-                        <div className="mt-1 space-y-1">
-                          {searchResults.results.partners.map((prt: any) => (
-                            <div
-                              key={prt.id}
-                              onClick={() => {
-                                setSearchOpen(false);
-                                navigate({ to: adminRoutes.partners });
-                              }}
-                              className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
-                            >
-                              <span className="font-bold text-zinc-900">{prt.name}</span>
-                              <span className="text-zinc-500 text-[11px]">{prt.city}</span>
+                            <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <div>
+                                  <p className="text-sm font-black text-zinc-950">#{inspectedOrder.code || inspectedOrder.id}</p>
+                                  <p className="text-[11px] font-medium text-zinc-500">{inspectedOrder.placedAt}</p>
+                                </div>
+                                <div className="text-right">
+                                  <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                                    {inspectedOrder.status}
+                                  </span>
+                                  <p className="mt-0.5 text-xs font-black text-zinc-900">{inspectedOrder.total} · {inspectedOrder.payment}</p>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 gap-1.5 border-t border-zinc-200/80 pt-2 text-[11px]">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-zinc-500 font-semibold">Customer</span>
+                                  <span className="font-bold text-zinc-900">
+                                    {inspectedOrder.customer} {inspectedOrder.phone ? `· ${inspectedOrder.phone}` : ""}
+                                  </span>
+                                </div>
+                                {inspectedOrder.address && (
+                                  <div className="flex items-start gap-1.5 text-zinc-600">
+                                    <MapPin className="size-3 mt-0.5 shrink-0 text-zinc-400" />
+                                    <span className="leading-snug">{inspectedOrder.address}</span>
+                                  </div>
+                                )}
+                                <div className="flex items-center justify-between">
+                                  <span className="text-zinc-500 font-semibold">Partner Store</span>
+                                  <span className="font-bold text-zinc-900">
+                                    {inspectedOrder.partnerData?.name || inspectedOrder.partner || "Pending"}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                  <span className="text-zinc-500 font-semibold">Rider / Fleet</span>
+                                  <span className="font-bold text-zinc-900">
+                                    {inspectedOrder.riderData?.name || inspectedOrder.rider || "Unassigned"}
+                                    {inspectedOrder.riderData?.phone ? ` · ${inspectedOrder.riderData.phone}` : ""}
+                                  </span>
+                                </div>
+                                {(inspectedOrder.pickupOtp || inspectedOrder.dispatchOtp || inspectedOrder.deliveryOtp) && (
+                                  <div className="flex flex-wrap gap-1.5 pt-1">
+                                    {inspectedOrder.pickupOtp && (
+                                      <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-bold text-zinc-800">
+                                        Pickup OTP: {inspectedOrder.pickupOtp}
+                                      </span>
+                                    )}
+                                    {inspectedOrder.dispatchOtp && (
+                                      <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-bold text-zinc-800">
+                                        Dispatch OTP: {inspectedOrder.dispatchOtp}
+                                      </span>
+                                    )}
+                                    {inspectedOrder.deliveryOtp && (
+                                      <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-bold text-zinc-800">
+                                        Delivery OTP: {inspectedOrder.deliveryOtp}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+
+                              {Array.isArray(inspectedOrder.items) && inspectedOrder.items.length > 0 && (
+                                <div className="border-t border-zinc-200/80 pt-2 space-y-1">
+                                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-500">
+                                    Items ({inspectedOrder.items.length})
+                                  </p>
+                                  {inspectedOrder.items.slice(0, 6).map((it, i) => (
+                                    <div key={i} className="flex items-center justify-between text-[11px] text-zinc-800">
+                                      <span>{it.qty}x {it.name}</span>
+                                      <span className="font-bold">{it.price}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                             </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Riders */}
-                    {searchResults.results.riders.length > 0 && canAccessModule("riders", account) && (
-                      <div>
-                        <p className="text-[10px] font-extrabold uppercase text-purple-700">Riders</p>
-                        <div className="mt-1 space-y-1">
-                          {searchResults.results.riders.map((rdr: any) => (
-                            <div
-                              key={rdr.id}
+                          </div>
+                        ) : monitorTab === "orders" ? (
+                          activeOrders.length === 0 ? (
+                            <div className="py-8 text-center space-y-1.5">
+                              <Package className="size-7 text-zinc-300 mx-auto" />
+                              <p className="text-xs font-bold text-zinc-700">No active live orders right now</p>
+                              <p className="text-[11px] text-zinc-500">New and in-progress platform orders appear here in real time.</p>
+                            </div>
+                          ) : (
+                            activeOrders.slice(0, 20).map((ord) => (
+                              <div
+                                key={ord.id}
+                                className="rounded-xl border border-zinc-200 bg-white hover:border-emerald-300 p-2.5 transition space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="text-xs font-black text-zinc-950">#{ord.code || ord.id}</span>
+                                    <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700 truncate">
+                                      {ord.status}
+                                    </span>
+                                  </div>
+                                  <span className="text-xs font-black text-zinc-900 shrink-0">{ord.total}</span>
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] text-zinc-600 gap-2">
+                                  <span className="truncate font-medium">
+                                    {ord.customer} · {ord.partner || "No store"}
+                                  </span>
+                                  <span className="text-[10px] font-semibold text-zinc-500 shrink-0">
+                                    {ord.rider && ord.rider !== "Unassigned" ? ord.rider : "Needs Rider"}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-zinc-100">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenInlineInspect(ord.id)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 px-2.5 py-1 text-[10px] font-bold text-zinc-800 cursor-pointer"
+                                  >
+                                    <Eye className="size-3 text-emerald-600" />
+                                    <span>Inspect Detail</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenOrderPage(ord.id)}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
+                                  >
+                                    <span>Open 360°</span>
+                                    <ArrowRight className="size-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))
+                          )
+                        ) : geofenceAlerts.length === 0 ? (
+                          <div className="py-8 text-center space-y-1.5">
+                            <CheckCircle2 className="size-7 text-emerald-500 mx-auto" />
+                            <p className="text-xs font-bold text-zinc-800">All order &amp; geofence alerts clear</p>
+                            <p className="text-[11px] text-zinc-500">Any rider location bypass or order exceptions appear here.</p>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            {geofenceAlerts.map((alert) => (
+                              <div
+                                key={alert.id}
+                                className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-xs font-black text-zinc-900 truncate">
+                                    {alert.riderName || alert.riderId || "Unknown Rider"}
+                                    {alert.orderCode ? ` · #${alert.orderCode}` : ""}
+                                  </p>
+                                  <p className="text-[11px] font-semibold text-rose-700 truncate">
+                                    {alert.stage || alert.bypassType || "Location Bypass"}
+                                    {alert.distanceMeters && alert.distanceMeters > 0
+                                      ? ` · ${Math.round(alert.distanceMeters)}m away`
+                                      : ""}{" "}
+                                    · Ride Excluded
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {alert.orderCode && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenOrderPage(String(alert.orderCode))}
+                                      className="rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 px-2 py-1 text-[10px] font-bold text-zinc-800 cursor-pointer"
+                                    >
+                                      Inspect
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await resolveAnomalyAlert(alert.id);
+                                        setGeofenceAlerts((prev) => prev.filter((item) => item.id !== alert.id));
+                                        toast.success(`Resolved alert for ${alert.riderName || alert.riderId}`);
+                                      } catch {
+                                        toast.error("Could not resolve alert");
+                                      }
+                                    }}
+                                    className="rounded-lg bg-rose-600 hover:bg-rose-700 px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
+                                  >
+                                    Dismiss
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
                               onClick={() => {
-                                setSearchOpen(false);
+                                setMonitorOpen(false);
                                 navigate({ to: adminRoutes.riders });
                               }}
-                              className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
+                              className="w-full inline-flex items-center justify-center gap-1 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 py-2 text-xs font-bold text-rose-700 cursor-pointer"
                             >
-                              <span className="font-bold text-zinc-900">{rdr.name}</span>
-                              <span
-                                className={`text-[10px] font-bold ${rdr.isOnline ? "text-emerald-600" : "text-zinc-400"
-                                  }`}
-                              >
-                                {rdr.isOnline ? "● Online" : "Offline"}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
+                              <span>Open Riders Desk</span>
+                              <ArrowRight className="size-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    )}
-
-                    {searchResults.total === 0 && (
-                      <p className="text-xs text-zinc-500 text-center py-4">No matching records found.</p>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -850,66 +1231,6 @@ export function AdminShell({
 
         {/* Content wrapper with strict RBAC permission check */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
-          {geofenceAlerts.length > 0 && (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 shadow-xs space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldAlert className="size-4 text-rose-700 shrink-0" />
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-rose-900">
-                    Rider Location Bypass Alerts ({geofenceAlerts.length})
-                  </span>
-                  <span className="text-[11px] font-semibold text-rose-700">
-                    Affected rides are excluded from rider trip stats &amp; counts
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate({ to: adminRoutes.riders })}
-                  className="inline-flex items-center gap-1 rounded-lg bg-rose-700 hover:bg-rose-800 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
-                >
-                  <span>Open Riders Desk</span>
-                  <ArrowRight className="size-3" />
-                </button>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-                {geofenceAlerts.slice(0, 6).map((alert) => (
-                  <div
-                    key={alert.id}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-white border border-rose-200 px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-black text-zinc-900 truncate">
-                        {alert.riderName || alert.riderId || "Unknown Rider"}
-                        {alert.orderCode ? ` · #${alert.orderCode}` : ""}
-                      </p>
-                      <p className="text-[11px] font-semibold text-rose-700 truncate">
-                        {alert.stage || alert.bypassType || "Location Bypass"}
-                        {alert.distanceMeters && alert.distanceMeters > 0
-                          ? ` · ${Math.round(alert.distanceMeters)}m away`
-                          : ""}{" "}
-                        · Ride Not Counted
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await resolveAnomalyAlert(alert.id);
-                          setGeofenceAlerts((prev) => prev.filter((item) => item.id !== alert.id));
-                          toast.success(`Resolved alert for ${alert.riderName || alert.riderId}`);
-                        } catch {
-                          toast.error("Could not resolve alert");
-                        }
-                      }}
-                      className="rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 px-2 py-1 text-[10px] font-bold text-zinc-700 shrink-0 cursor-pointer"
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
           {!isModuleAllowed ? (
             <div className="flex flex-col items-center justify-center min-h-[60vh] p-4 text-center">
               <div className="max-w-md w-full rounded-3xl border border-rose-200 bg-white p-8 shadow-xl">

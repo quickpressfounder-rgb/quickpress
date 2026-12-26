@@ -104,6 +104,10 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 return;
             }
 
+            boolean suppressAlarm = "true".equalsIgnoreCase(data.get("suppressAlarm"))
+                    || "true".equalsIgnoreCase(data.get("adminOverride"))
+                    || "admin".equalsIgnoreCase(data.get("actorRole"));
+
             boolean isCancelEvent = "order-cancelled".equals(kind)
                     || "order.cancelled".equals(type)
                     || "ride.cancelled".equals(type)
@@ -112,6 +116,9 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
 
             if (isCancelEvent) {
                 MainActivity.stopBackgroundOrderRingDirectly(getApplicationContext());
+                if (suppressAlarm) {
+                    return;
+                }
                 String dedupKey = (orderId != null && !orderId.isEmpty()) ? orderId : orderCode;
                 if (isFreshCancel(cancelledAt) && !hasAlertedCancel(dedupKey)
                         && !"false".equalsIgnoreCase(riderAccepted)) {
@@ -125,14 +132,16 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 return;
             }
 
-            boolean isUrgentOrder = "quickpress_urgent_dispatch".equals(channelId)
+            boolean isUrgentOrder = !suppressAlarm && ("quickpress_urgent_dispatch".equals(channelId)
                     || "quickpress_urgent_dispatch_v2".equals(channelId)
                     || "true".equalsIgnoreCase(ringBell)
                     || "true".equalsIgnoreCase(wakeScreen)
                     || "new_order_offer".equals(type)
                     || "order.rider_offer".equals(type)
+                    || "order.offer".equals(type)
+                    || "dispatch.offer".equals(type)
                     || "order-new".equals(kind)
-                    || (orderCode != null && !orderCode.isEmpty());
+                    || "rider-offer".equals(kind));
 
             if (isUrgentOrder) {
                 Log.d(TAG, "⚡ Starting foreground RiderOrderRingService for captain: " + orderCode);

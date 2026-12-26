@@ -226,6 +226,7 @@ export function triggerHaptic(pattern: number | number[] = [100, 50, 100]) {
 }
 
 let activeBellInterval: any = null;
+let activeBellSafetyTimeout: ReturnType<typeof setTimeout> | null = null;
 let activeBellAudio: HTMLAudioElement | null = null;
 let masterBellGainNode: GainNode | null = null;
 let liveBellOscillators: OscillatorNode[] = [];
@@ -413,10 +414,11 @@ export function playOrderAlertSound(
       } catch {}
     }
 
-    // Auto-stop after 30 seconds safety timeout if not interacted
-    setTimeout(() => {
+    // Auto safety ceiling after 5 minutes if unacknowledged (accept/reject/claim kills instantly in <10ms)
+    if (activeBellSafetyTimeout) clearTimeout(activeBellSafetyTimeout);
+    activeBellSafetyTimeout = setTimeout(() => {
       stopOrderAlertSound();
-    }, 30000);
+    }, 300_000);
   } catch (err) {
     console.warn("Audio synthesis error:", err);
   }
@@ -436,6 +438,10 @@ export function playTripAssignedBell() {
  * 4. Device hardware vibration
  */
 export function stopOrderAlertSound() {
+  if (activeBellSafetyTimeout) {
+    clearTimeout(activeBellSafetyTimeout);
+    activeBellSafetyTimeout = null;
+  }
   // 1. Immediately kill Web Audio master gain (cancels future scheduled audio events in <0.001s)
   if (masterBellGainNode && activeAudioCtx) {
     try {

@@ -109,11 +109,34 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
 
     // When a notification is received in foreground
     await PushNotifications.addListener("pushNotificationReceived", async (notification) => {
+      const data = (notification?.data || {}) as Record<string, any>;
+      if (data["kind"] === "order-stop-ring" || data["type"] === "order.stop_ring") {
+        try {
+          const { stopOrderAlarm } = await import("@/lib/order-alarm");
+          stopOrderAlarm();
+        } catch {}
+        return;
+      }
+      const suppressAlarm =
+        String(data["suppressAlarm"] || "").toLowerCase() === "true" ||
+        String(data["adminOverride"] || "").toLowerCase() === "true" ||
+        String(data["actorRole"] || "").toLowerCase() === "admin";
+      const isUrgentOrder =
+        !suppressAlarm &&
+        (data["channel_id"] === "quickpress_urgent_dispatch" ||
+          data["channel_id"] === "quickpress_urgent_dispatch_v2" ||
+          String(data["ring_bell"] || "").toLowerCase() === "true" ||
+          String(data["wake_screen"] || "").toLowerCase() === "true" ||
+          ["new_order_offer", "order.created"].includes(String(data["type"] || "")) ||
+          data["kind"] === "order-new");
+
       console.log("[NativePush] Notification received in foreground:", notification);
-      try {
-        const { playPartnerOrderAlertChime } = await import("@/lib/partner-order-alert-sound");
-        playPartnerOrderAlertChime();
-      } catch {}
+      if (isUrgentOrder) {
+        try {
+          const { playPartnerOrderAlertChime } = await import("@/lib/partner-order-alert-sound");
+          playPartnerOrderAlertChime();
+        } catch {}
+      }
       try {
         const { toast } = await import("sonner");
         toast.info(notification.title || "QuickPress Order Alert", {

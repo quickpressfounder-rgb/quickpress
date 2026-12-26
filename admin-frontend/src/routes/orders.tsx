@@ -187,17 +187,23 @@ const PIPELINE_STAGES = [
   { id: 11, label: "Refunded" },
 ] as const;
 
+function isOrderRefunded(o: AdminOrder): boolean {
+  const refSt = String(o.refundStatus || "").trim().toLowerCase();
+  const rawSt = String(o.rawStatus || (o as any).status || "").trim().toLowerCase();
+  return (
+    o.status === "Refunded" ||
+    rawSt === "refunded" ||
+    o.payment === "Refunded" ||
+    refSt.includes("refund") ||
+    (typeof o.refundAmount === "number" && o.refundAmount > 0)
+  );
+}
+
 function getOrderStageId(orderOrStatus?: AdminOrder | string): number {
   if (!orderOrStatus) return 1;
   if (typeof orderOrStatus !== "string") {
     const o = orderOrStatus;
-    const isRefunded =
-      o.status === "Refunded" ||
-      (o as any).status === "refunded" ||
-      o.payment === "Refunded" ||
-      Boolean(o.refundStatus && o.refundStatus !== "none") ||
-      Boolean(o.refundAmount && o.refundAmount > 0);
-    if (isRefunded) return 11;
+    if (isOrderRefunded(o)) return 11;
 
     const isCancelled = o.status === "Cancelled" || (o as any).status === "cancelled";
     if (isCancelled) return 10;
@@ -414,6 +420,34 @@ export function OrdersPage() {
   };
 
   const allOrders = orders.data ?? [];
+
+  // Support deep-linking or header quick-inspect via ?inspect=<orderIdOrCode> or custom event
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const matchAndSelect = (targetId: string) => {
+      const clean = targetId.trim().toLowerCase();
+      if (!clean || allOrders.length === 0) return;
+      const found = allOrders.find(
+        (o) =>
+          String(o.id || "").toLowerCase() === clean ||
+          String(o.code || "").toLowerCase() === clean
+      );
+      if (found) setSelected(found);
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const inspectParam = params.get("inspect");
+    if (inspectParam) {
+      matchAndSelect(inspectParam);
+    }
+
+    const onInspectEvent = (e: Event) => {
+      const oid = String((e as CustomEvent)?.detail?.orderId || "");
+      if (oid) matchAndSelect(oid);
+    };
+    window.addEventListener("qp:admin:inspect_order", onInspectEvent);
+    return () => window.removeEventListener("qp:admin:inspect_order", onInspectEvent);
+  }, [allOrders]);
   const allPartners = partners.data ?? [];
   const allRiders = riders.data ?? [];
 
@@ -553,11 +587,7 @@ export function OrdersPage() {
         delivered++;
       }
       // 4. Refund / Dispute
-      if (
-        o.payment === "Refunded" ||
-        Boolean(o.refundStatus) ||
-        (typeof o.refundAmount === "number" && o.refundAmount > 0)
-      ) {
+      if (isOrderRefunded(o)) {
         refund++;
       }
     });
@@ -656,12 +686,7 @@ export function OrdersPage() {
     ).length;
     const deliveredCount = cityAreaOrders.filter((o) => o.status === "Delivered").length;
     const cancelledCount = cityAreaOrders.filter((o) => o.status === "Cancelled").length;
-    const refundCount = cityAreaOrders.filter(
-      (o) =>
-        o.payment === "Refunded" ||
-        Boolean(o.refundStatus) ||
-        (typeof o.refundAmount === "number" && o.refundAmount > 0)
-    ).length;
+    const refundCount = cityAreaOrders.filter((o) => isOrderRefunded(o)).length;
 
     const totalGMV = cityAreaOrders.reduce((acc, o) => acc + parseOrderAmount(o.total), 0);
     const avgOrderValue = totalOrders > 0 ? Math.round(totalGMV / totalOrders) : 0;
@@ -764,22 +789,11 @@ export function OrdersPage() {
       } else if (actionQueue === "delivered") {
         if (order.status !== "Delivered" && (order as any).status !== "delivered") return false;
       } else if (actionQueue === "refund") {
-        const isRefunded =
-          order.status === "Refunded" ||
-          (order as any).status === "refunded" ||
-          order.payment === "Refunded" ||
-          Boolean(order.refundStatus && order.refundStatus !== "none") ||
-          Boolean(order.refundAmount && order.refundAmount > 0);
-        if (!isRefunded) return false;
+        if (!isOrderRefunded(order)) return false;
       }
 
       // 3. Status Tab Filter
-      const isOrderRefunded =
-        order.status === "Refunded" ||
-        (order as any).status === "refunded" ||
-        order.payment === "Refunded" ||
-        Boolean(order.refundStatus && order.refundStatus !== "none") ||
-        Boolean(order.refundAmount && order.refundAmount > 0);
+      const isOrderRefundedFlag = isOrderRefunded(order);
 
       const isOrderCancelled =
         order.status === "Cancelled" || (order as any).status === "cancelled";
@@ -787,7 +801,7 @@ export function OrdersPage() {
       if (activeTab === "reassigned") {
         if (!order.isReassigned) return false;
       } else if (activeTab === "Refunded") {
-        if (!isOrderRefunded) return false;
+        if (!isOrderRefundedFlag) return false;
       } else if (activeTab === "Cancelled") {
         if (!isOrderCancelled) return false;
       } else if (activeTab !== "all") {
@@ -1575,13 +1589,6 @@ export function OrdersPage() {
             <Tabs value={activeTab} onValueChange={setActiveTab}>
               <TabsList className="flex flex-wrap h-auto p-1 bg-zinc-100/80 rounded-xl gap-1">
                 {STATUS_TABS.map((tab) => {
-                  const isOrderRefunded = (o: AdminOrder) =>
-                    o.status === "Refunded" ||
-                    (o as any).status === "refunded" ||
-                    o.payment === "Refunded" ||
-                    Boolean(o.refundStatus && o.refundStatus !== "none") ||
-                    Boolean(o.refundAmount && o.refundAmount > 0);
-
                   const countNum =
                     tab.id === "all"
                       ? scopedOrders.length

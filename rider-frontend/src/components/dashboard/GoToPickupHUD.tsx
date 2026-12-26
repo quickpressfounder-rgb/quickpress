@@ -1383,17 +1383,24 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         }
 
         // 2. Partner marked ready -> ring bell & prompt Captain to ask Partner for 4-digit Dispatch Code
+        const isManualAdminReady = Boolean(
+          data?.adminOverride ||
+          data?.suppressAlarm ||
+          String(data?.actorRole || "").toLowerCase() === "admin"
+        );
         if (stat === "ready_for_delivery" || stat === "ready" || data?.event === "order.ready_for_delivery" || data?.event === "order.ready") {
-          unlockAudioContext();
-          playTripAssignedBell();
-          playOrderAlertSound(
-            order.orderCode || order.orderId?.slice(-6) || "READY",
-            String(Math.round(order.fare || 45)),
-            order.partnerName || "Partner Store",
-            `${order.partnerAddress || "Reach store"} · Ask Partner for Dispatch Code`
-          );
-          playSuccessChime();
-          speakLaundryReadyForDelivery();
+          if (!isManualAdminReady) {
+            unlockAudioContext();
+            playTripAssignedBell();
+            playOrderAlertSound(
+              order.orderCode || order.orderId?.slice(-6) || "READY",
+              String(Math.round(order.fare || 45)),
+              order.partnerName || "Partner Store",
+              `${order.partnerAddress || "Reach store"} · Ask Partner for Dispatch Code`
+            );
+            playSuccessChime();
+            speakLaundryReadyForDelivery();
+          }
           toast.success(t("Order Packed & Ready! Ask Store Partner for the 4-digit Dispatch Code."));
           setCurrentLeg("store_to_customer");
           setStage("ready_pickup_store", "store_to_customer");
