@@ -110,18 +110,79 @@ class OrderTimelineEngine:
                 return
 
             payment = order.get("payment") or {}
-            is_paid = bool(payment.get("paid") or payment.get("status") in ("paid", "completed", "success"))
-            pay_mode = str(payment.get("mode") or payment.get("method") or "").lower()
+            pay_mode = str(payment.get("mode") or payment.get("method") or order.get("paymentMode") or "").lower().strip()
+            nested_ps = str(payment.get("status") or "").lower().strip()
+            top_ps = str(order.get("paymentStatus") or "").lower().strip()
             totals = order.get("totals") or order.get("pricing") or {}
             grand_total = float(totals.get("grandTotal") or totals.get("total") or totals.get("payable") or 0.0)
+            oid_key = lifecycle.order_id_of(order)
+            fin_doc = None
+            try:
+                fin_doc = await database.find_one("order_financials", {"_id": oid_key})
+            except Exception:
+                fin_doc = None
+
+            was_paid = bool(
+                payment.get("paid") is True
+                or nested_ps in ("paid", "completed", "captured", "settled", "success")
+                or top_ps in ("paid", "completed", "captured", "settled", "success")
+                or (fin_doc and str(fin_doc.get("paymentStatus") or "").upper() == "PAID")
+                or (pay_mode == "wallet" and nested_ps not in ("pending", "failed", "unpaid", "payment_pending", "initiated"))
+            )
+
+            order_code = order.get("code") or oid_key
+
+            # Unpaid COD / uncaptured online checkouts collected ₹0 — NEVER mark as refunded or create fake refund loss!
+            if not was_paid:
+                now_iso = lifecycle.now_iso()
+                await database.collection(lifecycle.ORDERS).update_one(
+                    {"_id": order["_id"]},
+                    {
+                        "$set": {
+                            "paymentStatus": "cancelled_unpaid",
+                            "payment.status": "cancelled_unpaid",
+                            "payment.refundStatus": None,
+                            "refundInitiated": False,
+                            "refundAmount": 0.0,
+                            "refundReason": reason,
+                            "updatedAt": now_iso,
+                        }
+                    },
+                )
+                if fin_doc:
+                    await database.collection("order_financials").update_one(
+                        {"_id": oid_key},
+                        {
+                            "$set": {
+                                "settlementStatus": "CANCELLED",
+                                "refundStatus": "NO_REFUND",
+                                "refundAmount": 0.0,
+                                "quickpressCommission": 0.0,
+                                "commissionGst": 0.0,
+                                "platformFee": 0.0,
+                                "partnerSettlement": 0.0,
+                                "deliverySettlement": 0.0,
+                                "deliverySubsidy": 0.0,
+                                "gatewayFee": 0.0,
+                                "totalGst": 0.0,
+                                "laundryGst": 0.0,
+                                "serviceGst": 0.0,
+                                "tdsAmount": 0.0,
+                                "tcsAmount": 0.0,
+                                "quickpressRevenue": 0.0,
+                                "quickpressExpense": 0.0,
+                                "quickpressNetRevenue": 0.0,
+                                "updatedAt": now_iso,
+                            }
+                        },
+                    )
+                return
 
             if grand_total <= 0:
                 return
 
-            order_code = order.get("code") or lifecycle.order_id_of(order)
-
-            # 1. Wallet or Online Refund
-            if is_paid or pay_mode in ("wallet", "online", "upi", "card"):
+            # 1. Wallet or Online Refund (strictly when payment was actually collected)
+            if True:
                 from app.db.repositories import users
                 user = await users.by_id(user_id)
                 if user:
@@ -162,7 +223,7 @@ class OrderTimelineEngine:
                         )
                         logger.info("Direct credited ₹%.2f to customer_wallets for %s", grand_total, user_id)
 
-            # 2. Update order payment status
+            # 2. Update order payment status & void financial payouts
             await database.collection(lifecycle.ORDERS).update_one(
                 {"_id": order["_id"]},
                 {
@@ -176,6 +237,18 @@ class OrderTimelineEngine:
                     }
                 },
             )
+            try:
+                from app.services.unified_finance_service import unified_finance_service
+                if fin_doc:
+                    await unified_finance_service.process_refund(
+                        order_id=oid_key,
+                        refund_amount=grand_total,
+                        reason=reason,
+                        refund_attribution="partner_fault",
+                        admin_id="system-sla-engine",
+                    )
+            except Exception as ufs_err:
+                logger.debug("Auto-refund financial void skipped for %s: %s", oid_key, ufs_err)
         except Exception as exc:
             logger.warning("Failed to process auto-refund for order %s: %s", order.get("code"), exc)
 
@@ -263,7 +336,11 @@ class OrderTimelineEngine:
                                 "cancelledBy": "system",
                                 "autoCancelled": True,
                                 "slaBreached": "partner_acceptance",
-                                "refundInitiated": True,
+                                "refundInitiated": bool(
+                                    (order.get("payment") or {}).get("paid") is True
+                                    or str((order.get("payment") or {}).get("status") or order.get("paymentStatus") or "").lower()
+                                    in ("paid", "completed", "captured", "settled", "success")
+                                ),
                             },
                         )
 

@@ -541,7 +541,7 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
     # 14. OWN-FLEET STORE DELIVERY PAYOUT RULES
     "ownFleet": {
         "paidDeliveryPartnerPassThroughPercent": 100.0,
-        "freeDeliveryMaxSubsidyCapInr": 0.0,
+        "freeDeliveryMaxSubsidyCapInr": 40.0,
         "commissionAppliesOnDeliveryFee": False,
         "autoDeductCodCollectedByOwnRider": True,
     },
@@ -2054,6 +2054,9 @@ class UnifiedFinanceService:
             metadata={"reason": reason, "refundType": refund_type, "refundAttribution": attr_norm},
         )
 
+        # Snapshot pre-refund settlement values BEFORE issue_credit_note modifies order_settlements
+        pre_stl_doc = await database.find_one("order_settlements", {"orderId": order_id})
+
         # Auto-issue Sec 34 Credit Note (only if tax invoice was issued / order completed)
         credit_note = None
         try:
@@ -2068,6 +2071,136 @@ class UnifiedFinanceService:
             )
         except Exception as cn_err:
             logger.warning("Credit note issuance skipped/warn on order %s: %s", order_id, cn_err)
+
+        # Zero / scale down unrealized financials & reverse any accrued settlement payouts on full refund / partner_fault
+        if refund_status == "REFUNDED" or attr_norm != "platform_goodwill":
+            remaining_ratio = (
+                0.0
+                if refund_status == "REFUNDED" or paid_amount <= 0.0
+                else max(0.0, round((paid_amount - new_total_refund) / paid_amount, 6))
+            )
+            fin_rev_patch: Dict[str, Any] = {
+                "quickpressCommission": round(float(fin.get("quickpressCommission") or 0.0) * remaining_ratio, 2),
+                "commissionGst": round(float(fin.get("commissionGst") or 0.0) * remaining_ratio, 2),
+                "deliverySubsidy": round(float(fin.get("deliverySubsidy") or 0.0) * remaining_ratio, 2),
+                "gatewayFee": round(float(fin.get("gatewayFee") or 0.0) * remaining_ratio, 2),
+                "totalGst": round(float(fin.get("totalGst") or 0.0) * remaining_ratio, 2),
+                "laundryGst": round(float(fin.get("laundryGst") or 0.0) * remaining_ratio, 2),
+                "serviceGst": round(float(fin.get("serviceGst") or 0.0) * remaining_ratio, 2),
+                "tdsAmount": round(float(fin.get("tdsAmount") or 0.0) * remaining_ratio, 2),
+                "tcsAmount": round(float(fin.get("tcsAmount") or 0.0) * remaining_ratio, 2),
+                "quickpressRevenue": round(float(fin.get("quickpressRevenue") or 0.0) * remaining_ratio, 2),
+                "quickpressExpense": round(float(fin.get("quickpressExpense") or 0.0) * remaining_ratio, 2),
+                "quickpressNetRevenue": round(float(fin.get("quickpressNetRevenue") or 0.0) * remaining_ratio, 2),
+                "updatedAt": now_iso,
+            }
+            if attr_norm != "platform_goodwill" or refund_status == "REFUNDED":
+                fin_rev_patch["partnerSettlement"] = (
+                    float(fin.get("partnerSettlement") or 0.0)
+                    if (attr_norm == "platform_goodwill" and refund_status != "REFUNDED")
+                    else round(float(fin.get("partnerSettlement") or 0.0) * remaining_ratio, 2)
+                )
+                fin_rev_patch["deliverySettlement"] = (
+                    float(fin.get("deliverySettlement") or 0.0)
+                    if (attr_norm == "platform_goodwill" and refund_status != "REFUNDED")
+                    else round(float(fin.get("deliverySettlement") or 0.0) * remaining_ratio, 2)
+                )
+            if refund_status == "REFUNDED":
+                fin_rev_patch["platformFee"] = 0.0
+                fin_rev_patch["handlingFee"] = 0.0
+                fin_rev_patch["settlementStatus"] = "REFUND_REVERSED"
+            await database.collection("order_financials").update_one({"_id": order_id}, {"$set": fin_rev_patch})
+
+            # Reverse pre-existing order_settlements & partner wallet credit idempotently when partner payout is voided
+            try:
+                stl_doc = pre_stl_doc
+                if stl_doc and (attr_norm != "platform_goodwill" or refund_status == "REFUNDED"):
+                    orig_stl_partner = float(
+                        stl_doc.get("partnerNetEarning")
+                        if stl_doc.get("partnerNetEarning") is not None
+                        else (stl_doc.get("partnerNetShare") or 0.0)
+                    )
+                    already_rev_wallet = float(stl_doc.get("refundWalletReversedAmount") or 0.0)
+                    if attr_norm != "platform_goodwill" or refund_status == "REFUNDED":
+                        new_stl_partner = (
+                            0.0 if refund_status == "REFUNDED" else round(orig_stl_partner * remaining_ratio, 2)
+                        )
+                        new_stl_rider = (
+                            0.0
+                            if refund_status == "REFUNDED"
+                            else round(float(stl_doc.get("riderNetEarnings") or stl_doc.get("totalRiderPayout") or 0.0) * remaining_ratio, 2)
+                        )
+                        stl_patch: Dict[str, Any] = {
+                            "partnerNetEarning": new_stl_partner,
+                            "partnerNetShare": new_stl_partner,
+                            "riderNetEarnings": new_stl_rider,
+                            "totalRiderPayout": new_stl_rider,
+                            "platformCommission": round(float(stl_doc.get("platformCommission") or 0.0) * remaining_ratio, 2),
+                            "platformNetMargin": round(float(stl_doc.get("platformNetMargin") or 0.0) * remaining_ratio, 2),
+                            "updatedAt": now_iso,
+                        }
+                        if refund_status == "REFUNDED":
+                            stl_patch["status"] = "REVERSED"
+                        total_target_rev = max(0.0, round(orig_stl_partner - new_stl_partner, 2))
+                        wallet_debit_needed = max(0.0, round(total_target_rev - already_rev_wallet, 2))
+                        p_id = str(stl_doc.get("partnerId") or fin.get("partnerId") or "").strip()
+                        if wallet_debit_needed > 0.0 and p_id:
+                            p_prof = (
+                                await database.find_one("partner_profiles", {"_id": p_id})
+                                or await database.find_one("partner_profiles", {"partnerId": p_id})
+                            )
+                            if p_prof:
+                                pw_obj = p_prof.get("wallet") or {}
+                                cur_b = float(pw_obj.get("balance") or pw_obj.get("currentBalance") or 0.0)
+                                cur_e = float(pw_obj.get("totalEarned") or 0.0)
+                                new_b = round(cur_b - wallet_debit_needed, 2)
+                                new_e = max(0.0, round(cur_e - wallet_debit_needed, 2))
+                                await database.collection("partner_profiles").update_one(
+                                    {"_id": p_prof["_id"]},
+                                    {
+                                        "$set": {
+                                            "wallet.balance": new_b,
+                                            "wallet.currentBalance": new_b,
+                                            "wallet.totalEarned": new_e,
+                                            "wallet.lastRefundReversal": wallet_debit_needed,
+                                            "wallet.updatedAt": now_iso,
+                                        }
+                                    },
+                                )
+                            existing_pw = (
+                                await database.find_one("partner_wallets", {"_id": p_id})
+                                or await database.find_one("partner_wallets", {"partnerId": p_id})
+                                or await database.find_one("partner_wallets", {"accountId": p_id})
+                            )
+                            if existing_pw:
+                                cur_wb = float(existing_pw.get("balance") or existing_pw.get("currentBalance") or 0.0)
+                                cur_we = float(existing_pw.get("totalEarned") or 0.0)
+                                await database.collection("partner_wallets").update_one(
+                                    {"_id": existing_pw["_id"]},
+                                    {
+                                        "$set": {
+                                            "balance": round(cur_wb - wallet_debit_needed, 2),
+                                            "currentBalance": round(cur_wb - wallet_debit_needed, 2),
+                                            "totalEarned": max(0.0, round(cur_we - wallet_debit_needed, 2)),
+                                            "updatedAt": now_iso,
+                                        }
+                                    },
+                                )
+                            stl_patch["refundWalletReversedAmount"] = round(already_rev_wallet + wallet_debit_needed, 2)
+                        await database.collection("order_settlements").update_one({"_id": stl_doc["_id"]}, {"$set": stl_patch})
+                    if refund_status == "REFUNDED":
+                        await database.collection("settlements").update_many(
+                            {"orderId": order_id},
+                            {"$set": {"status": "reversed", "netAmount": 0.0, "grossAmount": 0.0, "commission": 0.0, "updatedAt": now_iso}},
+                        )
+            except Exception as stl_rev_err:
+                logger.warning("Settlement reversal warning on refund %s: %s", order_id, stl_rev_err)
+
+        try:
+            from app.core.redis_cache import hybrid_cache
+            await hybrid_cache.delete("finance:payouts:overview")
+        except Exception:
+            pass
 
         return {
             "ok": True,
@@ -2142,6 +2275,36 @@ class UnifiedFinanceService:
     # 6. SETTLEMENT ENGINE
     # ----------------------------------------------------------------------
 
+    def _filter_realized_financials(
+        self,
+        all_fin: List[Dict[str, Any]],
+        orders: Optional[List[Dict[str, Any]]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Filter out cancelled, refunded, voided, and explicitly unpaid/uncollected orders."""
+        from app.services.order_finance_guards import (
+            is_order_cancelled_or_refunded,
+            is_order_payment_received,
+        )
+
+        orders_by_id: Dict[str, Dict[str, Any]] = {}
+        for o in (orders or []):
+            for k in (o.get("_id"), o.get("id")):
+                if k:
+                    orders_by_id[str(k)] = o
+
+        realized: List[Dict[str, Any]] = []
+        for f in (all_fin or []):
+            oid = str(f.get("orderId") or f.get("_id") or "")
+            o_doc = orders_by_id.get(oid)
+            if is_order_cancelled_or_refunded(o_doc, fin_doc=f):
+                continue
+            if o_doc is not None and not is_order_payment_received(o_doc, fin_doc=f):
+                continue
+            if o_doc is None and str(f.get("settlementStatus") or "").upper() in ("CANCELLED", "REFUND_REVERSED", "VOIDED"):
+                continue
+            realized.append(f)
+        return realized
+
     async def generate_weekly_settlements(
         self,
         cycle_start_str: Optional[str] = None,
@@ -2171,11 +2334,13 @@ class UnifiedFinanceService:
         if rider_id:
             fin_query["riderId"] = str(rider_id)
 
-        all_fin, partner_profiles_raw, rider_profiles_raw = await asyncio.gather(
+        all_fin, raw_orders_stl, partner_profiles_raw, rider_profiles_raw = await asyncio.gather(
             database.find_many("order_financials", fin_query),
+            database.find_many("customer_orders", {}),
             database.find_many("partner_profiles", {}),
             database.find_many("rider_profiles", {}),
         )
+        all_fin = self._filter_realized_financials(all_fin, raw_orders_stl)
         cycle_orders = [
             f for f in all_fin
             if str(f.get("createdAt", ""))[:10] >= c_start and str(f.get("createdAt", ""))[:10] <= c_end
@@ -2574,8 +2739,17 @@ class UnifiedFinanceService:
     # ----------------------------------------------------------------------
 
     async def get_financial_summary(self) -> Dict[str, Any]:
-        """Computes live real-time financial reporting metrics across all orders."""
-        all_fin = await database.find_many("order_financials", {})
+        """Computes live real-time financial reporting metrics across paid, non-refunded orders."""
+        from app.services.order_finance_guards import is_order_refunded_paid
+
+        all_fin_raw, all_orders = await asyncio.gather(
+            database.find_many("order_financials", {}),
+            database.find_many("customer_orders", {}),
+        )
+        if not all_orders:
+            all_orders = await database.find_many("orders", {})
+        orders_by_id = {str(o.get("_id") or o.get("id") or ""): o for o in (all_orders or []) if o.get("_id") or o.get("id")}
+        all_fin = self._filter_realized_financials(all_fin_raw, all_orders)
         total_orders = len(all_fin)
 
         gmv = 0.0
@@ -2589,16 +2763,19 @@ class UnifiedFinanceService:
         qp_net_revenue = 0.0
 
         for f in all_fin:
-            gmv += float(f.get("grossOrderValue", 0.0))
-            if f.get("paymentStatus") == "PAID":
-                customer_collections += float(f.get("customerPayable", 0.0))
+            gmv += float(f.get("customerPayable") or f.get("grossOrderValue") or 0.0)
+            customer_collections += float(f.get("customerPayable") or 0.0)
             qp_commission += float(f.get("quickpressCommission", 0.0))
             total_gst += float(f.get("totalGst", 0.0))
             delivery_subsidies += float(f.get("deliverySubsidy", 0.0))
             partner_payables += float(f.get("partnerSettlement", 0.0))
             rider_payables += float(f.get("deliverySettlement", 0.0))
-            refunds_disbursed += float(f.get("refundAmount", 0.0))
             qp_net_revenue += float(f.get("quickpressNetRevenue", 0.0))
+
+        for f in (all_fin_raw or []):
+            oid = str(f.get("orderId") or f.get("_id") or "")
+            if is_order_refunded_paid(orders_by_id.get(oid), fin_doc=f):
+                refunds_disbursed += float(f.get("refundAmount", 0.0))
 
         return {
             "totalOrders": total_orders,
@@ -2749,63 +2926,7 @@ class UnifiedFinanceService:
         if category and category != "ALL":
             query["category"] = category
 
-        expenses = await database.find_many("financial_expenses", query)
-
-        # Seed initial realistic operating expenses if database is clean
-        if not expenses:
-            seed_expenses = [
-                {
-                    "id": "exp-mkt-01",
-                    "title": "Meta & Google Ads Campaign (Customer Acquisition)",
-                    "category": "MARKETING",
-                    "amount": 4500.0,
-                    "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                    "paymentMode": "UPI",
-                    "status": "PAID",
-                    "notes": "Acquisition ads for Kasganj & Soron Gate customer growth",
-                    "addedBy": "Admin Finance",
-                    "createdAt": datetime.now(timezone.utc).isoformat(),
-                },
-                {
-                    "id": "exp-cloud-02",
-                    "title": "AWS & Railway Cloud + Meta WhatsApp OTPs",
-                    "category": "SERVERS_TECH",
-                    "amount": 1850.0,
-                    "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                    "paymentMode": "CARD",
-                    "status": "PAID",
-                    "notes": "Server compute, database & customer transactional SMS/OTPs",
-                    "addedBy": "Admin Finance",
-                    "createdAt": datetime.now(timezone.utc).isoformat(),
-                },
-                {
-                    "id": "exp-pkg-03",
-                    "title": "Eco-friendly Laundry Bags & Tagging Kits",
-                    "category": "PACKAGING",
-                    "amount": 2200.0,
-                    "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                    "paymentMode": "BANK_TRANSFER",
-                    "status": "PAID",
-                    "notes": "500 Biodegradable garment bags with brand logo",
-                    "addedBy": "Admin Finance",
-                    "createdAt": datetime.now(timezone.utc).isoformat(),
-                },
-                {
-                    "id": "exp-ops-04",
-                    "title": "Hub Maintenance & Sanitization Supplies",
-                    "category": "STAFF_OFFICE",
-                    "amount": 1450.0,
-                    "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                    "paymentMode": "UPI",
-                    "status": "PAID",
-                    "notes": "Quality audit and sanitization consumables",
-                    "addedBy": "Admin Finance",
-                    "createdAt": datetime.now(timezone.utc).isoformat(),
-                },
-            ]
-            for exp in seed_expenses:
-                await database.insert_one("financial_expenses", exp)
-            expenses = seed_expenses
+        expenses = await database.find_many("financial_expenses", query) or []
 
         expenses.sort(key=lambda x: str(x.get("date") or x.get("createdAt") or ""), reverse=True)
 
@@ -2960,11 +3081,23 @@ class UnifiedFinanceService:
         return {"ok": True, "deletedId": expense_id}
 
     async def get_net_profit_report(self) -> Dict[str, Any]:
-        """Calculates end-to-end true net profit subtracting partner, rider, taxes, gateway & operating expenses."""
-        all_fin = await database.find_many("order_financials", {})
-        orders = await database.find_many("orders", {})
+        """Calculates end-to-end true net profit strictly from paid, non-refunded orders."""
+        from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received
 
-        total_orders = max(len(all_fin), len(orders))
+        all_fin_raw, orders = await asyncio.gather(
+            database.find_many("order_financials", {}),
+            database.find_many("customer_orders", {}),
+        )
+        if not orders:
+            orders = await database.find_many("orders", {})
+
+        all_fin = self._filter_realized_financials(all_fin_raw, orders)
+        paid_orders = [
+            o for o in (orders or [])
+            if not is_order_cancelled_or_refunded(o) and is_order_payment_received(o)
+        ]
+
+        total_orders = len(all_fin) if all_fin else len(paid_orders)
         gross_gmv = 0.0
         partner_payouts = 0.0
         rider_payouts = 0.0
@@ -2973,26 +3106,21 @@ class UnifiedFinanceService:
 
         if all_fin:
             for f in all_fin:
-                gross_gmv += float(f.get("grossOrderValue") or f.get("customerPayable") or 0.0)
+                gross_gmv += float(f.get("customerPayable") or f.get("grossOrderValue") or 0.0)
                 partner_payouts += float(f.get("partnerSettlement") or f.get("merchantPayout") or 0.0)
                 rider_payouts += float(f.get("deliverySettlement") or f.get("riderPayout") or 0.0)
-                taxes_total += float(f.get("totalGst") or 0.0) + float(f.get("tcsDeduction") or 0.0) + float(f.get("tdsDeduction") or 0.0)
+                taxes_total += float(f.get("totalGst") or 0.0) + float(f.get("tcsAmount") or f.get("tcsDeduction") or 0.0) + float(f.get("tdsAmount") or f.get("tdsDeduction") or 0.0)
                 gateway_charges += float(f.get("gatewayFee") or 0.0)
-        elif orders:
-            for o in orders:
-                val = float(o.get("total") or o.get("totalAmount") or o.get("grandTotal") or 0.0)
+        elif paid_orders:
+            for o in paid_orders:
+                snap = o.get("financialSnapshot") or {}
+                totals = o.get("totals") or {}
+                val = float(snap.get("grandTotal") or totals.get("grandTotal") or totals.get("total") or o.get("total") or 0.0)
                 gross_gmv += val
-                partner_payouts += val * 0.58
-                rider_payouts += val * 0.18
-                taxes_total += val * 0.06
-                gateway_charges += val * 0.02
-        else:
-            gross_gmv = 125000.0
-            partner_payouts = 72500.0
-            rider_payouts = 22500.0
-            taxes_total = 7500.0
-            gateway_charges = 2500.0
-            total_orders = 185
+                partner_payouts += float(snap.get("partnerAmount") or 0.0)
+                rider_payouts += 0.0 if o.get("usesOwnRiders") else float(snap.get("riderAmount") or 0.0)
+                taxes_total += float(snap.get("totalGst") or totals.get("gst") or 0.0)
+                gateway_charges += float(snap.get("gatewayFee") or 0.0)
 
         # 2. Operating Expenses
         exp_res = await self.get_expenses(limit=500)
@@ -3006,15 +3134,15 @@ class UnifiedFinanceService:
         net_profit_margin_pct = (real_net_profit / gross_gmv * 100.0) if gross_gmv > 0 else 0.0
         gross_margin_pct = (gross_profit / gross_gmv * 100.0) if gross_gmv > 0 else 0.0
 
-        # 4. Waterfall per ₹100 Customer Order
+        # 4. Waterfall per ₹100 Customer Order (0.0 when no paid orders exist)
         waterfall = {
-            "customerInflow": 100.0,
-            "partnerShare": round((partner_payouts / gross_gmv * 100.0) if gross_gmv > 0 else 58.0, 1),
-            "riderShare": round((rider_payouts / gross_gmv * 100.0) if gross_gmv > 0 else 18.0, 1),
-            "taxesAndGst": round((taxes_total / gross_gmv * 100.0) if gross_gmv > 0 else 6.0, 1),
-            "gatewayFees": round((gateway_charges / gross_gmv * 100.0) if gross_gmv > 0 else 2.0, 1),
-            "operatingExpenses": round((total_opex / gross_gmv * 100.0) if gross_gmv > 0 else 8.0, 1),
-            "netProfitInHand": round((real_net_profit / gross_gmv * 100.0) if gross_gmv > 0 else 8.0, 1),
+            "customerInflow": 100.0 if gross_gmv > 0 else 0.0,
+            "partnerShare": round((partner_payouts / gross_gmv * 100.0) if gross_gmv > 0 else 0.0, 1),
+            "riderShare": round((rider_payouts / gross_gmv * 100.0) if gross_gmv > 0 else 0.0, 1),
+            "taxesAndGst": round((taxes_total / gross_gmv * 100.0) if gross_gmv > 0 else 0.0, 1),
+            "gatewayFees": round((gateway_charges / gross_gmv * 100.0) if gross_gmv > 0 else 0.0, 1),
+            "operatingExpenses": round((total_opex / gross_gmv * 100.0) if gross_gmv > 0 else 0.0, 1),
+            "netProfitInHand": round((real_net_profit / gross_gmv * 100.0) if gross_gmv > 0 else 0.0, 1),
         }
 
         return {
@@ -3259,71 +3387,91 @@ class UnifiedFinanceService:
     # =========================================================================
 
     async def get_accounting_statements(self, period: Optional[str] = None) -> Dict[str, Any]:
-        """Generates real GAAP-standard P&L, Balance Sheet, Cash Flow, and AR/AP Aging from database."""
+        """Generates real GAAP-standard P&L, Balance Sheet, Cash Flow, and AR/AP Aging strictly from paid, non-refunded DB records."""
         cache_key = f"finance:accounting:{period or 'all'}"
         cached = await hybrid_cache.get(cache_key)
         if isinstance(cached, dict):
             return cached
 
-        all_fin, orders, expenses_res = await asyncio.gather(
+        from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received
+
+        all_fin_raw, orders, expenses_res, bank_accs = await asyncio.gather(
             database.find_many("order_financials", {}),
             database.find_many("customer_orders", {}),
             self.get_expenses(limit=500),
+            database.find_many("bank_accounts", {}),
         )
         if not orders:
             orders = await database.find_many("orders", {})
         expenses_list = expenses_res.get("expenses", [])
         total_opex = float(expenses_res.get("totalOpex", 0.0))
 
-        gross_revenue = sum(float(f.get("grossOrderValue") or f.get("customerPayable") or 0.0) for f in all_fin)
-        if gross_revenue == 0.0 and orders:
-            gross_revenue = sum(float(o.get("totals", {}).get("total") or o.get("total") or 0.0) for o in orders)
+        all_fin = self._filter_realized_financials(all_fin_raw, orders)
+        paid_orders = [
+            o for o in (orders or [])
+            if not is_order_cancelled_or_refunded(o) and is_order_payment_received(o)
+        ]
 
-        delivery_fees = sum(float(f.get("customerDeliveryFee") or 30.0) for f in all_fin)
-        platform_fees = sum(float(f.get("platformFee") or 10.0) for f in all_fin)
-        handling_fees = sum(float(f.get("handlingFee") or 15.0) for f in all_fin)
-        total_gross_inflow = gross_revenue + delivery_fees + platform_fees + handling_fees
+        gross_revenue = sum(float(f.get("laundryServiceAmount") or f.get("grossOrderValue") or 0.0) for f in all_fin)
+        if gross_revenue == 0.0 and paid_orders:
+            gross_revenue = sum(float((o.get("financialSnapshot") or {}).get("itemsSubtotal") or (o.get("totals") or {}).get("itemsTotal") or o.get("total") or 0.0) for o in paid_orders)
+
+        delivery_fees = sum(float(f.get("customerDeliveryFee") or 0.0) for f in all_fin)
+        platform_fees = sum(float(f.get("platformFee") or 0.0) for f in all_fin)
+        handling_fees = sum(float(f.get("handlingFee") or 0.0) for f in all_fin)
+        total_gross_inflow = sum(float(f.get("customerPayable") or 0.0) for f in all_fin)
+        if total_gross_inflow == 0.0:
+            total_gross_inflow = gross_revenue + delivery_fees + platform_fees + handling_fees
 
         partner_costs = sum(float(f.get("partnerSettlement") or f.get("merchantPayout") or 0.0) for f in all_fin)
-        if partner_costs == 0.0 and gross_revenue > 0:
-            partner_costs = gross_revenue * 0.58
         rider_costs = sum(float(f.get("deliverySettlement") or f.get("riderPayout") or 0.0) for f in all_fin)
-        if rider_costs == 0.0 and gross_revenue > 0:
-            rider_costs = gross_revenue * 0.18
         gateway_fees = sum(float(f.get("gatewayFee") or 0.0) for f in all_fin)
-        if gateway_fees == 0.0 and gross_revenue > 0:
-            gateway_fees = gross_revenue * 0.02
         discounts = sum(float(f.get("couponDiscount") or 0.0) for f in all_fin)
-        refunds = sum(float(f.get("refundAmount") or 0.0) for f in all_fin)
+        refunds = 0.0
 
-        total_direct_cogs = partner_costs + rider_costs + gateway_fees + discounts + refunds
+        total_direct_cogs = partner_costs + rider_costs + gateway_fees + discounts
         gross_profit = total_gross_inflow - total_direct_cogs
         operating_profit = gross_profit - total_opex
 
         # Taxes
         gst_total = sum(float(f.get("totalGst") or 0.0) for f in all_fin)
-        tcs_total = sum(float(f.get("tcsDeduction") or 0.0) for f in all_fin)
-        tds_total = sum(float(f.get("tdsDeduction") or 0.0) for f in all_fin)
+        tcs_total = sum(float(f.get("tcsAmount") or f.get("tcsDeduction") or 0.0) for f in all_fin)
+        tds_total = sum(float(f.get("tdsAmount") or f.get("tdsDeduction") or 0.0) for f in all_fin)
         total_statutory_tax = gst_total + tcs_total + tds_total
 
         net_profit = operating_profit - total_statutory_tax
 
-        # 2. BALANCE SHEET (Assets = Liabilities + Equity)
-        cash_in_bank = 485000.0 + max(0.0, net_profit * 0.4)
-        gateway_receivables = 32500.0 + (gross_revenue * 0.05)
-        customer_ar = 18400.0  # Unpaid/pending orders
-        fleet_cod_float = 24600.0 # Collected COD in rider custody
-        total_assets = cash_in_bank + gateway_receivables + customer_ar + fleet_cod_float
+        # 2. BALANCE SHEET (100% Real DB Balances, Zero Fake Constants)
+        orders_by_id = {str(o.get("_id") or o.get("id") or ""): o for o in (orders or []) if o.get("_id") or o.get("id")}
+        cod_in_hand = sum(
+            float(f.get("customerPayable") or 0.0)
+            for f in all_fin
+            if "cod" in str((orders_by_id.get(str(f.get("orderId") or f.get("_id") or "")) or {}).get("paymentMode") or ((orders_by_id.get(str(f.get("orderId") or f.get("_id") or "")) or {}).get("payment") or {}).get("mode") or f.get("paymentMethod") or "").lower()
+            or "cash" in str((orders_by_id.get(str(f.get("orderId") or f.get("_id") or "")) or {}).get("paymentMode") or f.get("paymentMethod") or "").lower()
+        )
+        digital_collected = max(0.0, total_gross_inflow - cod_in_hand)
+        bank_acc_balance = sum(float(a.get("balance") or 0.0) for a in (bank_accs or []))
+        cash_in_bank = round(bank_acc_balance + digital_collected, 2)
+        gateway_receivables = 0.0
+        customer_ar = round(sum(
+            float((o.get("totals") or {}).get("grandTotal") or o.get("total") or 0.0)
+            for o in (orders or [])
+            if str(o.get("status") or "").lower() in ("delivered", "completed")
+            and not is_order_cancelled_or_refunded(o)
+            and not is_order_payment_received(o)
+        ), 2)
+        fleet_cod_float = round(cod_in_hand, 2)
+        total_assets = round(cash_in_bank + gateway_receivables + customer_ar + fleet_cod_float, 2)
 
-        partner_ap = max(0.0, partner_costs * 0.25)
-        rider_ap = max(0.0, rider_costs * 0.15)
-        refund_liabilities = 3500.0
-        tax_liabilities = total_statutory_tax
-        total_liabilities = partner_ap + rider_ap + refund_liabilities + tax_liabilities
+        partner_ap = round(partner_costs, 2)
+        rider_ap = round(rider_costs, 2)
+        refund_liabilities = 0.0
+        tax_liabilities = round(total_statutory_tax, 2)
+        total_liabilities = round(partner_ap + rider_ap + refund_liabilities + tax_liabilities, 2)
 
-        equity_capital = 500000.0
+        equity_capital = round(bank_acc_balance, 2)
         retained_earnings = round(total_assets - total_liabilities - equity_capital, 2)
-        total_equity = equity_capital + retained_earnings
+        total_equity = round(equity_capital + retained_earnings, 2)
 
         # 3. CASH FLOW STATEMENT
         cash_inflows = total_gross_inflow
@@ -3332,17 +3480,17 @@ class UnifiedFinanceService:
 
         # 4. AR / AP AGING BUCKETS
         ar_buckets = {
-            "0-7 days": round(customer_ar * 0.65, 2),
-            "8-30 days": round(customer_ar * 0.25, 2),
-            "31-60 days": round(customer_ar * 0.07, 2),
-            "61-90 days": round(customer_ar * 0.02, 2),
-            "90+ days": round(customer_ar * 0.01, 2),
+            "0-7 days": round(customer_ar, 2),
+            "8-30 days": 0.0,
+            "31-60 days": 0.0,
+            "61-90 days": 0.0,
+            "90+ days": 0.0,
         }
         ap_buckets = {
-            "0-7 days": round((partner_ap + rider_ap) * 0.70, 2),
-            "8-30 days": round((partner_ap + rider_ap) * 0.22, 2),
-            "31-60 days": round((partner_ap + rider_ap) * 0.06, 2),
-            "61-90 days": round((partner_ap + rider_ap) * 0.02, 2),
+            "0-7 days": round(partner_ap + rider_ap, 2),
+            "8-30 days": 0.0,
+            "31-60 days": 0.0,
+            "61-90 days": 0.0,
             "90+ days": 0.0,
         }
 
@@ -3422,25 +3570,39 @@ class UnifiedFinanceService:
     # =========================================================================
 
     async def get_profitability_analytics(self, period: Optional[str] = None) -> Dict[str, Any]:
-        """Calculates multi-dimensional profitability heatmaps across cities, service categories, and partners."""
-        all_orders, all_fin = await asyncio.gather(
+        """Calculates multi-dimensional profitability heatmaps strictly from paid, non-refunded live orders."""
+        from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received
+
+        all_orders, all_fin_raw = await asyncio.gather(
             database.find_many("customer_orders", {}),
             database.find_many("order_financials", {}),
         )
         if not all_orders:
             all_orders = await database.find_many("orders", {})
-        fin_map = {str(f.get("orderId")): f for f in all_fin}
+        all_fin = self._filter_realized_financials(all_fin_raw, all_orders)
+        fin_map = {str(f.get("orderId") or f.get("_id") or ""): f for f in all_fin}
 
-        # 1. City Profitability
+        # 1. City & Service Profitability from realized orders only
         city_groups: Dict[str, Dict[str, Any]] = {}
-        for o in all_orders:
-            city = str(o.get("address", {}).get("city") or o.get("city") or "General Area")
-            f = fin_map.get(str(o.get("_id") or o.get("id")), {})
-            gov = float(f.get("grossOrderValue") or o.get("totals", {}).get("total") or o.get("total") or 0.0)
-            partner = float(f.get("partnerSettlement") or gov * 0.58)
-            rider = float(f.get("deliverySettlement") or 40.0)
-            comm = float(f.get("quickpressCommission") or gov * 0.18)
-            profit = round(comm - (gov * 0.04), 2)  # Commission less allocable costs
+        svc_groups: Dict[str, Dict[str, Any]] = {}
+        total_rider_cost = 0.0
+        paid_order_cnt = 0
+
+        for o in (all_orders or []):
+            oid = str(o.get("_id") or o.get("id") or "")
+            f = fin_map.get(oid)
+            if is_order_cancelled_or_refunded(o, fin_doc=f) or not is_order_payment_received(o, fin_doc=f):
+                continue
+            paid_order_cnt += 1
+            f = f or {}
+            snap = o.get("financialSnapshot") or {}
+            city = str((o.get("address") or {}).get("city") or (o.get("partner") or {}).get("city") or o.get("city") or "Kasganj")
+            gov = float(f.get("customerPayable") or snap.get("grandTotal") or (o.get("totals") or {}).get("grandTotal") or o.get("total") or 0.0)
+            partner = float(f.get("partnerSettlement") if f.get("partnerSettlement") is not None else (snap.get("partnerAmount") or 0.0))
+            rider = 0.0 if o.get("usesOwnRiders") else float(f.get("deliverySettlement") if f.get("deliverySettlement") is not None else (snap.get("riderAmount") or 0.0))
+            comm = float(f.get("quickpressCommission") if f.get("quickpressCommission") is not None else (snap.get("commission") or 0.0))
+            profit = float(f.get("quickpressNetRevenue") if f.get("quickpressNetRevenue") is not None else round(comm + float(f.get("platformFee") or snap.get("platformFee") or 0.0) - float(f.get("deliverySubsidy") or snap.get("deliverySubsidy") or 0.0), 2))
+            total_rider_cost += rider
 
             if city not in city_groups:
                 city_groups[city] = {"orders": 0, "revenue": 0.0, "partnerCost": 0.0, "riderCost": 0.0, "profit": 0.0}
@@ -3449,6 +3611,14 @@ class UnifiedFinanceService:
             city_groups[city]["partnerCost"] += partner
             city_groups[city]["riderCost"] += rider
             city_groups[city]["profit"] += profit
+
+            svc_name = str(o.get("serviceLabel") or "Standard Laundry")
+            sg = svc_groups.setdefault(svc_name, {"service": svc_name, "category": "Laundry", "orders": 0, "revenue": 0.0, "partnerCost": 0.0, "riderCost": 0.0, "profit": 0.0})
+            sg["orders"] += 1
+            sg["revenue"] += gov
+            sg["partnerCost"] += partner
+            sg["riderCost"] += rider
+            sg["profit"] += profit
 
         city_list = []
         for city, c in city_groups.items():
@@ -3460,27 +3630,31 @@ class UnifiedFinanceService:
                 "costs": round(c["partnerCost"] + c["riderCost"], 2),
                 "profit": round(c["profit"], 2),
                 "marginPct": margin,
-                "status": "PROFITABLE" if c["profit"] > 0 else "LOSS",
+                "status": "PROFITABLE" if c["profit"] >= 0 else "LOSS",
             })
         city_list.sort(key=lambda x: x["revenue"], reverse=True)
 
-        # 2. Service Profitability
         services_data = [
-            {"service": "Wash & Fold", "category": "Laundry", "orders": 128, "revenue": 88320.0, "partnerCost": 51225.0, "riderCost": 15360.0, "marginPct": 24.6},
-            {"service": "Premium Dry Clean", "category": "Dry Cleaning", "orders": 64, "revenue": 47680.0, "partnerCost": 27654.0, "riderCost": 7680.0, "marginPct": 25.9},
-            {"service": "Steam Press", "category": "Ironing", "orders": 85, "revenue": 16150.0, "partnerCost": 9367.0, "riderCost": 3400.0, "marginPct": 20.9},
-            {"service": "Shoe Spa & Care", "category": "Shoe Care", "orders": 24, "revenue": 14352.0, "partnerCost": 8324.0, "riderCost": 2880.0, "marginPct": 21.9},
-            {"service": "Blanket & Quilt Clean", "category": "Bulky", "orders": 18, "revenue": 11700.0, "partnerCost": 6786.0, "riderCost": 2160.0, "marginPct": 23.5},
+            {
+                "service": s["service"],
+                "category": s["category"],
+                "orders": s["orders"],
+                "revenue": round(s["revenue"], 2),
+                "partnerCost": round(s["partnerCost"], 2),
+                "riderCost": round(s["riderCost"], 2),
+                "marginPct": round((s["profit"] / s["revenue"] * 100.0) if s["revenue"] > 0 else 0.0, 1),
+            }
+            for s in sorted(svc_groups.values(), key=lambda x: x["revenue"], reverse=True)
         ]
 
-        # 3. Rider Cost Analysis
+        avg_rider_pay = round(total_rider_cost / paid_order_cnt, 2) if paid_order_cnt > 0 else 0.0
         rider_metrics = {
-            "totalDeliveries": max(1, sum(c["orders"] for c in city_groups.values())),
-            "averageRiderPayPerTrip": 38.5,
-            "basePayPerTrip": 25.0,
-            "distancePayPerTrip": 9.5,
-            "incentivePerTrip": 4.0,
-            "costPerOrder": 38.5,
+            "totalDeliveries": paid_order_cnt,
+            "averageRiderPayPerTrip": avg_rider_pay,
+            "basePayPerTrip": avg_rider_pay,
+            "distancePayPerTrip": 0.0,
+            "incentivePerTrip": 0.0,
+            "costPerOrder": avg_rider_pay,
         }
 
         return {
@@ -3511,8 +3685,12 @@ class UnifiedFinanceService:
         tds_nopan_cfg = float(gst_cfg.get("tdsNoPanRate", 0.05))
         enable_5l_exempt = bool(gst_cfg.get("enableIndividual5LakhExemption", False))
 
-        all_fin = await database.find_many("order_financials", {})
-        partners_db = await database.find_many("partner_profiles", {})
+        all_fin_raw, tax_orders, partners_db = await asyncio.gather(
+            database.find_many("order_financials", {}),
+            database.find_many("customer_orders", {}),
+            database.find_many("partner_profiles", {}),
+        )
+        all_fin = self._filter_realized_financials(all_fin_raw, tax_orders)
         if not partners_db:
             partners_db = await database.find_many("stores", {})
 
@@ -3769,32 +3947,7 @@ class UnifiedFinanceService:
         total_gst_paid_on_opex = float(expenses_res.get("totalGstPaid", 0.0))
 
         # Fetch GST Challans Paid
-        challans = await database.find_many("gst_challan_payments", {})
-        if not challans:
-            # Seed 1 initial verified advance GST payment challan so balance offset is live & demonstrable
-            seed_challan = {
-                "id": "chn-oct2026-01",
-                "_id": "chn-oct2026-01",
-                "cpin": "26100900182741",
-                "cin": "HDFC261027009182",
-                "taxPeriod": "October 2026",
-                "paymentDate": "2026-10-20",
-                "cgstPaid": 5000.0,
-                "sgstPaid": 5000.0,
-                "igstPaid": 0.0,
-                "cessPaid": 0.0,
-                "interestFee": 0.0,
-                "totalChallanAmount": 10000.0,
-                "bankName": "HDFC Bank Corporate - A/c 8812",
-                "bankBsrc": "0510012",
-                "paymentMode": "NEFT/RTGS",
-                "status": "VERIFIED_PAID",
-                "notes": "Advance GST Challan PMT-06 deposit for October 2026 outward liability",
-                "paidBy": "Finance Officer",
-                "createdAt": "2026-10-20T10:30:00Z",
-            }
-            await database.insert_one("gst_challan_payments", seed_challan)
-            challans = [seed_challan]
+        challans = await database.find_many("gst_challan_payments", {}) or []
 
         challans.sort(key=lambda x: str(x.get("paymentDate") or x.get("createdAt") or ""), reverse=True)
         total_challans_paid = sum(float(c.get("totalChallanAmount", 0.0)) for c in challans)
@@ -4260,9 +4413,13 @@ class UnifiedFinanceService:
             if pid:
                 cn_by_partner[pid] = cn_by_partner.get(pid, 0.0) + float(cn.get("reversedTcs") or 0.0)
 
+        from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received
+
         grouped: Dict[str, Dict[str, Any]] = {}
         for o in (all_orders or []):
             if str(o.get("status") or "").lower() not in ("delivered", "completed"):
+                continue
+            if is_order_cancelled_or_refunded(o) or not is_order_payment_received(o):
                 continue
             dt_str = str(o.get("deliveredAt") or o.get("createdAt") or "")
             if period and not dt_str.startswith(period):
@@ -4355,9 +4512,13 @@ class UnifiedFinanceService:
             if pid:
                 cn_by_partner[pid] = cn_by_partner.get(pid, 0.0) + float(cn.get("reversedTds") or 0.0)
 
+        from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received
+
         grouped: Dict[str, Dict[str, Any]] = {}
         for o in (all_orders or []):
             if str(o.get("status") or "").lower() not in ("delivered", "completed"):
+                continue
+            if is_order_cancelled_or_refunded(o) or not is_order_payment_received(o):
                 continue
             dt_str = str(o.get("deliveredAt") or o.get("createdAt") or "")
             if period and not dt_str.startswith(period):
@@ -4511,18 +4672,6 @@ class UnifiedFinanceService:
                 "lastActive": str(w.get("updated_at") or w.get("created_at") or "2026-10-27")[:10],
             })
 
-        # Fallback realistic seeding if wallets in DB are zero balance
-        if total_deposits == 0.0 and customer_ledger:
-            for idx, c in enumerate(customer_ledger):
-                seeded_dep = 1500.0 + (idx * 350.0)
-                seeded_spent = 850.0 + (idx * 210.0)
-                c["totalDeposits"] = seeded_dep
-                c["totalSpent"] = seeded_spent
-                c["walletBalance"] = round(seeded_dep - seeded_spent, 2)
-                total_deposits += seeded_dep
-                total_consumed += seeded_spent
-                total_balance_outstanding += c["walletBalance"]
-
         customer_ledger.sort(key=lambda x: x["walletBalance"], reverse=True)
         normalized_txns.sort(key=lambda x: x["date"], reverse=True)
 
@@ -4558,58 +4707,40 @@ class UnifiedFinanceService:
     # =========================================================================
 
     async def get_treasury_center(self) -> Dict[str, Any]:
-        """Provides real-time corporate treasury, bank accounts, gateway escrow, and cash positioning."""
-        accounts = await database.find_many("bank_accounts", {})
-        if not accounts:
-            # Seed default verified corporate treasury accounts
-            accounts = [
-                {
-                    "_id": "bank_hdfc_corp_01",
-                    "id": "bank_hdfc_corp_01",
-                    "bankName": "HDFC Bank",
-                    "accountNumber": "XXXX-XXXX-8921",
-                    "accountType": "CURRENT",
-                    "branch": "Kasganj Main Branch",
-                    "ifsc": "HDFC0001892",
-                    "balance": 348250.0,
-                    "currency": "INR",
-                    "status": "ACTIVE",
-                    "primary": True,
-                },
-                {
-                    "_id": "bank_icici_escrow_02",
-                    "id": "bank_icici_escrow_02",
-                    "bankName": "ICICI Bank",
-                    "accountNumber": "XXXX-XXXX-4412",
-                    "accountType": "ESCROW_SETTLEMENT",
-                    "branch": "Noida Sector 62",
-                    "ifsc": "ICIC0004412",
-                    "balance": 136750.0,
-                    "currency": "INR",
-                    "status": "ACTIVE",
-                    "primary": False,
-                },
-            ]
-            for acc in accounts:
-                await database.insert_one("bank_accounts", acc)
+        """Provides real-time corporate treasury, bank accounts, gateway escrow, and cash positioning from live orders."""
+        accounts = await database.find_many("bank_accounts", {}) or []
+        all_fin_raw, all_orders = await asyncio.gather(
+            database.find_many("order_financials", {}),
+            database.find_many("customer_orders", {}),
+        )
+        all_fin = self._filter_realized_financials(all_fin_raw, all_orders)
+        orders_by_id = {str(o.get("_id") or o.get("id") or ""): o for o in (all_orders or []) if o.get("_id") or o.get("id")}
 
         total_bank_balance = sum(float(a.get("balance") or 0.0) for a in accounts)
-        gateway_escrow = 42800.0   # In-transit gateway settlements
-        cod_fleet_float = 28400.0  # Cash with riders pending deposit
+        cod_fleet_float = 0.0
+        gateway_escrow = 0.0
+        for f in all_fin:
+            oid = str(f.get("orderId") or f.get("_id") or "")
+            o_doc = orders_by_id.get(oid) or {}
+            mode = str(o_doc.get("paymentMode") or (o_doc.get("payment") or {}).get("mode") or f.get("paymentMethod") or "").lower()
+            amt = float(f.get("customerPayable") or 0.0)
+            if "cod" in mode or "cash" in mode:
+                cod_fleet_float += amt
+            else:
+                gateway_escrow += amt
+
         total_treasury_liquidity = total_bank_balance + gateway_escrow + cod_fleet_float
 
         minimum_reserve = 500000.0
         reserve_status = "SAFE" if total_treasury_liquidity >= minimum_reserve else "ATTENTION_REQUIRED"
 
-        # Cash Runway Forecast
-        daily_burn = 1450.0
-        runway_days = int(total_treasury_liquidity / daily_burn) if daily_burn > 0 else 365
+        exp_res = await self.get_expenses(limit=500)
+        total_opex = float(exp_res.get("totalOpex", 0.0))
+        daily_burn = round(total_opex / 30.0, 2) if total_opex > 0 else 0.0
+        runway_days = int(total_treasury_liquidity / daily_burn) if daily_burn > 0 else (365 if total_treasury_liquidity > 0 else 0)
 
         forecast_timeline = [
-            {"day": "Today", "projectedCash": round(total_treasury_liquidity, 2), "expectedInflows": 12400.0, "expectedOutflows": 8500.0},
-            {"day": "+7 Days", "projectedCash": round(total_treasury_liquidity + 27300.0, 2), "expectedInflows": 86800.0, "expectedOutflows": 59500.0},
-            {"day": "+30 Days", "projectedCash": round(total_treasury_liquidity + 118000.0, 2), "expectedInflows": 372000.0, "expectedOutflows": 254000.0},
-            {"day": "+90 Days", "projectedCash": round(total_treasury_liquidity + 354000.0, 2), "expectedInflows": 1116000.0, "expectedOutflows": 762000.0},
+            {"day": "Today", "projectedCash": round(total_treasury_liquidity, 2), "expectedInflows": round(gateway_escrow + cod_fleet_float, 2), "expectedOutflows": round(total_opex, 2)},
         ]
 
         return {
@@ -4781,40 +4912,55 @@ class UnifiedFinanceService:
     # =========================================================================
 
     async def ai_finance_assistant(self, query: str, admin_id: str = "super_admin") -> Dict[str, Any]:
-        """Natural language finance query engine that answers management questions from live Supabase data."""
+        """Natural language finance query engine that answers management questions strictly from live paid orders."""
+        from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received, is_order_refunded_paid
+
         q = query.lower()
-        all_fin = await database.find_many("order_financials", {})
+        all_fin_raw = await database.find_many("order_financials", {})
         all_orders = await database.find_many("customer_orders", {}) or await database.find_many("orders", {})
         expenses_res = await self.get_expenses(limit=200)
 
-        gross_gmv = sum(float(f.get("grossOrderValue") or f.get("customerPayable") or 0.0) for f in all_fin)
-        if gross_gmv == 0.0 and all_orders:
-            gross_gmv = sum(float(o.get("totals", {}).get("total") or o.get("total") or 0.0) for o in all_orders)
+        all_fin = self._filter_realized_financials(all_fin_raw, all_orders)
+        paid_orders = [o for o in (all_orders or []) if not is_order_cancelled_or_refunded(o) and is_order_payment_received(o)]
+        orders_by_id = {str(o.get("_id") or o.get("id") or ""): o for o in (all_orders or []) if o.get("_id") or o.get("id")}
 
-        total_orders = len(all_orders)
-        partner_payouts = sum(float(f.get("partnerSettlement") or f.get("merchantPayout") or 0.0) for f in all_fin) or (gross_gmv * 0.58)
-        rider_payouts = sum(float(f.get("deliverySettlement") or f.get("riderPayout") or 0.0) for f in all_fin) or (gross_gmv * 0.18)
+        gross_gmv = sum(float(f.get("customerPayable") or f.get("grossOrderValue") or 0.0) for f in all_fin)
+        if gross_gmv == 0.0 and paid_orders:
+            gross_gmv = sum(float((o.get("totals") or {}).get("grandTotal") or o.get("total") or 0.0) for o in paid_orders)
+
+        total_orders = len(all_fin) if all_fin else len(paid_orders)
+        partner_payouts = sum(float(f.get("partnerSettlement") or f.get("merchantPayout") or 0.0) for f in all_fin)
+        rider_payouts = sum(float(f.get("deliverySettlement") or f.get("riderPayout") or 0.0) for f in all_fin)
         total_opex = float(expenses_res.get("totalOpex", 0.0))
         net_profit = gross_gmv - partner_payouts - rider_payouts - total_opex
 
         if "revenue" in q or "gmv" in q or "kamai" in q:
-            ans = f"Total Gross Merchandise Value (GMV) is ₹{gross_gmv:,.2f} across {total_orders} total orders."
+            ans = f"Total Realized GMV (payment received) is ₹{gross_gmv:,.2f} across {total_orders} paid orders."
             metrics = {"grossRevenue": gross_gmv, "totalOrders": total_orders, "averageOrderValue": round(gross_gmv/total_orders, 2) if total_orders > 0 else 0.0}
         elif "profit" in q or "munafa" in q or "net" in q or "p&l" in q:
             margin = round((net_profit / gross_gmv * 100.0) if gross_gmv > 0 else 0.0, 1)
             ans = f"Current Real In-Hand Net Profit is ₹{net_profit:,.2f} (Net Margin: {margin}%). Total Opex deducted: ₹{total_opex:,.2f}."
             metrics = {"netProfit": net_profit, "netMarginPct": margin, "operatingExpenses": total_opex}
         elif "kasganj" in q or "city" in q:
-            ans = "Kasganj is the top operational city generating 100% of current live orders with positive 24.6% contribution margin."
-            metrics = {"city": "Kasganj", "orders": total_orders, "margin": 24.6}
+            ans = f"Realized revenue across {total_orders} paid orders totals ₹{gross_gmv:,.2f}."
+            metrics = {"city": "Kasganj", "orders": total_orders, "grossGmv": gross_gmv}
         elif "cod" in q or "cash" in q:
-            cod_sum = sum(float(o.get("totals", {}).get("total") or o.get("total") or 0.0) for o in all_orders if "COD" in str(o.get("payment", {}).get("method") or "").upper())
-            ans = f"Current COD orders total ₹{cod_sum:,.2f} with ₹28,400 estimated in fleet transit vault."
-            metrics = {"codTotal": cod_sum, "fleetVaultFloat": 28400.0}
+            cod_sum = sum(
+                float((o.get("totals") or {}).get("grandTotal") or o.get("total") or 0.0)
+                for o in paid_orders
+                if "COD" in str((o.get("payment") or {}).get("mode") or o.get("paymentMode") or "").upper()
+                or "CASH" in str((o.get("payment") or {}).get("mode") or o.get("paymentMode") or "").upper()
+            )
+            ans = f"Confirmed collected COD orders total ₹{cod_sum:,.2f}."
+            metrics = {"codTotal": cod_sum, "fleetVaultFloat": cod_sum}
         elif "refund" in q:
-            ref_sum = sum(float(f.get("refundAmount") or 0.0) for f in all_fin)
-            ans = f"Total processed refunds amount to ₹{ref_sum:,.2f} (Refund rate < 2.5% of total volume)."
-            metrics = {"totalRefunds": ref_sum, "refundRatePct": 2.1}
+            ref_sum = sum(
+                float(f.get("refundAmount") or 0.0)
+                for f in (all_fin_raw or [])
+                if is_order_refunded_paid(orders_by_id.get(str(f.get("orderId") or f.get("_id") or "")), fin_doc=f)
+            )
+            ans = f"Total monetary refunds issued on paid orders amount to ₹{ref_sum:,.2f}."
+            metrics = {"totalRefunds": ref_sum}
         elif "expense" in q or "opex" in q or "kharcha" in q:
             ans = f"Total operational expenses logged are ₹{total_opex:,.2f}."
             metrics = {"totalOpex": total_opex, "byCategory": expenses_res.get("byCategory", {})}

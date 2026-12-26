@@ -91,6 +91,10 @@ def _is_synthetic_test_order(order: Dict[str, Any]) -> bool:
 
 
 def _is_delivered_order(order: Dict[str, Any]) -> bool:
+    from app.services.order_finance_guards import is_order_cancelled_or_refunded
+
+    if is_order_cancelled_or_refunded(order):
+        return False
     return (
         str(order.get("status", "")).lower() in ("delivered", "completed")
         or str(order.get("stage", "")).lower() in ("delivered", "completed")
@@ -349,12 +353,20 @@ class SettlementEngine:
                 return bool(matched_cycle.get("isCurrent"))
             return cycle_start <= dt <= cycle_end
 
-        # Strictly count and calculate ONLY real completed / delivered orders for settlements
+        # Strictly count and calculate ONLY real completed, non-refunded & payment-received orders
+        fin_docs_for_cycle = await database.find_many("order_financials", {"partnerId": {"$in": p_cands}})
+        fin_by_oid_cycle = {str(f.get("orderId") or f.get("_id") or ""): f for f in (fin_docs_for_cycle or [])}
+        from app.services.order_finance_guards import is_order_payment_received
+
         cycle_orders = [
             o for o in partner_orders
             if not _is_synthetic_test_order(o)
             and _is_order_in_cycle(o)
             and _is_delivered_order(o)
+            and is_order_payment_received(
+                o,
+                fin_doc=fin_by_oid_cycle.get(str(o.get("_id") or o.get("id") or "")),
+            )
         ]
 
         order_count = len(cycle_orders)
@@ -1270,6 +1282,15 @@ class SettlementEngine:
         if not canonical_id:
             return {}
 
+        from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received
+
+        fin_for_gate = await database.find_one("order_financials", {"_id": canonical_id})
+        if is_order_cancelled_or_refunded(order, fin_doc=fin_for_gate):
+            return {}
+        if not is_order_payment_received(order, fin_doc=fin_for_gate):
+            # Payment not yet received (e.g., unpaid COD delivered via manual override): do not credit wallet/settlement
+            return {}
+
         # Idempotency check: don't double settle
         existing_settlement = await database.find_one("order_settlements", {"orderId": canonical_id})
         if existing_settlement:
@@ -1575,12 +1596,21 @@ class SettlementEngine:
                     }
                 }
             )
-            # Sync partner_wallets collection & audit record
+            # Sync partner_wallets collection & audit record (explicit resolved key avoids $or filter leaks in Postgres JSONB)
             try:
+                existing_pw = (
+                    await database.find_one("partner_wallets", {"_id": partner_id})
+                    or await database.find_one("partner_wallets", {"partnerId": partner_id})
+                    or await database.find_one("partner_wallets", {"accountId": partner_id})
+                )
+                pw_id = str((existing_pw or {}).get("_id") or partner_id)
                 await database.update(
                     "partner_wallets",
-                    {"$or": [{"accountId": partner_id}, {"partnerId": partner_id}, {"_id": partner_id}]},
+                    {"_id": pw_id},
                     {
+                        "_id": pw_id,
+                        "accountId": partner_id,
+                        "partnerId": partner_id,
                         "balance": round(curr_bal + partner_wallet_delta, 2),
                         "currentBalance": round(curr_bal + partner_wallet_delta, 2),
                         "totalEarned": round(curr_earned + partner_net, 2),
@@ -1766,35 +1796,50 @@ class SettlementEngine:
         all_settlements = await database.find_many("settlements")
         partner_withdrawals = await database.find_many("partner_withdrawals", {})
 
-        # Compute GMV and Platform Metrics
-        completed_orders = [o for o in all_orders if o.get("status") in ("delivered", "completed")]
-        total_gmv = sum(float(o.get("grand_total") or o.get("total") or 0.0) for o in completed_orders)
-        if total_gmv == 0 and all_orders:
-            total_gmv = sum(float(o.get("grand_total") or o.get("total") or 149.0) for o in all_orders)
+        # Compute GMV and Platform Metrics strictly from paid, non-refunded delivered orders
+        from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received
+
+        all_fin_admin = await database.find_many("order_financials") or []
+        fin_admin_map = {str(f.get("orderId") or f.get("_id") or ""): f for f in all_fin_admin}
+        completed_orders = [
+            o for o in all_orders
+            if o.get("status") in ("delivered", "completed")
+            and not is_order_cancelled_or_refunded(o, fin_doc=fin_admin_map.get(str(o.get("_id") or o.get("id") or "")))
+            and is_order_payment_received(o, fin_doc=fin_admin_map.get(str(o.get("_id") or o.get("id") or "")))
+        ]
+        completed_order_ids = {str(o.get("_id") or o.get("id") or "") for o in completed_orders}
+        total_gmv = sum(float(o.get("grand_total") or (o.get("totals") or {}).get("grandTotal") or o.get("total") or 0.0) for o in completed_orders)
+
+        valid_settlements = [
+            s for s in all_settlements
+            if str(s.get("status") or "").upper() != "REVERSED"
+            and (not s.get("orderId") or str(s.get("orderId")) in completed_order_ids)
+        ]
+        valid_order_settlements = [
+            os_doc for os_doc in order_settlements
+            if str(os_doc.get("status") or "").upper() != "REVERSED"
+            and (not os_doc.get("orderId") or str(os_doc.get("orderId")) in completed_order_ids)
+        ]
 
         # Sum from settlements collection
-        partner_settled_items = [s for s in all_settlements if s.get("role") == "partner" and s.get("status") in ("settled", "paid")]
-        partner_pending_items = [s for s in all_settlements if s.get("role") == "partner" and s.get("status") in ("pending", "processing")]
-        
-        rider_settled_items = [s for s in all_settlements if s.get("role") == "rider" and s.get("status") in ("settled", "paid")]
-        rider_pending_items = [s for s in all_settlements if s.get("role") == "rider" and s.get("status") in ("pending", "processing")]
+        partner_settled_items = [s for s in valid_settlements if s.get("role") == "partner" and s.get("status") in ("settled", "paid")]
+        partner_pending_items = [s for s in valid_settlements if s.get("role") == "partner" and s.get("status") in ("pending", "processing")]
+
+        rider_settled_items = [s for s in valid_settlements if s.get("role") == "rider" and s.get("status") in ("settled", "paid")]
+        rider_pending_items = [s for s in valid_settlements if s.get("role") == "rider" and s.get("status") in ("pending", "processing")]
 
         total_partner_settled = sum(float(s.get("netAmount") or 0.0) for s in partner_settled_items)
         total_partner_pending = sum(float(s.get("netAmount") or 0.0) for s in partner_pending_items) + sum(float(w.get("amount") or 0.0) for w in partner_withdrawals if w.get("status") == "pending")
-        
+
         total_rider_settled = sum(float(s.get("netAmount") or 0.0) for s in rider_settled_items)
         total_rider_pending = sum(float(s.get("netAmount") or 0.0) for s in rider_pending_items)
 
-        total_commission = sum(float(os.get("platformCommission") or 0.0) for os in order_settlements)
-        if not order_settlements and total_gmv > 0:
-            total_commission = round(total_gmv * 0.15, 2)
-        total_net_margin = sum(float(os.get("platformNetMargin") or 0.0) for os in order_settlements)
-        if not order_settlements and total_gmv > 0:
-            total_net_margin = round(total_commission + (total_gmv * 0.05), 2)
+        total_commission = sum(float(os_doc.get("platformCommission") or 0.0) for os_doc in valid_order_settlements)
+        total_net_margin = sum(float(os_doc.get("platformNetMargin") or 0.0) for os_doc in valid_order_settlements)
 
         # Build itemized feed combining order_settlements and settlements
         feed = []
-        for s in all_settlements:
+        for s in valid_settlements:
             feed.append({
                 "id": s.get("_id"),
                 "orderId": s.get("orderId") or s.get("_id"),

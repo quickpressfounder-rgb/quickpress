@@ -2990,6 +2990,18 @@ async def issue_order_refund(
     if amount <= 0:
         raise HTTPException(status_code=400, detail="Refund amount must be greater than zero.")
 
+    # Guard: Never issue monetary refunds or book refund loss for unpaid COD / uncaptured orders
+    order_doc = await database.find_one("customer_orders", {"_id": order_id}) or await database.find_one("customer_orders", {"code": order_id})
+    fin_doc = await database.find_one("order_financials", {"_id": (order_doc or {}).get("_id") or order_id})
+    if order_doc:
+        from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received
+        if not is_order_payment_received(order_doc, fin_doc=fin_doc) and not is_order_cancelled_or_refunded(order_doc, fin_doc=fin_doc):
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot process monetary refund: Customer payment has not been received yet (unpaid/COD pending).",
+            )
+        order_id = str(order_doc.get("_id") or order_id)
+
     # 2. Point 9 / Phase 2: If refund is >= ₹5,000, enforce Four-Eyes Dual-Control approval!
     if amount >= dual_control_service.HIGH_VALUE_REFUND_THRESHOLD_INR:
         admin_name = getattr(user, "name", None) or getattr(user, "email", "Admin")
@@ -3024,18 +3036,26 @@ async def issue_order_refund(
     except ValueError:
         refund_result = None
 
-    await database.update(
-        "customer_orders",
-        {"_id": order_id},
-        {
-            "refundStatus": "APPROVED",
-            "refundAmount": amount,
-            "refundAttribution": refund_attribution,
-            "refundReason": reason,
-            "refundedByAdminId": user.id,
-            "refundedAt": datetime.now(timezone.utc).isoformat(),
-        },
-    )
+    grand = float(((order_doc or {}).get("totals") or {}).get("grandTotal") or (order_doc or {}).get("total") or 0.0)
+    is_full_refund = grand <= 0.0 or amount >= grand - 0.01
+    order_updates: Dict[str, Any] = {
+        "refundStatus": "APPROVED",
+        "refundAmount": amount,
+        "refundAttribution": refund_attribution,
+        "refundReason": reason,
+        "paymentStatus": "refunded" if is_full_refund else "partially_refunded",
+        "refundedByAdminId": user.id,
+        "refundedAt": datetime.now(timezone.utc).isoformat(),
+    }
+    if is_full_refund and str((order_doc or {}).get("status") or "").lower() != "cancelled":
+        order_updates["status"] = "refunded"
+
+    await database.update("customer_orders", {"_id": order_id}, order_updates)
+    try:
+        from app.core.redis_cache import hybrid_cache
+        await hybrid_cache.delete("finance:payouts:overview")
+    except Exception:
+        pass
     return {
         "ok": True,
         "requiresDualControl": False,

@@ -228,12 +228,32 @@ class DualControlAuthorizationService:
         elif action_type == HighImpactActionType.HIGH_VALUE_REFUND.value:
             order_id = payload.get("orderId") or target_id
             refund_amount = float(payload.get("amount", 0.0))
+            refund_attribution = str(payload.get("refundAttribution") or "partner_fault")
             if order_id:
-                await database.update(
-                    "customer_orders",
-                    {"_id": order_id},
-                    {"refundStatus": "APPROVED", "refundAmount": refund_amount, "dualControlVerified": True},
-                )
+                try:
+                    from app.services.unified_finance_service import unified_finance_service
+                    await unified_finance_service.process_refund(
+                        order_id=order_id,
+                        refund_amount=refund_amount,
+                        reason=request_doc.get("reason", "Dual-Control Approved Refund"),
+                        refund_attribution=refund_attribution,
+                        admin_id=str(request_doc.get("approverAdminId") or request_doc.get("initiatorAdminId") or "admin"),
+                    )
+                except ValueError:
+                    pass
+                ord_doc = await database.find_one("customer_orders", {"_id": order_id}) or {}
+                grand = float((ord_doc.get("totals") or {}).get("grandTotal") or ord_doc.get("total") or 0.0)
+                is_full = grand <= 0.0 or refund_amount >= grand - 0.01
+                order_updates: Dict[str, Any] = {
+                    "refundStatus": "APPROVED",
+                    "refundAmount": refund_amount,
+                    "refundAttribution": refund_attribution,
+                    "paymentStatus": "refunded" if is_full else "partially_refunded",
+                    "dualControlVerified": True,
+                }
+                if is_full and str(ord_doc.get("status") or "").lower() != "cancelled":
+                    order_updates["status"] = "refunded"
+                await database.update("customer_orders", {"_id": order_id}, order_updates)
             return {"orderId": order_id, "amount": refund_amount, "status": "refund_approved"}
 
         return {"executed": True, "message": f"Action {action_type} executed under dual approval"}

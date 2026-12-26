@@ -3011,7 +3011,9 @@ class Smart2RideEngine:
                     "deliveredAt": now,
                     "completedAt": now,
                     "updatedAt": now,
+                    "paymentStatus": "paid",
                     "payment.paid": True,
+                    "payment.status": "paid",
                 }
             },
         )
@@ -3059,6 +3061,8 @@ class Smart2RideEngine:
                                 "cashCollectedByRider": False,
                                 "cashCollectedAmount": collected_amount,
                                 "cashCollectedAt": now,
+                                "paymentStatus": "paid",
+                                "paymentMode": "cash",
                                 "updatedAt": now,
                             }
                         },
@@ -3076,11 +3080,27 @@ class Smart2RideEngine:
                                 "cashCollectedByRider": True,
                                 "cashCollectedAmount": collected_amount,
                                 "cashCollectedAt": now,
+                                "paymentStatus": "paid",
+                                "paymentMode": "cash",
                                 "updatedAt": now,
                             }
                         },
                     )
                     logger.info("Captain %s collected COD cash: ₹%.2f (added to floating cash)", rider_id, collected_amount)
+            # Ensure unified order_financials reflects collected/paid state immediately
+            try:
+                from app.services.unified_finance_service import unified_finance_service
+                fin_doc = await database.find_one("order_financials", {"_id": canonical_id})
+                if fin_doc and str(fin_doc.get("paymentStatus") or "").upper() != "PAID":
+                    await unified_finance_service.record_payment_received(
+                        order_id=canonical_id,
+                        payment_id=f"cod-deliv-{canonical_id[:12]}",
+                        gateway=("PARTNER_OWN_FLEET_COD" if is_own_fleet else "cod"),
+                        method="COD",
+                        amount_paid=collected_amount,
+                    )
+            except Exception as sync_fin_err:
+                logger.warning("Failed syncing order_financials payment on COD delivery for %s: %s", canonical_id, sync_fin_err)
 
         if is_own_fleet:
             await database.collection(ORDERS_COLLECTION).update_one(

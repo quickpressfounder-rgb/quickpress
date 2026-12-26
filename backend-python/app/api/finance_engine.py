@@ -791,7 +791,7 @@ async def get_payouts_overview() -> Dict[str, Any]:
     del_gst_rate_cfg = float(gst_cfg.get("deliveryGstRate", gst_cfg.get("platformGstRate", 0.18)))
 
     settlement_by_order = {str(s.get("orderId") or ""): s for s in (settlements_db or []) if s.get("orderId")}
-    financial_by_order = {str(f.get("orderId") or ""): f for f in (financials_db or []) if f.get("orderId")}
+    financial_by_order = {str(f.get("orderId") or f.get("_id") or ""): f for f in (financials_db or []) if f.get("orderId") or f.get("_id")}
 
     now = datetime.now(timezone.utc)
     weekday = now.weekday()  # 0 is Monday
@@ -837,6 +837,8 @@ async def get_payouts_overview() -> Dict[str, Any]:
         bank_acc = str(bank.get("accountNumber") or p.get("accountNumber") or "").strip()
         masked_acc = f"•••• •••• {bank_acc[-4:]}" if len(bank_acc) >= 4 else "Not Linked"
 
+        from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received
+
         p_orders = [
             o for o in (orders_db or [])
             if str((o.get("partner") or {}).get("id") or o.get("partnerId") or o.get("partner_id") or "") in cands
@@ -846,6 +848,16 @@ async def get_payouts_overview() -> Dict[str, Any]:
         delivered_orders = [
             o for o in p_orders
             if str(o.get("status") or o.get("stage") or "").lower() in ("delivered", "completed")
+            and not is_order_cancelled_or_refunded(
+                o,
+                fin_doc=financial_by_order.get(str(o.get("_id") or o.get("id") or "")),
+                stl_doc=settlement_by_order.get(str(o.get("_id") or o.get("id") or "")),
+            )
+            and is_order_payment_received(
+                o,
+                fin_doc=financial_by_order.get(str(o.get("_id") or o.get("id") or "")),
+                stl_doc=settlement_by_order.get(str(o.get("_id") or o.get("id") or "")),
+            )
         ]
 
         fy_gmv = 0.0
@@ -1102,11 +1114,25 @@ async def get_payouts_overview() -> Dict[str, Any]:
         elif rid:
             r_cands.add(f"CAP-{rid}")
 
+        orders_by_oid = {str(o.get("_id") or o.get("id") or ""): o for o in (orders_db or []) if o.get("_id") or o.get("id")}
         r_rides = [
             rd for rd in (rides_db or [])
             if str(rd.get("riderId") or rd.get("assignedRiderId") or "") in r_cands
             and str(rd.get("status") or "").lower() in ("delivered", "completed")
             and str(rd.get("deliveryFleetMode") or "") != "partner_own_fleet"
+            and not is_order_cancelled_or_refunded(
+                orders_by_oid.get(str(rd.get("orderId") or "")),
+                fin_doc=financial_by_order.get(str(rd.get("orderId") or "")),
+                stl_doc=settlement_by_order.get(str(rd.get("orderId") or "")),
+            )
+            and (
+                str(rd.get("orderId") or "") not in orders_by_oid
+                or is_order_payment_received(
+                    orders_by_oid.get(str(rd.get("orderId") or "")),
+                    fin_doc=financial_by_order.get(str(rd.get("orderId") or "")),
+                    stl_doc=settlement_by_order.get(str(rd.get("orderId") or "")),
+                )
+            )
         ]
         r_orders = [
             o for o in (orders_db or [])
@@ -1114,6 +1140,16 @@ async def get_payouts_overview() -> Dict[str, Any]:
             and str(o.get("status") or "").lower() in ("delivered", "completed")
             and str(o.get("deliveryFleetMode") or "") != "partner_own_fleet"
             and o.get("usesOwnRiders") is not True
+            and not is_order_cancelled_or_refunded(
+                o,
+                fin_doc=financial_by_order.get(str(o.get("_id") or o.get("id") or "")),
+                stl_doc=settlement_by_order.get(str(o.get("_id") or o.get("id") or "")),
+            )
+            and is_order_payment_received(
+                o,
+                fin_doc=financial_by_order.get(str(o.get("_id") or o.get("id") or "")),
+                stl_doc=settlement_by_order.get(str(o.get("_id") or o.get("id") or "")),
+            )
         ]
 
         seen_order_ids = set()

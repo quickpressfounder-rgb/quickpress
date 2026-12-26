@@ -90,7 +90,11 @@ def _compute_real_order_financials(
     p_doc = partner_doc or {}
 
     status_lower = str(order.get("status") or "").strip().lower()
-    is_cancelled = status_lower in ("cancelled", "canceled", "rejected")
+    from app.services.order_finance_guards import is_order_cancelled_or_refunded, is_order_payment_received
+
+    is_cancelled = status_lower in ("cancelled", "canceled", "rejected", "no_rider_found")
+    is_refunded = is_order_cancelled_or_refunded(order, fin_doc=fin, stl_doc=stl) and not is_cancelled
+    payment_received = is_order_payment_received(order, fin_doc=fin, stl_doc=stl)
     is_own_fleet = bool(
         order.get("usesOwnRiders") is True
         or order.get("deliveryFleetMode") == "partner_own_fleet"
@@ -157,7 +161,7 @@ def _compute_real_order_financials(
     if comm_rate > 1.0:
         comm_rate = round(comm_rate / 100.0, 4)
 
-    if is_cancelled:
+    if is_cancelled or is_refunded:
         return {
             "grandTotal": round(grand_total, 2),
             "itemsSubtotal": round(items_subtotal, 2),
@@ -165,13 +169,17 @@ def _compute_real_order_financials(
             "commissionRatePct": round(comm_rate * 100.0, 1),
             "platformFee": 0.0,
             "gstAmount": 0.0,
-            "deliveryFee": round(cust_del_fee, 2),
+            "deliveryFee": 0.0,
             "partnerPayout": 0.0,
             "riderPayout": 0.0,
             "deliverySubsidy": 0.0,
             "gatewayFee": 0.0,
             "netRevenue": 0.0,
             "usesOwnRiders": is_own_fleet,
+            "paymentReceived": False,
+            "isCancelled": is_cancelled,
+            "isRefunded": is_refunded,
+            "isRealizedRevenue": False,
         }
 
     platform_commission = float(
@@ -336,6 +344,10 @@ def _compute_real_order_financials(
         "gatewayFee": round(gateway_fee, 2),
         "netRevenue": round(net_revenue, 2),
         "usesOwnRiders": is_own_fleet,
+        "paymentReceived": payment_received,
+        "isCancelled": False,
+        "isRefunded": False,
+        "isRealizedRevenue": payment_received,
     }
 
 
@@ -369,6 +381,22 @@ def to_admin_order_row(
     lat = address.get("lat") if address.get("lat") is not None else address.get("latitude")
     lng = address.get("lng") if address.get("lng") is not None else address.get("longitude")
 
+    from app.services.order_finance_guards import (
+        is_order_cancelled_or_refunded,
+        is_order_payment_received,
+        is_order_refunded_paid,
+    )
+
+    pay_received = is_order_payment_received(order, fin_doc=fin_doc, stl_doc=settlement_doc)
+    real_refunded = is_order_refunded_paid(order, fin_doc=fin_doc)
+    raw_pay_status = str(order.get("paymentStatus") or payment.get("status") or "").strip().lower()
+    if real_refunded or is_order_cancelled_or_refunded(order, fin_doc=fin_doc, stl_doc=settlement_doc):
+        resolved_pay_status = "refunded" if real_refunded else "cancelled"
+    elif pay_received:
+        resolved_pay_status = "paid"
+    else:
+        resolved_pay_status = raw_pay_status or "pending"
+
     return {
         "id": str(order.get("_id") or order.get("id")),
         "code": order.get("code") or f"ORD-{(str(order.get('_id') or ''))[:8]}",
@@ -398,8 +426,9 @@ def to_admin_order_row(
         "placedOn": (order.get("createdAt") or order.get("created_at") or "")[:10],
         "placedAt": order.get("createdAt") or order.get("created_at") or "",
         "city": partner.get("city", "") or address.get("city", "") or "Kasganj",
-        "paymentMode": payment.get("mode", "cod"),
-        "paymentStatus": payment.get("status", "pending"),
+        "paymentMode": order.get("paymentMode") or payment.get("mode", "cod"),
+        "paymentStatus": resolved_pay_status,
+        "paymentReceived": pay_received,
         "items": order.get("items") or [],
         "totals": totals,
         "cancellationReason": order.get("cancellationReason") or order.get("cancelledReason") or order.get("refundReason") or (order.get("meta") or {}).get("reason") or "",
@@ -408,10 +437,14 @@ def to_admin_order_row(
         "slaBreached": order.get("slaBreached") or False,
         "autoCancelled": bool(order.get("autoCancelled")),
         "refundStatus": (
-            str(payment.get("refundStatus") or order.get("refundStatus") or "").strip()
-            or (str(order.get("paymentStatus") or payment.get("status") or "").strip() if "refund" in str(order.get("paymentStatus") or payment.get("status") or "").lower() else "")
+            (
+                str(payment.get("refundStatus") or order.get("refundStatus") or "").strip()
+                or (str(order.get("paymentStatus") or payment.get("status") or "").strip() if "refund" in str(order.get("paymentStatus") or payment.get("status") or "").lower() else "")
+            )
+            if real_refunded
+            else ""
         ),
-        "refundAmount": order.get("refundAmount") or 0.0,
+        "refundAmount": (order.get("refundAmount") or 0.0) if real_refunded else 0.0,
         "refundDate": order.get("refundDate") or "",
         "isReassigned": bool(order.get("reassignment") or order.get("isReassigned")),
         "reassignment": order.get("reassignment"),
@@ -502,7 +535,7 @@ class AdminOrderRepository:
 
         if order_ids:
             fin_res, stl_res, ride_res, prt_res = await asyncio.gather(
-                database.find_many("order_financials", {"orderId": {"$in": order_ids}}),
+                database.find_many("order_financials", {"$or": [{"orderId": {"$in": order_ids}}, {"_id": {"$in": order_ids}}]}),
                 database.find_many("order_settlements", {"orderId": {"$in": order_ids}}),
                 database.find_many("rides", {"orderId": {"$in": order_ids}}),
                 database.find_many(
@@ -4130,10 +4163,34 @@ class AdminDashboardRepository:
             except Exception:
                 pass
 
-        # Financial Calculations (100% Real from Supabase)
-        curr_revenue = sum((o.get("totals") or {}).get("grandTotal", 0) for o in curr_orders if o.get("status") != "cancelled")
-        prev_revenue = sum((o.get("totals") or {}).get("grandTotal", 0) for o in prev_orders if o.get("status") != "cancelled")
-        total_revenue = sum((o.get("totals") or {}).get("grandTotal", 0) for o in delivered_orders)
+        # Financial Calculations strictly from payment-received, non-cancelled, non-refunded orders
+        from app.services.order_finance_guards import (
+            is_order_cancelled_or_refunded,
+            is_order_payment_received,
+            is_order_refunded_paid,
+        )
+
+        dash_fin_docs = await database.find_many("order_financials") or []
+        dash_stl_docs = await database.find_many("order_settlements") or []
+        dash_fin_map = {str(f.get("orderId") or f.get("_id") or ""): f for f in dash_fin_docs}
+        dash_stl_map = {str(s.get("orderId") or ""): s for s in dash_stl_docs}
+
+        def _is_realized_dash_order(o: Dict[str, Any]) -> bool:
+            oid = str(o.get("_id") or o.get("id") or "")
+            f_doc = dash_fin_map.get(oid)
+            s_doc = dash_stl_map.get(oid)
+            return (
+                not is_order_cancelled_or_refunded(o, fin_doc=f_doc, stl_doc=s_doc)
+                and is_order_payment_received(o, fin_doc=f_doc, stl_doc=s_doc)
+            )
+
+        curr_paid_orders = [o for o in curr_orders if _is_realized_dash_order(o)]
+        prev_paid_orders = [o for o in prev_orders if _is_realized_dash_order(o)]
+        delivered_paid_orders = [o for o in delivered_orders if _is_realized_dash_order(o)]
+
+        curr_revenue = round(sum(float((o.get("totals") or {}).get("grandTotal") or 0.0) for o in curr_paid_orders), 2)
+        prev_revenue = round(sum(float((o.get("totals") or {}).get("grandTotal") or 0.0) for o in prev_paid_orders), 2)
+        total_revenue = round(sum(float((o.get("totals") or {}).get("grandTotal") or 0.0) for o in delivered_paid_orders), 2)
 
         def pct_change(curr: float, prev: float) -> float:
             if prev <= 0:
@@ -4147,12 +4204,35 @@ class AdminDashboardRepository:
         effective_revenue = curr_revenue
         effective_orders_cnt = len(curr_orders)
 
-        curr_delivered = [o for o in curr_orders if o.get("status") == "delivered"]
-        platform_commission = round(curr_revenue * 0.18)
-        partner_earnings = round(curr_revenue * 0.70)
-        rider_earnings = round(curr_revenue * 0.12)
-        lifetime_platform_commission = round(total_revenue * 0.18)
-        refunds_total = sum((o.get("totals") or {}).get("grandTotal", 0) for o in cancelled_orders)
+        curr_delivered = [o for o in curr_orders if o.get("status") == "delivered" and _is_realized_dash_order(o)]
+        curr_splits = [
+            _compute_real_order_financials(
+                o,
+                fin_doc=dash_fin_map.get(str(o.get("_id") or o.get("id") or "")),
+                settlement_doc=dash_stl_map.get(str(o.get("_id") or o.get("id") or "")),
+            )
+            for o in curr_paid_orders
+        ]
+        delivered_splits = [
+            _compute_real_order_financials(
+                o,
+                fin_doc=dash_fin_map.get(str(o.get("_id") or o.get("id") or "")),
+                settlement_doc=dash_stl_map.get(str(o.get("_id") or o.get("id") or "")),
+            )
+            for o in delivered_paid_orders
+        ]
+        platform_commission = round(sum(float(sp.get("platformCommission") or 0.0) for sp in curr_splits), 2)
+        partner_earnings = round(sum(float(sp.get("partnerPayout") or 0.0) for sp in curr_splits), 2)
+        rider_earnings = round(sum(float(sp.get("riderPayout") or 0.0) for sp in curr_splits), 2)
+        lifetime_platform_commission = round(sum(float(sp.get("platformCommission") or 0.0) for sp in delivered_splits), 2)
+        refunds_total = round(
+            sum(
+                float(o.get("refundAmount") or (o.get("totals") or {}).get("grandTotal") or 0.0)
+                for o in filtered_orders
+                if is_order_refunded_paid(o, fin_doc=dash_fin_map.get(str(o.get("_id") or o.get("id") or "")))
+            ),
+            2,
+        )
 
         pending_payouts = [p for p in payouts if p.get("status") in ("Pending", "Requested", "processing")]
         pending_settlement = sum(float(p.get("amount", 0)) for p in pending_payouts)

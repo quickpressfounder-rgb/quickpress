@@ -213,3 +213,250 @@ async def test_admin_orders_api_merges_real_financials_settlements_and_rides():
     assert ride_fin["commissionRatePct"] == pytest.approx(14.0, abs=0.01)
     assert ride_fin["riderPayout"] == pytest.approx(48.0, abs=0.01)
     assert ride_fin["deliverySubsidy"] == pytest.approx(13.0, abs=0.01)
+    assert ride_fin["paymentReceived"] is False
+    assert ride_fin["isRealizedRevenue"] is False
+
+
+@pytest.mark.asyncio
+async def test_unpaid_cod_sla_autocancel_never_marks_refunded_and_zeros_financials():
+    """#QP1090 repro: Auto-cancelled unpaid COD order must have ₹0 refundAmount and zeroed financials."""
+    from datetime import datetime, timedelta, timezone
+    from app.services.order_timeline_engine import OrderTimelineEngine
+
+    oid = f"ord-cod-cancel-{uuid.uuid4().hex[:8]}"
+    pid = f"PRT-{uuid.uuid4().hex[:6].upper()}"
+    stale_ts = (datetime.now(timezone.utc) - timedelta(seconds=180)).isoformat().replace("+00:00", "Z")
+    cod_order = {
+        "_id": oid,
+        "code": f"QP{uuid.uuid4().hex[:4].upper()}",
+        "status": "placed",
+        "userId": f"usr-{uuid.uuid4().hex[:6]}",
+        "partnerId": pid,
+        "partner": {"id": pid, "name": "QuickPress Express Cleaners"},
+        "placedAt": stale_ts,
+        "createdAt": stale_ts,
+        "payment": {"mode": "cod", "status": "pending", "paid": False},
+        "totals": {"itemsTotal": 174.0, "delivery": 54.0, "handling": 15.0, "gst": 12.0, "grandTotal": 255.0},
+    }
+    await database.collection("customer_orders").insert_one(cod_order)
+    await database.collection("order_financials").insert_one(
+        {
+            "_id": oid,
+            "orderId": oid,
+            "customerPayable": 255.0,
+            "quickpressCommission": 40.89,
+            "partnerSettlement": 117.05,
+            "deliverySettlement": 59.0,
+            "deliverySubsidy": 0.0,
+            "paymentStatus": "PAYMENT_PENDING",
+        }
+    )
+
+    engine = OrderTimelineEngine()
+    await engine._process_auto_refund(cod_order, "Store did not accept in 2 min")
+
+    refreshed_order = await database.find_one("customer_orders", {"_id": oid})
+    assert refreshed_order["paymentStatus"] == "cancelled_unpaid"
+    assert float(refreshed_order.get("refundAmount") or 0.0) == 0.0
+
+    refreshed_fin = await database.find_one("order_financials", {"_id": oid})
+    assert refreshed_fin["settlementStatus"] == "CANCELLED"
+    assert float(refreshed_fin["partnerSettlement"]) == 0.0
+    assert float(refreshed_fin["deliverySettlement"]) == 0.0
+    assert float(refreshed_fin["quickpressCommission"]) == 0.0
+
+    # _compute_real_order_financials on refunded order must also zero everything
+    refunded_online = {
+        "_id": "ord-ref-online-1",
+        "status": "refunded",
+        "payment": {"mode": "upi", "paid": True, "status": "refunded"},
+        "refundStatus": "APPROVED",
+        "refundAmount": 350.0,
+        "totals": {"itemsTotal": 300.0, "delivery": 35.0, "handling": 15.0, "grandTotal": 350.0},
+    }
+    ref_split = _compute_real_order_financials(refunded_online)
+    assert ref_split["isRefunded"] is True
+    assert ref_split["paymentReceived"] is False
+    assert ref_split["isRealizedRevenue"] is False
+    assert ref_split["partnerPayout"] == 0.0
+    assert ref_split["riderPayout"] == 0.0
+    assert ref_split["platformCommission"] == 0.0
+    assert ref_split["deliverySubsidy"] == 0.0
+    assert ref_split["netRevenue"] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_unpaid_delivered_order_excluded_and_full_refund_reverses_settlement_wallet():
+    """#QP1089 repro + Refund Reversal: Unpaid COD delivered cannot settle/count revenue; full refund reverses partner wallet & payout."""
+    from app.services.settlement_engine import settlement_engine
+    from app.services.unified_finance_service import unified_finance_service
+    from app.api.finance_engine import get_payouts_overview
+
+    suffix = uuid.uuid4().hex[:6]
+    pid = f"PRT-REV-{suffix}"
+    uid = f"usr-rev-{suffix}"
+    oid_unpaid = f"ord-unpaid-{suffix}"
+    oid_paid_ref = f"ord-paidref-{suffix}"
+    now_iso = "2026-12-26T10:00:00+00:00"
+
+    await database.collection("partner_profiles").insert_one(
+        {
+            "_id": pid,
+            "partnerId": pid,
+            "businessName": f"Reversal Laundry {suffix}",
+            "gstRegistrationType": "unregistered",
+            "pan": "ABCDE1234F",
+            "wallet": {"balance": 100.0, "currentBalance": 100.0, "totalEarned": 100.0},
+        }
+    )
+    await database.collection("partner_wallets").insert_one(
+        {"_id": pid, "partnerId": pid, "accountId": pid, "balance": 100.0, "currentBalance": 100.0, "totalEarned": 100.0}
+    )
+
+    summary_before = await unified_finance_service.get_financial_summary()
+    try:
+        # 1. Delivered COD order where customer payment was NEVER marked received
+        unpaid_order = {
+            "_id": oid_unpaid,
+            "code": f"QPU{suffix.upper()}",
+            "status": "delivered",
+            "partnerId": pid,
+            "partner": {"id": pid, "name": "Reversal Laundry"},
+            "userId": uid,
+            "payment": {"mode": "cod", "paid": False},
+            "totals": {"itemsTotal": 522.0, "delivery": 0.0, "handling": 15.0, "discount": 52.0, "grandTotal": 488.0},
+            "createdAt": now_iso,
+            "deliveredAt": now_iso,
+        }
+        await database.collection("customer_orders").insert_one(unpaid_order)
+        await database.collection("order_financials").insert_one(
+            {
+                "_id": oid_unpaid,
+                "orderId": oid_unpaid,
+                "customerId": uid,
+                "partnerId": pid,
+                "customerPayable": 488.0,
+                "laundryServiceAmount": 522.0,
+                "partnerSettlement": 316.17,
+                "deliverySettlement": 44.0,
+                "deliverySubsidy": 28.5,
+                "quickpressCommission": 110.45,
+                "paymentStatus": "PAYMENT_PENDING",
+            }
+        )
+
+        # Unpaid COD must NOT create settlement or wallet credit
+        stl_res = await settlement_engine.settle_order_on_completion(unpaid_order)
+        assert stl_res == {}
+        unpaid_fin = _compute_real_order_financials(unpaid_order, fin_doc=await database.find_one("order_financials", {"_id": oid_unpaid}))
+        assert unpaid_fin["paymentReceived"] is False
+        assert unpaid_fin["isRealizedRevenue"] is False
+
+        # 2. Online Paid order -> Delivered & Settled -> Then Fully Refunded
+        paid_order = {
+            "_id": oid_paid_ref,
+            "code": f"QPR{suffix.upper()}",
+            "status": "delivered",
+            "partnerId": pid,
+            "partner": {"id": pid, "name": "Reversal Laundry"},
+            "userId": uid,
+            "payment": {"mode": "upi", "paid": True, "status": "paid"},
+            "paymentStatus": "paid",
+            "totals": {"itemsTotal": 200.0, "delivery": 35.0, "handling": 15.0, "grandTotal": 250.0},
+            "financialSnapshot": {
+                "itemsSubtotal": 200.0,
+                "deliveryFee": 35.0,
+                "platformFee": 15.0,
+                "grandTotal": 250.0,
+                "commission": 36.0,
+                "commissionRate": 0.18,
+                "commissionGst": 6.48,
+                "tdsDeduction": 0.2,
+                "partnerAmount": 157.32,
+                "riderAmount": 35.0,
+            },
+            "createdAt": now_iso,
+            "deliveredAt": now_iso,
+        }
+        await database.collection("customer_orders").insert_one(paid_order)
+        await database.collection("order_financials").insert_one(
+            {
+                "_id": oid_paid_ref,
+                "orderId": oid_paid_ref,
+                "customerId": uid,
+                "partnerId": pid,
+                "customerPayable": 250.0,
+                "laundryServiceAmount": 200.0,
+                "customerDeliveryFee": 35.0,
+                "platformFee": 15.0,
+                "quickpressCommission": 36.0,
+                "commissionGst": 6.48,
+                "tdsAmount": 0.2,
+                "partnerSettlement": 157.32,
+                "deliverySettlement": 35.0,
+                "quickpressNetRevenue": 51.0,
+                "paymentStatus": "PAID",
+            }
+        )
+
+        stl_paid = await settlement_engine.settle_order_on_completion(paid_order)
+        assert float(stl_paid["partnerNetEarning"]) == pytest.approx(157.32, abs=0.01)
+
+        prof_after_settle = await database.find_one("partner_profiles", {"_id": pid})
+        assert float(prof_after_settle["wallet"]["balance"]) == pytest.approx(257.32, abs=0.01)
+
+        # Full refund (partner fault) must reverse order_financials, order_settlements, AND partner wallet
+        await unified_finance_service.process_refund(
+            order_id=oid_paid_ref,
+            refund_amount=250.0,
+            reason="Quality issue full refund",
+            refund_attribution="partner_fault",
+            admin_id="adm-test",
+        )
+        await database.collection("customer_orders").update_one(
+            {"_id": oid_paid_ref},
+            {"$set": {"status": "refunded", "paymentStatus": "refunded", "refundStatus": "APPROVED", "refundAmount": 250.0}},
+        )
+
+        prof_after_refund = await database.find_one("partner_profiles", {"_id": pid})
+        pw_after_refund = await database.find_one("partner_wallets", {"_id": pid})
+        assert float(prof_after_refund["wallet"]["balance"]) == pytest.approx(100.0, abs=0.01)
+        assert float(pw_after_refund["balance"]) == pytest.approx(100.0, abs=0.01)
+
+        stl_after_refund = await database.find_one("order_settlements", {"orderId": oid_paid_ref})
+        assert stl_after_refund["status"] == "REVERSED"
+        assert float(stl_after_refund["partnerNetEarning"]) == 0.0
+
+        fin_after_refund = await database.find_one("order_financials", {"_id": oid_paid_ref})
+        assert fin_after_refund["settlementStatus"] == "REFUND_REVERSED"
+        assert float(fin_after_refund["partnerSettlement"]) == 0.0
+        assert float(fin_after_refund["deliverySettlement"]) == 0.0
+        assert float(fin_after_refund["quickpressCommission"]) == 0.0
+        assert float(fin_after_refund["quickpressNetRevenue"]) == 0.0
+
+        # Neither unpaid order nor refunded order appears in payouts overview or summary delta
+        payouts = await get_payouts_overview()
+        p_row = next((p for p in payouts["partners"] if p["partnerId"] == pid), None)
+        assert p_row is not None
+        assert p_row["orderCount"] == 0
+        assert p_row["netPayable"] == 0.0
+
+        summary = await unified_finance_service.get_financial_summary()
+        assert summary["quickpressCommission"] == pytest.approx(summary_before["quickpressCommission"], abs=0.01)
+        assert summary["partnerPayables"] == pytest.approx(summary_before["partnerPayables"], abs=0.01)
+
+        # Clean DB collections must not auto-seed fake expenses or bank accounts
+        await database.collection("financial_expenses").delete_many({})
+        await database.collection("bank_accounts").delete_many({})
+        exps = await unified_finance_service.get_expenses()
+        assert exps["totalOpex"] == 0.0
+        assert exps["expenses"] == []
+        treasury = await unified_finance_service.get_treasury_center()
+        assert treasury["liquidity"]["totalBankBalance"] == 0.0
+    finally:
+        await database.collection("customer_orders").delete_many({"_id": {"$in": [oid_unpaid, oid_paid_ref]}})
+        await database.collection("order_financials").delete_many({"_id": {"$in": [oid_unpaid, oid_paid_ref]}})
+        await database.collection("order_settlements").delete_many({"orderId": {"$in": [oid_unpaid, oid_paid_ref]}})
+        await database.collection("settlements").delete_many({"orderId": {"$in": [oid_unpaid, oid_paid_ref]}})
+        await database.collection("partner_profiles").delete_many({"_id": pid})
+        await database.collection("partner_wallets").delete_many({"_id": pid})

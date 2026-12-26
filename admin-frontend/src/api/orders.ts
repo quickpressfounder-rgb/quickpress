@@ -38,6 +38,10 @@ export type AdminOrderFinancials = {
   gatewayFee: number;
   netRevenue: number;
   usesOwnRiders: boolean;
+  paymentReceived?: boolean;
+  isCancelled?: boolean;
+  isRefunded?: boolean;
+  isRealizedRevenue?: boolean;
 };
 
 export type AdminOrder = {
@@ -52,6 +56,9 @@ export type AdminOrder = {
   status: OrderStatus;
   rawStatus?: string;
   payment: "Paid" | "COD" | "Refunded";
+  paymentMode?: string;
+  paymentStatus?: string;
+  paymentReceived?: boolean;
   placedAt: string;
   total: string;
   cancellationReason?: string;
@@ -139,7 +146,9 @@ type AdminOrderRow = {
   amount: number;
   placedOn: string;
   city: string;
-  paymentMode: "online" | "cod";
+  paymentMode: "online" | "cod" | "cash" | string;
+  paymentStatus?: string;
+  paymentReceived?: boolean;
   cancellationReason?: string;
   cancelledBy?: string;
   slaBreached?: boolean | string;
@@ -183,16 +192,34 @@ const STATUS_LABEL: Record<string, OrderStatus> = {
   delivery_otp_pending: "Out for delivery",
   delivered: "Delivered",
   cancelled: "Cancelled",
+  canceled: "Cancelled",
+  rejected: "Cancelled",
+  no_rider_found: "Cancelled",
   refunded: "Refunded",
 };
 
 function toAdminOrder(row: AdminOrderRow): AdminOrder {
+    const rawStatusLower = String(row.status || "").trim().toLowerCase();
+    const rawPayStLower = String(row.paymentStatus || "").trim().toLowerCase();
     const rawRefSt = String(row.refundStatus || "").trim().toLowerCase();
+    const isCancelledStatus = ["cancelled", "canceled", "rejected", "no_rider_found"].includes(rawStatusLower);
     const isRefunded =
-      String(row.status || "").toLowerCase() === "refunded" ||
+      Boolean(row.financials?.isRefunded) ||
+      rawStatusLower === "refunded" ||
+      rawPayStLower === "refunded" ||
       rawRefSt.includes("refund") ||
-      (rawRefSt === "completed" && String(row.status || "").toLowerCase() !== "delivered") ||
+      (rawRefSt === "completed" && !["delivered", "completed"].includes(rawStatusLower)) ||
       (Boolean(row.refundAmount) && (row.refundAmount ?? 0) > 0);
+    const payModeLower = String(row.paymentMode || "cod").trim().toLowerCase();
+    const isCodMode = payModeLower === "cod" || payModeLower === "cash" || payModeLower === "cash_on_delivery";
+    const isPaymentReceived =
+      !isCancelledStatus &&
+      !isRefunded &&
+      Boolean(
+        row.paymentReceived ??
+          row.financials?.paymentReceived ??
+          ["paid", "completed", "captured", "settled", "collected", "success"].includes(rawPayStLower)
+      );
 
   return {
     id: row.code,
@@ -203,9 +230,12 @@ function toAdminOrder(row: AdminOrderRow): AdminOrder {
     city: row.city,
     partner: row.partner,
     rider: row.rider,
-    status: isRefunded ? "Refunded" : (STATUS_LABEL[row.status] ?? "Pending"),
+    status: isRefunded ? "Refunded" : (STATUS_LABEL[rawStatusLower] ?? "Pending"),
     rawStatus: row.status,
-    payment: isRefunded ? "Refunded" : row.paymentMode === "cod" ? "COD" : "Paid",
+    payment: isRefunded ? "Refunded" : isCodMode ? "COD" : "Paid",
+    ...(row.paymentMode !== undefined ? { paymentMode: row.paymentMode } : {}),
+    ...(row.paymentStatus !== undefined ? { paymentStatus: row.paymentStatus } : {}),
+    paymentReceived: isPaymentReceived,
     placedAt: row.placedOn,
     total: money(row.amount),
     ...(row.cancellationReason !== undefined ? { cancellationReason: row.cancellationReason } : {}),
