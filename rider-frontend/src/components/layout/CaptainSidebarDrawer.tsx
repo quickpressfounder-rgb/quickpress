@@ -109,7 +109,9 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                   className="h-6 w-auto object-contain"
                 />
                 <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tracking-wider uppercase">
-                  {t("Captain")}
+                  {session?.riderType === "partner_own_fleet" || session?.isOwnFleetStaff
+                    ? t("Store Staff")
+                    : t("Captain")}
                 </span>
               </div>
 
@@ -153,6 +155,11 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     )}
                   </div>
+                  {session?.employerPartnerName ? (
+                    <p className="text-[11px] font-semibold text-emerald-700 truncate mt-0.5">
+                      {session.employerPartnerName}
+                    </p>
+                  ) : null}
                   {captainId && formatCaptainId(captainId) ? (
                     <p className="text-[11px] font-semibold text-zinc-500 mt-0.5 font-mono tabular-nums">
                       {formatCaptainId(captainId)}{rating && rating > 0 ? ` · ★ ${rating.toFixed(1)}` : ""}
@@ -197,38 +204,42 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                     navigate({ to: "/history" });
                   },
                 },
-                {
-                  icon: Award,
-                  iconBg: "bg-amber-50 text-amber-700 border-amber-200",
-                  title: t("leaderboard.title", "City Leaderboard"),
-                  sub: t("Rank #1 wins ₹500 Weekly Prize Pool"),
-                  onClick: () => {
-                    triggerHaptic(15);
-                    onClose();
-                    navigate({ to: "/leaderboard" });
-                  },
-                },
-                {
-                  icon: TrendingUp,
-                  iconBg: "bg-purple-50 text-purple-700 border-purple-200",
-                  title: t("incentives.title", "Incentives & Targets"),
-                  sub: t("Daily milestone bonus tracker & quests"),
-                  onClick: () => {
-                    triggerHaptic(15);
-                    onClose();
-                    navigate({ to: "/incentives" });
-                  },
-                },
-                {
-                  icon: Gift,
-                  iconBg: "bg-zinc-100 text-zinc-900 border-zinc-200",
-                  title: t("Refer & Earn"),
-                  sub: t("Invite delivery captains & earn on completed trips"),
-                  onClick: () => {
-                    triggerHaptic(15);
-                    setShowReferralModal(true);
-                  },
-                },
+                ...(session?.riderType === "partner_own_fleet" || session?.isOwnFleetStaff
+                  ? []
+                  : [
+                      {
+                        icon: Award,
+                        iconBg: "bg-amber-50 text-amber-700 border-amber-200",
+                        title: t("leaderboard.title", "City Leaderboard"),
+                        sub: t("Rank #1 wins ₹500 Weekly Prize Pool"),
+                        onClick: () => {
+                          triggerHaptic(15);
+                          onClose();
+                          navigate({ to: "/leaderboard" });
+                        },
+                      },
+                      {
+                        icon: TrendingUp,
+                        iconBg: "bg-purple-50 text-purple-700 border-purple-200",
+                        title: t("incentives.title", "Incentives & Targets"),
+                        sub: t("Daily milestone bonus tracker & quests"),
+                        onClick: () => {
+                          triggerHaptic(15);
+                          onClose();
+                          navigate({ to: "/incentives" });
+                        },
+                      },
+                      {
+                        icon: Gift,
+                        iconBg: "bg-zinc-100 text-zinc-900 border-zinc-200",
+                        title: t("Refer & Earn"),
+                        sub: t("Invite delivery captains & earn on completed trips"),
+                        onClick: () => {
+                          triggerHaptic(15);
+                          setShowReferralModal(true);
+                        },
+                      },
+                    ]),
               ].map((item, idx) => {
                 const Icon = item.icon;
                 return (

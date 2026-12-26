@@ -22,6 +22,9 @@ interface CaptainHomeOfflineScreenProps {
   onOpenWorkZoneInfo?: () => void;
   onOpenReferralModal?: () => void;
   onOpenRateCard?: () => void;
+  isOwnFleetStaff?: boolean;
+  employerPartnerName?: string;
+  shopCashCollected?: number;
 }
 
 export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> = ({
@@ -33,6 +36,9 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
   onGoOnline,
   onOpenReferralModal,
   onOpenRateCard,
+  isOwnFleetStaff = false,
+  employerPartnerName = "",
+  shopCashCollected = 0,
 }) => {
   const navigate = useNavigate();
   const { t } = useLanguage();
@@ -123,11 +129,21 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
             <h1 className="text-2xl font-bold text-slate-950 tracking-tight">
               {greeting}
             </h1>
+            {isOwnFleetStaff && (
+              <p className="text-xs font-semibold text-emerald-700">
+                {t("Store Delivery Staff")} · {employerPartnerName || t("Partner Store")}
+              </p>
+            )}
             <p className="text-xs font-medium text-slate-500">
-              {t("Today: {trips} trips • ₹{earned}", {
-                trips: todayDeliveries,
-                earned: Number(todayEarnings || 0).toFixed(0),
-              })}
+              {isOwnFleetStaff
+                ? t("Today: {trips} trips • ₹{cash} Cash Held", {
+                    trips: todayDeliveries,
+                    cash: Number(shopCashCollected || 0).toFixed(0),
+                  })
+                : t("Today: {trips} trips • ₹{earned}", {
+                    trips: todayDeliveries,
+                    earned: Number(todayEarnings || 0).toFixed(0),
+                  })}
             </p>
           </div>
         </div>
@@ -142,7 +158,11 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
             onComplete={onGoOnline}
           />
           <p className="text-[11px] font-medium text-slate-400 mt-2">
-            {t("Start receiving nearby pickup & delivery trips")}
+            {isOwnFleetStaff
+              ? t("Receive pickup & delivery tasks from {store}", {
+                  store: employerPartnerName || t("your Partner Store"),
+                })
+              : t("Start receiving nearby pickup & delivery trips")}
           </p>
         </div>
       </div>
@@ -171,40 +191,80 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
 
         {/* 2-Column Live Finance Strip */}
         <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            data-tour="captain-wallet"
-            onClick={() => {
-              triggerHaptic(20);
-              navigate({ to: "/wallet" });
-            }}
-            className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 text-left active:scale-[0.98] transition cursor-pointer"
-          >
-            <div className="flex items-center justify-between text-emerald-700 mb-1">
-              <span className="text-[11px] font-semibold text-slate-600">{t("Wallet Balance")}</span>
-              <Wallet className="size-3.5" />
-            </div>
-            <p className="text-base font-bold text-slate-950 font-mono tabular-nums">
-              ₹{Number(walletBalance || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
-            </p>
-          </button>
+          {isOwnFleetStaff ? (
+            <>
+              <button
+                type="button"
+                data-tour="captain-wallet"
+                onClick={() => {
+                  triggerHaptic(20);
+                  navigate({ to: "/wallet" });
+                }}
+                className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 text-left active:scale-[0.98] transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-emerald-700 mb-1">
+                  <span className="text-[11px] font-semibold text-slate-600">{t("Shop Cash Held")}</span>
+                  <Wallet className="size-3.5" />
+                </div>
+                <p className="text-base font-bold text-slate-950 font-mono tabular-nums">
+                  ₹{Number(shopCashCollected || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                </p>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              if (onOpenRateCard) onOpenRateCard();
-              else navigate({ to: "/wallet" });
-            }}
-            className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-left active:scale-[0.98] transition cursor-pointer"
-          >
-            <div className="flex items-center justify-between text-slate-600 mb-1">
-              <span className="text-[11px] font-semibold text-slate-600">{t("Rate Card")}</span>
-              <ChevronRight className="size-3.5 text-slate-400" />
-            </div>
-            <p className="text-sm font-bold text-slate-950">{t("View Rates")}</p>
-            <p className="text-[11px] text-slate-500 mt-0.5">{t("Base + Bonus")}</p>
-          </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(20);
+                  navigate({ to: "/orders" });
+                }}
+                className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-left active:scale-[0.98] transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-slate-600 mb-1">
+                  <span className="text-[11px] font-semibold text-slate-600">{t("Store Queue")}</span>
+                  <ChevronRight className="size-3.5 text-slate-400" />
+                </div>
+                <p className="text-sm font-bold text-slate-950">{t("View Tasks")}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5 truncate">{employerPartnerName || t("Own Fleet")}</p>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                data-tour="captain-wallet"
+                onClick={() => {
+                  triggerHaptic(20);
+                  navigate({ to: "/wallet" });
+                }}
+                className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 text-left active:scale-[0.98] transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-emerald-700 mb-1">
+                  <span className="text-[11px] font-semibold text-slate-600">{t("Wallet Balance")}</span>
+                  <Wallet className="size-3.5" />
+                </div>
+                <p className="text-base font-bold text-slate-950 font-mono tabular-nums">
+                  ₹{Number(walletBalance || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(20);
+                  if (onOpenRateCard) onOpenRateCard();
+                  else navigate({ to: "/wallet" });
+                }}
+                className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-left active:scale-[0.98] transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-slate-600 mb-1">
+                  <span className="text-[11px] font-semibold text-slate-600">{t("Rate Card")}</span>
+                  <ChevronRight className="size-3.5 text-slate-400" />
+                </div>
+                <p className="text-sm font-bold text-slate-950">{t("View Rates")}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">{t("Base + Bonus")}</p>
+              </button>
+            </>
+          )}
         </div>
 
         {/* Quick Actions: Language + Refer & Earn + Help */}
@@ -222,27 +282,48 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
             <span className="text-xs font-bold text-slate-800">आ / A</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              onOpenReferralModal?.();
-            }}
-            className="flex items-center gap-2.5 px-3.5 h-12 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 active:scale-95 transition-all cursor-pointer flex-1 min-w-0"
-            aria-label={t("Refer & Earn")}
-          >
-            <div className="size-8 rounded-full bg-white border border-slate-200 text-emerald-700 flex items-center justify-center shrink-0">
-              <Gift className="size-4" />
-            </div>
-            <div className="text-left min-w-0">
-              <p className="text-xs font-bold text-slate-950 truncate">{t("Refer & Earn")}</p>
-              <p className="text-[11px] text-slate-500 font-medium truncate tabular-nums">
-                {referralReward && referralReward > 0
-                  ? t("Earn ₹{amount} per Captain", { amount: referralReward })
-                  : t("Invite Captains & Earn")}
-              </p>
-            </div>
-          </button>
+          {!isOwnFleetStaff ? (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                onOpenReferralModal?.();
+              }}
+              className="flex items-center gap-2.5 px-3.5 h-12 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 active:scale-95 transition-all cursor-pointer flex-1 min-w-0"
+              aria-label={t("Refer & Earn")}
+            >
+              <div className="size-8 rounded-full bg-white border border-slate-200 text-emerald-700 flex items-center justify-center shrink-0">
+                <Gift className="size-4" />
+              </div>
+              <div className="text-left min-w-0">
+                <p className="text-xs font-bold text-slate-950 truncate">{t("Refer & Earn")}</p>
+                <p className="text-[11px] text-slate-500 font-medium truncate tabular-nums">
+                  {referralReward && referralReward > 0
+                    ? t("Earn ₹{amount} per Captain", { amount: referralReward })
+                    : t("Invite Captains & Earn")}
+                </p>
+              </div>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                navigate({ to: "/orders" });
+              }}
+              className="flex items-center gap-2.5 px-3.5 h-12 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 active:scale-95 transition-all cursor-pointer flex-1 min-w-0"
+            >
+              <div className="size-8 rounded-full bg-white border border-slate-200 text-emerald-700 flex items-center justify-center shrink-0">
+                <Bike className="size-4" />
+              </div>
+              <div className="text-left min-w-0">
+                <p className="text-xs font-bold text-slate-950 truncate">{t("My Store Orders")}</p>
+                <p className="text-[11px] text-slate-500 font-medium truncate">
+                  {employerPartnerName || t("View Pickups & Deliveries")}
+                </p>
+              </div>
+            </button>
+          )}
 
           <button
             type="button"

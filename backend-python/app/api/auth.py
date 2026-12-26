@@ -251,6 +251,9 @@ async def _enrich_account(account: AccountResponse, user: User) -> AccountRespon
             account.isOnboarded = state["is_onboarded"]
             account.isVerified = state["is_verified"]
             account.status = state["account_status"]
+            account.riderType = state["rider_type"]
+            account.employerPartnerId = state["employer_partner_id"]
+            account.employerPartnerName = state["employer_partner_name"]
         except Exception as r_exc:
             _log.warning("Rider account enrichment error: %s", r_exc)
 

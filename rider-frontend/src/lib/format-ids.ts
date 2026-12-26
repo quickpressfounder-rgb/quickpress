@@ -11,6 +11,7 @@ export function formatCaptainId(id?: string | null): string {
   if (!clean || clean === "CAP-100001" || clean === "CAP-100101" || clean === "CP-9821" || clean === "RDR-8821") {
     return "";
   }
+  if (clean.toLowerCase().startsWith("own-")) return clean;
   if (/^CAP-\d{6}$/i.test(clean)) return clean.toUpperCase();
   if (clean.toUpperCase().startsWith("CAP-")) return clean.toUpperCase();
   if (clean.toUpperCase().startsWith("RDR-")) return `CAP-${clean.slice(4).toUpperCase()}`;

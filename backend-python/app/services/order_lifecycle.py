@@ -1669,10 +1669,14 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
     )
 
     task_type = "delivery" if status in (READY_FOR_DELIVERY, READY, OUT_FOR_DELIVERY, DELIVERY_OTP_PENDING, DELIVERED) else "pickup"
+    is_own_fleet = bool(order.get("usesOwnRiders") or order.get("deliveryFleetMode") == "partner_own_fleet")
 
     return {
         "id": order_id_of(order),
         "orderId": order_id_of(order),
+        "deliveryFleetMode": "partner_own_fleet" if is_own_fleet else "quickpress_fleet",
+        "usesOwnRiders": is_own_fleet,
+        "isOwnFleetTask": is_own_fleet,
         "riderId": rider_obj.get("id", "") or str(order.get("assignedRiderId") or order.get("riderId") or ""),
         "code": order.get("code", "") or order.get("orderCode", ""),
         "taskType": task_type,
@@ -1704,7 +1708,7 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         "orderCode": order.get("code") or order.get("orderNumber") or order.get("id"),
         "distanceKm": round(dist_km, 1),
         "etaMinutes": eta_mins,
-        "estimatedEarning": delivery_earning,
+        "estimatedEarning": 0.0 if is_own_fleet else delivery_earning,
         "itemCount": sum(int(item.get("qty", 0)) for item in items if isinstance(item, dict)) or len(items) or 1,
         "items": items,
         "slot": pickup_obj.get("slot", "") or "Standard Slot",

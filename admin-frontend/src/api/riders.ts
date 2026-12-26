@@ -39,6 +39,9 @@ export type AdminRider = {
   agreementApproved?: boolean | undefined;
   agreementSignedAt?: string | undefined;
   agreementToken?: string | undefined;
+  riderType?: "quickpress_fleet" | "partner_own_fleet" | string | undefined;
+  employerPartnerId?: string | undefined;
+  employerPartnerName?: string | undefined;
   raw?: any;
 };
 
@@ -293,6 +296,9 @@ function toAdminRider(row: any): AdminRider {
     resubmittedAt: row.resubmittedAt ? String(row.resubmittedAt) : undefined,
     resubmissionCount: typeof row.resubmissionCount === "number" ? row.resubmissionCount : undefined,
     rejectionReason: row.rejectionReason || row.kycReason || undefined,
+    riderType: String(row.riderType || "quickpress_fleet"),
+    employerPartnerId: row.employerPartnerId ? String(row.employerPartnerId) : undefined,
+    employerPartnerName: row.employerPartnerName ? String(row.employerPartnerName) : undefined,
     raw: row,
   };
 }

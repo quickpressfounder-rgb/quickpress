@@ -2777,12 +2777,24 @@ class AdminRiderRepository:
             app_at = p.get("approvedAt") or row.get("approvedAt") or ""
             app_by = p.get("approvedBy") or row.get("approvedBy") or ""
             clean_captain_code = format_captain_id(target_id)
+            rider_type_val = str(
+                p.get("riderType") or row.get("riderType") or r.get("riderType") or "quickpress_fleet"
+            ).strip().lower()
+            employer_pid = str(
+                p.get("employerPartnerId") or row.get("employerPartnerId") or r.get("employerPartnerId") or ""
+            ).strip()
+            employer_pname = str(
+                p.get("employerPartnerName") or row.get("employerPartnerName") or r.get("employerPartnerName") or ""
+            ).strip()
 
             merged_riders.append({
                 "id": clean_captain_code,
                 "rawId": target_id,
                 "riderId": clean_captain_code,
                 "code": clean_captain_code,
+                "riderType": rider_type_val,
+                "employerPartnerId": employer_pid,
+                "employerPartnerName": employer_pname,
                 "name": name,
                 "phone": phone_val,
                 "email": email_val,

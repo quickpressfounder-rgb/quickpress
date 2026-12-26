@@ -87,6 +87,9 @@ from app.models.partner import (
     PartnerOwnFleetDeliverPayload,
     PartnerOwnFleetOutForDeliveryPayload,
     PartnerOwnFleetPickupPayload,
+    PartnerOwnFleetAssignPayload,
+    PartnerOwnRiderCreatePayload,
+    PartnerOwnRiderUpdatePayload,
     PartnerProfileResponse,
     PartnerProfileUpdate,
     PartnerReviewResponse,
@@ -102,7 +105,7 @@ from app.models.partner import (
     WalkInOrderCreatePayload,
     WithdrawPayload,
 )
-from app.models.user import User
+from app.models.user import Role, User, UserStatus
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -2024,7 +2027,36 @@ async def complete_order(order_id: str, partner_id: str = Depends(_verified_part
         ))
         # Skip QuickPress Captain Ride 2 auto-dispatch if store delivers via Own Fleet
         is_own_fleet = bool(doc.get("usesOwnRiders") or doc.get("deliveryFleetMode") == "partner_own_fleet")
-        if not is_own_fleet:
+        if is_own_fleet:
+            try:
+                from app.services.socket_service import sio
+                assigned_id = str(doc.get("assignedRiderId") or doc.get("deliveryRiderId") or doc.get("riderId") or "").strip()
+                payload_evt = {
+                    "orderId": order_id,
+                    "orderCode": doc.get("code"),
+                    "partnerId": partner_id,
+                    "partnerName": doc.get("partnerName"),
+                    "partnerAddress": doc.get("partnerAddress"),
+                    "customerName": doc.get("customerName"),
+                    "status": "ready_for_delivery",
+                    "canonicalStatus": "ready_for_delivery",
+                    "isOwnFleetTask": True,
+                    "assignedRiderId": assigned_id or None,
+                    "estimatedEarning": 0.0,
+                }
+                if assigned_id:
+                    await sio.emit("order.ready_for_delivery", payload_evt, room=f"rider:{assigned_id}")
+                staff_rows = await database.find_many(
+                    "rider_profiles",
+                    {"employerPartnerId": partner_id, "riderType": "partner_own_fleet", "status": "active"},
+                ) or []
+                for sr in staff_rows:
+                    sr_id = str(sr.get("riderId") or sr.get("_id") or "")
+                    if sr_id and (not assigned_id or sr_id == assigned_id):
+                        await sio.emit("order.ready_for_delivery", payload_evt, room=f"rider:{sr_id}")
+            except Exception as own_evt_err:
+                logger.debug("Own-fleet ready broadcast skipped for %s: %s", order_id, own_evt_err)
+        else:
             from app.services.smart_2ride_engine import smart_2ride_engine
             try:
                 await smart_2ride_engine.create_ride_2_delivery(order_id)
@@ -2157,6 +2189,382 @@ async def own_fleet_deliver_order(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
     except (InvalidTransitionError, ValueError) as err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+
+
+def _normalize_rider_phone(phone: str) -> str:
+    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
+    if len(digits) > 10 and digits.startswith("91"):
+        digits = digits[-10:]
+    return f"+91{digits}" if len(digits) == 10 else (f"+{digits}" if digits else "")
+
+
+@router.get("/own-riders")
+async def list_partner_own_riders(partner_id: str = Depends(_partner_id)) -> dict:
+    """List store delivery staff accounts authorized to log into QuickPress Captain app under this Partner."""
+    from datetime import timedelta, timezone as tz
+    ist_tz = tz(timedelta(hours=5, minutes=30))
+    today_ist = datetime.now(ist_tz).strftime("%Y-%m-%d")
+
+    staff_docs = await database.find_many(
+        "rider_profiles",
+        {"employerPartnerId": partner_id, "riderType": "partner_own_fleet"},
+    ) or []
+    shop_orders = await database.find_many("customer_orders", {"partnerId": partner_id}) or []
+
+    items = []
+    for doc in staff_docs:
+        rid = str(doc.get("riderId") or doc.get("_id") or "")
+        st = str(doc.get("status") or "active").lower()
+        is_active = st == "active"
+
+        delivered_today = 0
+        cash_today = 0.0
+        active_tasks = 0
+        for ord_doc in shop_orders:
+            ord_rids = {
+                str((ord_doc.get("rider") or {}).get("id") or ""),
+                str(ord_doc.get("assignedRiderId") or ""),
+                str(ord_doc.get("deliveryRiderId") or ""),
+                str(ord_doc.get("pickupRiderId") or ""),
+                str(ord_doc.get("riderId") or ""),
+            }
+            if rid not in ord_rids:
+                continue
+            ost = str(ord_doc.get("status") or "").lower()
+            if ost in ("delivered", "completed"):
+                ts = str(ord_doc.get("deliveredAt") or ord_doc.get("updatedAt") or "")
+                is_today = False
+                if ts:
+                    try:
+                        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                        if dt.tzinfo is None:
+                            dt = dt.replace(tzinfo=timezone.utc)
+                        is_today = dt.astimezone(ist_tz).strftime("%Y-%m-%d") == today_ist
+                    except Exception:
+                        is_today = ts[:10] == today_ist
+                if is_today:
+                    delivered_today += 1
+                    cash_collected_by = str(ord_doc.get("ownRiderCashCollectedBy") or "")
+                    if ord_doc.get("codCollectedByPartner") and (not cash_collected_by or cash_collected_by == rid):
+                        cash_today += float(ord_doc.get("codCashWithPartner") or 0.0)
+            elif ost not in ("cancelled", "failed", "rejected"):
+                active_tasks += 1
+
+        items.append({
+            "id": rid,
+            "riderId": rid,
+            "name": doc.get("fullName") or doc.get("name") or "Store Staff",
+            "phone": doc.get("phone") or "",
+            "vehicle": doc.get("vehicleType") or "Store Bike",
+            "plate": doc.get("vehicleNumber") or "Own Fleet",
+            "status": "active" if is_active else "disabled",
+            "isActive": is_active,
+            "isOnline": bool(doc.get("isOnline")),
+            "deliveriesToday": delivered_today,
+            "cashCollectedToday": round(cash_today, 2),
+            "activeTasks": active_tasks,
+            "createdAt": doc.get("createdAt"),
+        })
+
+    items.sort(key=lambda x: (not x["isActive"], str(x.get("name") or "").lower()))
+    return {"ok": True, "ownRiders": items}
+
+
+@router.post("/own-riders")
+async def create_partner_own_rider(
+    payload: PartnerOwnRiderCreatePayload,
+    partner_id: str = Depends(_partner_id),
+) -> dict:
+    """Register a Store Staff delivery rider under this Partner (no self-signup KYC required)."""
+    norm_phone = _normalize_rider_phone(payload.phone)
+    digits10 = clean_digits(norm_phone)[-10:]
+    if len(digits10) != 10:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid 10-digit mobile number.")
+
+    phone_variants = list({norm_phone, digits10, f"91{digits10}", f"+91 {digits10}"})
+    existing_prof = await database.find_one(
+        "rider_profiles",
+        {"$or": [{"phone": {"$in": phone_variants}}, {"mobile": {"$in": phone_variants}}]},
+    )
+    if existing_prof:
+        existing_type = str(existing_prof.get("riderType") or "quickpress_fleet").lower()
+        existing_emp = str(existing_prof.get("employerPartnerId") or "").strip()
+        if existing_type != "partner_own_fleet":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This mobile number is already registered as an independent QuickPress Captain. Please use a staff-only phone number.",
+            )
+        if existing_emp and existing_emp != partner_id:
+            if str(existing_prof.get("status") or "").lower() == "active":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This mobile number is currently active under another Partner Store.",
+                )
+
+    partner_prof = await database.find_one("partner_profiles", {"_id": partner_id}) or {}
+    partner_name = str(partner_prof.get("businessName") or partner_prof.get("name") or "QuickPress Partner Store").strip()
+    partner_city = str(partner_prof.get("city") or "Kasganj").strip()
+    clean_name = payload.name.strip()
+    clean_vehicle = (payload.vehicle or "Store Bike").strip()
+    clean_plate = (payload.plate or "Own Fleet").strip()
+    now_iso = _now()
+
+    rider_id = (
+        str(existing_prof.get("riderId") or existing_prof.get("_id"))
+        if (existing_prof and str(existing_prof.get("employerPartnerId") or "") == partner_id)
+        else f"own-{partner_id}-{uuid.uuid4().hex[:6]}"
+    )
+
+    existing_user = await users.by_phone(norm_phone, Role.rider)
+    if existing_user:
+        await users.update(
+            existing_user.id,
+            {
+                "display_name": clean_name,
+                "linked_id": rider_id,
+                "is_onboarded": True,
+                "is_verified": True,
+                "status": UserStatus.active.value,
+                "city": partner_city,
+            },
+        )
+        user_id = existing_user.id
+    else:
+        user_id = str(uuid.uuid4())
+        new_user = User(
+            id=user_id,
+            firebase_uid=f"own-rider-{digits10}",
+            role=Role.rider,
+            phone=norm_phone,
+            display_name=clean_name,
+            city=partner_city,
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+            linked_id=rider_id,
+        )
+        await database.collection("users").insert_one(new_user.to_document())
+
+    profile_doc = {
+        "_id": rider_id,
+        "id": rider_id,
+        "riderId": rider_id,
+        "code": rider_id,
+        "userId": user_id,
+        "fullName": clean_name,
+        "name": clean_name,
+        "phone": norm_phone,
+        "city": partner_city,
+        "riderType": "partner_own_fleet",
+        "employmentType": "partner_own_fleet",
+        "isSalaryEmployed": True,
+        "employerPartnerId": partner_id,
+        "employerPartnerName": partner_name,
+        "vehicleType": clean_vehicle,
+        "vehicleNumber": clean_plate,
+        "status": "active",
+        "kycStatus": "verified",
+        "isVerified": True,
+        "isApproved": True,
+        "isOnboarded": True,
+        "isOnline": bool(existing_prof.get("isOnline")) if existing_prof else True,
+        "floatingCash": 0.0,
+        "cashInHand": 0.0,
+        "createdAt": (existing_prof or {}).get("createdAt") or now_iso,
+        "updatedAt": now_iso,
+    }
+    await database.collection("rider_profiles").update_one(
+        {"_id": rider_id},
+        {"$set": profile_doc},
+        upsert=True,
+    )
+    await database.collection("riders").update_one(
+        {"user_id": user_id},
+        {
+            "$set": {
+                "user_id": user_id,
+                "rider_id": rider_id,
+                "name": clean_name,
+                "phone": norm_phone,
+                "vehicle_type": clean_vehicle,
+                "vehicle_number": clean_plate,
+                "riderType": "partner_own_fleet",
+                "employerPartnerId": partner_id,
+                "employerPartnerName": partner_name,
+                "is_verified": True,
+                "is_onboarded": True,
+                "isOnboarded": True,
+                "status": "active",
+                "updated_at": now_iso,
+            }
+        },
+        upsert=True,
+    )
+
+    return {
+        "ok": True,
+        "rider": {
+            "id": rider_id,
+            "riderId": rider_id,
+            "name": clean_name,
+            "phone": norm_phone,
+            "vehicle": clean_vehicle,
+            "plate": clean_plate,
+            "status": "active",
+            "isActive": True,
+            "deliveriesToday": 0,
+            "cashCollectedToday": 0.0,
+            "activeTasks": 0,
+        },
+    }
+
+
+@router.patch("/own-riders/{rider_id}")
+async def update_partner_own_rider(
+    rider_id: str,
+    payload: PartnerOwnRiderUpdatePayload,
+    partner_id: str = Depends(_partner_id),
+) -> dict:
+    """Update Own Rider details or toggle active/disabled status (revokes session immediately on disable)."""
+    prof = await database.find_one(
+        "rider_profiles",
+        {"$or": [{"_id": rider_id}, {"riderId": rider_id}], "employerPartnerId": partner_id, "riderType": "partner_own_fleet"},
+    )
+    if not prof:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Store rider not found for this shop.")
+
+    canonical_rid = str(prof.get("_id") or rider_id)
+    now_iso = _now()
+    updates: dict = {"updatedAt": now_iso}
+    if payload.name is not None and payload.name.strip():
+        updates["fullName"] = payload.name.strip()
+        updates["name"] = payload.name.strip()
+    if payload.vehicle is not None and payload.vehicle.strip():
+        updates["vehicleType"] = payload.vehicle.strip()
+    if payload.plate is not None:
+        updates["vehicleNumber"] = payload.plate.strip()
+
+    user_updates: dict = {}
+    if payload.isActive is not None:
+        if payload.isActive:
+            updates["status"] = "active"
+            updates["isVerified"] = True
+            user_updates["status"] = UserStatus.active.value
+            user_updates["logged_out_at"] = None
+        else:
+            updates["status"] = "disabled"
+            updates["isOnline"] = False
+            user_updates["status"] = UserStatus.suspended.value
+            user_updates["logged_out_at"] = datetime.now(timezone.utc)
+
+    await database.collection("rider_profiles").update_one({"_id": canonical_rid}, {"$set": updates})
+
+    user_id = str(prof.get("userId") or "")
+    if user_id:
+        if payload.name and payload.name.strip():
+            user_updates["display_name"] = payload.name.strip()
+        if user_updates:
+            await users.update(user_id, user_updates)
+        await database.collection("riders").update_one(
+            {"user_id": user_id},
+            {"$set": {
+                **({"name": updates["name"]} if "name" in updates else {}),
+                **({"status": updates["status"]} if "status" in updates else {}),
+                **({"is_available": False} if payload.isActive is False else {}),
+                "updated_at": now_iso,
+            }},
+        )
+
+    if payload.isActive is False:
+        # Unassign unfinished store orders assigned to disabled rider back into shop pool
+        shop_orders = await database.find_many("customer_orders", {"partnerId": partner_id}) or []
+        for ord_doc in shop_orders:
+            st = str(ord_doc.get("status") or "").lower()
+            if st in ("delivered", "completed", "cancelled", "failed"):
+                continue
+            if str(ord_doc.get("assignedRiderId") or "") == canonical_rid:
+                oid = str(ord_doc.get("_id") or ord_doc.get("id") or "")
+                if oid:
+                    await database.collection("customer_orders").update_one(
+                        {"_id": oid},
+                        {"$set": {"assignedRiderId": None, "deliveryRiderId": None, "riderId": None, "updatedAt": now_iso}},
+                    )
+
+    return {"ok": True, "riderId": canonical_rid, "status": updates.get("status") or prof.get("status")}
+
+
+@router.post("/orders/{order_id}/own-fleet/assign-rider", response_model=PartnerOrderResponse)
+async def assign_own_fleet_rider(
+    order_id: str,
+    payload: PartnerOwnFleetAssignPayload,
+    partner_id: str = Depends(_verified_partner_id),
+) -> PartnerOrderResponse:
+    """Assign an Own-Fleet order directly to one active Store Delivery Staff account."""
+    from app.services import order_lifecycle as lifecycle
+    order = await lifecycle.find_order(order_id)
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    try:
+        lifecycle.assert_partner(order, partner_id)
+    except lifecycle.OrderAuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+    is_own_fleet = bool(order.get("usesOwnRiders") or order.get("deliveryFleetMode") == "partner_own_fleet")
+    if not is_own_fleet:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only Own-Fleet store orders can be assigned to store staff.")
+
+    staff = await database.find_one(
+        "rider_profiles",
+        {
+            "$or": [{"_id": payload.riderId}, {"riderId": payload.riderId}],
+            "employerPartnerId": partner_id,
+            "riderType": "partner_own_fleet",
+            "status": "active",
+        },
+    )
+    if not staff:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active store rider not found.")
+
+    staff_id = str(staff.get("riderId") or staff.get("_id"))
+    staff_name = str(staff.get("fullName") or staff.get("name") or "Store Staff")
+    staff_phone = str(staff.get("phone") or "")
+    canonical_id = lifecycle.order_id_of(order)
+    now_iso = _now()
+
+    rider_party = {
+        "id": staff_id,
+        "name": staff_name,
+        "phone": staff_phone,
+        "vehicle": staff.get("vehicleType") or "Store Bike",
+        "plate": staff.get("vehicleNumber") or "Own Fleet",
+        "isOwnFleet": True,
+        "employerPartnerId": partner_id,
+    }
+    updates = {
+        "rider": rider_party,
+        "assignedRiderId": staff_id,
+        "pickupRiderId": staff_id,
+        "deliveryRiderId": staff_id,
+        "riderId": staff_id,
+        "ownRiderName": staff_name,
+        "ownRiderPhone": staff_phone,
+        "updatedAt": now_iso,
+    }
+    await database.collection("customer_orders").update_one({"_id": canonical_id}, {"$set": updates})
+
+    updated_doc = await partner_order_repository.by_id(partner_id, canonical_id)
+    try:
+        from app.services.socket_service import sio
+        full_ord = await lifecycle.find_order(canonical_id)
+        if full_ord:
+            rider_task = lifecycle.to_rider_delivery(full_ord)
+            rider_task["isOwnFleetTask"] = True
+            rider_task["estimatedEarning"] = 0.0
+            await sio.emit("order.trip_assigned", rider_task, room=f"rider:{staff_id}")
+    except Exception:
+        pass
+
+    return _order_response(updated_doc)
 
 
 

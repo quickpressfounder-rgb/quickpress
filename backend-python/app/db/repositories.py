@@ -193,6 +193,9 @@ def compute_rider_auth_state(profile: Optional[Dict[str, Any]], user: Optional[U
                 "rejection_reason": None,
                 "full_name": getattr(user, "display_name", "") or "",
                 "city": getattr(user, "city", "") or "",
+                "rider_type": "quickpress_fleet",
+                "employer_partner_id": None,
+                "employer_partner_name": None,
             }
         return {
             "rider_id": None,
@@ -204,22 +207,56 @@ def compute_rider_auth_state(profile: Optional[Dict[str, Any]], user: Optional[U
             "rejection_reason": None,
             "full_name": getattr(user, "display_name", "") or "",
             "city": getattr(user, "city", "") or "",
+            "rider_type": "quickpress_fleet",
+            "employer_partner_id": None,
+            "employer_partner_name": None,
         }
 
     rider_id = str(profile.get("riderId") or profile.get("_id") or profile.get("id") or "")
+    rider_type = str(
+        profile.get("riderType") or profile.get("employmentType") or "quickpress_fleet"
+    ).strip().lower()
+    if rider_type not in ("quickpress_fleet", "partner_own_fleet"):
+        rider_type = "quickpress_fleet"
+    employer_partner_id = (
+        str(profile.get("employerPartnerId") or profile.get("partnerId") or "").strip() or None
+        if rider_type == "partner_own_fleet"
+        else None
+    )
+    employer_partner_name = (
+        str(profile.get("employerPartnerName") or profile.get("partnerName") or "").strip() or None
+        if rider_type == "partner_own_fleet"
+        else None
+    )
+
     profile_status = str(profile.get("status") or "").strip().lower()
     kyc_status = str(profile.get("kycStatus") or "").strip().lower()
-    is_suspended = profile_status in ("suspended", "blocked") or user_status_str in ("suspended", "blocked")
-    is_rejected = (not is_suspended) and (profile_status == "rejected" or kyc_status == "rejected")
-    is_verified = (not is_suspended) and (not is_rejected) and bool(
-        profile.get("isVerified") is True
-        or profile.get("isApproved") is True
-        or kyc_status == "verified"
-        or profile_status in ("active", "approved")
+    is_own_disabled = rider_type == "partner_own_fleet" and profile_status in (
+        "disabled",
+        "inactive",
+        "removed",
+        "suspended",
+        "blocked",
     )
-    is_onboarded = profile_status != "not_registered" and profile.get("isOnboarded") is not False
-    if is_verified:
+    is_suspended = (
+        is_own_disabled
+        or profile_status in ("suspended", "blocked")
+        or user_status_str in ("suspended", "blocked")
+    )
+    is_rejected = (not is_suspended) and (profile_status == "rejected" or kyc_status == "rejected")
+    if rider_type == "partner_own_fleet":
+        is_verified = not is_suspended and not is_rejected
         is_onboarded = True
+    else:
+        is_verified = (not is_suspended) and (not is_rejected) and bool(
+            profile.get("isVerified") is True
+            or profile.get("isApproved") is True
+            or kyc_status == "verified"
+            or profile_status in ("active", "approved")
+        )
+        is_onboarded = profile_status != "not_registered" and profile.get("isOnboarded") is not False
+        if is_verified:
+            is_onboarded = True
 
     if is_suspended:
         account_status = "blocked" if (profile_status == "blocked" or user_status_str == "blocked") else "suspended"
@@ -247,6 +284,9 @@ def compute_rider_auth_state(profile: Optional[Dict[str, Any]], user: Optional[U
         "rejection_reason": profile.get("rejectionReason") or profile.get("kycReason"),
         "full_name": profile.get("fullName") or profile.get("name") or (getattr(user, "display_name", "") or ""),
         "city": profile.get("city") or (getattr(user, "city", "") or "Kasganj"),
+        "rider_type": rider_type,
+        "employer_partner_id": employer_partner_id,
+        "employer_partner_name": employer_partner_name,
     }
 
 
@@ -367,6 +407,9 @@ class UserRepository:
                             "is_verified": is_verified,
                             "isOnboarded": is_onboarded,
                             "is_onboarded": is_onboarded,
+                            "riderType": state["rider_type"],
+                            "employerPartnerId": state["employer_partner_id"],
+                            "employerPartnerName": state["employer_partner_name"],
                         }
                     },
                     upsert=True,

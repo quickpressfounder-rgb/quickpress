@@ -40,6 +40,9 @@ interface CaptainOnlineMapViewProps {
   onOpenWorkZoneInfo?: () => void;
   onOpenOrders?: () => void;
   onOpenRateCard?: () => void;
+  isOwnFleetStaff?: boolean;
+  employerPartnerName?: string;
+  shopCashCollected?: number;
 }
 
 export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
@@ -58,6 +61,9 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
   onOpenWorkZoneInfo,
   onOpenOrders,
   onOpenRateCard,
+  isOwnFleetStaff = false,
+  employerPartnerName = "",
+  shopCashCollected = 0,
 }) => {
   const navigate = useNavigate();
   const { t } = useLanguage();
@@ -354,14 +360,21 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
             <div className="flex items-center gap-2">
               <span className="size-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               <span className="text-sm font-bold text-slate-950 truncate">
-                {t("Looking for nearby orders")}
+                {isOwnFleetStaff
+                  ? `${employerPartnerName || t("Partner Store")} · ${t("Store Staff Queue")}`
+                  : t("Looking for nearby orders")}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-              {t("Today: {trips} trips • ₹{earned}", {
-                trips: todayDeliveries,
-                earned: Number(todayEarnings || 0).toFixed(0),
-              })}
+              {isOwnFleetStaff
+                ? t("Today: {trips} trips • ₹{cash} Cash Held", {
+                    trips: todayDeliveries,
+                    cash: Number(shopCashCollected || 0).toFixed(0),
+                  })
+                : t("Today: {trips} trips • ₹{earned}", {
+                    trips: todayDeliveries,
+                    earned: Number(todayEarnings || 0).toFixed(0),
+                  })}
             </p>
           </div>
 
@@ -391,47 +404,70 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                 navigate({ to: "/wallet" });
               }}
               className="flex items-center gap-2.5 px-3.5 h-[52px] rounded-2xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 active:scale-95 transition-all cursor-pointer flex-1 min-w-0"
-              aria-label={t("Wallet Balance")}
+              aria-label={isOwnFleetStaff ? t("Shop Cash Held") : t("Wallet Balance")}
             >
               <div className="size-8 rounded-full bg-white border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
                 <Wallet className="w-4 h-4" />
               </div>
               <div className="text-left min-w-0">
-                <p className="text-[11px] font-semibold text-slate-500 truncate">{t("Wallet")}</p>
+                <p className="text-[11px] font-semibold text-slate-500 truncate">
+                  {isOwnFleetStaff ? t("Shop Cash Held") : t("Wallet")}
+                </p>
                 <p className="text-xs font-bold text-slate-950 font-mono truncate tabular-nums">
-                  ₹{Number(walletBalance || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                  ₹{Number(isOwnFleetStaff ? shopCashCollected : walletBalance || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                 </p>
               </div>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(20);
-                if (onOpenRateCard) {
-                  onOpenRateCard();
-                } else {
-                  navigate({ to: "/wallet" });
-                }
-              }}
-              className="flex items-center gap-2.5 px-3.5 h-[52px] rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 active:scale-95 transition-all cursor-pointer flex-1 min-w-0"
-              aria-label={t("Rate Card")}
-            >
-              <div className="size-8 rounded-full bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0 font-bold text-xs">
-                ₹
-              </div>
-              <div className="text-left min-w-0">
-                <p className="text-xs font-bold text-slate-950 truncate">{t("Rate Card")}</p>
-                <p className="text-[11px] text-slate-500 font-medium truncate">{t("View rates")}</p>
-              </div>
-            </button>
+            {isOwnFleetStaff ? (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(20);
+                  if (onOpenOrders) onOpenOrders();
+                  else navigate({ to: "/orders" });
+                }}
+                className="flex items-center gap-2.5 px-3.5 h-[52px] rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 active:scale-95 transition-all cursor-pointer flex-1 min-w-0"
+                aria-label={t("All Trips")}
+              >
+                <div className="size-8 rounded-full bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0 font-bold text-xs">
+                  {todayDeliveries}
+                </div>
+                <div className="text-left min-w-0">
+                  <p className="text-xs font-bold text-slate-950 truncate">{t("Store Orders")}</p>
+                  <p className="text-[11px] text-slate-500 font-medium truncate">{t("View Queue")}</p>
+                </div>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(20);
+                  if (onOpenRateCard) {
+                    onOpenRateCard();
+                  } else {
+                    navigate({ to: "/wallet" });
+                  }
+                }}
+                className="flex items-center gap-2.5 px-3.5 h-[52px] rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 active:scale-95 transition-all cursor-pointer flex-1 min-w-0"
+                aria-label={t("Rate Card")}
+              >
+                <div className="size-8 rounded-full bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0 font-bold text-xs">
+                  ₹
+                </div>
+                <div className="text-left min-w-0">
+                  <p className="text-xs font-bold text-slate-950 truncate">{t("Rate Card")}</p>
+                  <p className="text-[11px] text-slate-500 font-medium truncate">{t("View rates")}</p>
+                </div>
+              </button>
+            )}
           </div>
 
           {/* Expanded Drawer Content (Shown when scrolled up) */}
           {isDrawerExpanded && (
             <div className="space-y-4 pt-3 animate-in fade-in duration-200">
               {/* DYNAMIC BLUE OFFER BANNER */}
-              {banners[0] && (() => {
+              {!isOwnFleetStaff && banners[0] && (() => {
                 const primaryBanner = banners[0];
                 return (
                 <div className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#0B2579] via-[#0E359E] to-[#08184C] p-5 text-white shadow-xl border border-blue-400/20">
@@ -485,27 +521,29 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
               })()}
 
               {/* ADDITIONAL QUICK ACTION BUTTONS */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(20);
-                    if (onOpenRateCard) {
-                      onOpenRateCard();
-                    } else {
-                      navigate({ to: "/wallet" });
-                    }
-                  }}
-                  className="flex items-center gap-3 p-3 rounded-2xl border border-zinc-200/80 bg-zinc-50 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer text-left"
-                >
-                  <div className="size-9 rounded-xl bg-amber-100 flex items-center justify-center text-amber-700 font-bold text-sm">
-                    ₹
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-zinc-900">{t("Rate Card")}</p>
-                    <p className="text-[10px] text-zinc-500">{t("View payout rates")}</p>
-                  </div>
-                </button>
+              <div className={`grid ${isOwnFleetStaff ? "grid-cols-1" : "grid-cols-2"} gap-2.5`}>
+                {!isOwnFleetStaff && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(20);
+                      if (onOpenRateCard) {
+                        onOpenRateCard();
+                      } else {
+                        navigate({ to: "/wallet" });
+                      }
+                    }}
+                    className="flex items-center gap-3 p-3 rounded-2xl border border-zinc-200/80 bg-zinc-50 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer text-left"
+                  >
+                    <div className="size-9 rounded-xl bg-amber-100 flex items-center justify-center text-amber-700 font-bold text-sm">
+                      ₹
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-zinc-900">{t("Rate Card")}</p>
+                      <p className="text-[10px] text-zinc-500">{t("View payout rates")}</p>
+                    </div>
+                  </button>
+                )}
 
                 <button
                   type="button"

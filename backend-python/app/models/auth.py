@@ -80,6 +80,9 @@ class AccountResponse(BaseModel):
     isVerified: bool
     status: Optional[str] = "active"
     linkedId: Optional[str] = None
+    riderType: Optional[str] = None
+    employerPartnerId: Optional[str] = None
+    employerPartnerName: Optional[str] = None
     permissions: Optional[List[str]] = None
     departmentRole: Optional[str] = None
     scope: Optional[str] = None

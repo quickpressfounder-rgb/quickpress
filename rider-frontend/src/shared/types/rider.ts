@@ -15,6 +15,10 @@ export type RiderSession = {
   token?: string;
   refreshToken?: string;
   agreementToken?: string;
+  riderType?: "quickpress_fleet" | "partner_own_fleet" | string;
+  isOwnFleetStaff?: boolean;
+  employerPartnerId?: string;
+  employerPartnerName?: string;
 };
 
 export type VehicleType = "bike" | "scooter" | "ev-scooter" | "cycle" | "mini-truck";
@@ -46,6 +50,11 @@ export type RiderDashboard = {
   completedDeliveries: number;
   rating: number;
   onlineMinutes: number;
+  riderType?: string;
+  isOwnFleetStaff?: boolean;
+  employerPartnerId?: string;
+  employerPartnerName?: string;
+  shopCashCollectedToday?: number;
 };
 
 export type RiderTaskType = "pickup" | "delivery";
@@ -85,6 +94,9 @@ export type RiderOrder = {
   bag_tag?: string;
   doorstepPiecesVerified?: boolean;
   garmentVerification?: any;
+  isOwnFleetTask?: boolean;
+  usesOwnRiders?: boolean;
+  employerPartnerName?: string;
 };
 
 export type RiderWalletSummary = {

@@ -98,6 +98,8 @@ export interface OrderOfferItem {
   isRouteMatch?: boolean | undefined;
   routeBadge?: string | undefined;
   isExpress?: boolean | undefined;
+  isOwnFleetTask?: boolean | undefined;
+  employerPartnerName?: string | undefined;
   expressFee?: number | undefined;
   riderExpressBonus?: number | undefined;
   expressRiderSharePercent?: number | undefined;
@@ -306,6 +308,9 @@ function buildActiveOrderFromPayload(payload: any, orderId: string, forceDeliver
 export function RiderOrdersScreen() {
   const navigate = useNavigate();
   const { session, isOnline } = useRiderContext();
+  const isOwnFleetStaff =
+    String(session?.riderType || "").toLowerCase() === "partner_own_fleet" ||
+    Boolean(session?.isOwnFleetStaff);
   const { t } = useLanguage();
 
   const [activeOrder, setActiveOrder] = useState<ActiveOrderData | null>(null);
@@ -897,6 +902,8 @@ export function RiderOrdersScreen() {
             proximityTier: r.proximityTier || undefined,
             proximityBadge: r.proximityBadge || undefined,
             city: r.city || r.pickupLocation?.city || undefined,
+            isOwnFleetTask: Boolean(r.isOwnFleetTask || r.usesOwnRiders),
+            employerPartnerName: r.employerPartnerName || r.partnerName || undefined,
           };
         });
         const nowRecordTs = Date.now();
@@ -1256,6 +1263,8 @@ export function RiderOrdersScreen() {
         proximityTier: rawOffer.proximityTier || undefined,
         proximityBadge: rawOffer.proximityBadge || undefined,
         city: rawOffer.city || rawOffer.pickupLocation?.city || undefined,
+        isOwnFleetTask: Boolean(rawOffer.isOwnFleetTask || rawOffer.usesOwnRiders),
+        employerPartnerName: rawOffer.employerPartnerName || rawOffer.partnerName || undefined,
       };
 
       // Add offer to Live Queue instantly with deduplication (GlobalOrderDispatchListener handles ringtone)
@@ -1347,6 +1356,8 @@ export function RiderOrdersScreen() {
       pickupCoords: offer.pickupCoords,
       dropCoords: offer.dropCoords,
       rideType: offer.rideType || (offer.type === "delivery" || offer.type === "handover_delivery" ? "delivery" : "pickup"),
+      isOwnFleetTask: Boolean(offer.isOwnFleetTask || isOwnFleetStaff),
+      employerPartnerName: offer.employerPartnerName || session?.employerPartnerName,
     };
 
     // Call Real Backend API to claim trip (skip for simulated test orders)
@@ -1432,6 +1443,8 @@ export function RiderOrdersScreen() {
           ),
           bagTag: ord.bagTag || ord.bag_tag || newActiveOrder.bagTag || "",
           fare: Number(ord.estimatedEarning ?? ord.fare ?? newActiveOrder.fare),
+          isOwnFleetTask: Boolean(ord.isOwnFleetTask || ord.usesOwnRiders || newActiveOrder.isOwnFleetTask),
+          employerPartnerName: ord.employerPartnerName || ord.partnerName || newActiveOrder.employerPartnerName,
         };
         setActiveOrder(updatedActiveOrder);
         setIsHudMinimized(false);
@@ -1935,10 +1948,21 @@ export function RiderOrdersScreen() {
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-[24px] font-extrabold text-zinc-950 leading-none tabular-nums">
-                            ₹{totalFare}
-                          </span>
-                          {expressBonus > 0 && (
+                          {isOwnFleetStaff || offer.isOwnFleetTask ? (
+                            <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+                              <span>{t("Store Delivery")}</span>
+                              {offer.employerPartnerName || offer.partnerName ? (
+                                <span className="text-emerald-700 font-semibold">
+                                  · {offer.employerPartnerName || offer.partnerName}
+                                </span>
+                              ) : null}
+                            </span>
+                          ) : (
+                            <span className="text-[24px] font-extrabold text-zinc-950 leading-none tabular-nums">
+                              ₹{totalFare}
+                            </span>
+                          )}
+                          {expressBonus > 0 && !(isOwnFleetStaff || offer.isOwnFleetTask) && (
                             <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 tabular-nums">
                               +₹{expressBonus} {t("Express")}
                             </span>

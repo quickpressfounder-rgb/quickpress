@@ -7,6 +7,11 @@ type RawDashboard = {
   active: number;
   completedToday: number;
   earningsToday: number;
+  riderType?: string;
+  isOwnFleetStaff?: boolean;
+  employerPartnerId?: string;
+  employerPartnerName?: string;
+  shopCashCollectedToday?: number;
 };
 
 export async function fetchRiderDashboard(): Promise<RiderDashboard> {
@@ -14,6 +19,10 @@ export async function fetchRiderDashboard(): Promise<RiderDashboard> {
     apiGetJson<RawDashboard>("/api/rider/dashboard"),
     apiGetJson<RiderProfile>("/api/rider/profile"),
   ]);
+
+  const resolvedType = String(
+    dashboard.riderType || (profile as any)?.riderType || "quickpress_fleet"
+  ).toLowerCase();
 
   return {
     riderName: profile.fullName,
@@ -25,6 +34,11 @@ export async function fetchRiderDashboard(): Promise<RiderDashboard> {
     completedDeliveries: dashboard.completedToday,
     rating: profile.rating,
     onlineMinutes: (profile as RiderProfile & { onlineMinutes?: number }).onlineMinutes ?? 0,
+    riderType: resolvedType,
+    isOwnFleetStaff: Boolean(dashboard.isOwnFleetStaff ?? resolvedType === "partner_own_fleet"),
+    employerPartnerId: String(dashboard.employerPartnerId || (profile as any)?.employerPartnerId || ""),
+    employerPartnerName: String(dashboard.employerPartnerName || (profile as any)?.employerPartnerName || ""),
+    shopCashCollectedToday: Number(dashboard.shopCashCollectedToday || 0),
   };
 }
 

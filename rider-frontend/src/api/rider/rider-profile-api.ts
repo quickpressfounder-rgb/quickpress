@@ -49,6 +49,10 @@ export interface RiderProfile {
   verifiedGovernmentName?: string;
   pendingChangeRequest?: any;
   pendingBankChangeRequest?: any;
+  riderType?: string;
+  isOwnFleetStaff?: boolean;
+  employerPartnerId?: string;
+  employerPartnerName?: string;
   documents?: Array<{
     id: string;
     label: string;
@@ -123,6 +127,12 @@ export async function fetchRiderProfile(): Promise<RiderProfile> {
     verifiedGovernmentName: res.verifiedGovernmentName || cleanName,
     pendingChangeRequest: res.pendingChangeRequest || null,
     pendingBankChangeRequest: res.pendingBankChangeRequest || null,
+    riderType: String(res.riderType || res.employmentType || "quickpress_fleet").toLowerCase(),
+    isOwnFleetStaff:
+      Boolean(res.isOwnFleetStaff) ||
+      String(res.riderType || res.employmentType || "").toLowerCase() === "partner_own_fleet",
+    employerPartnerId: String(res.employerPartnerId || res.partnerId || ""),
+    employerPartnerName: String(res.employerPartnerName || res.partnerName || ""),
     documents: Array.isArray(res.documents) ? res.documents : [],
   };
 

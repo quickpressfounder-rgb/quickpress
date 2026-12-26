@@ -1212,7 +1212,12 @@ class SettlementEngine:
         is_cod_collected_by_partner = bool(
             is_own_fleet and (pay_mode_str in ("cod", "cash", "cash_on_delivery") or order.get("codCollectedByPartner"))
         )
-        cod_cash_with_partner = round(grand_total, 2) if is_cod_collected_by_partner else 0.0
+        actual_cod_cash = float(
+            order.get("codCashWithPartner")
+            if order.get("codCashWithPartner") is not None
+            else ((order.get("totals") or {}).get("grandTotal") or grand_total)
+        )
+        cod_cash_with_partner = round(actual_cod_cash, 2) if is_cod_collected_by_partner else 0.0
         # For online orders Partner receives full partner_net; for Partner-collected COD cash, offset collected cash so commission is settled cleanly
         partner_wallet_delta = round(partner_net - cod_cash_with_partner, 2)
 

@@ -239,6 +239,17 @@ export async function ownFleetDeliverOrder(
   return apiPostJson<PartnerOrder>(`/api/partner/orders/${orderId}/own-fleet/deliver`, payload);
 }
 
+/** POST /api/partner/orders/{id}/own-fleet/assign-rider — Assign Own-Fleet order directly to one Store Staff rider */
+export async function assignOwnFleetRider(
+  orderId: string,
+  riderId: string,
+): Promise<PartnerOrder> {
+  return apiPostJson<PartnerOrder>(
+    `/api/partner/orders/${encodeURIComponent(orderId)}/own-fleet/assign-rider`,
+    { riderId },
+  );
+}
+
 export interface PartnerReviewPayload {
   riderRating: number;
   riderFeedback?: string;

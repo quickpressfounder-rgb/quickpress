@@ -26,26 +26,26 @@ function toRiderSession(session: AuthSession): RiderSession {
   const isRejected = rawStatus === "rejected" || kycStatus === "rejected";
   const isVerified = Boolean(
     !isSuspended &&
-      !isRejected &&
-      acc?.isVerified === true &&
-      (rawStatus === "active" || rawStatus === "approved" || kycStatus === "verified")
+    !isRejected &&
+    acc?.isVerified === true &&
+    (rawStatus === "active" || rawStatus === "approved" || kycStatus === "verified")
   );
   const explicitNotRegistered = rawStatus === "not_registered" || acc?.isOnboarded === false;
   const isOnboarded = Boolean(
     !explicitNotRegistered &&
-      (acc?.isOnboarded === true || (session as any).isOnboarded === true || isVerified || hasRealRiderId)
+    (acc?.isOnboarded === true || (session as any).isOnboarded === true || isVerified || hasRealRiderId)
   );
   const canonicalStatus =
     rawStatus ||
     (isSuspended
       ? "suspended"
       : isRejected
-      ? "rejected"
-      : isVerified
-      ? "active"
-      : isOnboarded
-      ? "pending_verification"
-      : "not_registered");
+        ? "rejected"
+        : isVerified
+          ? "active"
+          : isOnboarded
+            ? "pending_verification"
+            : "not_registered");
 
   return {
     riderId: hasRealRiderId ? acc!.linkedId! : "",
@@ -60,6 +60,12 @@ function toRiderSession(session: AuthSession): RiderSession {
     isSuspended,
     token: session.token,
     refreshToken: session.refreshToken,
+    riderType: (acc as any)?.riderType || (session as any)?.riderType || "quickpress_fleet",
+    isOwnFleetStaff:
+      String((acc as any)?.riderType || (session as any)?.riderType || "").toLowerCase() ===
+      "partner_own_fleet",
+    employerPartnerId: (acc as any)?.employerPartnerId || (session as any)?.employerPartnerId || "",
+    employerPartnerName: (acc as any)?.employerPartnerName || (session as any)?.employerPartnerName || "",
   };
 }
 
@@ -384,8 +390,8 @@ export async function checkRiderVerificationStatus(riderId?: string, phone?: str
   if (
     Boolean(
       onboarding?.isVerified ||
-        onboarding?.status === "active" ||
-        onboarding?.status === "approved"
+      onboarding?.status === "active" ||
+      onboarding?.status === "approved"
     )
   ) {
     return true;
@@ -413,6 +419,9 @@ export async function getMe(): Promise<{
       isVerified?: boolean;
       isOnboarded?: boolean;
       linkedId?: string;
+      riderType?: string;
+      employerPartnerId?: string;
+      employerPartnerName?: string;
     }>("/api/auth/me");
 
     const isVerified = Boolean(me.isVerified);
@@ -430,7 +439,10 @@ export async function getMe(): Promise<{
           isOnboarded,
           name: me.name || currentSession.account.name,
           ...(resolvedLinkedId ? { linkedId: resolvedLinkedId } : {}),
-        },
+          ...(me.riderType ? { riderType: me.riderType } : {}),
+          ...(me.employerPartnerId !== undefined ? { employerPartnerId: me.employerPartnerId } : {}),
+          ...(me.employerPartnerName !== undefined ? { employerPartnerName: me.employerPartnerName } : {}),
+        } as any,
       };
       writeSession(updatedSession, ROLE);
     }

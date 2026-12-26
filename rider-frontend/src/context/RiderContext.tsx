@@ -132,6 +132,12 @@ export function RiderProvider({ children }: { children: ReactNode }) {
           isSuspended,
           token: stored.token,
           refreshToken: stored.refreshToken,
+          riderType: acc.riderType || (stored as any).riderType || "quickpress_fleet",
+          isOwnFleetStaff:
+            String(acc.riderType || (stored as any).riderType || "").toLowerCase() ===
+            "partner_own_fleet",
+          employerPartnerId: acc.employerPartnerId || (stored as any).employerPartnerId || "",
+          employerPartnerName: acc.employerPartnerName || (stored as any).employerPartnerName || "",
         };
       }
     } catch {
@@ -418,6 +424,9 @@ export function RiderProvider({ children }: { children: ReactNode }) {
             kycStatus: resolvedKyc,
             riderId: next.riderId,
             phone: next.phone,
+            riderType: next.riderType || existing?.riderType || "quickpress_fleet",
+            employerPartnerId: next.employerPartnerId ?? existing?.employerPartnerId ?? "",
+            employerPartnerName: next.employerPartnerName ?? existing?.employerPartnerName ?? "",
             account: {
               ...(existing?.account || {}),
               id: next.userId || existing?.account?.id || next.riderId,
@@ -429,6 +438,9 @@ export function RiderProvider({ children }: { children: ReactNode }) {
               isOnboarded: next.isOnboarded,
               status: resolvedStatus,
               kycStatus: resolvedKyc,
+              riderType: next.riderType || existing?.account?.riderType || "quickpress_fleet",
+              employerPartnerId: next.employerPartnerId ?? existing?.account?.employerPartnerId ?? "",
+              employerPartnerName: next.employerPartnerName ?? existing?.account?.employerPartnerName ?? "",
             },
           },
           "rider"

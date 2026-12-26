@@ -105,6 +105,7 @@ import { pushRiderLocation } from "../../api/rider/rider-dashboard-api";
 import { createCaptainSupportTicket } from "../../api/rider/rider-support-api";
 import { RiderCustomerOtpInput, RiderStoreDispatchDisplay } from "./RiderOtpCard";
 import { useLanguage } from "../../lib/i18n";
+import { useRiderContext } from "../../context/RiderContext";
 import { RiderTripDetailModal } from "../trips/RiderTripDetailModal";
 import { RiderOrderTimelineModal } from "../trips/RiderOrderTimelineModal";
 import { SmartRouteBatchModal } from "../trips/SmartRouteBatchModal";
@@ -188,6 +189,9 @@ export interface ActiveOrderData {
   bagTag?: string | undefined;
   bag_tag?: string | undefined;
   doorstepPiecesVerified?: boolean | undefined;
+  isOwnFleetTask?: boolean | undefined;
+  usesOwnRiders?: boolean | undefined;
+  employerPartnerName?: string | undefined;
 }
 
 interface GoToPickupHUDProps {
@@ -327,9 +331,16 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 }) => {
   const navigate = useNavigate();
   const { t, language } = useLanguage();
+  const { session } = useRiderContext();
 
   // Guard safe defaults & merge latest persisted monotonic state so Back + Reopen never resets stage
   const safeOrder = resolveMergedOrderState(order || ({} as ActiveOrderData));
+  const isOwnFleetContext = Boolean(
+    session?.riderType === "partner_own_fleet" ||
+      session?.isOwnFleetStaff ||
+      (safeOrder as any)?.isOwnFleetTask ||
+      (safeOrder as any)?.usesOwnRiders
+  );
   const [liveFare, setLiveFare] = useState<number>(0);
   const [liveBillAmount, setLiveBillAmount] = useState<number>(0);
   const safeFare =
@@ -1565,6 +1576,59 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     }
   };
 
+  const handleOwnFleetStartDelivery = async () => {
+    if (isVerifyingHandover) return;
+    try {
+      setIsVerifyingHandover(true);
+      triggerHaptic();
+      if (order.orderId && !order.orderId.startsWith("TEST-")) {
+        await startDelivery(order.orderId);
+      }
+      stopOrderAlertSound();
+      stopBackgroundOrderRing();
+      unlockAudioContext();
+      playSuccessChime();
+      speakDispatchOtpVerified();
+      toast.success(t("Dispatch confirmed! Order is now Out for Delivery."));
+      const startedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      setIsWaitingPartnerHandoverConfirm(false);
+      setCurrentLeg("store_to_customer");
+      setStage("in_trip", "store_to_customer");
+      setDedicatedOtpMode("delivery");
+      setShowDedicatedOtpScreen(false);
+      setIsInAppNavActive(true);
+      setStartTime(startedAt);
+      setHandoverVerifyOtpDigits(["", "", "", ""]);
+
+      try {
+        const syncedOrder: any = {
+          ...order,
+          status: "out_for_delivery",
+          canonicalStatus: "out_for_delivery",
+          stage: "in_trip",
+          currentLeg: "store_to_customer",
+          dispatchOtpVerified: true,
+          dedicatedOtpMode: "delivery",
+          showDedicatedOtpScreen: false,
+          isWaitingPartnerHandoverConfirm: false,
+          isOwnFleetTask: true,
+          startTime: startedAt,
+        };
+        localStorage.setItem("qp_active_rider_order", JSON.stringify(syncedOrder));
+        localStorage.setItem("qp_active_delivery_order", JSON.stringify(syncedOrder));
+        window.dispatchEvent(new CustomEvent("qp:active_order_sync", { detail: syncedOrder }));
+      } catch { }
+
+      setTimeout(() => {
+        launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName);
+      }, 600);
+    } catch (err: any) {
+      toast.error(err?.message || t("Could not start delivery right now. Please try again."));
+    } finally {
+      setIsVerifyingHandover(false);
+    }
+  };
+
   // Live Device GPS Coordinates for Captain (Hydrated strictly from real GPS / cached GPS, zero customer/store fallback)
   const [captainCoords, setCaptainCoords] = useState<{ lat: number; lng: number }>(() => {
     const snap = riderLocationEngine.getCurrentLocation();
@@ -2482,9 +2546,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
       if (currentLeg === "pickup_to_store" && (stage === "in_trip" || stage === "arrived_store")) {
         // --- LEG 1 DROPPED AT STORE: Call backend FIRST so Partner Handover tab receives order ---
+        let dropResp: any = null;
         if (order.orderId && !order.orderId.startsWith("TEST-")) {
           try {
-            await confirmDropAtPartner(order.orderId, false);
+            dropResp = await confirmDropAtPartner(order.orderId, false);
           } catch (e: any) {
             console.warn("confirmDropAtPartner error:", e);
             toast.error(e?.message || t("Could not submit handover to store. Please try again."));
@@ -2492,8 +2557,51 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           }
         }
 
-        // Now move to Store Arrival Waiting state & persist across Back / Resume
+        const dropCanon = String(
+          dropResp?.order?.canonicalStatus || dropResp?.order?.status || ""
+        ).toLowerCase();
         const nowIso = new Date().toISOString();
+
+        if (isOwnFleetContext || dropCanon === "processing" || dropCanon === "processing_started") {
+          setShowDedicatedOtpScreen(false);
+          setIsWaitingPartnerHandoverConfirm(false);
+          setIsInAppNavActive(false);
+          setStage("store_processing", "pickup_to_store");
+          toast.success(
+            t("Bag checked into {storeName}! Processing started.", {
+              storeName: partnerStoreName,
+            })
+          );
+          const updatedOwnOrder: ActiveOrderData = {
+            ...order,
+            status: "processing",
+            canonicalStatus: "processing",
+            stage: "store_processing",
+            currentLeg: "pickup_to_store",
+            showDedicatedOtpScreen: false,
+            isWaitingPartnerHandoverConfirm: false,
+            partnerHandoverConfirmed: true,
+            isOwnFleetTask: true,
+            droppedAtPartnerAt: nowIso,
+            droppedAtStoreAt: nowIso,
+            pickupAddress: partnerStoreAddress,
+            pickupTitle: partnerStoreName,
+            dropAddress: order.dropAddress || order.pickupAddress,
+            dropTitle: order.customerName,
+            pickupCoords: storeCoords,
+            dropCoords: customerCoords,
+            partnerCoords: storeCoords,
+            customerCoords: customerCoords,
+          } as any;
+          try {
+            localStorage.setItem("qp_active_rider_order", JSON.stringify(updatedOwnOrder));
+            localStorage.setItem("qp_active_delivery_order", JSON.stringify(updatedOwnOrder));
+            window.dispatchEvent(new CustomEvent("qp:active_order_sync", { detail: updatedOwnOrder }));
+          } catch { }
+          return;
+        }
+
+        // Now move to Store Arrival Waiting state & persist across Back / Resume
         setStage("arrived_store", "pickup_to_store");
         setShowDedicatedOtpScreen(false);
         setIsWaitingPartnerHandoverConfirm(true);
@@ -2588,14 +2696,16 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         setShowDedicatedOtpScreen(false);
         setIsInAppNavActive(false);
 
-        speakTripComplete(safeFare);
+        speakTripComplete(isOwnFleetContext ? 0 : safeFare);
         setStage("completed");
         setCompletedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
         setShowOrderCompleteRatingScreen(true);
         toast.success(
-          t("Delivery Completed! Earned ₹{amount} — Credited to Wallet", {
-            amount: safeFare.toFixed(2),
-          })
+          isOwnFleetContext
+            ? t("Store Delivery Completed for {storeName}", { storeName: partnerStoreName })
+            : t("Delivery Completed! Earned ₹{amount} — Credited to Wallet", {
+                amount: safeFare.toFixed(2),
+              })
         );
       }
     } finally {
@@ -3262,17 +3372,30 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     </button>
                   </div>
 
-                  {/* 2. Store Dispatch Code Input (Partner tells 4-digit code -> Captain enters it) */}
-                  <RiderCustomerOtpInput
-                    otpDigits={handoverVerifyOtpDigits}
-                    setOtpDigits={setHandoverVerifyOtpDigits}
-                    title={t("Enter Store Dispatch Code")}
-                    subtitle={t("Ask 4-digit Dispatch Code from Partner Store staff")}
-                    hint={t("Enter code to go Out for Delivery")}
-                    onAutoSubmit={(code) => {
-                      void handleVerifyHandoverTransfer(code);
-                    }}
-                  />
+                  {/* 2. Store Dispatch Code Input (Gig) OR One-Tap Store Staff Dispatch */}
+                  {isOwnFleetContext ? (
+                    <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-2xl text-left space-y-1">
+                      <p className="text-xs font-extrabold text-emerald-950">
+                        {t("Store Staff Dispatch Ready")}
+                      </p>
+                      <p className="text-[11px] text-emerald-800">
+                        {t("No external Dispatch OTP needed for {storeName} staff. Tap below once bag is in your custody.", {
+                          storeName: partnerStoreName,
+                        })}
+                      </p>
+                    </div>
+                  ) : (
+                    <RiderCustomerOtpInput
+                      otpDigits={handoverVerifyOtpDigits}
+                      setOtpDigits={setHandoverVerifyOtpDigits}
+                      title={t("Enter Store Dispatch Code")}
+                      subtitle={t("Ask 4-digit Dispatch Code from Partner Store staff")}
+                      hint={t("Enter code to go Out for Delivery")}
+                      onAutoSubmit={(code) => {
+                        void handleVerifyHandoverTransfer(code);
+                      }}
+                    />
+                  )}
 
                   {/* 3. Sealed Bag / Garment Check Badge */}
                   <div className="flex items-center justify-between p-2.5 bg-emerald-50 border border-emerald-200 rounded-2xl">
@@ -3290,53 +3413,68 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     </span>
                   </div>
 
-                  {/* 4. Crisp 52px Tactile CTA: Verify Dispatch Code & Start Customer Delivery */}
-                  <button
-                    type="button"
-                    disabled={isVerifyingHandover}
-                    onClick={async () => {
-                      triggerHaptic(30);
-                      const enteredCode = handoverVerifyOtpDigits.join("");
-                      if (enteredCode.length === 4) {
-                        await handleVerifyHandoverTransfer(enteredCode);
-                        return;
-                      }
-                      try {
-                        const res = await fetchDispatchOtp(order.orderId);
-                        if (
-                          res?.isVerified ||
-                          res?.status === "out_for_delivery" ||
-                          res?.status === "OUT_FOR_DELIVERY"
-                        ) {
-                          unlockAudioContext();
-                          playSuccessChime();
-                          speakText("डिलीवरी शुरू करें।");
-                          toast.success(t("✓ Custody verified! Navigating to customer."));
-                          setCurrentLeg("store_to_customer");
-                          setStage("in_trip", "store_to_customer");
-                          setStartTime(
-                            new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                          );
-                          setTimeout(() => {
-                            launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName);
-                          }, 600);
-                        } else {
-                          toast.error(
-                            t("Ask Partner Store for the 4-digit Dispatch Code and enter it above.")
-                          );
+                  {/* 4. Crisp 52px Tactile CTA: Verify Dispatch Code OR Own-Fleet Start Delivery */}
+                  {isOwnFleetContext ? (
+                    <button
+                      type="button"
+                      disabled={isVerifyingHandover}
+                      onClick={() => void handleOwnFleetStartDelivery()}
+                      className="w-full h-13 rounded-2xl bg-[#05AC5F] hover:bg-[#048A4C] disabled:opacity-60 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                    >
+                      <span>
+                        {isVerifyingHandover
+                          ? t("Starting Delivery...")
+                          : t("Start Customer Delivery →")}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isVerifyingHandover}
+                      onClick={async () => {
+                        triggerHaptic(30);
+                        const enteredCode = handoverVerifyOtpDigits.join("");
+                        if (enteredCode.length === 4) {
+                          await handleVerifyHandoverTransfer(enteredCode);
+                          return;
                         }
-                      } catch {
-                        toast.error(t("Please enter the 4-digit Dispatch Code from Partner Store."));
-                      }
-                    }}
-                    className="w-full h-13 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-                  >
-                    <span>
-                      {isVerifyingHandover
-                        ? t("Verifying Dispatch Code...")
-                        : t("Verify Dispatch Code & Start Delivery →")}
-                    </span>
-                  </button>
+                        try {
+                          const res = await fetchDispatchOtp(order.orderId);
+                          if (
+                            res?.isVerified ||
+                            res?.status === "out_for_delivery" ||
+                            res?.status === "OUT_FOR_DELIVERY"
+                          ) {
+                            unlockAudioContext();
+                            playSuccessChime();
+                            speakText("डिलीवरी शुरू करें।");
+                            toast.success(t("✓ Custody verified! Navigating to customer."));
+                            setCurrentLeg("store_to_customer");
+                            setStage("in_trip", "store_to_customer");
+                            setStartTime(
+                              new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                            );
+                            setTimeout(() => {
+                              launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName);
+                            }, 600);
+                          } else {
+                            toast.error(
+                              t("Ask Partner Store for the 4-digit Dispatch Code and enter it above.")
+                            );
+                          }
+                        } catch {
+                          toast.error(t("Please enter the 4-digit Dispatch Code from Partner Store."));
+                        }
+                      }}
+                      className="w-full h-13 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                    >
+                      <span>
+                        {isVerifyingHandover
+                          ? t("Verifying Dispatch Code...")
+                          : t("Verify Dispatch Code & Start Delivery →")}
+                      </span>
+                    </button>
+                  )}
 
                   {/* 6. Emergency Support / Issue Button */}
                   <button
@@ -3984,56 +4122,86 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             </div>
           )}
 
-          {/* STAGE: Ready for Store Pickup -> Captain Enters Partner's 4-Digit Dispatch Code to go Out for Delivery */}
+          {/* STAGE: Ready for Store Pickup -> Dispatch Code (Gig) OR One-Tap Start Delivery (Own Fleet) */}
           {stage === "ready_pickup_store" && (
             <div className="space-y-3 animate-in fade-in duration-200">
-              <RiderCustomerOtpInput
-                otpDigits={handoverVerifyOtpDigits}
-                setOtpDigits={setHandoverVerifyOtpDigits}
-                title={t("Enter Store Dispatch Code")}
-                subtitle={t("Ask Partner Store for 4-digit Dispatch Code to go Out for Delivery")}
-                hint={t("Ask Store Partner for the 4-digit Dispatch Code")}
-                onAutoSubmit={(code) => {
-                  void handleVerifyHandoverTransfer(code);
-                }}
-              />
+              {isOwnFleetContext ? (
+                <>
+                  <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-2xl text-left space-y-1">
+                    <p className="text-xs font-extrabold text-emerald-950">
+                      {t("Order Packed & Ready at Store")}
+                    </p>
+                    <p className="text-[11px] text-emerald-800">
+                      {t("Collect sealed bag from {storeName} and tap below to start Customer Delivery.", {
+                        storeName: partnerStoreName,
+                      })}
+                    </p>
+                  </div>
 
-              <button
-                type="button"
-                disabled={isVerifyingHandover}
-                onClick={async () => {
-                  triggerHaptic(30);
-                  const enteredCode = handoverVerifyOtpDigits.join("");
-                  if (enteredCode.length === 4) {
-                    await handleVerifyHandoverTransfer(enteredCode);
-                    return;
-                  }
-                  if (!order.orderId || order.orderId.startsWith("TEST-")) return;
-                  try {
-                    const res = await fetchDispatchOtp(order.orderId);
-                    if (res?.isVerified || res?.status === "out_for_delivery" || res?.status === "OUT_FOR_DELIVERY") {
-                      unlockAudioContext();
-                      playSuccessChime();
-                      speakDispatchOtpVerified();
-                      toast.success(t("Dispatch verified! Navigating to customer."));
-                      setCurrentLeg("store_to_customer");
-                      setStage("in_trip", "store_to_customer");
-                      setIsInAppNavActive(true);
-                    } else {
-                      toast.info(t("Enter the 4-digit Dispatch Code shared by Store Partner."));
-                    }
-                  } catch {
-                    toast.info(t("Enter the 4-digit Dispatch Code shared by Store Partner."));
-                  }
-                }}
-                className="w-full h-12 rounded-2xl bg-[#05AC5F] hover:bg-[#048A4C] disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-sm cursor-pointer"
-              >
-                <span>
-                  {isVerifyingHandover
-                    ? t("Verifying Dispatch Code...")
-                    : t("Verify Dispatch Code & Start Delivery →")}
-                </span>
-              </button>
+                  <button
+                    type="button"
+                    disabled={isVerifyingHandover}
+                    onClick={() => void handleOwnFleetStartDelivery()}
+                    className="w-full h-12 rounded-2xl bg-[#05AC5F] hover:bg-[#048A4C] disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-sm cursor-pointer"
+                  >
+                    <span>
+                      {isVerifyingHandover
+                        ? t("Starting Delivery...")
+                        : t("Start Customer Delivery →")}
+                    </span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <RiderCustomerOtpInput
+                    otpDigits={handoverVerifyOtpDigits}
+                    setOtpDigits={setHandoverVerifyOtpDigits}
+                    title={t("Enter Store Dispatch Code")}
+                    subtitle={t("Ask Partner Store for 4-digit Dispatch Code to go Out for Delivery")}
+                    hint={t("Ask Store Partner for the 4-digit Dispatch Code")}
+                    onAutoSubmit={(code) => {
+                      void handleVerifyHandoverTransfer(code);
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    disabled={isVerifyingHandover}
+                    onClick={async () => {
+                      triggerHaptic(30);
+                      const enteredCode = handoverVerifyOtpDigits.join("");
+                      if (enteredCode.length === 4) {
+                        await handleVerifyHandoverTransfer(enteredCode);
+                        return;
+                      }
+                      if (!order.orderId || order.orderId.startsWith("TEST-")) return;
+                      try {
+                        const res = await fetchDispatchOtp(order.orderId);
+                        if (res?.isVerified || res?.status === "out_for_delivery" || res?.status === "OUT_FOR_DELIVERY") {
+                          unlockAudioContext();
+                          playSuccessChime();
+                          speakDispatchOtpVerified();
+                          toast.success(t("Dispatch verified! Navigating to customer."));
+                          setCurrentLeg("store_to_customer");
+                          setStage("in_trip", "store_to_customer");
+                          setIsInAppNavActive(true);
+                        } else {
+                          toast.info(t("Enter the 4-digit Dispatch Code shared by Store Partner."));
+                        }
+                      } catch {
+                        toast.info(t("Enter the 4-digit Dispatch Code shared by Store Partner."));
+                      }
+                    }}
+                    className="w-full h-12 rounded-2xl bg-[#05AC5F] hover:bg-[#048A4C] disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-sm cursor-pointer"
+                  >
+                    <span>
+                      {isVerifyingHandover
+                        ? t("Verifying Dispatch Code...")
+                        : t("Verify Dispatch Code & Start Delivery →")}
+                    </span>
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
@@ -4088,14 +4256,35 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               <div className="flex-1 px-5 py-5 flex flex-col justify-between gap-4">
                 <div className="space-y-4">
                   <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-600">{t("Trip Earning")}</span>
-                      <span className="text-xs font-medium text-emerald-700">{t("0% Commission")}</span>
-                    </div>
-                    <div className="text-3xl font-bold font-mono text-emerald-700 tracking-tight">
-                      ₹{safeFare.toFixed(2)}
-                    </div>
-                    <p className="text-xs text-slate-600">{t("Credited directly to your Captain Wallet")}</p>
+                    {isOwnFleetContext ? (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-600">{t("Store Delivery Staff")}</span>
+                          <span className="text-xs font-medium text-emerald-700">{t("Partner Own Fleet")}</span>
+                        </div>
+                        <div className="text-2xl font-bold text-emerald-800 tracking-tight">
+                          {t("Delivered for {storeName}", { storeName: partnerStoreName })}
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          {isCodOrder
+                            ? t("Submit collected ₹{amount} cash directly at the store counter.", {
+                                amount: codPayableAmount.toFixed(0),
+                              })
+                            : t("Completed via Store Staff account (salaried by Partner Store).")}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-600">{t("Trip Earning")}</span>
+                          <span className="text-xs font-medium text-emerald-700">{t("0% Commission")}</span>
+                        </div>
+                        <div className="text-3xl font-bold font-mono text-emerald-700 tracking-tight">
+                          ₹{safeFare.toFixed(2)}
+                        </div>
+                        <p className="text-xs text-slate-600">{t("Credited directly to your Captain Wallet")}</p>
+                      </>
+                    )}
                   </div>
 
                   <div className="rounded-2xl bg-slate-50 border border-slate-200 divide-y divide-slate-200 text-xs">
@@ -4997,14 +5186,35 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           <div className="flex-1 flex flex-col justify-between p-5 overflow-y-auto space-y-4">
             <div className="space-y-4">
               <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-600">{t("Trip Earning")}</span>
-                  <span className="text-xs font-medium text-emerald-700">{t("0% Commission")}</span>
-                </div>
-                <div className="text-3xl font-bold font-mono text-emerald-700 tracking-tight">
-                  ₹{safeFare.toFixed(2)}
-                </div>
-                <p className="text-xs text-slate-600">{t("Credited directly to your Captain Wallet")}</p>
+                {isOwnFleetContext ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-600">{t("Store Delivery Staff")}</span>
+                      <span className="text-xs font-medium text-emerald-700">{t("Partner Own Fleet")}</span>
+                    </div>
+                    <div className="text-2xl font-bold text-emerald-800 tracking-tight">
+                      {t("Delivered for {storeName}", { storeName: partnerStoreName })}
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      {isCodOrder
+                        ? t("Submit collected ₹{amount} cash directly at the store counter.", {
+                            amount: codPayableAmount.toFixed(0),
+                          })
+                        : t("Completed via Store Staff account (salaried by Partner Store).")}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-600">{t("Trip Earning")}</span>
+                      <span className="text-xs font-medium text-emerald-700">{t("0% Commission")}</span>
+                    </div>
+                    <div className="text-3xl font-bold font-mono text-emerald-700 tracking-tight">
+                      ₹{safeFare.toFixed(2)}
+                    </div>
+                    <p className="text-xs text-slate-600">{t("Credited directly to your Captain Wallet")}</p>
+                  </>
+                )}
               </div>
 
               <div className="rounded-2xl bg-slate-50 border border-slate-200 divide-y divide-slate-200 text-xs">

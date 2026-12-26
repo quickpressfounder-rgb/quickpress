@@ -85,6 +85,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Toaster } from "@/shared/ui/sonner";
+import { StoreOwnRidersModal } from "../components/orders/StoreOwnRidersModal";
 import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { usePartnerContext } from "../context/PartnerContext";
 import { usePartnerServices } from "../context/PartnerServicesContext";
@@ -134,6 +135,7 @@ export function PartnerProfileScreen() {
   const [showTimingsModal, setShowTimingsModal] = useState(false);
   const [showRadiusModal, setShowRadiusModal] = useState(false);
   const [showOffersModal, setShowOffersModal] = useState(false);
+  const [showOwnRidersModal, setShowOwnRidersModal] = useState(false);
   const [showQrStandeeModal, setShowQrStandeeModal] = useState(false);
   const [copiedStoreLink, setCopiedStoreLink] = useState(false);
   const [referralHub, setReferralHub] = useState<PartnerReferralHubResponse | null>(null);
@@ -782,6 +784,29 @@ export function PartnerProfileScreen() {
 
               <button
                 type="button"
+                onClick={() => setShowOwnRidersModal(true)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                    <Users className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("Store Delivery Staff (Own Riders)", "Store Delivery Staff (Own Riders)")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] font-bold text-emerald-700">
+                    {opsConfig.deliveryFleetMode === "partner_own_fleet" || opsConfig.usesOwnRiders
+                      ? t("Active", "Active")
+                      : t("Setup", "Setup")}
+                  </span>
+                  <ChevronRight className="size-4 text-zinc-400" />
+                </div>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleOpenOffers}
                 className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
               >
@@ -1158,9 +1183,23 @@ export function PartnerProfileScreen() {
               </div>
 
               <div className="rounded-xl bg-zinc-50 p-3 border border-zinc-200 mt-2 space-y-2">
-                <div>
-                  <p className="font-black text-zinc-900">Delivery Fleet Mode</p>
-                  <p className="text-[10px] text-zinc-500">Choose whether QuickPress Captains or your store riders fulfill orders</p>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-black text-zinc-900">Delivery Fleet Mode</p>
+                    <p className="text-[10px] text-zinc-500">Choose whether QuickPress Captains or your store riders fulfill orders</p>
+                  </div>
+                  {(opsConfig.deliveryFleetMode === "partner_own_fleet" || opsConfig.usesOwnRiders) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowRadiusModal(false);
+                        setShowOwnRidersModal(true);
+                      }}
+                      className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer shrink-0"
+                    >
+                      Manage Staff
+                    </button>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -1217,6 +1256,12 @@ export function PartnerProfileScreen() {
           </div>
         </div>
       )}
+
+      {/* MODAL 2B: Store Delivery Staff / Own Riders Login Manager */}
+      <StoreOwnRidersModal
+        isOpen={showOwnRidersModal}
+        onClose={() => setShowOwnRidersModal(false)}
+      />
 
       {/* ------------------------------------------------------------- */}
       {/* MODAL 3: Special Offers & Promo Codes Manager                 */}

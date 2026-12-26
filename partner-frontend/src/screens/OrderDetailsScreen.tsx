@@ -29,8 +29,13 @@ import { toast } from "sonner";
 import { Toaster } from "@/shared/ui/sonner";
 import { GoogleMapView } from "@/shared/ui/google-map";
 import {
+  assignOwnFleetRider,
   fetchPartnerOrder,
 } from "@/api/partner/partner-orders-api";
+import {
+  fetchPartnerOwnRiders,
+  type PartnerOwnRider,
+} from "@/api/partner/partner-operations-api";
 import { subscribePartnerOrders } from "@/lib/partner-socket";
 import type { GarmentDefect } from "@/shared/types/partner";
 
@@ -311,6 +316,8 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   const [handoverBusy, setHandoverBusy] = useState(false);
   const [extendingEta, setExtendingEta] = useState(false);
   const [ownFleetModalMode, setOwnFleetModalMode] = useState<OwnFleetModalMode | null>(null);
+  const [ownRiders, setOwnRiders] = useState<PartnerOwnRider[]>([]);
+  const [assigningOwnRider, setAssigningOwnRider] = useState(false);
 
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -434,6 +441,27 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   const isOwnFleetOrder = Boolean(
     (order as any)?.usesOwnRiders || (order as any)?.deliveryFleetMode === "partner_own_fleet"
   );
+
+  useEffect(() => {
+    if (!isOwnFleetOrder) return;
+    fetchPartnerOwnRiders()
+      .then((list) => setOwnRiders(list.filter((r) => r.isActive)))
+      .catch(() => {});
+  }, [isOwnFleetOrder]);
+
+  const handleAssignOwnRider = async (staffId: string) => {
+    if (!order || !staffId || assigningOwnRider) return;
+    setAssigningOwnRider(true);
+    try {
+      await assignOwnFleetRider(order.id, staffId);
+      toast.success(t("Assigned to store rider — order dispatched to their Captain App!", "Assigned to store rider — order dispatched to their Captain App!"));
+      await loadRemoteOrder();
+    } catch (err: any) {
+      toast.error(err?.message || t("Could not assign store rider", "Could not assign store rider"));
+    } finally {
+      setAssigningOwnRider(false);
+    }
+  };
 
   const rawRider =
     order?.assignedRider || (order as any)?.rider || (order as any)?.assigned_rider || null;
@@ -938,28 +966,54 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     </div>
                   ) : isReadyStage ? (
                     isOwnFleetOrder ? (
-                      <div className="rounded-2xl border border-[#DDE5ED] bg-emerald-50/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-start gap-2.5">
-                          <Bike className="size-4.5 text-[#05AC5F] shrink-0 mt-0.5" />
-                          <div>
-                            <p className="text-xs font-bold text-[#0C0C0C]">
-                              {t("Ready for Store Delivery", "Ready for Store Delivery")}
-                            </p>
-                            <p className="text-[11px] font-medium text-slate-600 mt-0.5">
-                              {t(
-                                "Dispatch your store's rider to customer doorstep. Delivery completes via Customer Delivery OTP.",
-                                "Dispatch your store's rider to customer doorstep. Delivery completes via Customer Delivery OTP."
-                              )}
-                            </p>
+                      <div className="rounded-2xl border border-[#DDE5ED] bg-emerald-50/40 p-4 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-start gap-2.5">
+                            <Bike className="size-4.5 text-[#05AC5F] shrink-0 mt-0.5" />
+                            <div>
+                              <p className="text-xs font-bold text-[#0C0C0C]">
+                                {t("Ready for Store Delivery", "Ready for Store Delivery")}
+                              </p>
+                              <p className="text-[11px] font-medium text-slate-600 mt-0.5">
+                                {riderName
+                                  ? `${t("Assigned Store Rider:", "Assigned Store Rider:")} ${riderName}`
+                                  : t(
+                                      "Assign to one of your store riders (Captain App) or dispatch manually below.",
+                                      "Assign to one of your store riders (Captain App) or dispatch manually below."
+                                    )}
+                              </p>
+                            </div>
                           </div>
+                          <button
+                            type="button"
+                            onClick={() => setOwnFleetModalMode("dispatch")}
+                            className="shrink-0 rounded-full bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
+                          >
+                            {t("Send Store Rider", "Send Store Rider")}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setOwnFleetModalMode("dispatch")}
-                          className="shrink-0 rounded-full bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
-                        >
-                          {t("Send Store Rider", "Send Store Rider")}
-                        </button>
+                        {ownRiders.length > 0 && (
+                          <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-emerald-200/70">
+                            <span className="text-[11px] font-bold text-slate-700">
+                              {t("Assign to Staff App:", "Assign to Staff App:")}
+                            </span>
+                            {ownRiders.map((sr) => (
+                              <button
+                                key={sr.id}
+                                type="button"
+                                disabled={assigningOwnRider}
+                                onClick={() => void handleAssignOwnRider(sr.id)}
+                                className={`rounded-full px-3 py-1 text-[11px] font-bold border transition-all cursor-pointer ${
+                                  (riderObj as any)?.id === sr.id
+                                    ? "bg-emerald-600 text-white border-emerald-600"
+                                    : "bg-white text-slate-800 border-slate-200 hover:border-emerald-400"
+                                }`}
+                              >
+                                {sr.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ) : (
                     <div className="rounded-2xl border border-[#DDE5ED] bg-emerald-50/40 p-4 space-y-3">
@@ -1143,28 +1197,54 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       </div>
                     </div>
                   ) : isOwnFleetOrder ? (
-                    <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <Bike className="size-4 text-zinc-800 shrink-0" />
-                        <div>
-                          <p className="text-xs font-bold text-zinc-950">
-                            {t("Store's Own Rider Pickup", "Store's Own Rider Pickup")}
-                          </p>
-                          <p className="text-[11px] text-zinc-500 mt-0.5">
-                            {t(
-                              "Collect garments using your store rider and verify Customer Pickup OTP to begin cleaning.",
-                              "Collect garments using your store rider and verify Customer Pickup OTP to begin cleaning."
-                            )}
-                          </p>
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <Bike className="size-4 text-zinc-800 shrink-0" />
+                          <div>
+                            <p className="text-xs font-bold text-zinc-950">
+                              {t("Store's Own Rider Pickup", "Store's Own Rider Pickup")}
+                            </p>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">
+                              {riderName
+                                ? `${t("Assigned Staff:", "Assigned Staff:")} ${riderName}`
+                                : t(
+                                    "Send order to a Store Rider's Captain App or enter Pickup OTP manually.",
+                                    "Send order to a Store Rider's Captain App or enter Pickup OTP manually."
+                                  )}
+                            </p>
+                          </div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => setOwnFleetModalMode("pickup")}
+                          className="shrink-0 rounded-full bg-zinc-950 hover:bg-zinc-800 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
+                        >
+                          {t("Verify Pickup (OTP)", "Verify Pickup (OTP)")}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setOwnFleetModalMode("pickup")}
-                        className="shrink-0 rounded-full bg-zinc-950 hover:bg-zinc-800 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
-                      >
-                        {t("Verify Pickup (OTP)", "Verify Pickup (OTP)")}
-                      </button>
+                      {ownRiders.length > 0 && (
+                        <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-zinc-200/80">
+                          <span className="text-[11px] font-bold text-zinc-700">
+                            {t("Dispatch to Staff Captain App:", "Dispatch to Staff Captain App:")}
+                          </span>
+                          {ownRiders.map((sr) => (
+                            <button
+                              key={sr.id}
+                              type="button"
+                              disabled={assigningOwnRider}
+                              onClick={() => void handleAssignOwnRider(sr.id)}
+                              className={`rounded-full px-3 py-1 text-[11px] font-bold border transition-all cursor-pointer ${
+                                (riderObj as any)?.id === sr.id
+                                  ? "bg-emerald-600 text-white border-emerald-600"
+                                  : "bg-white text-zinc-800 border-zinc-200 hover:border-emerald-400"
+                              }`}
+                            >
+                              {sr.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

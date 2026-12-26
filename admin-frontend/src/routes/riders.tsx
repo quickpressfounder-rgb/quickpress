@@ -245,6 +245,7 @@ export function RidersPage() {
   const [dateRange, setDateRange] = useState("today");
   const [showDayWiseReport, setShowDayWiseReport] = useState(false);
   const [vehicleType, setVehicleType] = useState("all");
+  const [fleetTypeFilter, setFleetTypeFilter] = useState("all");
   const [kycFilter, setKycFilter] = useState("all");
   const [sortBy, setSortBy] = useState<"newest" | "trips" | "rating" | "wallet">("newest");
   const [activeTab, setActiveTab] = useState("all");
@@ -758,9 +759,10 @@ export function RidersPage() {
       const matchesCity = city === "all" || r.city.toLowerCase() === city.toLowerCase();
       const matchesArea = area === "all" || r.zone.toLowerCase() === area.toLowerCase();
       const matchesVehicle = vehicleType === "all" || r.vehicle.toLowerCase().includes(vehicleType.toLowerCase());
+      const matchesFleet = fleetTypeFilter === "all" || (r.riderType || "quickpress_fleet") === fleetTypeFilter;
       const matchesKyc = kycFilter === "all" || r.kyc.toLowerCase() === kycFilter.toLowerCase();
 
-      return matchesQuery && matchesTab && matchesCity && matchesArea && matchesVehicle && matchesKyc;
+      return matchesQuery && matchesTab && matchesCity && matchesArea && matchesVehicle && matchesFleet && matchesKyc;
     });
 
     if (sortBy === "trips") {
@@ -774,7 +776,7 @@ export function RidersPage() {
     }
 
     return filtered;
-  }, [allRiders, query, city, area, actionQueue, vehicleType, kycFilter, activeTab, sortBy]);
+  }, [allRiders, query, city, area, actionQueue, vehicleType, fleetTypeFilter, kycFilter, activeTab, sortBy]);
 
   const handleExportCSV = () => {
     if (rows.length === 0) {
@@ -2830,6 +2832,18 @@ export function RidersPage() {
                   </SelectContent>
                 </Select>
 
+                {/* Fleet Type Dropdown */}
+                <Select value={fleetTypeFilter} onValueChange={setFleetTypeFilter}>
+                  <SelectTrigger className="w-[155px] h-9 text-xs bg-white border-zinc-200 text-zinc-900 rounded-xl font-bold shadow-2xs">
+                    <SelectValue placeholder="Fleet Mode" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Fleet Modes</SelectItem>
+                    <SelectItem value="quickpress_fleet">QuickPress Gig</SelectItem>
+                    <SelectItem value="partner_own_fleet">Store Own Riders</SelectItem>
+                  </SelectContent>
+                </Select>
+
                 {/* KYC Filter Dropdown */}
                 <Select value={kycFilter} onValueChange={setKycFilter}>
                   <SelectTrigger className="w-[140px] h-9 text-xs bg-white border-zinc-200 text-zinc-900 rounded-xl font-bold shadow-2xs">
@@ -2964,6 +2978,15 @@ export function RidersPage() {
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <p className="font-bold text-zinc-900 text-xs">{r.name}</p>
+                          {r.riderType === "partner_own_fleet" ? (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 font-bold text-[10px]">
+                              Store Staff{r.employerPartnerName ? ` · ${r.employerPartnerName}` : ""}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[10px]">
+                              QuickPress Gig
+                            </span>
+                          )}
                           {r.trips > 50 && <Star className="size-3 fill-amber-400 text-amber-500" />}
                           {r.resubmitted && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-700 font-extrabold text-[9px] shadow-2xs">
@@ -3210,6 +3233,11 @@ export function RidersPage() {
                                     <h4 className="font-black text-sm text-zinc-950 truncate max-w-[160px] group-hover:text-emerald-700 transition-colors">
                                       {r.name}
                                     </h4>
+                                    {r.riderType === "partner_own_fleet" ? (
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 font-bold text-[10px]">
+                                        Store Staff{r.employerPartnerName ? ` · ${r.employerPartnerName}` : ""}
+                                      </span>
+                                    ) : null}
                                     {r.trips > 50 && <Star className="size-3 fill-amber-400 text-amber-500 shrink-0" />}
                                   </div>
                                   <div className="flex items-center gap-1.5 text-xs text-zinc-500 mt-0.5">

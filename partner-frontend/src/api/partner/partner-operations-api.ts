@@ -27,6 +27,52 @@ export interface PartnerStaffMember {
   createdAt: string;
 }
 
+export interface PartnerOwnRider {
+  id: string;
+  riderId: string;
+  name: string;
+  phone: string;
+  vehicle: string;
+  plate: string;
+  status: "active" | "disabled" | string;
+  isActive: boolean;
+  isOnline?: boolean;
+  deliveriesToday: number;
+  cashCollectedToday: number;
+  activeTasks: number;
+  createdAt?: string;
+}
+
+export async function fetchPartnerOwnRiders(): Promise<PartnerOwnRider[]> {
+  const res = await apiGetJson<{ ok: boolean; ownRiders: PartnerOwnRider[] }>(
+    "/api/partner/own-riders"
+  );
+  return res?.ownRiders || [];
+}
+
+export async function createPartnerOwnRider(payload: {
+  name: string;
+  phone: string;
+  vehicle?: string;
+  plate?: string;
+}): Promise<PartnerOwnRider> {
+  const res = await apiPostJson<{ ok: boolean; rider: PartnerOwnRider }>(
+    "/api/partner/own-riders",
+    payload
+  );
+  return res.rider;
+}
+
+export async function updatePartnerOwnRider(
+  riderId: string,
+  payload: { name?: string; vehicle?: string; plate?: string; isActive?: boolean }
+): Promise<{ ok: boolean; riderId: string; status: string }> {
+  return await apiPatchJson<{ ok: boolean; riderId: string; status: string }>(
+    `/api/partner/own-riders/${encodeURIComponent(riderId)}`,
+    payload
+  );
+}
+
 export interface PartnerBankAccount {
   bankName: string;
   accountNumber: string;

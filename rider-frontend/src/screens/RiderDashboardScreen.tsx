@@ -80,6 +80,13 @@ export function RiderDashboardScreen() {
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [savedActiveOrder, setSavedActiveOrder] = useState<any>(null);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [isOwnFleetStaff, setIsOwnFleetStaff] = useState(
+    () => String(session?.riderType || "").toLowerCase() === "partner_own_fleet" || Boolean(session?.isOwnFleetStaff)
+  );
+  const [employerPartnerName, setEmployerPartnerName] = useState(
+    () => String(session?.employerPartnerName || "")
+  );
+  const [shopCashCollected, setShopCashCollected] = useState(0);
 
   useEffect(() => {
     const unsub = riderLocationEngine.subscribe((loc) => {
@@ -203,6 +210,12 @@ export function RiderDashboardScreen() {
         if (profileRes.isOnline !== undefined) {
           syncOnlineState(Boolean(profileRes.isOnline), reqEpoch);
         }
+        if (profileRes.riderType) {
+          setIsOwnFleetStaff(String(profileRes.riderType).toLowerCase() === "partner_own_fleet");
+        }
+        if (profileRes.employerPartnerName) {
+          setEmployerPartnerName(String(profileRes.employerPartnerName));
+        }
       }
 
       if (walletRes) {
@@ -232,6 +245,18 @@ export function RiderDashboardScreen() {
         );
         if ((dashRes as any).lastOrderEarnings !== undefined) {
           setLastOrderEarnings(Number((dashRes as any).lastOrderEarnings || 0));
+        }
+        if (dashRes.isOwnFleetStaff !== undefined || dashRes.riderType) {
+          setIsOwnFleetStaff(
+            Boolean(dashRes.isOwnFleetStaff) ||
+              String(dashRes.riderType || "").toLowerCase() === "partner_own_fleet"
+          );
+        }
+        if (dashRes.employerPartnerName) {
+          setEmployerPartnerName(String(dashRes.employerPartnerName));
+        }
+        if (dashRes.shopCashCollectedToday !== undefined) {
+          setShopCashCollected(Number(dashRes.shopCashCollectedToday || 0));
         }
       }
     } catch {
@@ -436,10 +461,14 @@ export function RiderDashboardScreen() {
           onOpenEarnings={() => navigate({ to: "/wallet" })}
           onOpenRateCard={() => setIsRateCardOpen(true)}
           todayEarnings={todayEarnings}
+          todayDeliveries={todayDeliveries}
           walletBalance={walletBalance}
           lastOrderEarnings={lastOrderEarnings}
           notificationCount={unreadNotifCount}
           loading={dutyLoading}
+          isOwnFleetStaff={isOwnFleetStaff}
+          employerPartnerName={employerPartnerName}
+          shopCashCollected={shopCashCollected}
         />
       )}
 
@@ -454,6 +483,9 @@ export function RiderDashboardScreen() {
           onGoOnline={() => handleToggleDuty(true)}
           onOpenReferralModal={() => setIsReferralModalOpen(true)}
           onOpenRateCard={() => setIsRateCardOpen(true)}
+          isOwnFleetStaff={isOwnFleetStaff}
+          employerPartnerName={employerPartnerName}
+          shopCashCollected={shopCashCollected}
         />
       ) : (
         <CaptainOnlineMapView
@@ -465,6 +497,9 @@ export function RiderDashboardScreen() {
           pendingOrdersCount={pendingOrdersCount}
           notificationCount={unreadNotifCount}
           loading={dutyLoading}
+          isOwnFleetStaff={isOwnFleetStaff}
+          employerPartnerName={employerPartnerName}
+          shopCashCollected={shopCashCollected}
           onOpenDrawer={() => {
             triggerHaptic(20);
             navigate({ to: "/menu" });

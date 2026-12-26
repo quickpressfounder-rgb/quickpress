@@ -145,6 +145,24 @@ class PartnerOwnFleetDeliverPayload(BaseModel):
     cashCollected: Optional[bool] = None
 
 
+class PartnerOwnRiderCreatePayload(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    phone: str = Field(..., min_length=10, max_length=20)
+    vehicle: Optional[str] = "Store Bike"
+    plate: Optional[str] = "Own Fleet"
+
+
+class PartnerOwnRiderUpdatePayload(BaseModel):
+    name: Optional[str] = None
+    vehicle: Optional[str] = None
+    plate: Optional[str] = None
+    isActive: Optional[bool] = None
+
+
+class PartnerOwnFleetAssignPayload(BaseModel):
+    riderId: str = Field(..., min_length=2, max_length=120)
+
+
 class ExtendTimePayload(BaseModel):
     additionalMinutes: int = 10
     reason: str = "Laundry processing requires extra time"

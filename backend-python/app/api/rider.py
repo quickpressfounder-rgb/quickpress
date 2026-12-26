@@ -105,6 +105,52 @@ async def _rider_id(user: User, *, require_profile: bool = False) -> str:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
 
 
+async def _own_rider_context(rider_id: str) -> tuple[bool, str, str, dict]:
+    """Return (is_own_fleet_staff, employer_partner_id, employer_partner_name, profile_doc)."""
+    if not rider_id:
+        return False, "", "", {}
+    prof = (
+        await database.find_one("rider_profiles", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]})
+        or {}
+    )
+    r_type = str(prof.get("riderType") or prof.get("employmentType") or "quickpress_fleet").strip().lower()
+    if r_type == "partner_own_fleet":
+        emp_pid = str(prof.get("employerPartnerId") or prof.get("partnerId") or "").strip()
+        emp_pname = str(prof.get("employerPartnerName") or prof.get("partnerName") or "").strip()
+        return True, emp_pid, emp_pname, prof
+    return False, "", "", prof
+
+
+async def _shop_cash_collected_today(partner_id: str, rider_id: str) -> float:
+    """Compute physical COD cash collected today (IST) by this Own Rider on behalf of their shop."""
+    if not partner_id or not rider_id:
+        return 0.0
+    from datetime import timedelta, timezone as tz
+    ist_tz = tz(timedelta(hours=5, minutes=30))
+    today_ist = datetime.now(ist_tz).strftime("%Y-%m-%d")
+    orders = await database.find_many("customer_orders", {"partnerId": partner_id}) or []
+    total = 0.0
+    for o in orders:
+        if not o.get("codCollectedByPartner"):
+            continue
+        collector = str(o.get("ownRiderCashCollectedBy") or o.get("deliveryRiderId") or (o.get("rider") or {}).get("id") or "")
+        if collector != rider_id:
+            continue
+        ts = str(o.get("cashCollectedAt") or o.get("deliveredAt") or o.get("updatedAt") or "")
+        is_today = False
+        if ts:
+            try:
+                dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                is_today = dt.astimezone(ist_tz).strftime("%Y-%m-%d") == today_ist
+            except Exception:
+                is_today = ts[:10] == today_ist
+        if is_today:
+            total += float(o.get("codCashWithPartner") or o.get("cashCollectedAmount") or 0.0)
+    return round(total, 2)
+
+
 def _public(document: dict) -> dict:
     return {k: v for k, v in document.items() if k != "_id"}
 
@@ -1923,7 +1969,20 @@ async def submit_registration(body: dict) -> dict:
 @router.get("/dashboard")
 async def dashboard(user: User = Depends(current_user)) -> dict:
     rider_id = await _rider_id(user)
-    return await rider_delivery_repository.dashboard(rider_id)
+    data = await rider_delivery_repository.dashboard(rider_id)
+    is_own, emp_pid, emp_pname, _ = await _own_rider_context(rider_id)
+    if is_own:
+        cash_today = await _shop_cash_collected_today(emp_pid, rider_id)
+        data["earningsToday"] = 0.0
+        data["riderType"] = "partner_own_fleet"
+        data["isOwnFleetStaff"] = True
+        data["employerPartnerId"] = emp_pid
+        data["employerPartnerName"] = emp_pname
+        data["shopCashCollectedToday"] = cash_today
+    else:
+        data["riderType"] = "quickpress_fleet"
+        data["isOwnFleetStaff"] = False
+    return data
 
 
 @router.get("/status")
@@ -2381,6 +2440,13 @@ async def get_profile(user: User = Depends(current_user)) -> dict:
     pub.setdefault("isVerified", bool(profile.get("isVerified", False) or is_user_verified))
     pub.setdefault("isOnboarded", bool(profile.get("isOnboarded", is_user_onboarded)))
     pub.setdefault("kycStatus", profile.get("kycStatus", "pending" if is_user_onboarded else "unregistered"))
+    pub_rider_type = str(profile.get("riderType") or profile.get("employmentType") or "quickpress_fleet").strip().lower()
+    if pub_rider_type not in ("quickpress_fleet", "partner_own_fleet"):
+        pub_rider_type = "quickpress_fleet"
+    pub["riderType"] = pub_rider_type
+    pub["isOwnFleetStaff"] = pub_rider_type == "partner_own_fleet"
+    pub["employerPartnerId"] = str(profile.get("employerPartnerId") or profile.get("partnerId") or "") if pub["isOwnFleetStaff"] else ""
+    pub["employerPartnerName"] = str(profile.get("employerPartnerName") or profile.get("partnerName") or "") if pub["isOwnFleetStaff"] else ""
     raw_user_name = getattr(user, "name", "") or getattr(user, "display_name", "") or ""
     if raw_user_name in ("Delivery Partner", "Delivery Captain"):
         raw_user_name = ""
@@ -3551,6 +3617,57 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
     rider_city_norm = extract_clean_city(user_city) or normalize_city_name(user_city) or ""
     rider_pincodes = set()
     rider_is_online = False
+    is_own_rider, emp_partner_id, emp_partner_name, own_prof = await _own_rider_context(rider_id)
+    if is_own_rider:
+        if (
+            own_prof.get("isSuspended")
+            or own_prof.get("isBlocked")
+            or str(own_prof.get("status") or "").lower() in ("disabled", "inactive", "removed", "suspended", "blocked")
+        ):
+            return []
+        if not emp_partner_id:
+            return []
+        shop_orders = await database.find_many("customer_orders", {"partnerId": emp_partner_id}) or []
+        own_offers = []
+        pickup_claim_statuses = {"partner_accepted", "rider_searching", "rider_pickup_assigning", "pickup_otp_pending"}
+        delivery_claim_statuses = {"ready", "ready_for_delivery", "delivery_rider_assigning"}
+        for s_ord in shop_orders:
+            is_own_ord = bool(s_ord.get("usesOwnRiders") or s_ord.get("deliveryFleetMode") == "partner_own_fleet")
+            if not is_own_ord:
+                continue
+            ost = str(s_ord.get("status") or "").lower()
+            if ost not in pickup_claim_statuses and ost not in delivery_claim_statuses:
+                continue
+            ord_id = str(s_ord.get("_id") or s_ord.get("id") or "")
+            if not ord_id:
+                continue
+            assigned_rid = str(
+                s_ord.get("assignedRiderId")
+                or s_ord.get("riderId")
+                or (s_ord.get("rider") or {}).get("id")
+                or ""
+            ).strip()
+            # Show if unassigned OR explicitly assigned to this staff rider for claim/start
+            if assigned_rid and assigned_rid not in possible_rider_ids and ost not in delivery_claim_statuses:
+                continue
+            if ost in delivery_claim_statuses and assigned_rid and assigned_rid not in possible_rider_ids:
+                continue
+            enriched = await rider_delivery_repository._enrich_real_locations(
+                s_ord, lifecycle.to_rider_delivery(s_ord)
+            )
+            enriched["offerId"] = f"own-{ord_id}"
+            enriched["id"] = ord_id
+            enriched["orderId"] = ord_id
+            enriched["rideType"] = "delivery" if ost in delivery_claim_statuses else "pickup"
+            enriched["isOwnFleetTask"] = True
+            enriched["employerPartnerId"] = emp_partner_id
+            enriched["employerPartnerName"] = emp_partner_name
+            enriched["estimatedEarning"] = 0.0
+            enriched["fare"] = 0.0
+            enriched["isAssigned"] = bool(assigned_rid in possible_rider_ids)
+            enriched["autoAssigned"] = bool(assigned_rid in possible_rider_ids)
+            own_offers.append(enriched)
+        return own_offers
     try:
         profile = await rider_profile_repository.get(rider_id)
         if profile:
@@ -3660,6 +3777,8 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
             },
         )
         for cord in pending_customer_orders:
+            if cord.get("usesOwnRiders") is True or cord.get("deliveryFleetMode") == "partner_own_fleet":
+                continue
             c_id = str(cord.get("_id") or cord.get("id") or "")
             if not c_id or c_id in known_ride_order_ids or c_id in orders_with_active_wave or c_id in rejected_order_ids:
                 continue
@@ -3725,6 +3844,8 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
             real_order = await database.find_one("orders", {"_id": order_id})
 
         if not real_order:
+            continue
+        if real_order.get("usesOwnRiders") is True or real_order.get("deliveryFleetMode") == "partner_own_fleet":
             continue
 
         order_status = str(real_order.get("status") or "").lower()
@@ -4245,6 +4366,87 @@ async def accept_order(order_id: str, user: User = Depends(current_user)) -> dic
     if customer_order:
         canonical_ord_id = customer_order.get("_id") or customer_order.get("id")
 
+    is_own_rider, emp_partner_id, emp_partner_name, own_prof = await _own_rider_context(rider_id)
+    ord_is_own_fleet = bool(
+        (customer_order or {}).get("usesOwnRiders") is True
+        or (customer_order or {}).get("deliveryFleetMode") == "partner_own_fleet"
+    )
+    ord_partner_id = str(
+        (customer_order or {}).get("partnerId")
+        or ((customer_order or {}).get("partner") or {}).get("id")
+        or ""
+    ).strip()
+
+    if is_own_rider:
+        if not customer_order:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found.")
+        if not ord_is_own_fleet or ord_partner_id != emp_partner_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Store Own Riders can only accept Own-Fleet orders belonging to their employer shop.",
+            )
+        cur_st = lifecycle.order_status(customer_order)
+        existing_rid = str(
+            customer_order.get("assignedRiderId")
+            or customer_order.get("riderId")
+            or (customer_order.get("rider") or {}).get("id")
+            or ""
+        ).strip()
+        is_delivery_phase_own = cur_st in ("ready", "ready_for_delivery", "delivery_rider_assigning", "out_for_delivery")
+        if existing_rid and existing_rid != rider_id and not is_delivery_phase_own:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This store task is already claimed by another staff rider.",
+            )
+        if existing_rid and existing_rid != rider_id and is_delivery_phase_own and cur_st == "out_for_delivery":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Delivery has already been started by another staff rider.",
+            )
+        now_iso = lifecycle.now_iso()
+        staff_name = str(own_prof.get("fullName") or own_prof.get("name") or "Store Staff")
+        staff_phone = str(own_prof.get("phone") or "")
+        rider_party = {
+            "id": rider_id,
+            "name": staff_name,
+            "phone": staff_phone,
+            "vehicle": own_prof.get("vehicleType") or "Store Bike",
+            "plate": own_prof.get("vehicleNumber") or "Own Fleet",
+            "isOwnFleet": True,
+            "employerPartnerId": emp_partner_id,
+        }
+        own_claim_set: Dict[str, Any] = {
+            "rider": rider_party,
+            "assignedRiderId": rider_id,
+            "riderId": rider_id,
+            "ownRiderName": staff_name,
+            "ownRiderPhone": staff_phone,
+            "updatedAt": now_iso,
+        }
+        if is_delivery_phase_own:
+            own_claim_set["deliveryRiderId"] = rider_id
+        else:
+            own_claim_set["pickupRiderId"] = rider_id
+            own_claim_set["status"] = lifecycle.RIDER_ACCEPTED
+            own_claim_set["riderAccepted"] = True
+            own_claim_set["riderAcceptedAt"] = now_iso
+        await database.collection("customer_orders").update_one(
+            {"_id": canonical_ord_id},
+            {"$set": own_claim_set},
+        )
+        updated_own = await lifecycle.find_order(canonical_ord_id)
+        if updated_own:
+            return await rider_delivery_repository._enrich_real_locations(
+                updated_own, lifecycle.to_rider_delivery(updated_own)
+            )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    if ord_is_own_fleet:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This order is fulfilled by Partner Own Fleet and cannot be claimed by external Captains.",
+        )
+
     order_status = str((customer_order or {}).get("status") or "").lower()
     is_delivery_phase = order_status in ("ready", "ready_for_delivery", "out_for_delivery")
 
@@ -4581,6 +4783,32 @@ async def drop_at_partner(
         )
     except Exception:
         pass
+    is_own_rider, _, _, own_prof = await _own_rider_context(rider_id)
+    ord_is_own = bool(ord_pre.get("usesOwnRiders") or ord_pre.get("deliveryFleetMode") == "partner_own_fleet")
+    if is_own_rider or ord_is_own:
+        now_iso = lifecycle.now_iso()
+        canonical_drop_id = lifecycle.order_id_of(ord_pre)
+        staff_name = str(own_prof.get("fullName") or ord_pre.get("ownRiderName") or "Store Staff")
+        updated_drop = await lifecycle.transition(
+            canonical_drop_id,
+            lifecycle.PROCESSING_STARTED,
+            actor_id=rider_id,
+            actor_role="rider",
+            metadata={"ownFleetDrop": True, "ownRiderName": staff_name},
+            changes={
+                "custody": "partner",
+                "garmentVerification.custodyStatus": "with_partner",
+                "riderHandoverInitiated": True,
+                "droppedAtPartnerAt": now_iso,
+                "droppedAtStoreAt": now_iso,
+                "partnerHandoverConfirmed": True,
+                "partnerHandoverConfirmedAt": now_iso,
+                "processingStartedAt": now_iso,
+            },
+        )
+        return await rider_delivery_repository._enrich_real_locations(
+            updated_drop, lifecycle.to_rider_delivery(updated_drop)
+        )
     result = await _rider_action(rider_delivery_repository.drop_at_partner, target_order_id, user)
     # Note: Captain pickup payout is credited ONLY when Partner explicitly accepts handover (confirm-handover / start-processing).
     return result
@@ -4599,6 +4827,62 @@ async def start_delivery(
     r_lng = payload.get("longitude") if payload.get("longitude") is not None else payload.get("lng")
     r_is_mock = bool(payload.get("isMock") or payload.get("isFromMockProvider") or payload.get("mocked"))
     r_accuracy = payload.get("accuracy")
+
+    # Own-Fleet Store Staff leave straight from their shop counter without waiting for Dispatch OTP
+    is_own_rider, emp_partner_id, _, own_prof = await _own_rider_context(rider_id)
+    ord_doc = await lifecycle.find_order(order_id)
+    if ord_doc and (is_own_rider or ord_doc.get("usesOwnRiders") or ord_doc.get("deliveryFleetMode") == "partner_own_fleet"):
+        ord_pid = str(ord_doc.get("partnerId") or (ord_doc.get("partner") or {}).get("id") or "")
+        if is_own_rider and emp_partner_id and ord_pid != emp_partner_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied for another shop order.")
+        from app.services.geofence_guard_service import evaluate_and_enforce_geofence
+        try:
+            await evaluate_and_enforce_geofence(
+                order=ord_doc,
+                rider_id=rider_id,
+                stage="DISPATCH_OTP",
+                target_kind="partner",
+                rider_lat=r_lat,
+                rider_lng=r_lng,
+                is_mock=r_is_mock,
+                accuracy=r_accuracy,
+                require_gps=True,
+                default_radius_meters=350.0,
+            )
+        except ValueError as geo_err:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(geo_err)) from geo_err
+
+        canonical_id = lifecycle.order_id_of(ord_doc)
+        now_iso = lifecycle.now_iso()
+        from app.services.smart_2ride_engine import create_otp_record
+        existing_del_otp = (ord_doc.get("otp") or {}).get("delivery")
+        if not isinstance(existing_del_otp, dict) or not existing_del_otp.get("code"):
+            raw_d = str(ord_doc.get("deliveryOtp") or "").strip()
+            existing_del_otp = create_otp_record(code=raw_d if (len(raw_d) == 4 and raw_d.isdigit()) else None)
+        staff_name = str(own_prof.get("fullName") or ord_doc.get("ownRiderName") or "Store Staff")
+        staff_phone = str(own_prof.get("phone") or ord_doc.get("ownRiderPhone") or "")
+        updated = await lifecycle.transition(
+            canonical_id,
+            lifecycle.OUT_FOR_DELIVERY,
+            actor_id=rider_id,
+            actor_role="rider",
+            metadata={"ownFleetDispatch": True, "ownRiderName": staff_name},
+            changes={
+                "assignedRiderId": rider_id,
+                "deliveryRiderId": rider_id,
+                "riderId": rider_id,
+                "ownRiderName": staff_name,
+                "ownRiderPhone": staff_phone,
+                "dispatchOtpVerified": True,
+                "dispatchedAt": now_iso,
+                "custody": "partner_own_fleet",
+                "otp.delivery": existing_del_otp,
+                "deliveryOtp": str(existing_del_otp.get("code") or ""),
+            },
+        )
+        return await rider_delivery_repository._enrich_real_locations(
+            updated, lifecycle.to_rider_delivery(updated)
+        )
     from app.services.smart_2ride_engine import smart_2ride_engine
     try:
         return await smart_2ride_engine.verify_dispatch_otp(
@@ -5381,7 +5665,13 @@ async def collect_cash_order(order_id: str, user: User = Depends(current_user)) 
         except Exception:
             pass
 
-    already_collected = bool(target_order.get("cashCollectedByRider"))
+    is_own_rider, _, _, own_prof = await _own_rider_context(rider_id)
+    is_own_fleet_order = bool(
+        is_own_rider
+        or target_order.get("usesOwnRiders") is True
+        or target_order.get("deliveryFleetMode") == "partner_own_fleet"
+    )
+    already_collected = bool(target_order.get("cashCollectedByRider") or target_order.get("codCollectedByPartner"))
     collected_amount = round(
         float(
             (target_order.get("totals") or {}).get("grandTotal")
@@ -5402,14 +5692,21 @@ async def collect_cash_order(order_id: str, user: User = Depends(current_user)) 
         "collectedByRiderId": rider_id,
         "paidAt": pay_block.get("paidAt") or now_iso,
     }
-    cash_patch = {
+    cash_patch: Dict[str, Any] = {
         "paymentStatus": "paid",
         "paymentMode": "cash",
-        "cashCollectedByRider": True,
         "cashCollectedAt": target_order.get("cashCollectedAt") or now_iso,
         "payment": updated_payment_block,
         "updatedAt": now_iso,
     }
+    if is_own_fleet_order:
+        cash_patch["codCollectedByPartner"] = True
+        cash_patch["codCashWithPartner"] = collected_amount
+        cash_patch["ownRiderCashCollectedBy"] = rider_id
+        cash_patch["cashCollectedByRider"] = False
+    else:
+        cash_patch["cashCollectedByRider"] = True
+
     await database.update("customer_orders", {"_id": canonical_id}, cash_patch, upsert=False)
     await database.update("orders", {"id": canonical_id}, cash_patch, upsert=False)
 
@@ -5419,7 +5716,7 @@ async def collect_cash_order(order_id: str, user: User = Depends(current_user)) 
         {
             "$set": {
                 "paymentStatus": "PAID",
-                "paymentGateway": "cod",
+                "paymentGateway": "PARTNER_OWN_FLEET_COD" if is_own_fleet_order else "cod",
                 "collectedAt": now_iso,
                 "cashCollectedBy": rider_id,
                 "updatedAt": now_iso,
@@ -5428,8 +5725,8 @@ async def collect_cash_order(order_id: str, user: User = Depends(current_user)) 
         upsert=False,
     )
 
-    # Update rider cash-in-hand custody float cleanly across id variants
-    if collected_amount > 0 and rider_id and not already_collected:
+    # Update rider cash-in-hand custody float ONLY for QuickPress Gig Captains (Own Staff cash belongs to Partner)
+    if collected_amount > 0 and rider_id and not already_collected and not is_own_fleet_order:
         await database.collection(RIDERS_COLLECTION).update_one(
             {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"id": rider_id}]},
             {"$inc": {"floatingCash": collected_amount, "cashInHand": collected_amount}},
@@ -5465,6 +5762,7 @@ async def collect_cash_order(order_id: str, user: User = Depends(current_user)) 
         "method": "cash",
         "paymentMode": "cash",
         "amount": collected_amount,
+        "codCollectedByPartner": is_own_fleet_order,
         "message": "Cash payment recorded successfully",
         "orderId": canonical_id,
     }
@@ -5551,7 +5849,20 @@ async def earnings(user: Optional[User] = Depends(optional_user)) -> dict:
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     rider_id = await _rider_id(user)
-    return await rider_earnings_repository.summary(rider_id)
+    summary = await rider_earnings_repository.summary(rider_id)
+    is_own, emp_pid, emp_pname, _ = await _own_rider_context(rider_id)
+    if is_own:
+        cash_today = await _shop_cash_collected_today(emp_pid, rider_id)
+        summary["todayAmount"] = 0.0
+        summary["thisWeekAmount"] = 0.0
+        summary["lifetimeAmount"] = 0.0
+        summary["riderType"] = "partner_own_fleet"
+        summary["isOwnFleetStaff"] = True
+        summary["zeroPlatformPayout"] = True
+        summary["employerPartnerId"] = emp_pid
+        summary["employerPartnerName"] = emp_pname
+        summary["shopCashCollectedToday"] = cash_today
+    return summary
 
 
 @router.get("/wallet")
@@ -5562,6 +5873,21 @@ async def wallet(user: Optional[User] = Depends(optional_user)) -> dict:
     wallet_doc = await rider_wallet_repository.get(rider_id)
     if wallet_doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Wallet not found")
+    is_own, emp_pid, emp_pname, _ = await _own_rider_context(rider_id)
+    if is_own:
+        cash_today = await _shop_cash_collected_today(emp_pid, rider_id)
+        return {
+            **wallet_doc,
+            "balance": 0.0,
+            "withdrawableBalance": 0.0,
+            "floatingCash": 0.0,
+            "riderType": "partner_own_fleet",
+            "isOwnFleetStaff": True,
+            "zeroPlatformPayout": True,
+            "employerPartnerId": emp_pid,
+            "employerPartnerName": emp_pname,
+            "shopCashCollectedToday": cash_today,
+        }
     return wallet_doc
 
 
@@ -5572,6 +5898,12 @@ async def withdraw(
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     rider_id = await _rider_id(user)
+    is_own, _, _, _ = await _own_rider_context(rider_id)
+    if is_own:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Store Own Riders are salaried by their employer shop and do not withdraw from QuickPress Captain Wallet.",
+        )
     
     amount = float((body or {}).get("amount", 0))
     account_number = str((body or {}).get("accountNumber") or "").strip()
@@ -5858,7 +6190,21 @@ async def get_floating_cash(user: Optional[User] = Depends(optional_user)) -> di
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     rider_id = await _rider_id(user)
-    prof = await database.find_one("rider_profiles", {"_id": rider_id}) or {}
+    is_own, emp_pid, emp_pname, prof = await _own_rider_context(rider_id)
+    if is_own:
+        cash_today = await _shop_cash_collected_today(emp_pid, rider_id)
+        return {
+            "floatingCash": 0.0,
+            "cashInHand": 0.0,
+            "maxCodLimit": 0.0,
+            "isBlocked": False,
+            "remainingLimit": 0.0,
+            "isOwnFleetStaff": True,
+            "employerPartnerId": emp_pid,
+            "employerPartnerName": emp_pname,
+            "shopCashCollectedToday": cash_today,
+        }
+    prof = prof or await database.find_one("rider_profiles", {"_id": rider_id}) or {}
     floating_cash = float(prof.get("floatingCash") or prof.get("cashInHand") or 0.0)
     max_limit = float(prof.get("maxCodLimit") or 3000.0)
     return {
@@ -5867,6 +6213,7 @@ async def get_floating_cash(user: Optional[User] = Depends(optional_user)) -> di
         "maxCodLimit": max_limit,
         "isBlocked": floating_cash >= max_limit,
         "remainingLimit": max(0.0, max_limit - floating_cash),
+        "isOwnFleetStaff": False,
     }
 
 
@@ -6776,6 +7123,9 @@ async def check_rider_registered(phone: str = Query(...)) -> dict:
         "kycStatus": state["kyc_status"],
         "rejectionReason": state["rejection_reason"],
         "name": captain_name,
+        "riderType": state.get("rider_type", "quickpress_fleet"),
+        "employerPartnerId": state.get("employer_partner_id"),
+        "employerPartnerName": state.get("employer_partner_name"),
     }
 
 

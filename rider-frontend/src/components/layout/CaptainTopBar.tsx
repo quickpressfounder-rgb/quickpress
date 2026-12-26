@@ -13,10 +13,14 @@ interface CaptainTopBarProps {
   onOpenLocation?: () => void;
   onOpenRateCard?: () => void;
   todayEarnings?: number;
+  todayDeliveries?: number;
   walletBalance?: number;
   lastOrderEarnings?: number;
   notificationCount?: number;
   loading?: boolean;
+  isOwnFleetStaff?: boolean;
+  employerPartnerName?: string;
+  shopCashCollected?: number;
 }
 
 export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
@@ -28,10 +32,14 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
   onOpenLocation,
   onOpenRateCard,
   todayEarnings = 0,
+  todayDeliveries = 0,
   walletBalance = 0,
   lastOrderEarnings = 0,
   notificationCount = 0,
   loading = false,
+  isOwnFleetStaff = false,
+  employerPartnerName = "",
+  shopCashCollected = 0,
 }) => {
   const { t } = useLanguage();
   const [isEarningsExpanded, setIsEarningsExpanded] = useState(false);
@@ -97,12 +105,16 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
           }}
           className="w-full flex items-center justify-between px-4 py-2 text-[#1E293B] active:bg-[#DCE8FD] transition-colors cursor-pointer"
         >
-          <span className="text-[13px] font-semibold text-zinc-800 tracking-tight">
-            {t("earnings.todayEarnings", "Today's Earnings")}
+          <span className="text-[13px] font-semibold text-zinc-800 tracking-tight truncate">
+            {isOwnFleetStaff
+              ? `${employerPartnerName || t("Partner Store")} · ${t("Store Staff")}`
+              : t("earnings.todayEarnings", "Today's Earnings")}
           </span>
           <div className="flex items-center gap-1">
             <span className="text-[15px] font-extrabold text-zinc-950 tabular-nums">
-              ₹{todayEarnings.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              {isOwnFleetStaff
+                ? `${t("Cash")} ₹${Number(shopCashCollected || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
+                : `₹${todayEarnings.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
             </span>
             {isEarningsExpanded ? (
               <ChevronUp className="size-4 text-zinc-800 stroke-[2.5]" />
@@ -115,73 +127,111 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
         {/* Expandable 3-Card Dropdown (Video 00:00 & 00:14) */}
         {isEarningsExpanded && (
           <div className="px-3 pb-3 pt-1 animate-in slide-in-from-top-2 duration-200 space-y-2.5">
-            <div className="grid grid-cols-3 gap-2">
-              {/* Card 1: Balance */}
-              <div
-                onClick={() => {
-                  triggerHaptic(20);
-                  if (onOpenEarnings) onOpenEarnings();
-                }}
-                className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
-              >
-                <div className="flex items-center justify-between text-zinc-400 mb-1">
-                  <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Balance")}</span>
-                  <Wallet className="size-3 text-emerald-600" />
+            {isOwnFleetStaff ? (
+              <div className="grid grid-cols-2 gap-2">
+                <div
+                  onClick={() => {
+                    triggerHaptic(20);
+                    if (onOpenEarnings) onOpenEarnings();
+                  }}
+                  className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
+                >
+                  <div className="flex items-center justify-between text-zinc-400 mb-1">
+                    <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Shop Cash Held")}</span>
+                    <Wallet className="size-3 text-emerald-600" />
+                  </div>
+                  <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
+                    ₹{Number(shopCashCollected || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                  </span>
                 </div>
-                <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
-                  ₹{walletBalance.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-                </span>
-              </div>
 
-              {/* Card 2: Today's Earnings */}
-              <div
-                onClick={() => {
-                  triggerHaptic(20);
-                  if (onOpenEarnings) onOpenEarnings();
-                }}
-                className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
-              >
-                <div className="flex items-center justify-between text-zinc-400 mb-1">
-                  <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Today's")}</span>
-                  <span className="text-[10px] font-black text-blue-600">₹</span>
+                <div
+                  onClick={() => {
+                    triggerHaptic(20);
+                    if (onOpenEarnings) onOpenEarnings();
+                  }}
+                  className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
+                >
+                  <div className="flex items-center justify-between text-zinc-400 mb-1">
+                    <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Today's Deliveries")}</span>
+                    <History className="size-3 text-blue-600" />
+                  </div>
+                  <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
+                    {todayDeliveries}
+                  </span>
                 </div>
-                <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
-                  ₹{todayEarnings.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-                </span>
               </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-3 gap-2">
+                  {/* Card 1: Balance */}
+                  <div
+                    onClick={() => {
+                      triggerHaptic(20);
+                      if (onOpenEarnings) onOpenEarnings();
+                    }}
+                    className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <div className="flex items-center justify-between text-zinc-400 mb-1">
+                      <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Balance")}</span>
+                      <Wallet className="size-3 text-emerald-600" />
+                    </div>
+                    <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
+                      ₹{walletBalance.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                    </span>
+                  </div>
 
-              {/* Card 3: Last Order Earnings */}
-              <div
-                onClick={() => {
-                  triggerHaptic(20);
-                  if (onOpenEarnings) onOpenEarnings();
-                }}
-                className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
-              >
-                <div className="flex items-center justify-between text-zinc-400 mb-1">
-                  <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Last Order")}</span>
-                  <History className="size-3 text-amber-500" />
+                  {/* Card 2: Today's Earnings */}
+                  <div
+                    onClick={() => {
+                      triggerHaptic(20);
+                      if (onOpenEarnings) onOpenEarnings();
+                    }}
+                    className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <div className="flex items-center justify-between text-zinc-400 mb-1">
+                      <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Today's")}</span>
+                      <span className="text-[10px] font-black text-blue-600">₹</span>
+                    </div>
+                    <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
+                      ₹{todayEarnings.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                    </span>
+                  </div>
+
+                  {/* Card 3: Last Order Earnings */}
+                  <div
+                    onClick={() => {
+                      triggerHaptic(20);
+                      if (onOpenEarnings) onOpenEarnings();
+                    }}
+                    className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <div className="flex items-center justify-between text-zinc-400 mb-1">
+                      <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Last Order")}</span>
+                      <History className="size-3 text-amber-500" />
+                    </div>
+                    <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
+                      ₹{lastOrderEarnings.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                    </span>
+                  </div>
                 </div>
-                <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
-                  ₹{lastOrderEarnings.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-                </span>
-              </div>
-            </div>
 
-            {/* View Rate Card Link */}
-            <div className="flex items-center justify-center pt-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(20);
-                  if (onOpenRateCard) onOpenRateCard();
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-900 active:scale-95 transition-all cursor-pointer py-1 px-3 rounded-lg hover:bg-blue-100/50"
-              >
-                <ArrowUpRight className="size-3.5 stroke-[2.5]" />
-                <span>{t("View Rate Card")}</span>
-              </button>
-            </div>
+                {/* View Rate Card Link */}
+                <div className="flex items-center justify-center pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(20);
+                      if (onOpenRateCard) onOpenRateCard();
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-900 active:scale-95 transition-all cursor-pointer py-1 px-3 rounded-lg hover:bg-blue-100/50"
+                  >
+                    <ArrowUpRight className="size-3.5 stroke-[2.5]" />
+                    <span>{t("View Rate Card")}</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>

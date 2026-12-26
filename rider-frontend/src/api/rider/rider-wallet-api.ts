@@ -17,11 +17,17 @@ export interface RiderWalletDetail {
   bankName?: string;
   accountNumber?: string;
   accountLast4?: string;
-  bankAccountLast4?: string;
-  accountHolder?: string;
-  ifsc?: string;
-  createdAt?: string;
-  updatedAt?: string;
+  bankAccountLast4?: string | undefined;
+  accountHolder?: string | undefined;
+  ifsc?: string | undefined;
+  riderType?: string | undefined;
+  isOwnFleetStaff?: boolean | undefined;
+  zeroPlatformPayout?: boolean | undefined;
+  employerPartnerId?: string | undefined;
+  employerPartnerName?: string | undefined;
+  shopCashCollectedToday?: number | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
 }
 
 export interface RiderWalletTransaction {
@@ -105,6 +111,12 @@ export async function fetchRiderWallet(): Promise<RiderWalletDetail> {
     todayEarned: Number(wallet.todayEarned ?? wallet.balance ?? 0),
     thisWeekEarned: Number(wallet.thisWeekEarned ?? 0),
     totalWithdrawn: Number(wallet.totalWithdrawn ?? 0),
+    riderType: wallet.riderType,
+    isOwnFleetStaff: Boolean(wallet.isOwnFleetStaff || wallet.riderType === "partner_own_fleet"),
+    zeroPlatformPayout: Boolean(wallet.zeroPlatformPayout),
+    employerPartnerId: wallet.employerPartnerId,
+    employerPartnerName: wallet.employerPartnerName,
+    shopCashCollectedToday: Number(wallet.shopCashCollectedToday ?? 0),
   };
 }
 

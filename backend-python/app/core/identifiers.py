@@ -7,12 +7,14 @@ from app.db.client import database
 
 
 def format_captain_id(raw_id: Optional[str]) -> str:
-    """Format any raw ID/UUID into a clean code word: CAP-XXXXXX (e.g. CAP-919300)."""
+    """Format any raw ID/UUID into a clean code word: CAP-XXXXXX (preserve own-... store staff IDs)."""
     if not raw_id:
         return ""
     clean = str(raw_id).strip()
     if not clean or clean in ("CAP-100001", "CAP-100101", "CP-9821", "RDR-8821"):
         return ""
+    if clean.lower().startswith("own-"):
+        return clean
     if clean.upper().startswith("CAP-"):
         return clean.upper()
     if clean.upper().startswith("RDR-"):

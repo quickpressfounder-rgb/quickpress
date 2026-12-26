@@ -46,6 +46,7 @@ import { RiderWithdrawModal } from "../components/wallet/RiderWithdrawModal";
 import { apiGetJson } from "../api/core/transport";
 import type { RiderHistoryEntry } from "../shared/types/rider";
 import { RiderBottomNav } from "../components/RiderBottomNav";
+import { useRiderContext } from "../context/RiderContext";
 import { triggerHaptic } from "../lib/captain-audio";
 import { subscribeRiderWallet } from "../lib/rider-socket";
 import { useLanguage } from "../lib/i18n";
@@ -57,6 +58,7 @@ const HISTORY_CACHE_KEY = "qp_cached_rider_history_v2";
 
 export function RiderWalletScreen() {
   const navigate = useNavigate();
+  const { session } = useRiderContext();
   const { t } = useLanguage();
 
   const [wallet, setWallet] = useState<RiderWalletDetail | null>(() => {
@@ -341,6 +343,20 @@ export function RiderWalletScreen() {
   const thisWeekEarned = Number(wallet?.thisWeekEarned ?? earnings?.thisWeek ?? 0);
   const lifetimeEarned = Number(wallet?.lifetimeEarnings ?? 0);
   const totalWithdrawn = Number(wallet?.totalWithdrawn ?? 0);
+  const isOwnFleetStaff = Boolean(
+    session?.riderType === "partner_own_fleet" ||
+      session?.isOwnFleetStaff ||
+      wallet?.isOwnFleetStaff ||
+      wallet?.riderType === "partner_own_fleet" ||
+      profile?.riderType === "partner_own_fleet"
+  );
+  const employerPartnerName = String(
+    wallet?.employerPartnerName ||
+      profile?.employerPartnerName ||
+      session?.employerPartnerName ||
+      t("Partner Store")
+  );
+  const shopCashHeld = Number(wallet?.shopCashCollectedToday ?? floatingCashData.floatingCash ?? 0);
 
   const bankName = String(bankInfo?.bankName || profile?.bankName || wallet?.bankName || "").trim();
   const rawAccountNumber = String(bankInfo?.accountNumber || profile?.accountNumber || wallet?.accountNumber || "").trim();
@@ -410,7 +426,7 @@ export function RiderWalletScreen() {
               <ArrowLeft className="size-5 text-zinc-950 stroke-[2.2]" />
             </button>
             <h1 className="text-lg font-extrabold tracking-tight text-zinc-950">
-              {t("Wallet & Payouts")}
+              {isOwnFleetStaff ? t("Shop Cash & Payroll") : t("Wallet & Payouts")}
             </h1>
           </div>
 
@@ -478,50 +494,78 @@ export function RiderWalletScreen() {
           className="flex-1 overflow-y-auto space-y-3.5 p-4 bg-[#F8F9FA]"
           style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 84px, 100px)" }}
         >
-          {/* 2.1 Hero Sky-Blue Wallet Card */}
-          <div className="bg-[#E8F0FE] border border-[#D2E3FC] rounded-3xl p-4 space-y-3.5 shadow-2xs">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-extrabold text-blue-900/75 uppercase tracking-wider">
-                  {t("Withdrawable Balance")}
-                </p>
-                <p className="font-mono tabular-nums text-3xl font-extrabold text-zinc-950 mt-0.5">
-                  ₹{availableBalance.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </p>
-                <p className="text-[11px] font-semibold text-blue-900/75 mt-0.5">
-                  {bankSummaryLabel}
-                </p>
+          {/* 2.1 Hero Wallet / Store Payroll Card */}
+          {isOwnFleetStaff ? (
+            <div className="bg-white border border-slate-200/90 rounded-3xl p-4 space-y-3.5 shadow-2xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-extrabold text-emerald-700 uppercase tracking-wider">
+                    {t("Store Delivery Staff")} · {employerPartnerName}
+                  </p>
+                  <p className="font-mono tabular-nums text-3xl font-extrabold text-zinc-950 mt-1">
+                    ₹{shopCashHeld.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                  <p className="text-xs font-medium text-slate-600 mt-1">
+                    {t("Shop COD cash collected today — deposit directly at your Partner Store counter.")}
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-extrabold text-emerald-800 shrink-0">
+                  {t("Store Salaried")}
+                </span>
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-white/95 border border-[#D2E3FC] text-[11px] font-extrabold text-emerald-700 shrink-0">
-                {t("0% Commission")}
-              </span>
-            </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(20);
-                  setIsWithdrawOpen(true);
-                }}
-                className="h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-extrabold active:scale-95 transition-all cursor-pointer"
-              >
-                {t("Withdraw to Bank")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(20);
-                  setIsFundAddOpen(true);
-                }}
-                className="h-11 rounded-2xl bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-950 text-xs font-extrabold active:scale-95 transition-all cursor-pointer"
-              >
-                {t("Deposit COD Cash")}
-              </button>
+              <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 text-xs text-slate-700 leading-relaxed">
+                {t("Your salary and payouts are managed directly by {shopName}. QuickPress Captain Wallet withdrawals are not active for Store Own Riders.", {
+                  shopName: employerPartnerName,
+                })}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="bg-[#E8F0FE] border border-[#D2E3FC] rounded-3xl p-4 space-y-3.5 shadow-2xs">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-extrabold text-blue-900/75 uppercase tracking-wider">
+                    {t("Withdrawable Balance")}
+                  </p>
+                  <p className="font-mono tabular-nums text-3xl font-extrabold text-zinc-950 mt-0.5">
+                    ₹{availableBalance.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                  <p className="text-[11px] font-semibold text-blue-900/75 mt-0.5">
+                    {bankSummaryLabel}
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-white/95 border border-[#D2E3FC] text-[11px] font-extrabold text-emerald-700 shrink-0">
+                  {t("0% Commission")}
+                </span>
+              </div>
 
-          {/* 2.2 Latest Payout Status Tracker (Real transaction state) */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(20);
+                    setIsWithdrawOpen(true);
+                  }}
+                  className="h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-extrabold active:scale-95 transition-all cursor-pointer"
+                >
+                  {t("Withdraw to Bank")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(20);
+                    setIsFundAddOpen(true);
+                  }}
+                  className="h-11 rounded-2xl bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-950 text-xs font-extrabold active:scale-95 transition-all cursor-pointer"
+                >
+                  {t("Deposit COD Cash")}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 2.2 Latest Payout Status Tracker (Real transaction state — QuickPress Gig Captains only) */}
+          {!isOwnFleetStaff && (
           <div className="bg-white rounded-2xl border border-zinc-200/80 p-3.5 space-y-3 shadow-2xs">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -629,8 +673,10 @@ export function RiderWalletScreen() {
               </div>
             )}
           </div>
+          )}
 
-          {/* 2.3 COD Cash-in-Hand Limit Meter */}
+          {/* 2.3 COD Cash-in-Hand Limit Meter (Gig Captains only; Own Riders report Cash at Store) */}
+          {!isOwnFleetStaff && (
           <div className="bg-white rounded-2xl border border-zinc-200/80 p-3.5 space-y-2 shadow-2xs">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold text-zinc-900">{t("COD Cash-in-Hand Limit")}</span>
@@ -657,8 +703,10 @@ export function RiderWalletScreen() {
                 })}
             </p>
           </div>
+          )}
 
           {/* 2.4 Quick Earnings Strip + Collapsible Today Breakdown */}
+          {!isOwnFleetStaff && (
           <div className="grid grid-cols-3 gap-2">
             <div className="bg-white rounded-2xl border border-zinc-200/80 p-3 shadow-2xs">
               <p className="text-[10px] font-bold text-zinc-400 uppercase">{t("Today")}</p>
@@ -679,6 +727,7 @@ export function RiderWalletScreen() {
               </p>
             </div>
           </div>
+          )}
 
           {/* Zomato Rating Tier & Quality Payout Status */}
           {ratingTier && (
