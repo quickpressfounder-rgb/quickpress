@@ -6234,14 +6234,29 @@ async def get_floating_cash(user: Optional[User] = Depends(optional_user)) -> di
             "employerPartnerName": emp_pname,
             "shopCashCollectedToday": cash_today,
         }
+    from app.services.unified_finance_service import unified_finance_service
+    fin_rules = await unified_finance_service.get_active_rules()
+    cf_rules = fin_rules.get("codFloat") or {}
     prof = prof or await database.find_one("rider_profiles", {"_id": rider_id}) or {}
     floating_cash = float(prof.get("floatingCash") or prof.get("cashInHand") or 0.0)
-    max_limit = float(prof.get("maxCodLimit") or 3000.0)
+    default_cod_limit = float(cf_rules.get("maxCodLimit") if cf_rules.get("maxCodLimit") is not None else 3000.0)
+    max_limit = float(prof.get("customMaxCodLimit") or default_cod_limit)
+    warning_pct = float(cf_rules.get("warningThresholdPercent") if cf_rules.get("warningThresholdPercent") is not None else 80.0)
+    warning_amount = round(max_limit * (warning_pct / 100.0), 2)
+    auto_block_enabled = bool(cf_rules.get("autoBlockDispatchEnabled", True))
+    settlement_recovery_enabled = bool(cf_rules.get("settlementAutoRecoveryEnabled", True))
+    deposit_grace_hours = int(cf_rules.get("depositGraceHours") if cf_rules.get("depositGraceHours") is not None else 24)
     return {
         "floatingCash": floating_cash,
         "cashInHand": floating_cash,
         "maxCodLimit": max_limit,
-        "isBlocked": floating_cash >= max_limit,
+        "isBlocked": bool(auto_block_enabled and floating_cash >= max_limit),
+        "isNearLimit": floating_cash >= warning_amount,
+        "warningThresholdPercent": warning_pct,
+        "warningThresholdAmount": warning_amount,
+        "autoBlockDispatchEnabled": auto_block_enabled,
+        "settlementAutoRecoveryEnabled": settlement_recovery_enabled,
+        "depositGraceHours": deposit_grace_hours,
         "remainingLimit": max(0.0, max_limit - floating_cash),
         "isOwnFleetStaff": False,
     }

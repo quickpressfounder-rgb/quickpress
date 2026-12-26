@@ -1167,6 +1167,12 @@ class Smart2RideEngine:
         enforce_cod_limit: bool = True,
     ) -> List[Tuple[Dict[str, Any], float]]:
         """Find ONLINE, AVAILABLE riders within radius, ranked by distance to target."""
+        from app.services.unified_finance_service import unified_finance_service
+        fin_rules = await unified_finance_service.get_active_rules()
+        cod_float_cfg = fin_rules.get("codFloat") or {}
+        rule_max_cod = float(cod_float_cfg.get("maxCodLimit") if cod_float_cfg.get("maxCodLimit") is not None else 3000.0)
+        rule_auto_block_cod = bool(cod_float_cfg.get("autoBlockDispatchEnabled", True))
+
         target_city_norm = normalize_city_name(city)
         all_riders = await database.find_many(RIDERS_COLLECTION, {})
         if not all_riders:
@@ -1364,8 +1370,8 @@ class Smart2RideEngine:
 
                 # Floating COD Cash Limit Check (Only applicable for Cash-on-Delivery Delivery Rides, NOT Pickup Rides)
                 floating_cash = float(rider.get("floatingCash") or rider.get("cashInHand") or 0.0)
-                max_cod_limit = float(rider.get("maxCodLimit") or 50000.0)
-                if enforce_cod_limit and floating_cash >= max_cod_limit:
+                max_cod_limit = float(rider.get("customMaxCodLimit") or rule_max_cod)
+                if enforce_cod_limit and rule_auto_block_cod and floating_cash >= max_cod_limit:
                     logger.info(
                         "Captain %s floating COD cash (₹%.2f) reached limit (₹%.2f). Skipping new dispatch.",
                         r_id,
@@ -1514,9 +1520,13 @@ class Smart2RideEngine:
                         if not r_city_norm or not is_city_match(r_city_norm, clean_target_city):
                             continue
                     if is_cod_delivery:
+                        from app.services.unified_finance_service import unified_finance_service
+                        cf_cfg = (await unified_finance_service.get_active_rules()).get("codFloat") or {}
+                        r_auto_block = bool(cf_cfg.get("autoBlockDispatchEnabled", True))
+                        r_max_cod = float(cf_cfg.get("maxCodLimit") if cf_cfg.get("maxCodLimit") is not None else 3000.0)
                         f_cash = float(rider.get("floatingCash") or rider.get("cashInHand") or 0.0)
-                        m_cod = float(rider.get("maxCodLimit") or 50000.0)
-                        if f_cash >= m_cod:
+                        m_cod = float(rider.get("customMaxCodLimit") or r_max_cod)
+                        if r_auto_block and f_cash >= m_cod:
                             continue
                     ranked_riders.append((rider, 6.5))
 

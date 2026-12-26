@@ -214,6 +214,35 @@ export interface FinancialRules {
       deductCodInSettlement: boolean;
       ruleSummary?: string;
     };
+    newStoreReserve?: {
+      enabled: boolean;
+      reservePercent: number;
+      holdDays: number;
+      applyForFirstOrders: number;
+      minCompletedOrdersToUnlock: number;
+    };
+  };
+  codFloat?: {
+    maxCodLimit: number;
+    warningThresholdPercent: number;
+    autoBlockDispatchEnabled: boolean;
+    settlementAutoRecoveryEnabled: boolean;
+    depositGraceHours: number;
+  };
+  slaEscalation?: {
+    storeAcceptTimeoutMinutes: number;
+    autoReassignOnTimeout: boolean;
+    timeoutActionMode: "warn_only" | "auto_fine" | "reassign_and_fine";
+    readyHandoverSlaHours: number;
+    expressReadySlaHours: number;
+    autoDeductLatePenaltyInSettlement: boolean;
+    maxUnpenalizedRejectionsPerMonth: number;
+  };
+  ownFleet?: {
+    paidDeliveryPartnerPassThroughPercent: number;
+    freeDeliveryMaxSubsidyCapInr: number;
+    commissionAppliesOnDeliveryFee: boolean;
+    autoDeductCodCollectedByOwnRider: boolean;
   };
   servicePricing?: Array<{
     id: string;
@@ -258,6 +287,11 @@ export interface FinancialRules {
     minOrderValue: number;
     firstOrderDiscountPercent: number;
     firstOrderMaxDiscount: number;
+    couponFundingSource?: "QUICKPRESS_FUNDED" | "PARTNER_FUNDED" | "SHARED_SPLIT";
+    platformCouponSharePercent?: number;
+    maxPromoDiscountCapPerOrder?: number;
+    collabMaxPromoDiscountCap?: number;
+    referralRewardSponsor?: "QUICKPRESS_FUNDED" | "SHARED_SPLIT";
     coupons: Array<{
       id: string;
       code: string;

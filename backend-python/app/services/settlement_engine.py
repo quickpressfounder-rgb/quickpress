@@ -333,7 +333,11 @@ class SettlementEngine:
         else:
             from app.services.unified_finance_service import unified_finance_service
             fin_rules = await unified_finance_service.get_active_rules()
-        from app.services.marketplace_tax_service import compute_partner_fy_gmv_status, resolve_partner_tax_profile
+        from app.services.marketplace_tax_service import (
+            compute_partner_fy_gmv_status,
+            resolve_new_store_reserve_hold,
+            resolve_partner_tax_profile,
+        )
 
         enable_5l_exempt = bool(fin_rules.get("gst", {}).get("enableIndividual5LakhExemption", False))
         fy_cum_gmv = 0.0
@@ -434,6 +438,12 @@ class SettlementEngine:
             packaging_supplies_spend = 0.0
             supplies_spend_total = 0.0
             est_net_payout = round(referral_bonus, 2)
+            rolling_reserve_info = resolve_new_store_reserve_hold(
+                completed_orders_count=0,
+                gross_net_payout=est_net_payout,
+                reserve_rules=(fin_rules.get("partnerSettlement") or {}).get("newStoreReserve"),
+            )
+            rolling_reserve_hold = float(rolling_reserve_info.get("rollingReserveHold") or 0.0)
         else:
             gross_items = sum(
                 float(
@@ -447,15 +457,43 @@ class SettlementEngine:
                 for o in cycle_orders
             )
             customer_gst = round(gross_items * laundry_gst_rate, 2)
-            partner_promos = sum(
-                float(
-                    (o.get("totals") or {}).get("discount")
-                    or o.get("discount")
-                    or o.get("couponDiscount")
+            discount_cfg = (fin_rules.get("discount") or {}) if isinstance(fin_rules, dict) else {}
+            default_funding_src = str(discount_cfg.get("couponFundingSource") or "QUICKPRESS_FUNDED").strip().upper()
+            default_plat_share = max(0.0, min(100.0, float(discount_cfg.get("platformCouponSharePercent", 100.0))))
+
+            def _order_partner_promo(o_doc: Dict[str, Any]) -> float:
+                snap_o = o_doc.get("financialSnapshot") or o_doc.get("pricingSnapshot") or {}
+                fb_o = o_doc.get("financialBreakdown") or {}
+                explicit_cost = (
+                    fb_o.get("partnerPromoCost")
+                    if fb_o.get("partnerPromoCost") is not None
+                    else snap_o.get("partnerPromoCost")
+                )
+                if explicit_cost is not None:
+                    return round(float(explicit_cost or 0.0), 2)
+                raw_disc = float(
+                    (o_doc.get("totals") or {}).get("discount")
+                    or o_doc.get("discount")
+                    or o_doc.get("couponDiscount")
                     or 0.0
                 )
-                for o in cycle_orders
-            )
+                if raw_disc <= 0.0:
+                    return 0.0
+                src = str(
+                    fb_o.get("couponFundingSource")
+                    or snap_o.get("couponFundingSource")
+                    or o_doc.get("couponFundingSource")
+                    or default_funding_src
+                ).strip().upper()
+                if src == "PARTNER_FUNDED":
+                    return round(raw_disc, 2)
+                if src == "SHARED_SPLIT":
+                    plat_pct = fb_o.get("platformCouponSharePercent", snap_o.get("platformCouponSharePercent", default_plat_share))
+                    plat_pct = max(0.0, min(100.0, float(plat_pct if plat_pct is not None else default_plat_share)))
+                    return round(raw_disc * ((100.0 - plat_pct) / 100.0), 2)
+                return 0.0
+
+            partner_promos = round(sum(_order_partner_promo(o) for o in cycle_orders), 2)
             flat_discounts = 0.0
 
             # --- (A) Net Order Value ---
@@ -472,10 +510,34 @@ class SettlementEngine:
             tds_194c_credit = 0.0
             additions_total = round(target_incentive + quality_bonus + tds_194h_credit + tds_194c_credit + referral_bonus, 2)
 
-            # --- (C) Order Level Deductions (Commission strictly on pre-GST taxable item subtotal) ---
+            # --- (C) Order Level Deductions (Commission strictly on pre-GST taxable item subtotal + SLA penalties) ---
             taxable_items = max(0.0, round(gross_items - partner_promos - flat_discounts, 2))
             platform_commission = round(taxable_items * comm_rate, 2)
+            sla_cfg = (fin_rules.get("slaEscalation") or {}) if isinstance(fin_rules, dict) else {}
             damage_penalty = 0.0
+            if bool(sla_cfg.get("autoDeductLatePenaltyInSettlement", True)):
+                try:
+                    cycle_oid_set = {
+                        str(o.get("_id") or o.get("id") or "")
+                        for o in cycle_orders
+                        if (o.get("_id") or o.get("id"))
+                    }
+                    applied_pens = await database.find_many(
+                        "financial_penalties",
+                        {"partnerId": {"$in": p_cands}, "status": "APPLIED"},
+                    )
+                    for pen in applied_pens or []:
+                        pen_oid = str(pen.get("orderId") or "")
+                        pen_date = str(pen.get("createdAt") or "")[:10]
+                        in_cycle_order = bool(pen_oid and pen_oid in cycle_oid_set)
+                        in_cycle_window = bool(
+                            not cycle_start
+                            or (pen_date and cycle_start <= pen_date <= (cycle_end or "9999-12-31"))
+                        )
+                        if in_cycle_order or in_cycle_window:
+                            damage_penalty = round(damage_penalty + float(pen.get("amount") or 0.0), 2)
+                except Exception as pen_err:
+                    logger.warning("Failed to query financial_penalties for %s: %s", partner_id, pen_err)
             cancellation_fee = 0.0
             order_level_deductions = round(platform_commission + damage_penalty + cancellation_fee, 2)
 
@@ -493,11 +555,32 @@ class SettlementEngine:
             packaging_supplies_spend = 0.0
             supplies_spend_total = round(packaging_supplies_spend, 2)
 
-            # --- Final Estimated Net Payout ---
-            est_net_payout = max(0.0, round(
+            # --- Final Estimated Net Payout & New-Store Rolling Reserve Hold ---
+            gross_est_net = max(0.0, round(
                 net_order_value + additions_total - order_level_deductions - tax_deductions_total - growth_investments_total - supplies_spend_total,
                 2
             ))
+            reserve_rules = ((fin_rules.get("partnerSettlement") or {}).get("newStoreReserve") or {}) if isinstance(fin_rules, dict) else {}
+            completed_orders_total = order_count
+            if bool(reserve_rules.get("enabled", False)):
+                try:
+                    completed_orders_total = await database.collection("customer_orders").count_documents({
+                        "$or": [
+                            {"partner.id": {"$in": p_cands}},
+                            {"partnerId": {"$in": p_cands}},
+                            {"partner_id": {"$in": p_cands}},
+                        ],
+                        "status": {"$in": ["delivered", "completed", "settled", "DELIVERED", "COMPLETED", "SETTLED"]},
+                    })
+                except Exception:
+                    completed_orders_total = order_count
+            rolling_reserve_info = resolve_new_store_reserve_hold(
+                completed_orders_count=completed_orders_total,
+                gross_net_payout=gross_est_net,
+                reserve_rules=reserve_rules,
+            )
+            rolling_reserve_hold = float(rolling_reserve_info.get("rollingReserveHold") or 0.0)
+            est_net_payout = float(rolling_reserve_info.get("netDisbursableAfterReserve") if reserve_rules.get("enabled", False) else gross_est_net)
 
         # Build itemized order rows for Orders tab
         mapped_orders = []
@@ -622,6 +705,8 @@ class SettlementEngine:
             "cycle": matched_cycle,
             "totalOrders": order_count,
             "estNetPayout": est_net_payout,
+            "rollingReserveHold": rolling_reserve_hold,
+            "rollingReserve": rolling_reserve_info,
             "feeAndTaxTotal": fee_and_tax_total,
             "netOrderValueA": {
                 "total": net_order_value,
@@ -1053,6 +1138,7 @@ class SettlementEngine:
             compute_option_a_tax_and_settlement,
             compute_partner_fy_gmv_status,
             resolve_delivery_subsidy_owner,
+            resolve_new_store_reserve_hold,
             resolve_own_fleet_delivery_payout,
         )
         from app.services.commission_engine import commission_engine
@@ -1110,12 +1196,16 @@ class SettlementEngine:
                 fallback_rt_fare = round(rt_fare + rider_exp_bonus, 2)
             except Exception:
                 fallback_rt_fare = 40.0
+        own_fleet_rules = (fin_rules.get("ownFleet") or {}) if isinstance(fin_rules, dict) else {}
+        discount_rules = (fin_rules.get("discount") or {}) if isinstance(fin_rules, dict) else {}
+        reserve_rules = ((fin_rules.get("partnerSettlement") or {}).get("newStoreReserve") or {}) if isinstance(fin_rules, dict) else {}
         own_fleet_payout = resolve_own_fleet_delivery_payout(
             partner_self_delivery=is_own_fleet,
             customer_delivery_fee=cust_del_fee,
             round_trip_fare=fallback_rt_fare,
             delivery_subsidy_owner=subsidy_owner,
             explicit_payout=explicit_own_payout,
+            own_fleet_rules=own_fleet_rules,
         )
 
         opt_a = compute_option_a_tax_and_settlement(
@@ -1136,6 +1226,13 @@ class SettlementEngine:
             delivery_subsidy_owner=subsidy_owner,
             fy_cumulative_gmv=fy_cum_gmv,
             enable_individual_5l_exemption=enable_5l_exempt,
+            coupon_funding_source=str(snap.get("couponFundingSource") or discount_rules.get("couponFundingSource") or "QUICKPRESS_FUNDED"),
+            platform_coupon_share_percent=float(
+                snap.get("platformCouponSharePercent")
+                if snap.get("platformCouponSharePercent") is not None
+                else discount_rules.get("platformCouponSharePercent", 100.0)
+            ),
+            commission_applies_on_delivery_fee=bool(own_fleet_rules.get("commissionAppliesOnDeliveryFee", False)),
         )
 
         platform_commission = float(
@@ -1209,8 +1306,11 @@ class SettlementEngine:
                     total_rider_payout = fallback_fare
 
         pay_mode_str = str(order.get("paymentMode") or (order.get("payment") or {}).get("mode") or "").lower().strip()
+        auto_deduct_own_cod = bool(own_fleet_rules.get("autoDeductCodCollectedByOwnRider", True))
         is_cod_collected_by_partner = bool(
-            is_own_fleet and (pay_mode_str in ("cod", "cash", "cash_on_delivery") or order.get("codCollectedByPartner"))
+            auto_deduct_own_cod
+            and is_own_fleet
+            and (pay_mode_str in ("cod", "cash", "cash_on_delivery") or order.get("codCollectedByPartner"))
         )
         actual_cod_cash = float(
             order.get("codCashWithPartner")
@@ -1218,8 +1318,29 @@ class SettlementEngine:
             else ((order.get("totals") or {}).get("grandTotal") or grand_total)
         )
         cod_cash_with_partner = round(actual_cod_cash, 2) if is_cod_collected_by_partner else 0.0
-        # For online orders Partner receives full partner_net; for Partner-collected COD cash, offset collected cash so commission is settled cleanly
-        partner_wallet_delta = round(partner_net - cod_cash_with_partner, 2)
+        completed_orders_total = 0
+        if bool(reserve_rules.get("enabled", False)):
+            try:
+                p_cands_settle = _partner_cands(partner_id)
+                completed_orders_total = await database.collection("customer_orders").count_documents({
+                    "$or": [
+                        {"partner.id": {"$in": p_cands_settle}},
+                        {"partnerId": {"$in": p_cands_settle}},
+                        {"partner_id": {"$in": p_cands_settle}},
+                    ],
+                    "status": {"$in": ["delivered", "completed", "settled", "DELIVERED", "COMPLETED", "SETTLED"]},
+                })
+            except Exception:
+                completed_orders_total = 0
+        reserve_info = resolve_new_store_reserve_hold(
+            completed_orders_count=completed_orders_total,
+            gross_net_payout=partner_net,
+            reserve_rules=reserve_rules,
+        )
+        rolling_reserve_hold = float(reserve_info.get("rollingReserveHold") or 0.0)
+        net_disbursable_after_reserve = float(reserve_info.get("netDisbursableAfterReserve") if reserve_rules.get("enabled", False) else partner_net)
+        # For online orders Partner receives full partner_net (minus any active rolling reserve hold); for Partner-collected COD cash, offset collected cash so commission is settled cleanly
+        partner_wallet_delta = round(net_disbursable_after_reserve - cod_cash_with_partner, 2)
 
         # 4. Platform Net Margin
         platform_net_margin = round(grand_total - partner_net - total_rider_payout, 2)
@@ -1242,6 +1363,14 @@ class SettlementEngine:
             "codCashWithPartner": cod_cash_with_partner,
             "partnerWalletDelta": partner_wallet_delta,
             "partnerNetEarning": partner_net,
+            "rollingReserveHold": rolling_reserve_hold,
+            "rollingReservePercent": float(reserve_info.get("rollingReservePercent") or 0.0),
+            "reserveHoldDays": int(reserve_info.get("reserveHoldDays") or 0),
+            "reserveStatus": str(reserve_info.get("reserveStatus") or "DISABLED"),
+            "netDisbursableAfterReserve": net_disbursable_after_reserve,
+            "couponFundingSource": opt_a.get("couponFundingSource", "QUICKPRESS_FUNDED"),
+            "platformPromoCost": float(opt_a.get("platformPromoCost") or 0.0),
+            "partnerPromoCost": float(opt_a.get("partnerPromoCost") or 0.0),
             "rides": ride_payouts,
             "totalRiderPayout": total_rider_payout,
             "platformCommission": platform_commission,

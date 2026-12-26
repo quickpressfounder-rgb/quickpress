@@ -329,11 +329,16 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         ],
     },
 
-    # 7. DISCOUNT & COUPON ENGINE
+    # 7. DISCOUNT, COUPON & REFERRAL COST-SHARING POLICY
     "discount": {
         "minOrderValue": 99.0,
         "firstOrderDiscountPercent": 20.0,
         "firstOrderMaxDiscount": 100.0,
+        "couponFundingSource": "QUICKPRESS_FUNDED",   # QUICKPRESS_FUNDED | PARTNER_FUNDED | SHARED_SPLIT
+        "platformCouponSharePercent": 100.0,          # % funded by QuickPress (remainder by Partner)
+        "maxPromoDiscountCapPerOrder": 150.0,         # Max discount ₹/order on normal stores
+        "collabMaxPromoDiscountCap": 120.0,           # Stricter cap on low-commission Collab stores
+        "referralRewardSponsor": "QUICKPRESS_FUNDED", # QUICKPRESS_FUNDED | SHARED_SPLIT
         "coupons": [
             {
                 "id": "cpn-qp50",
@@ -504,9 +509,44 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
             "deductCodInSettlement": True,
             "ruleSummary": "Unregistered <₹20L (Notif. 65/2017-CT): 0% item GST, 0% TCS, -0.1%/0%/5% Sec 194-O TDS, -18% Commission GST (No ITC)",
         },
+        "newStoreReserve": {
+            "enabled": False,
+            "reservePercent": 10.0,
+            "holdDays": 3,
+            "applyForFirstOrders": 15,
+            "minCompletedOrdersToUnlock": 15,
+        },
     },
 
-    # 12. DELIVERY KIT PRICING & INSTALLMENT POLICY
+    # 12. CAPTAIN COD FLOAT & DEPOSIT RULES
+    "codFloat": {
+        "maxCodLimit": 3000.0,
+        "warningThresholdPercent": 80.0,
+        "autoBlockDispatchEnabled": True,
+        "settlementAutoRecoveryEnabled": True,
+        "depositGraceHours": 24,
+    },
+
+    # 13. EXPRESS / SAME-DAY SLA ESCALATION & AUTO-PENALTY TRIGGERS
+    "slaEscalation": {
+        "storeAcceptTimeoutMinutes": 15,
+        "autoReassignOnTimeout": True,
+        "timeoutActionMode": "reassign_and_fine",  # warn_only | auto_fine | reassign_and_fine
+        "readyHandoverSlaHours": 24,
+        "expressReadySlaHours": 4,
+        "autoDeductLatePenaltyInSettlement": True,
+        "maxUnpenalizedRejectionsPerMonth": 2,
+    },
+
+    # 14. OWN-FLEET STORE DELIVERY PAYOUT RULES
+    "ownFleet": {
+        "paidDeliveryPartnerPassThroughPercent": 100.0,
+        "freeDeliveryMaxSubsidyCapInr": 0.0,
+        "commissionAppliesOnDeliveryFee": False,
+        "autoDeductCodCollectedByOwnRider": True,
+    },
+
+    # 15. DELIVERY KIT PRICING & INSTALLMENT POLICY
     "deliveryKit": {
         "enabled": True,
         "mandatoryForOnboarding": True,
@@ -915,6 +955,7 @@ class UnifiedFinanceService:
             d = merged.get("delivery", {})
             g = merged.get("gst", {})
             rp = merged.get("riderPayout", {}) or {}
+            cf = merged.get("codFloat", {}) or {}
             await database.collection("admin_settings").update_one(
                 {"_id": "platform"},
                 {
@@ -930,6 +971,11 @@ class UnifiedFinanceService:
                         "gstPercent": round(float(g.get("unregisteredLaundryGstRate", g.get("laundryGstRate", 0.0))) * 100, 2),
                         "tax_percentage": round(float(g.get("unregisteredLaundryGstRate", g.get("laundryGstRate", 0.0))) * 100, 2),
                         "deliveryGstPercent": round(float(g.get("deliveryGstRate", 0.18)) * 100, 2),
+                        "maxCodLimit": float(cf.get("maxCodLimit", 3000.0)),
+                        "codWarningThresholdPercent": float(cf.get("warningThresholdPercent", 80.0)),
+                        "codAutoBlockDispatch": bool(cf.get("autoBlockDispatchEnabled", True)),
+                        "codSettlementAutoRecovery": bool(cf.get("settlementAutoRecoveryEnabled", True)),
+                        "codDepositGraceHours": int(cf.get("depositGraceHours", 24)),
                         "riderRates": {
                             "baseFare": float(rp.get("roundTripBaseFare", rp.get("basePay", 40.0))),
                             "baseDistanceKm": float(rp.get("roundTripBaseDistanceKm", rp.get("baseDistanceKm", 2.0))),
@@ -1288,11 +1334,14 @@ class UnifiedFinanceService:
             or effective_partner_tax_doc.get("usesOwnRiders") is True
         )
         delivery_fleet_mode = "partner_own_fleet" if is_own_fleet else "quickpress_fleet"
+        own_fleet_rules = rules.get("ownFleet") or {}
+        discount_rules = rules.get("discount") or {}
         own_fleet_delivery_payout = resolve_own_fleet_delivery_payout(
             partner_self_delivery=is_own_fleet,
             customer_delivery_fee=customer_delivery_fee,
             round_trip_fare=float(rider_net_earnings or 0.0),
             delivery_subsidy_owner=subsidy_owner,
+            own_fleet_rules=own_fleet_rules,
         )
         effective_rider_net_earnings = 0.0 if is_own_fleet else round(float(rider_net_earnings or 0.0), 2)
 
@@ -1322,6 +1371,9 @@ class UnifiedFinanceService:
             item_gst_rate_override=item_rate_override,
             fy_cumulative_gmv=fy_cum_gmv,
             enable_individual_5l_exemption=enable_5l_exempt,
+            coupon_funding_source=str(discount_rules.get("couponFundingSource") or "QUICKPRESS_FUNDED"),
+            platform_coupon_share_percent=float(discount_rules.get("platformCouponSharePercent") if discount_rules.get("platformCouponSharePercent") is not None else 100.0),
+            commission_applies_on_delivery_fee=bool(own_fleet_rules.get("commissionAppliesOnDeliveryFee", False)),
         )
 
         service_fees_taxable = float(option_a["serviceFeesTaxable"])
@@ -1377,6 +1429,10 @@ class UnifiedFinanceService:
             "surgeWaived": bool(is_member and surge_enabled),
             "waivedSurgeAmount": round(base_surge_val, 2) if (is_member and surge_enabled) else 0.0,
             "couponDiscount": effective_coupon_discount,
+            "couponFundingSource": option_a["couponFundingSource"],
+            "platformCouponSharePercent": option_a["platformCouponSharePercent"],
+            "platformPromoCost": option_a["platformPromoCost"],
+            "partnerPromoCost": option_a["partnerPromoCost"],
             "discount": total_discount,
             "totalDiscount": total_discount,
             "taxableValue": round(taxable_laundry + service_fees_taxable, 2),
@@ -1424,6 +1480,9 @@ class UnifiedFinanceService:
                 "partnerAmount": partner_net_share,
                 "partnerSelfDeliveryPayout": own_fleet_delivery_payout,
                 "deliverySubsidyOwner": option_a["deliverySubsidyOwner"],
+                "couponFundingSource": option_a["couponFundingSource"],
+                "platformPromoCost": option_a["platformPromoCost"],
+                "partnerPromoCost": option_a["partnerPromoCost"],
                 "riderNetEarnings": effective_rider_net_earnings,
                 "riderAmount": effective_rider_net_earnings,
                 "deliveryFleetMode": delivery_fleet_mode,
@@ -1608,6 +1667,9 @@ class UnifiedFinanceService:
             "partnerExpressBonus": partner_express_bonus,
             "riderExpressBonus": rider_express_bonus,
             "couponDiscount": pricing_data.get("couponDiscount", 0.0),
+            "couponFundingSource": str(stl_data.get("couponFundingSource") or pricing_data.get("couponFundingSource") or "QUICKPRESS_FUNDED"),
+            "platformPromoCost": float(stl_data.get("platformPromoCost") or pricing_data.get("platformPromoCost") or 0.0),
+            "partnerPromoCost": float(stl_data.get("partnerPromoCost") or pricing_data.get("partnerPromoCost") or 0.0),
             "grossOrderValue": pricing_data.get("grossServiceValue", 0.0),
             "taxableValue": pricing_data.get("taxableValue", 0.0),
             "laundryGst": laundry_gst_val,

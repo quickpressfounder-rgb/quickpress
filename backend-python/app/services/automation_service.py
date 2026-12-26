@@ -373,27 +373,34 @@ class AutomationService:
         }
         await database.insert_one("rider_wallet_transactions", rider_tx)
 
-        # 5. Check Rider COD Cash Limit Guard
+        # 5. Check Rider COD Cash Limit Guard using live Finance Rules
         cod_limit_exceeded = False
         if payment_method == "cod":
-            # Increment rider cash in hand
+            from app.services.unified_finance_service import unified_finance_service
+            fin_rules = await unified_finance_service.get_active_rules()
+            cf_cfg = fin_rules.get("codFloat") or {}
+            cod_threshold = float(cf_cfg.get("maxCodLimit") if cf_cfg.get("maxCodLimit") is not None else DEFAULT_COD_THRESHOLD)
+            auto_block = bool(cf_cfg.get("autoBlockDispatchEnabled", True))
+
             rider_profile = await database.find_one("rider_profiles", {"_id": rider_id})
-            current_cod = float((rider_profile or {}).get("codCashInHand") or 0.0) + grand_total
-            if current_cod >= DEFAULT_COD_THRESHOLD:
+            eff_cod_limit = float((rider_profile or {}).get("customMaxCodLimit") or cod_threshold)
+            current_cod = float((rider_profile or {}).get("codCashInHand") or (rider_profile or {}).get("floatingCash") or 0.0) + grand_total
+            if current_cod >= eff_cod_limit:
                 cod_limit_exceeded = True
-                await database.update_one(
-                    "rider_profiles",
-                    {"_id": rider_id},
-                    {"$set": {"codCashInHand": current_cod, "isCodBlocked": True, "updatedAt": now_iso()}},
-                )
+                if auto_block:
+                    await database.update_one(
+                        "rider_profiles",
+                        {"_id": rider_id},
+                        {"$set": {"codCashInHand": current_cod, "isCodBlocked": True, "updatedAt": now_iso()}},
+                    )
                 await automation_repository.log_event(
                     automation_type="guard",
                     title=f"Rider COD Limit Exceeded (₹{current_cod:.0f})",
-                    description=f"Captain {rider_id} exceeded ₹{DEFAULT_COD_THRESHOLD:.0f} cash limit. New COD dispatches automatically blocked until bank settlement.",
+                    description=f"Captain {rider_id} reached ₹{eff_cod_limit:.0f} cash limit. {'New COD dispatches blocked until deposit.' if auto_block else 'Alert logged (auto-block off).'}",
                     actor_id=rider_id,
                     actor_type="rider",
                     severity="danger",
-                    metadata={"codCashInHand": current_cod, "threshold": DEFAULT_COD_THRESHOLD},
+                    metadata={"codCashInHand": current_cod, "threshold": eff_cod_limit, "autoBlocked": auto_block},
                 )
 
         # 6. Log Financial Automation Event

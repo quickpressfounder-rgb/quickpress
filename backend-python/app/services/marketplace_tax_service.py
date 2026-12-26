@@ -214,19 +214,56 @@ def resolve_own_fleet_delivery_payout(
     round_trip_fare: float,
     delivery_subsidy_owner: str = "partner",
     explicit_payout: Optional[float] = None,
+    own_fleet_rules: Optional[Dict[str, Any]] = None,
 ) -> float:
-    """Compute Own-Fleet delivery payout safely so free delivery never silently drains low-commission margin."""
+    """Compute Own-Fleet delivery payout using live Own-Fleet rules without breaking low-commission margin."""
     if not partner_self_delivery:
         return 0.0
+    cfg = own_fleet_rules if isinstance(own_fleet_rules, dict) else {}
+    pass_through_pct = max(0.0, min(100.0, float(cfg.get("paidDeliveryPartnerPassThroughPercent", 100.0))))
+    free_sub_cap = float(cfg.get("freeDeliveryMaxSubsidyCapInr", 0.0))
+
     cust_del = round(max(0.0, float(customer_delivery_fee or 0.0)), 2)
+    paid_pass_through = round(cust_del * (pass_through_pct / 100.0), 2)
     rt_val = round(max(0.0, float(round_trip_fare or 0.0)), 2)
     owner = str(delivery_subsidy_owner or "partner").strip().lower()
     if owner == "partner":
-        # Partner funds free delivery out of their own Economics; on paid-delivery orders they receive pass-through fee.
-        return cust_del if cust_del > 0.0 else 0.0
+        return paid_pass_through if cust_del > 0.0 else 0.0
     if explicit_payout is not None and float(explicit_payout) > 0.0:
         return round(float(explicit_payout), 2)
-    return max(cust_del, rt_val)
+    if cust_del <= 0.0:
+        return min(rt_val, free_sub_cap) if free_sub_cap > 0.0 else rt_val
+    return max(paid_pass_through, (min(rt_val, free_sub_cap) if free_sub_cap > 0.0 else rt_val))
+
+
+def resolve_new_store_reserve_hold(
+    *,
+    completed_orders_count: int,
+    gross_net_payout: float,
+    reserve_rules: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Compute Rolling Reserve & Hold Days for newly onboarded stores."""
+    cfg = reserve_rules if isinstance(reserve_rules, dict) else {}
+    enabled = bool(cfg.get("enabled", False))
+    apply_first_n = max(1, int(cfg.get("applyForFirstOrders", 15) or 15))
+    hold_days = max(0, int(cfg.get("holdDays", 3) or 0))
+    reserve_pct = max(0.0, min(50.0, float(cfg.get("reservePercent", 10.0) or 0.0)))
+    completed = max(0, int(completed_orders_count or 0))
+    payout = max(0.0, float(gross_net_payout or 0.0))
+
+    is_in_probation = enabled and completed < apply_first_n and reserve_pct > 0.0
+    reserve_hold = round(payout * (reserve_pct / 100.0), 2) if is_in_probation else 0.0
+    disbursable = max(0.0, round(payout - reserve_hold, 2))
+    return {
+        "enabled": enabled,
+        "reserveStatus": "HELD" if is_in_probation else "UNLOCKED",
+        "rollingReservePercent": reserve_pct if is_in_probation else 0.0,
+        "rollingReserveHold": reserve_hold,
+        "reserveHoldDays": hold_days if is_in_probation else 0,
+        "ordersCompleted": completed,
+        "ordersRemainingToUnlock": max(0, apply_first_n - completed),
+        "netDisbursableAfterReserve": disbursable,
+    }
 VALID_REFUND_ATTRIBUTIONS = ("partner_fault", "platform_goodwill")
 TDS_194O_INDIVIDUAL_EXEMPT_THRESHOLD = 500_000.0  # ₹5,00,000 FY cumulative threshold (Sec 194-O Individual/HUF)
 
@@ -281,6 +318,9 @@ def resolve_partner_tax_profile(
     unregistered_tcs_rate: Optional[float] = None,
     valid_pan_tds_rate: Optional[float] = None,
     no_pan_tds_rate: Optional[float] = None,
+    coupon_funding_source: str = "QUICKPRESS_FUNDED",
+    platform_coupon_share_percent: float = 100.0,
+    commission_applies_on_delivery_fee: bool = False,
 ) -> Dict[str, Any]:
     """Resolve canonical Partner Entity, GST & PAN status with safe Sec 194-O / Sec 52 defaults."""
     doc = partner_doc if isinstance(partner_doc, dict) else {}
@@ -397,6 +437,9 @@ def compute_option_a_tax_and_settlement(
     unregistered_tcs_rate: Optional[float] = None,
     valid_pan_tds_rate: Optional[float] = None,
     no_pan_tds_rate: Optional[float] = None,
+    coupon_funding_source: str = "QUICKPRESS_FUNDED",
+    platform_coupon_share_percent: float = 100.0,
+    commission_applies_on_delivery_fee: bool = False,
 ) -> Dict[str, Any]:
     """Single shared Option A Marketplace / Aggregator tax, customer bill, and partner settlement calculator."""
     p_tax = resolve_partner_tax_profile(
@@ -485,9 +528,24 @@ def compute_option_a_tax_and_settlement(
     else:
         customer_payable = round(taxable_laundry + laundry_gst + svc_fees_taxable + service_gst, 2)
 
-    # Partner Commission & Commission Tax Invoice (SAC 9983) + Sec 194-O TDS + Sec 52 TCS
+    # Partner Commission & Commission Tax Invoice (SAC 9983) + Sec 194-O TDS + Sec 52 TCS + Promo Cost-Sharing
+    funding_src = str(coupon_funding_source or "QUICKPRESS_FUNDED").strip().upper()
+    if funding_src == "PARTNER_FUNDED":
+        plat_share_pct = 0.0
+    elif funding_src == "SHARED_SPLIT":
+        plat_share_pct = max(0.0, min(100.0, float(platform_coupon_share_percent if platform_coupon_share_percent is not None else 50.0)))
+    else:
+        plat_share_pct = 100.0
+
+    platform_promo_cost = round(eff_discount * (plat_share_pct / 100.0), 2)
+    partner_promo_cost = round(eff_discount - platform_promo_cost, 2)
+
     comm_rate_dec = float(commission_rate) / 100.0 if float(commission_rate) > 1.0 else float(commission_rate)
-    platform_commission = round(taxable_laundry * max(0.0, comm_rate_dec), 2)
+    comm_taxable_base = round(
+        taxable_laundry + (del_fees_taxable if (commission_applies_on_delivery_fee and partner_self_delivery) else 0.0),
+        2,
+    )
+    platform_commission = round(comm_taxable_base * max(0.0, comm_rate_dec), 2)
     comm_gst_val = round(platform_commission * float(commission_gst_rate), 2) if gst_enabled else 0.0
 
     tds_rate = float(p_tax["tdsRate"])
@@ -495,7 +553,7 @@ def compute_option_a_tax_and_settlement(
     tds_deduction = round(taxable_laundry * tds_rate, 2)
     tcs_deduction = round(taxable_laundry * tcs_rate, 2)
 
-    # Partner Net Settlement (A + B + Self-Delivery Payout) - (C + D)
+    # Partner Net Settlement (A + B + Self-Delivery Payout) - (C + D + Partner Promo Share)
     net_order_value_a = round(taxable_laundry + laundry_gst, 2)
     additions_b = round(max(0.0, float(partner_express_bonus or 0.0)), 2)
     eff_subsidy_owner = (
@@ -584,6 +642,10 @@ def compute_option_a_tax_and_settlement(
         "partnerSelfDelivery": bool(partner_self_delivery),
         "partnerSelfDeliveryPayout": own_fleet_payout,
         "deliverySubsidyOwner": eff_subsidy_owner,
+        "couponFundingSource": funding_src,
+        "platformCouponSharePercent": plat_share_pct,
+        "platformPromoCost": platform_promo_cost,
+        "partnerPromoCost": partner_promo_cost,
         "riderPayout": rider_payout_eff,
         "gatewayFee": gateway_fee,
         "quickpressPostTaxMargin": quickpress_post_tax_margin,

@@ -532,6 +532,8 @@ class OrderRepository:
         client_discount: int,
         items: List[Any],
         user_id: Optional[str] = None,
+        *,
+        max_promo_cap: Optional[float] = None,
     ) -> Tuple[int, str]:
         """Validate coupon code and compute authoritative discount server-side.
 
@@ -603,6 +605,25 @@ class OrderRepository:
             final_discount = int(min(calculated, max_d, raw_subtotal))
         else:
             final_discount = int(min(disc_val if disc_val > 0 else (client_discount or 0), raw_subtotal))
+
+        eff_promo_cap = max_promo_cap
+        if eff_promo_cap is None:
+            try:
+                from app.services.unified_finance_service import unified_finance_service
+                rules_cap = await unified_finance_service.get_active_rules()
+                d_cfg = rules_cap.get("discount") or {}
+                eff_promo_cap = float(d_cfg.get("maxPromoDiscountCapPerOrder", 0.0) or 0.0)
+                cand_pid = next((str(getattr(it, "partnerId", None) or "").strip() for it in items if getattr(it, "partnerId", None)), "")
+                if cand_pid:
+                    p_chk = await database.find_one("partner_profiles", {"_id": cand_pid}) or await database.find_one("partner_profiles", {"partnerId": cand_pid})
+                    if p_chk and str(p_chk.get("partnerType") or "").strip().lower() in ("franchise_collab", "regional_chain"):
+                        collab_cap = float(d_cfg.get("collabMaxPromoDiscountCap", 0.0) or 0.0)
+                        if collab_cap > 0.0:
+                            eff_promo_cap = collab_cap
+            except Exception:
+                eff_promo_cap = None
+        if eff_promo_cap is not None and float(eff_promo_cap) > 0.0:
+            final_discount = int(min(final_discount, round(float(eff_promo_cap))))
 
         return final_discount, clean_code
 
@@ -850,15 +871,7 @@ class OrderRepository:
             else (payload.payment.mode or "upi")
         )
 
-        # Strict Server-Side Coupon Verification (Anti-Tampering)
-        verified_coupon_discount, verified_coupon_code = await self._validate_and_compute_coupon(
-            payload.couponCode,
-            payload.couponDiscount,
-            items,
-            user_id=user.id,
-        )
-
-        # Check live global + area + per-partner minimum order value rule (incl. ₹149 Steam Wave & ₹349/₹499 Collab MOV)
+        # Check live global + area + per-partner minimum order value rule & promo discount caps
         from app.services.unified_finance_service import resolve_area_rule_override, unified_finance_service
         from app.services.marketplace_tax_service import (
             is_dry_clean_or_express_order,
@@ -866,6 +879,29 @@ class OrderRepository:
             resolve_partner_effective_mov,
         )
         active_rules = await unified_finance_service.get_active_rules()
+        discount_rules_cfg = active_rules.get("discount", {}) if isinstance(active_rules, dict) else {}
+        bundle_promo_cap = float(discount_rules_cfg.get("maxPromoDiscountCapPerOrder", 0.0) or 0.0)
+        for cand_pid in grouped_order:
+            if not cand_pid:
+                continue
+            cand_p_doc = (
+                await database.find_one("partner_profiles", {"_id": cand_pid})
+                or await database.find_one("partner_profiles", {"partnerId": cand_pid})
+            )
+            if cand_p_doc and str(cand_p_doc.get("partnerType") or "").strip().lower() in ("franchise_collab", "regional_chain"):
+                collab_cap = float(discount_rules_cfg.get("collabMaxPromoDiscountCap", 0.0) or 0.0)
+                if collab_cap > 0.0:
+                    bundle_promo_cap = min(bundle_promo_cap, collab_cap) if bundle_promo_cap > 0.0 else collab_cap
+
+        # Strict Server-Side Coupon Verification (Anti-Tampering)
+        verified_coupon_discount, verified_coupon_code = await self._validate_and_compute_coupon(
+            payload.couponCode,
+            payload.couponDiscount,
+            items,
+            user_id=user.id,
+            max_promo_cap=bundle_promo_cap if bundle_promo_cap > 0.0 else None,
+        )
+
         collab_rules_cfg = active_rules.get("collab", {}) if isinstance(active_rules, dict) else {}
         req_city = str(getattr(address, "city", None) or getattr(address, "cityLine", None) or "").strip() or None
         req_area = str(getattr(address, "area", None) or getattr(address, "landmark", None) or "").strip() or None
@@ -1275,6 +1311,10 @@ class OrderRepository:
                 "deliveryFleetMode": fin_calc.get("deliveryFleetMode", "quickpress_fleet"),
                 "usesOwnRiders": bool(fin_calc.get("usesOwnRiders", False)),
                 "partnerSelfDeliveryPayout": float(fin_calc.get("partnerSelfDeliveryPayout") or 0.0),
+                "couponFundingSource": fin_calc.get("couponFundingSource", "QUICKPRESS_FUNDED"),
+                "platformCouponSharePercent": float(fin_calc.get("platformCouponSharePercent") if fin_calc.get("platformCouponSharePercent") is not None else 100.0),
+                "platformPromoCost": float(fin_calc.get("platformPromoCost") or 0.0),
+                "partnerPromoCost": float(fin_calc.get("partnerPromoCost") or 0.0),
                 "gatewayFee": fin_calc.get("gatewayFee", 0.0),
                 "grandTotal": cust_payable,
                 "customerPayable": cust_payable,

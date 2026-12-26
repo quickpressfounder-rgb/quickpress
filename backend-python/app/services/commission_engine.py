@@ -485,12 +485,15 @@ class CommissionEngine:
                 raw_own_payout = float(distance_rate_engine.calculate_round_trip_fare(distance_km=d_km).totalFare)
             except Exception:
                 raw_own_payout = 40.0
+        own_fleet_rules = (rules or {}).get("ownFleet") or {}
+        discount_rules = (rules or {}).get("discount") or {}
         own_fleet_payout = resolve_own_fleet_delivery_payout(
             partner_self_delivery=is_own_fleet,
             customer_delivery_fee=delivery_fee,
             round_trip_fare=raw_own_payout,
             delivery_subsidy_owner=subsidy_owner,
             explicit_payout=raw_own_payout if raw_own_payout > 0.0 else None,
+            own_fleet_rules=own_fleet_rules,
         )
 
         # 4. Captain (Rider) Payout (₹0.00 for Partner Own-Fleet orders!)
@@ -562,6 +565,13 @@ class CommissionEngine:
             delivery_gst_rate=delivery_gst_rate,
             delivery_subsidy_owner=subsidy_owner,
             enable_individual_5l_exemption=enable_5l_exempt,
+            coupon_funding_source=str(snap.get("couponFundingSource") or discount_rules.get("couponFundingSource") or "QUICKPRESS_FUNDED"),
+            platform_coupon_share_percent=float(
+                snap.get("platformCouponSharePercent")
+                if snap.get("platformCouponSharePercent") is not None
+                else discount_rules.get("platformCouponSharePercent", 100.0)
+            ),
+            commission_applies_on_delivery_fee=bool(own_fleet_rules.get("commissionAppliesOnDeliveryFee", False)),
         )
         p_tax = opt_a["partnerTaxProfile"]
         tds_rate_eff = float(opt_a["tdsRate"])

@@ -18,6 +18,7 @@ MongoDB Atlas and the in-memory preview store.
 from __future__ import annotations
 
 import asyncio
+import logging
 import random
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -26,6 +27,8 @@ from typing import Any, Dict, List, Optional
 from app.core.async_locks import LoopScopedKeyedLocks
 from app.db.client import database
 from app.services import order_lifecycle as lifecycle
+
+logger = logging.getLogger(__name__)
 
 PROFILES = "partner_profiles"
 SERVICES = "partner_services"
@@ -1398,15 +1401,20 @@ class PartnerOrderRepository:
             changes={"cancelledReason": text},
         )
 
-        # Automatic 100% full refund to customer when partner rejects order
+        # Automatic 100% full refund to customer & live SLA escalation auto-penalty evaluation
         try:
             order_doc = await lifecycle.find_order(order_id)
+            from app.services.unified_finance_service import unified_finance_service
+            fin_rules = await unified_finance_service.get_active_rules()
+            sla_cfg = fin_rules.get("slaEscalation") or {}
+            action_mode = str(sla_cfg.get("timeoutActionMode") or "reassign_and_fine").strip().lower()
+            max_free_rejections = max(0, int(sla_cfg.get("maxUnpenalizedRejectionsPerMonth") if sla_cfg.get("maxUnpenalizedRejectionsPerMonth") is not None else 2))
+
             if order_doc:
                 user_id = str(order_doc.get("userId") or (order_doc.get("customer") or {}).get("id") or "")
                 payment = order_doc.get("payment") or {}
                 is_paid = payment.get("paid") or payment.get("mode") == "wallet"
                 if is_paid and user_id:
-                    from app.services.unified_finance_service import unified_finance_service
                     from app.db.repositories import users
                     from app.db.wallet_repositories import wallet_repository
 
@@ -1430,8 +1438,29 @@ class PartnerOrderRepository:
                                 method="wallet",
                                 reference=f"ref-{order_id}",
                             )
+
+            # Apply live SLA storeRejection penalty if partner exceeds monthly free rejection allowance
+            if action_mode in ("auto_fine", "reassign_and_fine"):
+                month_prefix = datetime.now(timezone.utc).strftime("%Y-%m")
+                p_orders_all = await database.find_many("customer_orders", {"partnerId": partner_id})
+                month_rejections = sum(
+                    1
+                    for o in p_orders_all
+                    if str(o.get("cancelledBy") or "").lower() == "partner"
+                    or (str(o.get("status") or "").lower() in ("cancelled", "rejected") and str(o.get("cancelledReason") or "").strip())
+                    if str(o.get("updatedAt") or o.get("createdAt") or "").startswith(month_prefix)
+                )
+                if month_rejections > max_free_rejections:
+                    await unified_finance_service.apply_penalty(
+                        partner_id=partner_id,
+                        rider_id=None,
+                        order_id=order_id,
+                        penalty_type="storeRejection",
+                        reason=f"Store rejection ({month_rejections} in {month_prefix} > {max_free_rejections} allowed): {text}",
+                        admin_id="sla_engine",
+                    )
         except Exception as e:
-            logger.warning("Error processing partner rejection refund for %s: %s", order_id, e)
+            logger.warning("Error processing partner rejection refund/SLA check for %s: %s", order_id, e)
 
         return res
 

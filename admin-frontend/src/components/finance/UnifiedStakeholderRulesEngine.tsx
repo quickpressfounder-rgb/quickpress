@@ -1092,6 +1092,136 @@ export function UnifiedStakeholderRulesEngine({
                   </div>
                 </div>
               </div>
+
+              {/* Card 4: Coupon & Referral Cost-Sharing Policy */}
+              <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-4 shadow-2xs">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="size-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                      <Percent className="size-4" />
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-black text-zinc-950">Coupon &amp; Referral Cost-Sharing Policy</h3>
+                      <p className="text-xs text-zinc-500">
+                        Controls who absorbs promo discounts between QuickPress &amp; Store Partners across Settlement
+                      </p>
+                    </div>
+                  </div>
+                  <Badge className="bg-emerald-50 text-emerald-800 border-emerald-200 text-[10px] font-bold">
+                    {editableRules?.discount?.couponFundingSource === "PARTNER_FUNDED"
+                      ? "100% Partner Funded"
+                      : editableRules?.discount?.couponFundingSource === "SHARED_SPLIT"
+                      ? `${editableRules?.discount?.platformCouponSharePercent ?? 50}% Platform Split`
+                      : "100% QuickPress Funded"}
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3.5 rounded-2xl border border-zinc-200">
+                    <Label className="text-xs font-bold text-zinc-800">Coupon Funding Owner</Label>
+                    <Select
+                      value={editableRules?.discount?.couponFundingSource ?? "QUICKPRESS_FUNDED"}
+                      onValueChange={(val) => {
+                        updateField("discount.couponFundingSource", val);
+                        if (val === "QUICKPRESS_FUNDED") {
+                          updateField("discount.platformCouponSharePercent", "100");
+                        } else if (val === "PARTNER_FUNDED") {
+                          updateField("discount.platformCouponSharePercent", "0");
+                        } else if (Number(editableRules?.discount?.platformCouponSharePercent ?? 100) === 100 || Number(editableRules?.discount?.platformCouponSharePercent ?? 100) === 0) {
+                          updateField("discount.platformCouponSharePercent", "50");
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="bg-white border-zinc-300 font-bold text-xs">
+                        <SelectValue placeholder="Select funding source" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="QUICKPRESS_FUNDED">QuickPress Funded (100% Platform Absorbed)</SelectItem>
+                        <SelectItem value="PARTNER_FUNDED">Partner Funded (100% Deducted in Settlement)</SelectItem>
+                        <SelectItem value="SHARED_SPLIT">Shared Split (Platform + Partner % Split)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-[10.5px] text-zinc-500">
+                      Applied across Checkout Quotes, Commission Breakdown &amp; Partner Weekly Payouts.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3.5 rounded-2xl border border-zinc-200">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-bold text-zinc-800">Platform Share (%)</Label>
+                      <span className="text-[10px] font-bold text-emerald-700">
+                        Partner Share: {Math.max(0, 100 - Number(editableRules?.discount?.platformCouponSharePercent ?? 100))}%
+                      </span>
+                    </div>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="5"
+                      disabled={editableRules?.discount?.couponFundingSource !== "SHARED_SPLIT"}
+                      value={editableRules?.discount?.platformCouponSharePercent ?? "100"}
+                      onChange={(e) => updateField("discount.platformCouponSharePercent", e.target.value)}
+                      className="bg-white border-zinc-300 font-black text-sm disabled:opacity-60"
+                    />
+                    <p className="text-[10.5px] text-zinc-500">
+                      Editable when Shared Split is active; remaining % adjusts Partner settlement.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3.5 rounded-2xl border border-zinc-200">
+                    <Label className="text-xs font-bold text-zinc-800">Max Promo Cap — Standard Store (₹)</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="10"
+                        value={editableRules?.discount?.maxPromoDiscountCapPerOrder ?? "150"}
+                        onChange={(e) => updateField("discount.maxPromoDiscountCapPerOrder", e.target.value)}
+                        className="bg-white border-zinc-300 font-black text-sm pl-7"
+                      />
+                    </div>
+                    <p className="text-[10.5px] text-zinc-500">Server-side checkout ceiling per order.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3.5 rounded-2xl border border-zinc-200">
+                    <Label className="text-xs font-bold text-zinc-800">Max Promo Cap — Collab / Franchise (₹)</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="10"
+                        value={editableRules?.discount?.collabMaxPromoDiscountCap ?? "120"}
+                        onChange={(e) => updateField("discount.collabMaxPromoDiscountCap", e.target.value)}
+                        className="bg-white border-zinc-300 font-black text-sm pl-7"
+                      />
+                    </div>
+                    <p className="text-[10.5px] text-zinc-500">Strict ceiling on 12%–15% commission Collab stores.</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between flex-wrap gap-3 p-3.5 bg-zinc-50/70 rounded-2xl border border-zinc-200">
+                  <div>
+                    <Label className="text-xs font-bold text-zinc-800">Referral Reward Sponsor</Label>
+                    <p className="text-[10.5px] text-zinc-500">Determines whether referrer/referee credits come from QuickPress marketing budget or split.</p>
+                  </div>
+                  <div className="w-64">
+                    <Select
+                      value={editableRules?.discount?.referralRewardSponsor ?? "QUICKPRESS_FUNDED"}
+                      onValueChange={(val) => updateField("discount.referralRewardSponsor", val)}
+                    >
+                      <SelectTrigger className="bg-white border-zinc-300 font-bold text-xs">
+                        <SelectValue placeholder="Referral sponsor" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="QUICKPRESS_FUNDED">QuickPress Marketing Budget (100%)</SelectItem>
+                        <SelectItem value="SHARED_SPLIT">Shared Platform + Store Split</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Live Customer Cart Simulator */}
@@ -1810,6 +1940,164 @@ export function UnifiedStakeholderRulesEngine({
                   )}
                 </div>
               </div>
+
+              {/* Card 4: Own-Fleet Store Delivery Payout Rules */}
+              <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-4 shadow-2xs">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="size-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                      <Building2 className="size-4" />
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-black text-zinc-950">Own-Fleet Store Delivery Payout Rules</h3>
+                      <p className="text-xs text-zinc-500">
+                        Governs delivery pass-through, free-delivery subsidy caps &amp; COD offset for Own-Rider stores
+                      </p>
+                    </div>
+                  </div>
+                  <Badge className="bg-zinc-100 text-zinc-800 border-zinc-200 text-[10px] font-bold">
+                    Partner Self-Delivery
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3.5 rounded-2xl border border-zinc-200">
+                    <Label className="text-xs font-bold text-zinc-800">Paid Delivery Pass-Through (%)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="5"
+                      value={editableRules?.ownFleet?.paidDeliveryPartnerPassThroughPercent ?? "100"}
+                      onChange={(e) => updateField("ownFleet.paidDeliveryPartnerPassThroughPercent", e.target.value)}
+                      className="bg-white border-zinc-300 font-black text-sm"
+                    />
+                    <p className="text-[10.5px] text-zinc-500">Share of customer-paid delivery fee credited to Own-Fleet store (default 100%).</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3.5 rounded-2xl border border-zinc-200">
+                    <Label className="text-xs font-bold text-zinc-800">Free Delivery Max Subsidy Cap (₹)</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="5"
+                        value={editableRules?.ownFleet?.freeDeliveryMaxSubsidyCapInr ?? "0"}
+                        onChange={(e) => updateField("ownFleet.freeDeliveryMaxSubsidyCapInr", e.target.value)}
+                        className="bg-white border-zinc-300 font-black text-sm pl-7"
+                      />
+                    </div>
+                    <p className="text-[10.5px] text-zinc-500">Ceiling on platform-funded delivery subsidy on ₹0 delivery orders (0 = uncapped).</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="flex items-center justify-between p-3.5 bg-zinc-50/70 rounded-2xl border border-zinc-200">
+                    <div className="pr-3">
+                      <p className="text-xs font-bold text-zinc-900">Apply Commission on Delivery Fee</p>
+                      <p className="text-[10.5px] text-zinc-500">Keep OFF to charge commission strictly on garment items subtotal.</p>
+                    </div>
+                    <Switch
+                      checked={Boolean(editableRules?.ownFleet?.commissionAppliesOnDeliveryFee)}
+                      onCheckedChange={(chk) => updateField("ownFleet.commissionAppliesOnDeliveryFee", chk)}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between p-3.5 bg-zinc-50/70 rounded-2xl border border-zinc-200">
+                    <div className="pr-3">
+                      <p className="text-xs font-bold text-zinc-900">Auto-Deduct Own-Rider COD in Payout</p>
+                      <p className="text-[10.5px] text-zinc-500">Offsets COD cash collected by store staff so commission settles cleanly.</p>
+                    </div>
+                    <Switch
+                      checked={Boolean(editableRules?.ownFleet?.autoDeductCodCollectedByOwnRider ?? true)}
+                      onCheckedChange={(chk) => updateField("ownFleet.autoDeductCodCollectedByOwnRider", chk)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 5: New-Store Rolling Reserve & Hold Days */}
+              <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-4 shadow-2xs">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="size-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                      <ShieldCheck className="size-4" />
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-black text-zinc-950">New-Store Rolling Reserve &amp; Hold Days</h3>
+                      <p className="text-xs text-zinc-500">
+                        Holds a small refundable % buffer on newly onboarded stores to cover initial damage/refund risk
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[11px] font-bold text-zinc-700">
+                      {editableRules?.partnerSettlement?.newStoreReserve?.enabled ? "Reserve Active" : "Disabled"}
+                    </span>
+                    <Switch
+                      checked={Boolean(editableRules?.partnerSettlement?.newStoreReserve?.enabled)}
+                      onCheckedChange={(chk) => updateField("partnerSettlement.newStoreReserve.enabled", chk)}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3 rounded-2xl border border-zinc-200">
+                    <Label className="text-[11px] font-bold text-zinc-800">Reserve Hold (%)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="50"
+                      step="1"
+                      value={editableRules?.partnerSettlement?.newStoreReserve?.reservePercent ?? "10"}
+                      onChange={(e) => updateField("partnerSettlement.newStoreReserve.reservePercent", e.target.value)}
+                      className="bg-white border-zinc-300 font-black text-sm"
+                    />
+                    <p className="text-[10px] text-zinc-500">% held from net payout</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3 rounded-2xl border border-zinc-200">
+                    <Label className="text-[11px] font-bold text-zinc-800">Release Hold (Days)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="30"
+                      step="1"
+                      value={editableRules?.partnerSettlement?.newStoreReserve?.holdDays ?? "3"}
+                      onChange={(e) => updateField("partnerSettlement.newStoreReserve.holdDays", e.target.value)}
+                      className="bg-white border-zinc-300 font-black text-sm"
+                    />
+                    <p className="text-[10px] text-zinc-500">Days before auto-release</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3 rounded-2xl border border-zinc-200">
+                    <Label className="text-[11px] font-bold text-zinc-800">Apply First Orders</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={editableRules?.partnerSettlement?.newStoreReserve?.applyForFirstOrders ?? "15"}
+                      onChange={(e) => updateField("partnerSettlement.newStoreReserve.applyForFirstOrders", e.target.value)}
+                      className="bg-white border-zinc-300 font-black text-sm"
+                    />
+                    <p className="text-[10px] text-zinc-500">Orders under reserve check</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3 rounded-2xl border border-zinc-200">
+                    <Label className="text-[11px] font-bold text-zinc-800">Unlock Threshold</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={editableRules?.partnerSettlement?.newStoreReserve?.minCompletedOrdersToUnlock ?? "15"}
+                      onChange={(e) => updateField("partnerSettlement.newStoreReserve.minCompletedOrdersToUnlock", e.target.value)}
+                      className="bg-white border-zinc-300 font-black text-sm"
+                    />
+                    <p className="text-[10px] text-zinc-500">Delivered orders to unlock</p>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Live Partner Earning Simulator */}
@@ -2403,6 +2691,96 @@ export function UnifiedStakeholderRulesEngine({
                         className="w-24 h-8 text-xs font-black text-amber-950 bg-white pl-6 shadow-2xs"
                       />
                     </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: Captain COD Float & Deposit Rules */}
+              <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-4 shadow-2xs">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="size-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                      <Wallet className="size-4" />
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-black text-zinc-950">Captain COD Float &amp; Deposit Rules</h3>
+                      <p className="text-xs text-zinc-500">
+                        Live cash-in-hand limit that blocks COD dispatch above threshold and syncs Rider Float status
+                      </p>
+                    </div>
+                  </div>
+                  <Badge className="bg-amber-50 text-amber-800 border-amber-200 text-[10px] font-bold">
+                    Warn @ ₹{Math.round(((Number(editableRules?.codFloat?.maxCodLimit ?? 3000) * Number(editableRules?.codFloat?.warningThresholdPercent ?? 80)) / 100))}
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3.5 rounded-2xl border border-zinc-200">
+                    <Label className="text-xs font-bold text-zinc-800">Max COD Float Limit (₹)</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
+                      <Input
+                        type="number"
+                        min="500"
+                        step="500"
+                        value={editableRules?.codFloat?.maxCodLimit ?? "3000"}
+                        onChange={(e) => updateField("codFloat.maxCodLimit", e.target.value)}
+                        className="bg-white border-zinc-300 font-black text-sm pl-7"
+                      />
+                    </div>
+                    <p className="text-[10px] text-zinc-500">Hard cap enforced in Smart 2-Ride &amp; Rider Float.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3.5 rounded-2xl border border-zinc-200">
+                    <Label className="text-xs font-bold text-zinc-800">Warning Threshold (%)</Label>
+                    <Input
+                      type="number"
+                      min="10"
+                      max="99"
+                      step="5"
+                      value={editableRules?.codFloat?.warningThresholdPercent ?? "80"}
+                      onChange={(e) => updateField("codFloat.warningThresholdPercent", e.target.value)}
+                      className="bg-white border-zinc-300 font-black text-sm"
+                    />
+                    <p className="text-[10px] text-zinc-500">Shows deposit alert in Captain App.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/70 p-3.5 rounded-2xl border border-zinc-200">
+                    <Label className="text-xs font-bold text-zinc-800">Deposit Grace (Hours)</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="168"
+                      step="1"
+                      value={editableRules?.codFloat?.depositGraceHours ?? "24"}
+                      onChange={(e) => updateField("codFloat.depositGraceHours", e.target.value)}
+                      className="bg-white border-zinc-300 font-black text-sm"
+                    />
+                    <p className="text-[10px] text-zinc-500">Target cash handover SLA.</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="flex items-center justify-between p-3.5 bg-zinc-50/70 rounded-2xl border border-zinc-200">
+                    <div className="pr-3">
+                      <p className="text-xs font-bold text-zinc-900">Auto-Block COD Dispatch Above Cap</p>
+                      <p className="text-[10.5px] text-zinc-500">Stops new pickup assignments until Captain deposits excess cash.</p>
+                    </div>
+                    <Switch
+                      checked={Boolean(editableRules?.codFloat?.autoBlockDispatchEnabled ?? true)}
+                      onCheckedChange={(chk) => updateField("codFloat.autoBlockDispatchEnabled", chk)}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between p-3.5 bg-zinc-50/70 rounded-2xl border border-zinc-200">
+                    <div className="pr-3">
+                      <p className="text-xs font-bold text-zinc-900">Auto-Recover Float from Payouts</p>
+                      <p className="text-[10.5px] text-zinc-500">Permits settlement reconciliation against overdue COD cash balance.</p>
+                    </div>
+                    <Switch
+                      checked={Boolean(editableRules?.codFloat?.settlementAutoRecoveryEnabled ?? true)}
+                      onCheckedChange={(chk) => updateField("codFloat.settlementAutoRecoveryEnabled", chk)}
+                    />
                   </div>
                 </div>
               </div>
@@ -3025,6 +3403,124 @@ export function UnifiedStakeholderRulesEngine({
                     <p className="text-[9.5px] text-zinc-500">Left: Fee (₹) · Right: Refund (%)</p>
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* Express / Same-Day SLA Escalation & Auto-Penalty Triggers */}
+            <div className="border-t border-zinc-100 pt-5 space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="size-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center">
+                    <Clock className="size-4" />
+                  </span>
+                  <div>
+                    <h4 className="text-xs font-black uppercase tracking-wider text-zinc-950">
+                      Express / Same-Day SLA Escalation &amp; Auto-Penalty Triggers
+                    </h4>
+                    <p className="text-[11px] text-zinc-500">
+                      Enforces acceptance timeouts, free monthly rejection allowance &amp; automatic settlement deduction
+                    </p>
+                  </div>
+                </div>
+                <Badge className="bg-rose-50 text-rose-800 border-rose-200 text-[10px] font-bold">
+                  Max {editableRules?.slaEscalation?.maxUnpenalizedRejectionsPerMonth ?? "2"} Free Rejections/Mo
+                </Badge>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                <div className="space-y-1.5 bg-zinc-50/70 p-3 rounded-2xl border border-zinc-200">
+                  <Label className="text-[11px] font-bold text-zinc-800">Accept Timeout (Mins)</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="120"
+                    value={editableRules?.slaEscalation?.storeAcceptTimeoutMinutes ?? "15"}
+                    onChange={(e) => updateField("slaEscalation.storeAcceptTimeoutMinutes", e.target.value)}
+                    className="h-8 bg-white font-black text-xs"
+                  />
+                  <p className="text-[9.5px] text-zinc-500">Window before store timeout</p>
+                </div>
+
+                <div className="space-y-1.5 bg-zinc-50/70 p-3 rounded-2xl border border-zinc-200">
+                  <Label className="text-[11px] font-bold text-zinc-800">Standard Handover (Hrs)</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="96"
+                    value={editableRules?.slaEscalation?.readyHandoverSlaHours ?? "24"}
+                    onChange={(e) => updateField("slaEscalation.readyHandoverSlaHours", e.target.value)}
+                    className="h-8 bg-white font-black text-xs"
+                  />
+                  <p className="text-[9.5px] text-zinc-500">Regular wash SLA target</p>
+                </div>
+
+                <div className="space-y-1.5 bg-zinc-50/70 p-3 rounded-2xl border border-zinc-200">
+                  <Label className="text-[11px] font-bold text-zinc-800">Express Ready (Hrs)</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="24"
+                    value={editableRules?.slaEscalation?.expressReadySlaHours ?? "4"}
+                    onChange={(e) => updateField("slaEscalation.expressReadySlaHours", e.target.value)}
+                    className="h-8 bg-white font-black text-xs"
+                  />
+                  <p className="text-[9.5px] text-zinc-500">Express 4h readiness SLA</p>
+                </div>
+
+                <div className="space-y-1.5 bg-zinc-50/70 p-3 rounded-2xl border border-zinc-200">
+                  <Label className="text-[11px] font-bold text-zinc-800">Free Rejections / Mo</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="20"
+                    value={editableRules?.slaEscalation?.maxUnpenalizedRejectionsPerMonth ?? "2"}
+                    onChange={(e) => updateField("slaEscalation.maxUnpenalizedRejectionsPerMonth", e.target.value)}
+                    className="h-8 bg-white font-black text-xs"
+                  />
+                  <p className="text-[9.5px] text-zinc-500">Fine triggers above count</p>
+                </div>
+
+                <div className="space-y-1.5 bg-zinc-50/70 p-3 rounded-2xl border border-zinc-200">
+                  <Label className="text-[11px] font-bold text-zinc-800">Escalation Action</Label>
+                  <Select
+                    value={editableRules?.slaEscalation?.timeoutActionMode ?? "reassign_and_fine"}
+                    onValueChange={(val) => updateField("slaEscalation.timeoutActionMode", val)}
+                  >
+                    <SelectTrigger className="h-8 bg-white border-zinc-300 font-bold text-xs">
+                      <SelectValue placeholder="Mode" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="reassign_and_fine">Reassign + Fine</SelectItem>
+                      <SelectItem value="auto_fine">Auto-Fine Only</SelectItem>
+                      <SelectItem value="warn_only">Warn Only (No Fine)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[9.5px] text-zinc-500">Enforcement behavior</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="flex items-center justify-between p-3.5 bg-zinc-50/70 rounded-2xl border border-zinc-200">
+                  <div className="pr-3">
+                    <p className="text-xs font-bold text-zinc-900">Auto-Reassign on Store Accept Timeout</p>
+                    <p className="text-[10.5px] text-zinc-500">Routes order to backup hub when acceptance window expires.</p>
+                  </div>
+                  <Switch
+                    checked={Boolean(editableRules?.slaEscalation?.autoReassignOnTimeout ?? true)}
+                    onCheckedChange={(chk) => updateField("slaEscalation.autoReassignOnTimeout", chk)}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between p-3.5 bg-zinc-50/70 rounded-2xl border border-zinc-200">
+                  <div className="pr-3">
+                    <p className="text-xs font-bold text-zinc-900">Auto-Deduct SLA Penalties in Settlement</p>
+                    <p className="text-[10.5px] text-zinc-500">Reflects applied financial_penalties automatically inside Partner Payout Cycles.</p>
+                  </div>
+                  <Switch
+                    checked={Boolean(editableRules?.slaEscalation?.autoDeductLatePenaltyInSettlement ?? true)}
+                    onCheckedChange={(chk) => updateField("slaEscalation.autoDeductLatePenaltyInSettlement", chk)}
+                  />
+                </div>
               </div>
             </div>
           </div>

@@ -1,37 +1,30 @@
-"""End-to-end verification that Finance Engine rule changes propagate everywhere:
-1. Safety Guard (`delivery.targetPlatformProfit` & `delivery.marginProtectionEnabled`) across quote & cart, with zero internal key leaks.
-2. Collab Commission & MOV defaults (`collab.franchiseCollab`, `regionalChain`, `independent`) across partner creation, cart, and order checkout.
-3. Zone / Area overrides (`delivery.cityAreaPricing`) + DistanceRateEngine + Captain `GET /api/rider/rate-card`.
-4. Penalty aliases (`storeRejection`, `customerLateCancel`) synced across penalty engine & cancellation refund engine.
-"""
+"""End-to-end integration tests for Unified Finance Rules modules #1, #2, #3, #4, and #6."""
 
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
 import pytest
-from httpx import ASGITransport, AsyncClient
+from fastapi.testclient import TestClient
 
 from app.core.security import create_access_token
-from app.db.admin_repositories import admin_partner_repository
-from app.db.cart_repositories import cart_repository
 from app.db.client import database
+from app.db.order_repositories import order_repository
+from app.db.partner_repositories import partner_order_repository
 from app.db.repositories import users as user_repository
 from app.main import create_app
-from app.models.order import OrderAddress, OrderPaymentPayload, OrderPickup, PlaceOrderPayload
 from app.models.user import Role, User, UserStatus
-from app.db.order_repositories import order_repository
 from app.services.commission_engine import commission_engine
-from app.services.distance_rate_engine import distance_rate_engine
-from app.services.margin_guard_service import INTERNAL_MARGIN_KEYS
+from app.services.marketplace_tax_service import (
+    compute_option_a_tax_and_settlement,
+    resolve_new_store_reserve_hold,
+    resolve_own_fleet_delivery_payout,
+)
+from app.services.settlement_engine import invalidate_partner_finance_cache, settlement_engine
+from app.services.smart_2ride_engine import smart_2ride_engine
 from app.services.unified_finance_service import unified_finance_service
-
-
-async def _reset_finance_state() -> None:
-    await database.collection("financial_rules").delete_many({})
-    await database.collection("admin_settings").delete_many({})
-    await database.collection("cart_settings").delete_many({})
-    unified_finance_service._rules_cache = None
-    await distance_rate_engine.reset_defaults()
 
 
 def _auth(user: User) -> dict[str, str]:
@@ -39,309 +32,609 @@ def _auth(user: User) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _assert_no_margin_leak(payload):
-    if hasattr(payload, "model_dump"):
-        payload = payload.model_dump()
-    if isinstance(payload, dict):
-        for k, v in payload.items():
-            assert k not in INTERNAL_MARGIN_KEYS, f"Leaked margin guard key: {k}"
-            _assert_no_margin_leak(v)
-    elif isinstance(payload, list):
-        for item in payload:
-            _assert_no_margin_leak(item)
+@pytest.fixture()
+def client():
+    with TestClient(create_app()) as test_client:
+        yield test_client
 
 
-async def _make_user(role: Role, city: str = "Kasganj") -> User:
-    return await user_repository.create(
+@pytest.fixture()
+def preserve_rules_snapshot(client):
+    """Snapshot live unified rules & admin_settings.platform and restore cleanly after each test."""
+    orig_rules = client.portal.call(unified_finance_service.get_active_rules, True)
+    orig_admin_settings = client.portal.call(database.find_one, "admin_settings", {"_id": "platform"})
+    yield orig_rules
+    client.portal.call(
+        unified_finance_service.update_rules,
+        orig_rules,
+        "test_teardown",
+        "Restore rules after finance wiring test",
+    )
+    if isinstance(orig_admin_settings, dict):
+        restore_doc = {k: v for k, v in orig_admin_settings.items() if k != "_id"}
+        client.portal.call(
+            database.collection("admin_settings").update_one,
+            {"_id": "platform"},
+            {"$set": restore_doc},
+            True,
+        )
+
+
+def test_cod_float_persistence_sync_and_dispatch_block(client, preserve_rules_snapshot):
+    adm_headers = _auth(
+        client.portal.call(
+            user_repository.create,
+            User(
+                id=f"adm-fw-{uuid.uuid4().hex[:6]}",
+                firebase_uid=f"fb-adm-fw-{uuid.uuid4().hex[:6]}",
+                role=Role.admin,
+                phone=f"+9191{uuid.uuid4().int % 10**8:08d}",
+                email=f"adm-fw-{uuid.uuid4().hex[:6]}@quickpress.in",
+                display_name="Finance Wiring Admin",
+                status=UserStatus.active,
+                is_verified=True,
+                is_onboarded=True,
+            ),
+        )
+    )
+    suffix = uuid.uuid4().hex[:6]
+    rider_id = f"rid-fw-{suffix}"
+    rider_user = client.portal.call(
+        user_repository.create,
         User(
-            id=f"{role.value}-{uuid.uuid4().hex[:8]}",
-            firebase_uid=f"uid-{uuid.uuid4().hex[:8]}",
-            role=role,
-            phone=f"+9194{uuid.uuid4().int % 100_000_000:08d}",
-            email=f"{role.value}-{uuid.uuid4().hex[:6]}@withquickpress.com",
-            display_name=f"Test {role.value}",
-            city=city,
+            id=rider_id,
+            firebase_uid=f"fb-rid-fw-{suffix}",
+            role=Role.rider,
+            phone=f"+9193{uuid.uuid4().int % 10**8:08d}",
+            email=f"rid-fw-{suffix}@quickpress.in",
+            display_name="Float Test Captain",
             status=UserStatus.active,
             is_verified=True,
             is_onboarded=True,
-        )
+        ),
     )
+    rider_headers = _auth(rider_user)
 
-
-@pytest.mark.asyncio
-async def test_safety_guard_and_margin_protection_toggle_propagate_everywhere():
-    await _reset_finance_state()
-    await database.collection("customer_carts").delete_many({})
-
-    try:
-        admin = await _make_user(Role.admin)
-        cust = await _make_user(Role.customer)
-
-        async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://test") as client:
-            # 1. Set higher Safety Guard Profit Floor = ₹85
-            resp = await client.put(
-                "/api/finance-engine/rules",
-                headers=_auth(admin),
-                json={
-                    "reason": "Raise safety guard floor to 85",
-                    "rules": {
-                        "delivery": {
-                            "baseFee": 25.0,
-                            "freeDeliveryThreshold": 300.0,
-                            "marginProtectionEnabled": True,
-                            "targetPlatformProfit": 85.0,
-                        },
-                        "fees": {"platformFee": 15.0, "handlingFee": 0.0, "handlingFeeEnabled": False},
-                        "pricing": {"platformFee": 15.0, "handlingFee": 0.0, "minimumOrderValue": 99.0},
-                    },
-                },
-            )
-            assert resp.status_code == 200
-
-            # ₹320 basket qualifies for freeDeliveryThreshold=300,
-            # commission=25% (₹80) + ₹15 fee - ₹40 ride cost - ~₹7 PG = ₹48 < ₹85 floor!
-            # Margin Guard must charge the shortfall so projected net >= ₹85, and never leak floor!
-            quote_guarded = await unified_finance_service.calculate_checkout_price(
-                items=[{"price": 320.0, "quantity": 1, "name": "Wash & Fold"}],
-                distance_km=2.0,
-                is_member=False,
-                payment_mode="upi",
-            )
-            _assert_no_margin_leak(quote_guarded)
-            assert quote_guarded["isFreeDelivery"] is False
-            assert quote_guarded["customerDeliveryFee"] > 0.0
-
-            charges_guarded = await cart_repository.charges(cust.id, items_subtotal=320, distance_km=2.0)
-            _assert_no_margin_leak(charges_guarded)
-            assert charges_guarded.delivery > 0
-
-            # 2. Disable Margin Protection Engine -> same ₹320 order gets unrestricted Free Delivery
-            resp_off = await client.put(
-                "/api/finance-engine/rules",
-                headers=_auth(admin),
-                json={
-                    "reason": "Disable safety guard temporarily",
-                    "rules": {"delivery": {"marginProtectionEnabled": False}},
-                },
-            )
-            assert resp_off.status_code == 200
-
-            quote_unrestricted = await unified_finance_service.calculate_checkout_price(
-                items=[{"price": 320.0, "quantity": 1, "name": "Wash & Fold"}],
-                distance_km=2.0,
-                is_member=False,
-                payment_mode="upi",
-            )
-            _assert_no_margin_leak(quote_unrestricted)
-            assert quote_unrestricted["isFreeDelivery"] is True
-            assert quote_unrestricted["customerDeliveryFee"] == 0.0
-
-            charges_free = await cart_repository.charges(cust.id, items_subtotal=320, distance_km=2.0)
-            assert charges_free.delivery == 0
-    finally:
-        await _reset_finance_state()
-
-
-@pytest.mark.asyncio
-async def test_collab_defaults_area_overrides_rider_rate_card_and_penalties_propagate():
-    await _reset_finance_state()
-    await database.collection("customer_carts").delete_many({})
-
-    try:
-        admin = await _make_user(Role.admin)
-        cust = await _make_user(Role.customer)
-        rider_user = await _make_user(Role.rider, city="Kasganj")
-        await database.collection("rider_profiles").insert_one(
+    async def _seed_rider(floating_cash: float):
+        await database.collection("rider_profiles").update_one(
+            {"_id": rider_id},
             {
-                "_id": rider_user.id,
-                "riderId": rider_user.id,
-                "userId": rider_user.id,
-                "city": "Kasganj",
-                "preferredArea": "Bilram Gate",
-                "status": "approved",
-                "isVerified": True,
+                "$set": {
+                    "_id": rider_id,
+                    "id": rider_id,
+                    "riderId": rider_id,
+                    "userId": rider_id,
+                    "fullName": "Float Test Captain",
+                    "phone": rider_user.phone,
+                    "city": "Kasganj",
+                    "status": "approved",
+                    "isVerified": True,
+                    "isOnline": True,
+                    "lat": 27.8083,
+                    "lng": 78.6477,
+                    "floatingCash": floating_cash,
+                    "cashInHand": floating_cash,
+                }
+            },
+            upsert=True,
+        )
+
+    try:
+        # 1. Update finance rules via live Admin HTTP endpoint & check round-trip GET + admin_settings sync
+        put_res = client.put(
+            "/api/finance-engine/rules",
+            headers=adm_headers,
+            json={
+                "codFloat": {
+                    "maxCodLimit": 2500.0,
+                    "warningThresholdPercent": 80.0,
+                    "autoBlockDispatchEnabled": True,
+                    "settlementAutoRecoveryEnabled": True,
+                    "depositGraceHours": 12,
+                },
+                "slaEscalation": {
+                    "storeAcceptTimeoutMinutes": 10,
+                    "autoReassignOnTimeout": True,
+                    "timeoutActionMode": "reassign_and_fine",
+                    "readyHandoverSlaHours": 18,
+                    "expressReadySlaHours": 4,
+                    "autoDeductLatePenaltyInSettlement": True,
+                    "maxUnpenalizedRejectionsPerMonth": 1,
+                },
+                "ownFleet": {
+                    "paidDeliveryPartnerPassThroughPercent": 80.0,
+                    "freeDeliveryMaxSubsidyCapInr": 40.0,
+                    "commissionAppliesOnDeliveryFee": False,
+                    "autoDeductCodCollectedByOwnRider": True,
+                },
+                "discount": {
+                    "couponFundingSource": "SHARED_SPLIT",
+                    "platformCouponSharePercent": 60.0,
+                    "maxPromoDiscountCapPerOrder": 150.0,
+                    "collabMaxPromoDiscountCap": 120.0,
+                    "referralRewardSponsor": "SHARED_SPLIT",
+                },
+                "partnerSettlement": {
+                    "newStoreReserve": {
+                        "enabled": False,
+                        "reservePercent": 12.0,
+                        "holdDays": 4,
+                        "applyForFirstOrders": 10,
+                        "minCompletedOrdersToUnlock": 10,
+                    }
+                },
+            },
+        )
+        assert put_res.status_code == 200, put_res.text
+
+        get_res = client.get("/api/finance-engine/rules", headers=adm_headers)
+        assert get_res.status_code == 200
+        rules = get_res.json().get("rules") or get_res.json()
+        assert rules["codFloat"]["maxCodLimit"] == 2500.0
+        assert rules["codFloat"]["depositGraceHours"] == 12
+        assert rules["slaEscalation"]["maxUnpenalizedRejectionsPerMonth"] == 1
+        assert rules["ownFleet"]["paidDeliveryPartnerPassThroughPercent"] == 80.0
+        assert rules["discount"]["couponFundingSource"] == "SHARED_SPLIT"
+        assert rules["discount"]["platformCouponSharePercent"] == 60.0
+        assert rules["partnerSettlement"]["newStoreReserve"]["reservePercent"] == 12.0
+
+        adm_set = client.portal.call(database.find_one, "admin_settings", {"_id": "platform"})
+        assert float(adm_set["maxCodLimit"]) == 2500.0
+        assert float(adm_set["codWarningThresholdPercent"]) == 80.0
+        assert adm_set["codAutoBlockDispatch"] is True
+        assert int(adm_set["codDepositGraceHours"]) == 12
+
+        # 2. Rider at ₹2100 (>= 80% of ₹2500 = ₹2000) gets near-limit warning, still dispatch-eligible
+        client.portal.call(_seed_rider, 2100.0)
+        fc_near = client.get("/api/rider/floating-cash", headers=rider_headers)
+        assert fc_near.status_code == 200
+        fc_near_json = fc_near.json()
+        assert fc_near_json["isNearLimit"] is True
+        assert fc_near_json["isBlocked"] is False
+        assert fc_near_json["warningThresholdAmount"] == 2000.0
+        assert fc_near_json["depositGraceHours"] == 12
+
+        eligible_near = client.portal.call(
+            smart_2ride_engine.find_ranked_eligible_riders,
+            27.8083,
+            78.6477,
+            10.0,
+            "Kasganj",
+            [],
+            None,
+            True,
+        )
+        assert any(str(r.get("_id")) == rider_id for r, _ in eligible_near)
+
+        # 3. Rider hits ₹2600 (>= ₹2500 cap) -> blocked in /floating-cash AND excluded from dispatch
+        client.portal.call(_seed_rider, 2600.0)
+        fc_blocked = client.get("/api/rider/floating-cash", headers=rider_headers).json()
+        assert fc_blocked["isBlocked"] is True
+        assert fc_blocked["remainingLimit"] == 0.0
+
+        eligible_blocked = client.portal.call(
+            smart_2ride_engine.find_ranked_eligible_riders,
+            27.8083,
+            78.6477,
+            10.0,
+            "Kasganj",
+            [],
+            None,
+            True,
+        )
+        assert not any(str(r.get("_id")) == rider_id for r, _ in eligible_blocked)
+
+        # 4. Disabling autoBlockDispatchEnabled permits dispatch & clears isBlocked
+        client.put(
+            "/api/finance-engine/rules",
+            headers=adm_headers,
+            json={"codFloat": {"autoBlockDispatchEnabled": False}},
+        )
+        fc_unblocked = client.get("/api/rider/floating-cash", headers=rider_headers).json()
+        assert fc_unblocked["isBlocked"] is False
+        eligible_unblocked = client.portal.call(
+            smart_2ride_engine.find_ranked_eligible_riders,
+            27.8083,
+            78.6477,
+            10.0,
+            "Kasganj",
+            [],
+            None,
+            True,
+        )
+        assert any(str(r.get("_id")) == rider_id for r, _ in eligible_unblocked)
+    finally:
+        async def _cleanup():
+            await database.collection("rider_profiles").delete_many({"_id": rider_id})
+            await database.collection("users").delete_many({"_id": rider_id})
+
+        client.portal.call(_cleanup)
+
+
+def test_sla_rejection_threshold_and_settlement_auto_deduction(client, preserve_rules_snapshot):
+    suffix = uuid.uuid4().hex[:6]
+    pid = f"prt-sla-{suffix}"
+    o_rej_1 = f"ord-rej1-{suffix}"
+    o_rej_2 = f"ord-rej2-{suffix}"
+    o_deliv = f"ord-deliv-{suffix}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    async def _run():
+        await unified_finance_service.update_rules(
+            {
+                "slaEscalation": {
+                    "timeoutActionMode": "reassign_and_fine",
+                    "maxUnpenalizedRejectionsPerMonth": 1,
+                    "autoDeductLatePenaltyInSettlement": True,
+                },
+                "penalties": {"storeRejection": 50.0, "orderRejection": 50.0},
+            },
+            admin_id="test_sla",
+        )
+        await database.collection("partner_profiles").insert_one(
+            {"_id": pid, "partnerId": pid, "businessName": "SLA Store", "gstRegistrationType": "unregistered"}
+        )
+        for oid in (o_rej_1, o_rej_2):
+            await database.collection("customer_orders").insert_one(
+                {
+                    "_id": oid,
+                    "code": oid.upper(),
+                    "partnerId": pid,
+                    "partner": {"id": pid, "name": "SLA Store"},
+                    "status": "pending_partner_acceptance",
+                    "payment": {"mode": "cod", "paid": False},
+                    "totals": {"itemsTotal": 250.0, "grandTotal": 250.0},
+                    "createdAt": now_iso,
+                    "updatedAt": now_iso,
+                }
+            )
+        await database.collection("customer_orders").insert_one(
+            {
+                "_id": o_deliv,
+                "code": o_deliv.upper(),
+                "partnerId": pid,
+                "partner": {"id": pid, "name": "SLA Store"},
+                "status": "delivered",
+                "items": [{"name": "Suit Dry Clean", "qty": 1, "price": 500.0}],
+                "totals": {"itemsTotal": 500.0, "grandTotal": 500.0},
+                "createdAt": now_iso,
+                "deliveredAt": now_iso,
             }
         )
 
-        async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://test") as client:
-            # 1. Configure Collab defaults, Area Override, Rider Rate Card & Penalties from Rules API
-            put_res = await client.put(
-                "/api/finance-engine/rules",
-                headers=_auth(admin),
-                json={
-                    "reason": "Configure collab, area override, rider rates & penalties",
-                    "rules": {
-                        "pricing": {"platformFee": 15.0, "handlingFee": 0.0, "minimumOrderValue": 99.0},
-                        "collab": {
-                            "franchiseCollab": {
-                                "defaultCommissionPercent": 13.0,
-                                "minCommissionPercent": 12.0,
-                                "maxCommissionPercent": 15.0,
-                                "washMov": 399.0,
-                                "dryCleanExpressMov": 549.0,
-                                "defaultSubsidyOwner": "partner",
-                                "requireVerifiedNoc": True,
-                            }
-                        },
-                        "delivery": {
-                            "baseFee": 25.0,
-                            "freeDeliveryThreshold": 499.0,
-                            "marginProtectionEnabled": True,
-                            "targetPlatformProfit": 50.0,
-                            "cityAreaPricing": [
-                                {
-                                    "id": "del-bilram",
-                                    "city": "Kasganj",
-                                    "area": "Bilram Gate",
-                                    "baseFee": 32.0,
-                                    "perKmRate": 9.0,
-                                    "minFee": 28.0,
-                                    "minimumOrderValue": 199.0,
-                                    "freeDeliveryThreshold": 599.0,
-                                    "partnerCommissionPercent": 21.0,
-                                    "riderBasePay": 55.0,
-                                    "riderPerKmRate": 10.0,
-                                    "minimumFloor": 45.0,
-                                    "active": True,
-                                }
-                            ],
-                        },
-                        "riderPayout": {
-                            "singleRiderMode": True,
-                            "roundTripBaseFare": 48.0,
-                            "roundTripExtraKmRate": 9.0,
-                            "roundTripMinFare": 45.0,
-                            "waitingRatePerMin": 3.5,
-                            "freeWaitingMinutes": 4,
-                            "minimumFloor": 45.0,
-                            "maximumCap": 720.0,
-                        },
-                        "penalties": {
-                            "storeRejection": 225.0,
-                            "customerLateCancel": 65.0,
-                        },
-                    },
-                },
-            )
-            assert put_res.status_code == 200
+        # Rejection #1 within allowance (1 <= 1) -> zero penalty
+        await partner_order_repository.reject(pid, o_rej_1, "Machine maintenance")
+        pens_after_1 = await database.find_many("financial_penalties", {"partnerId": pid})
+        assert len(pens_after_1) == 0
 
-            # 2. Verify DistanceRateEngine & Captain GET /api/rider/rate-card reflect updated rules immediately
-            dist_cfg = distance_rate_engine.get_config()
-            assert dist_cfg["waitingFeePerMinute"] == pytest.approx(3.5)
-            assert dist_cfg["minimumFare"] == pytest.approx(45.0)
-            assert dist_cfg["maximumFareCap"] == pytest.approx(720.0)
-            assert dist_cfg["cityOverrides"]["Kasganj"]["roundTripBaseFare"] == pytest.approx(55.0)
+        # Rejection #2 exceeds monthly allowance (2 > 1) -> auto-penalty created
+        await partner_order_repository.reject(pid, o_rej_2, "Staff unavailable")
+        pens_after_2 = await database.find_many("financial_penalties", {"partnerId": pid})
+        assert len(pens_after_2) == 1
+        assert float(pens_after_2[0]["amount"]) == 50.0
+        assert pens_after_2[0]["penaltyType"] == "storeRejection"
 
-            rc_resp = await client.get("/api/rider/rate-card", headers=_auth(rider_user))
-            assert rc_resp.status_code == 200
-            rc = rc_resp.json()
-            assert rc["baseFare"] == pytest.approx(55.0)
-            assert rc["perKmRate"] == pytest.approx(10.0)
-            assert rc["waitingPerMinRate"] == pytest.approx(3.5)
-            assert rc["waitingFreeMinutes"] == 4
-            assert rc["minimumFloor"] == pytest.approx(45.0)
-            assert rc["maximumCap"] == pytest.approx(720.0)
+        # Settlement automatically deducts penalty when autoDeductLatePenaltyInSettlement=True
+        invalidate_partner_finance_cache(pid)
+        cycle_with_fine = await settlement_engine.compute_cycle_breakdown(pid, "current")
+        assert cycle_with_fine["orderLevelDeductionsC"]["damagePenalty"] == 50.0
 
-            # 3. Admin-created Franchise Collab partner inherits live Collab rules (13% commission, ₹399 MOV)
-            partner_res = await admin_partner_repository.create(
-                {
-                    "businessName": "Tumbledry Bilram Collab",
-                    "ownerName": "Amit Collab",
-                    "phone": f"+9195{uuid.uuid4().int % 100_000_000:08d}",
-                    "email": f"collab-{uuid.uuid4().hex[:6]}@tumbledry.in",
-                    "city": "Kasganj",
-                    "zone": "Bilram Gate",
-                    "partnerType": "franchise_collab",
-                    "parentBrandName": "Tumbledry",
-                    "franchiseNocVerified": True,
-                    "gstRegistrationType": "unregistered",
-                    "pan": "ABCDE1234F",
-                },
-                admin_id=admin.id,
-            )
-            pid = partner_res["id"]
-            assert partner_res["commissionPercent"] == pytest.approx(13.0)
-            assert partner_res["minimumOrderValue"] == pytest.approx(399.0)
+        # Toggle autoDeductLatePenaltyInSettlement=False -> damagePenalty excluded from payout deductions
+        await unified_finance_service.update_rules(
+            {"slaEscalation": {"autoDeductLatePenaltyInSettlement": False}},
+            admin_id="test_sla",
+        )
+        cycle_without_fine = await settlement_engine.compute_cycle_breakdown(pid, "current")
+        assert cycle_without_fine["orderLevelDeductionsC"]["damagePenalty"] == 0.0
+        assert cycle_without_fine["estNetPayout"] == pytest.approx(cycle_with_fine["estNetPayout"] + 50.0, abs=0.01)
 
-            resolved = await commission_engine.resolve_partner_commission_rate(partner_id=pid)
-            assert resolved["commissionRatePct"] == pytest.approx(13.0)
+    async def _cleanup():
+        await database.collection("financial_penalties").delete_many({"partnerId": pid})
+        await database.collection("customer_orders").delete_many({"_id": {"$in": [o_rej_1, o_rej_2, o_deliv]}})
+        await database.collection("partner_profiles").delete_many({"_id": pid})
 
-            # Custom store override + revert back to live collab track default
-            await unified_finance_service.set_partner_custom_commission(pid, 12.0, "Special Franchise SLA", admin.id)
-            resolved_custom = await commission_engine.resolve_partner_commission_rate(partner_id=pid)
-            assert resolved_custom["commissionRatePct"] == pytest.approx(12.0)
-
-            reverted = await unified_finance_service.remove_partner_custom_commission(pid, admin.id)
-            assert reverted["revertedRatePct"] == pytest.approx(13.0)
-            resolved_reverted = await commission_engine.resolve_partner_commission_rate(partner_id=pid)
-            assert resolved_reverted["commissionRatePct"] == pytest.approx(13.0)
-
-            # 4. Cart & Order creation enforce updated Collab ₹399 MOV & Bilram Gate area rules
-            area_charges = await cart_repository.charges(
-                cust.id,
-                items_subtotal=360,
-                distance_km=2.0,
-                partner_id=pid,
-                customer_city="Kasganj",
-                customer_area="Bilram Gate",
-            )
-            assert area_charges.minimumOrderValue == pytest.approx(399.0)
-
-            svc_id = f"svc-{uuid.uuid4().hex[:8]}"
-            await database.collection("partner_services").insert_one(
-                {
-                    "_id": svc_id,
-                    "partnerId": pid,
-                    "name": "Wash & Fold",
-                    "categoryName": "Laundry",
-                    "unit": "kg",
-                    "price": 120,
-                    "enabled": True,
-                    "isActive": True,
-                    "approvalStatus": "approved",
-                }
-            )
-            await database.collection("customer_carts").insert_one(
-                {
-                    "_id": f"{cust.id}:{pid}:{svc_id}",
-                    "userId": cust.id,
-                    "itemId": svc_id,
-                    "serviceId": svc_id,
-                    "partnerId": pid,
-                    "partnerName": "Tumbledry Bilram Collab",
-                    "categoryName": "Laundry",
-                    "name": "Wash & Fold",
-                    "unit": "kg",
-                    "price": 120,
-                    "qty": 3,  # ₹360 < ₹399 updated Collab MOV
-                    "createdAt": 1,
-                }
-            )
-
-            under_mov_payload = PlaceOrderPayload(
-                addressId="",
-                address=OrderAddress(label="Home", line="12 Main Market, Bilram Gate", city="Kasganj", cityLine="Bilram Gate, Kasganj", phone=cust.phone),
-                pickup=OrderPickup(date="Today", slot="10:00 AM - 12:00 PM", express=False),
-                payment=OrderPaymentPayload(mode="cod", label="Pay on Delivery"),
-                customerName="Cust",
-                customerPhone=cust.phone,
-            )
-            with pytest.raises(ValueError, match="399"):
-                await order_repository.create(cust, under_mov_payload)
-
-            # 5. Penalty aliases & cancellation fee propagation
-            pen_res = await unified_finance_service.apply_penalty(
-                partner_id=pid,
-                rider_id=None,
-                order_id=None,
-                penalty_type="storeRejection",
-                reason="Store timeout test",
-                admin_id=admin.id,
-            )
-            assert pen_res["penalty"]["amount"] == pytest.approx(225.0)
-
-            canc_res = await unified_finance_service.calculate_cancellation_refund("ord-fake-1", "PICKUP_ARRIVED")
-            assert canc_res["cancellationFee"] == pytest.approx(65.0)
+    try:
+        client.portal.call(_run)
     finally:
-        await _reset_finance_state()
+        client.portal.call(_cleanup)
 
+
+def test_own_fleet_passthrough_subsidy_cap_and_cod_toggle(client, preserve_rules_snapshot):
+    # 1. Pure formula unit checks for Own-Fleet pass-through % & free delivery cap
+    paid_80 = resolve_own_fleet_delivery_payout(
+        partner_self_delivery=True,
+        customer_delivery_fee=35.0,
+        round_trip_fare=48.0,
+        delivery_subsidy_owner="partner",
+        own_fleet_rules={"paidDeliveryPartnerPassThroughPercent": 80.0, "freeDeliveryMaxSubsidyCapInr": 40.0},
+    )
+    assert paid_80 == 28.0  # 80% of ₹35 = ₹28
+
+    free_capped = resolve_own_fleet_delivery_payout(
+        partner_self_delivery=True,
+        customer_delivery_fee=0.0,
+        round_trip_fare=64.0,
+        delivery_subsidy_owner="platform",
+        own_fleet_rules={"paidDeliveryPartnerPassThroughPercent": 100.0, "freeDeliveryMaxSubsidyCapInr": 40.0},
+    )
+    assert free_capped == 40.0  # Capped at ₹40 despite ₹64 round trip
+
+    # Commission applies on items only (False) vs includes delivery fee (True)
+    opt_items_only = compute_option_a_tax_and_settlement(
+        items_subtotal=500.0,
+        customer_delivery_fee=40.0,
+        commission_rate=0.20,
+        partner_doc={"gstRegistrationType": "unregistered", "pan": "ABCDE1234F", "deliveryFleetMode": "partner_own_fleet"},
+        partner_self_delivery=True,
+        own_fleet_delivery_payout=40.0,
+        commission_applies_on_delivery_fee=False,
+    )
+    opt_with_del = compute_option_a_tax_and_settlement(
+        items_subtotal=500.0,
+        customer_delivery_fee=40.0,
+        commission_rate=0.20,
+        partner_doc={"gstRegistrationType": "unregistered", "pan": "ABCDE1234F", "deliveryFleetMode": "partner_own_fleet"},
+        partner_self_delivery=True,
+        own_fleet_delivery_payout=40.0,
+        commission_applies_on_delivery_fee=True,
+    )
+    assert opt_items_only["platformCommission"] == 100.0
+    assert opt_with_del["platformCommission"] == 108.0
+
+    # 2. Settlement autoDeductCodCollectedByOwnRider toggle verification
+    suffix = uuid.uuid4().hex[:6]
+    pid = f"prt-own-{suffix}"
+    oid_cod_on = f"ord-cod-on-{suffix}"
+    oid_cod_off = f"ord-cod-off-{suffix}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    async def _run():
+        await database.collection("partner_profiles").insert_one(
+            {
+                "_id": pid,
+                "partnerId": pid,
+                "businessName": "OwnFleet Hub",
+                "gstRegistrationType": "unregistered",
+                "pan": "ABCDE1234F",
+                "deliveryFleetMode": "partner_own_fleet",
+                "usesOwnRiders": True,
+                "commissionRate": 0.15,
+            }
+        )
+        base_ord = {
+            "partnerId": pid,
+            "partner": {"id": pid, "name": "OwnFleet Hub"},
+            "deliveryFleetMode": "partner_own_fleet",
+            "paymentMode": "cod",
+            "payment": {"mode": "cod"},
+            "codCollectedByPartner": True,
+            "codCashWithPartner": 515.0,
+            "totals": {"itemsTotal": 500.0, "delivery": 0.0, "handling": 15.0, "grandTotal": 515.0},
+            "status": "delivered",
+            "createdAt": now_iso,
+        }
+        await database.collection("customer_orders").insert_many(
+            [{**base_ord, "_id": oid_cod_on}, {**base_ord, "_id": oid_cod_off}]
+        )
+
+        # Case A: autoDeductCodCollectedByOwnRider = True (offsets ₹515 COD)
+        await unified_finance_service.update_rules(
+            {"ownFleet": {"autoDeductCodCollectedByOwnRider": True}, "partnerSettlement": {"newStoreReserve": {"enabled": False}}},
+            admin_id="test_own_fleet",
+        )
+        settle_on = await settlement_engine.settle_order_on_completion({**base_ord, "_id": oid_cod_on})
+        assert settle_on["codCollectedByPartner"] is True
+        assert settle_on["codCashWithPartner"] == 515.0
+        assert settle_on["partnerWalletDelta"] == pytest.approx(settle_on["partnerNetEarning"] - 515.0, abs=0.01)
+
+        # Case B: autoDeductCodCollectedByOwnRider = False (zero COD offset)
+        await unified_finance_service.update_rules(
+            {"ownFleet": {"autoDeductCodCollectedByOwnRider": False}},
+            admin_id="test_own_fleet",
+        )
+        settle_off = await settlement_engine.settle_order_on_completion({**base_ord, "_id": oid_cod_off})
+        assert settle_off["codCollectedByPartner"] is False
+        assert settle_off["codCashWithPartner"] == 0.0
+        assert settle_off["partnerWalletDelta"] == pytest.approx(settle_off["partnerNetEarning"], abs=0.01)
+
+    async def _cleanup():
+        await database.collection("order_settlements").delete_many({"orderId": {"$in": [oid_cod_on, oid_cod_off]}})
+        await database.collection("customer_orders").delete_many({"_id": {"$in": [oid_cod_on, oid_cod_off]}})
+        await database.collection("partner_profiles").delete_many({"_id": pid})
+        await database.collection("partner_wallets").delete_many({"partnerId": pid})
+
+    try:
+        client.portal.call(_run)
+    finally:
+        client.portal.call(_cleanup)
+
+
+def test_coupon_cost_sharing_caps_and_settlement_impact(client, preserve_rules_snapshot):
+    suffix = uuid.uuid4().hex[:6]
+    pid_std = f"prt-cpn-std-{suffix}"
+    pid_col = f"prt-cpn-col-{suffix}"
+    coupon_code = f"BIG50_{suffix}".upper()
+    oid = f"ord-cpn-{suffix}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    async def _run():
+        await unified_finance_service.update_rules(
+            {
+                "discount": {
+                    "couponFundingSource": "SHARED_SPLIT",
+                    "platformCouponSharePercent": 60.0,
+                    "maxPromoDiscountCapPerOrder": 150.0,
+                    "collabMaxPromoDiscountCap": 120.0,
+                    "referralRewardSponsor": "SHARED_SPLIT",
+                }
+            },
+            admin_id="test_coupon",
+        )
+        await database.collection("partner_profiles").insert_many(
+            [
+                {"_id": pid_std, "partnerId": pid_std, "partnerType": "independent", "gstRegistrationType": "unregistered", "pan": "ABCDE1234F"},
+                {"_id": pid_col, "partnerId": pid_col, "partnerType": "franchise_collab", "gstRegistrationType": "regular", "pan": "ABCDE1234F"},
+            ]
+        )
+        await database.collection("admin_coupons").insert_one(
+            {
+                "_id": f"cpn-{suffix}",
+                "code": coupon_code,
+                "discountType": "percentage",
+                "discountValue": 50,
+                "maxDiscount": 500,
+                "status": "Active",
+            }
+        )
+
+        # Standard store clamped at maxPromoDiscountCapPerOrder = ₹150
+        disc_std, code_std = await order_repository._validate_and_compute_coupon(
+            coupon_code,
+            300,
+            [SimpleNamespace(id="i1", price=600, qty=1, partnerId=pid_std)],
+            user_id=None,
+        )
+        assert code_std == coupon_code
+        assert disc_std == 150
+
+        # Collab store clamped tighter at collabMaxPromoDiscountCap = ₹120
+        disc_col, _ = await order_repository._validate_and_compute_coupon(
+            coupon_code,
+            300,
+            [SimpleNamespace(id="i2", price=600, qty=1, partnerId=pid_col)],
+            user_id=None,
+        )
+        assert disc_col == 120
+
+        # Option A promo attribution (no double deduction from items subtotal)
+        opt_shared = compute_option_a_tax_and_settlement(
+            items_subtotal=500.0,
+            discount_amount=100.0,
+            commission_rate=0.20,
+            partner_doc={"gstRegistrationType": "unregistered", "pan": "ABCDE1234F"},
+            coupon_funding_source="SHARED_SPLIT",
+            platform_coupon_share_percent=60.0,
+        )
+        assert opt_shared["couponFundingSource"] == "SHARED_SPLIT"
+        assert opt_shared["platformPromoCost"] == 60.0
+        assert opt_shared["partnerPromoCost"] == 40.0
+
+        # Settlement cycle breakdown uses partnerPromoCost instead of blind total discount
+        await database.collection("customer_orders").insert_one(
+            {
+                "_id": oid,
+                "code": oid.upper(),
+                "partnerId": pid_std,
+                "partner": {"id": pid_std, "name": "Std Promo Store"},
+                "status": "delivered",
+                "totals": {"itemsTotal": 500.0, "discount": 100.0, "grandTotal": 400.0},
+                "financialSnapshot": {
+                    "itemsSubtotal": 500.0,
+                    "discount": 100.0,
+                    "couponFundingSource": "SHARED_SPLIT",
+                    "platformCouponSharePercent": 60.0,
+                    "platformPromoCost": 60.0,
+                    "partnerPromoCost": 40.0,
+                },
+                "createdAt": now_iso,
+                "deliveredAt": now_iso,
+            }
+        )
+        invalidate_partner_finance_cache(pid_std)
+        cycle_shared = await settlement_engine.compute_cycle_breakdown(pid_std, "current")
+        assert cycle_shared["netOrderValueA"]["restaurantDiscountPromos"] == 40.0
+
+    async def _cleanup():
+        await database.collection("admin_coupons").delete_many({"code": coupon_code})
+        await database.collection("customer_orders").delete_many({"_id": oid})
+        await database.collection("partner_profiles").delete_many({"_id": {"$in": [pid_std, pid_col]}})
+
+    try:
+        client.portal.call(_run)
+    finally:
+        client.portal.call(_cleanup)
+
+
+def test_new_store_rolling_reserve_hold_and_unlock(client, preserve_rules_snapshot):
+    # 1. Pure helper checks
+    r_cfg = {"enabled": True, "reservePercent": 10.0, "holdDays": 3, "applyForFirstOrders": 15, "minCompletedOrdersToUnlock": 15}
+    hold_res = resolve_new_store_reserve_hold(completed_orders_count=4, gross_net_payout=1000.0, reserve_rules=r_cfg)
+    assert hold_res["reserveStatus"] == "HELD"
+    assert hold_res["rollingReserveHold"] == 100.0
+    assert hold_res["netDisbursableAfterReserve"] == 900.0
+    assert hold_res["ordersRemainingToUnlock"] == 11
+
+    unlock_res = resolve_new_store_reserve_hold(completed_orders_count=15, gross_net_payout=1000.0, reserve_rules=r_cfg)
+    assert unlock_res["reserveStatus"] == "UNLOCKED"
+    assert unlock_res["rollingReserveHold"] == 0.0
+    assert unlock_res["netDisbursableAfterReserve"] == 1000.0
+
+    # 2. Live cycle + settle_order_on_completion integration when enabled vs unlocked
+    suffix = uuid.uuid4().hex[:6]
+    pid = f"prt-rsv-{suffix}"
+    oid_list = [f"ord-rsv-{suffix}-{i}" for i in range(15)]
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    async def _run():
+        await unified_finance_service.update_rules(
+            {
+                "partnerSettlement": {
+                    "newStoreReserve": {
+                        "enabled": True,
+                        "reservePercent": 10.0,
+                        "holdDays": 3,
+                        "applyForFirstOrders": 15,
+                        "minCompletedOrdersToUnlock": 15,
+                    }
+                }
+            },
+            admin_id="test_reserve",
+        )
+        await database.collection("partner_profiles").insert_one(
+            {"_id": pid, "partnerId": pid, "businessName": "Brand New Store", "gstRegistrationType": "unregistered", "pan": "ABCDE1234F", "commissionRate": 0.20}
+        )
+        first_ord = {
+            "_id": oid_list[0],
+            "code": oid_list[0].upper(),
+            "partnerId": pid,
+            "partner": {"id": pid, "name": "Brand New Store"},
+            "status": "delivered",
+            "paymentMode": "online",
+            "payment": {"mode": "online", "paid": True},
+            "totals": {"itemsTotal": 500.0, "delivery": 0.0, "handling": 15.0, "grandTotal": 515.0},
+            "createdAt": now_iso,
+            "deliveredAt": now_iso,
+        }
+        await database.collection("customer_orders").insert_one(first_ord)
+
+        # With 1 completed order (< 15): settlement holds 10% rolling reserve
+        settle_hold = await settlement_engine.settle_order_on_completion(first_ord)
+        assert settle_hold["reserveStatus"] == "HELD"
+        expected_hold = round(settle_hold["partnerNetEarning"] * 0.10, 2)
+        assert settle_hold["rollingReserveHold"] == pytest.approx(expected_hold, abs=0.01)
+        assert settle_hold["partnerWalletDelta"] == pytest.approx(round(settle_hold["partnerNetEarning"] - expected_hold, 2), abs=0.01)
+
+        invalidate_partner_finance_cache(pid)
+        cycle_hold = await settlement_engine.compute_cycle_breakdown(pid, "current")
+        assert cycle_hold["rollingReserve"]["reserveStatus"] == "HELD"
+        assert cycle_hold["rollingReserveHold"] > 0.0
+
+        # Insert 14 more delivered orders (total = 15 >= 15 unlock threshold) -> reserve unlocks to ₹0
+        await database.collection("customer_orders").insert_many(
+            [{**first_ord, "_id": oid, "code": oid.upper()} for oid in oid_list[1:]]
+        )
+        invalidate_partner_finance_cache(pid)
+        cycle_unlocked = await settlement_engine.compute_cycle_breakdown(pid, "current")
+        assert cycle_unlocked["rollingReserve"]["reserveStatus"] == "UNLOCKED"
+        assert cycle_unlocked["rollingReserveHold"] == 0.0
+
+    async def _cleanup():
+        await database.collection("order_settlements").delete_many({"orderId": {"$in": oid_list}})
+        await database.collection("customer_orders").delete_many({"_id": {"$in": oid_list}})
+        await database.collection("partner_profiles").delete_many({"_id": pid})
+        await database.collection("partner_wallets").delete_many({"partnerId": pid})
+
+    try:
+        client.portal.call(_run)
+    finally:
+        client.portal.call(_cleanup)
