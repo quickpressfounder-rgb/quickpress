@@ -77,6 +77,7 @@ import {
   fetchFinancialSummary,
   fetchSettlementBatches,
   fetchAccountingStatements,
+  fetchExpenses,
   type FinancialSummaryMetrics,
   type SettlementBatch,
   type AccountingStatementsResponse,
@@ -100,6 +101,58 @@ function parseOrderAmount(val?: string | number): number {
   const clean = String(val).replace(/[^0-9.]/g, "");
   const num = parseFloat(clean);
   return isNaN(num) ? 0 : num;
+}
+
+function getOrderFinancialSplit(order: AdminOrder) {
+  const amt = parseOrderAmount(order.total);
+  const f = order.financials;
+  const isCancelled = order.status === "Cancelled" || (order as any).status === "cancelled";
+  if (isCancelled) {
+    return {
+      grandTotal: amt,
+      itemsSubtotal: 0,
+      commission: 0,
+      commissionRatePct: f?.commissionRatePct ?? 0,
+      platformFee: 0,
+      gstAmount: 0,
+      partnerPayout: 0,
+      riderPayout: 0,
+      deliverySubsidy: 0,
+      gatewayFee: 0,
+      netRevenue: 0,
+      usesOwnRiders: Boolean(f?.usesOwnRiders),
+    };
+  }
+  if (f) {
+    return {
+      grandTotal: f.grandTotal ?? amt,
+      itemsSubtotal: f.itemsSubtotal ?? 0,
+      commission: f.platformCommission ?? 0,
+      commissionRatePct: f.commissionRatePct ?? 0,
+      platformFee: f.platformFee ?? 0,
+      gstAmount: f.gstAmount ?? 0,
+      partnerPayout: f.partnerPayout ?? 0,
+      riderPayout: f.riderPayout ?? 0,
+      deliverySubsidy: f.deliverySubsidy ?? 0,
+      gatewayFee: f.gatewayFee ?? 0,
+      netRevenue: f.netRevenue ?? 0,
+      usesOwnRiders: Boolean(f.usesOwnRiders),
+    };
+  }
+  return {
+    grandTotal: amt,
+    itemsSubtotal: amt,
+    commission: 0,
+    commissionRatePct: 0,
+    platformFee: 0,
+    gstAmount: 0,
+    partnerPayout: amt,
+    riderPayout: 0,
+    deliverySubsidy: 0,
+    gatewayFee: 0,
+    netRevenue: 0,
+    usesOwnRiders: false,
+  };
 }
 
 interface FinanceOverviewCommandCenterProps {
@@ -155,9 +208,16 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
     staleTime: 60000,
   });
 
+  const expensesQuery = useQuery({
+    queryKey: ["finance", "expenses"],
+    queryFn: () => fetchExpenses(),
+    staleTime: 30000,
+  });
+
   const allOrders: AdminOrder[] = ordersQuery.data || [];
   const batches: SettlementBatch[] = settlementsQuery.data || [];
   const statements: AccountingStatementsResponse | undefined = statementsQuery.data;
+  const recordedBusinessOpex = Number(expensesQuery.data?.totalOpex || 0);
 
   // Extract unique cities
   const availableCities = useMemo(() => {
@@ -275,25 +335,40 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
     });
   }, [allOrders, selectedCity, selectedArea, selectedStatus, timeframe, searchQuery]);
 
-  // Financial Metrics Computed from Scoped Orders + Backend Telemetry
+  // Financial Metrics Computed Strictly from Real Scoped Order Financials + Backend Ledger
   const computedMetrics = useMemo(() => {
     let grossGmv = 0;
+    let itemsSubtotalTotal = 0;
     let customerCollected = 0;
     let codVolume = 0;
     let digitalVolume = 0;
     let partnerPayables = 0;
     let riderPayables = 0;
     let platformCommission = 0;
+    let platformFeesTotal = 0;
     let gstCollected = 0;
+    let deliverySubsidies = 0;
+    let gatewayFees = 0;
     let refunds = 0;
 
     scopedOrders.forEach((o) => {
-      const amt = parseOrderAmount(o.total);
-      grossGmv += amt;
-
+      const split = getOrderFinancialSplit(o);
+      const amt = split.grandTotal || parseOrderAmount(o.total);
       const isCod = o.payment === "COD";
       const isPaid = o.payment === "Paid";
       const isRefunded = o.status === "Refunded" || o.payment === "Refunded";
+      const isCancelled = o.status === "Cancelled";
+
+      if (isRefunded) {
+        refunds += o.refundAmount || amt;
+      }
+
+      if (isCancelled) {
+        return;
+      }
+
+      grossGmv += amt;
+      itemsSubtotalTotal += split.itemsSubtotal;
 
       if (isPaid) {
         customerCollected += amt;
@@ -305,48 +380,64 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
         }
       }
 
-      if (isRefunded) {
-        refunds += o.refundAmount || amt;
-      }
-
-      // Standard split calculation (or from order telemetry)
-      const commission = Math.round(amt * 0.18);
-      const partnerCut = Math.max(0, amt - commission);
-      const riderTrip = 45; // average trip delivery payout
-      const gst = Math.round(amt * 0.05);
-
-      platformCommission += commission;
-      partnerPayables += partnerCut;
-      riderPayables += riderTrip;
-      gstCollected += gst;
+      platformCommission += split.commission;
+      platformFeesTotal += split.platformFee;
+      partnerPayables += split.partnerPayout;
+      riderPayables += split.riderPayout;
+      gstCollected += split.gstAmount;
+      deliverySubsidies += split.deliverySubsidy;
+      gatewayFees += split.gatewayFee;
     });
 
-    const directOpex = Math.round(grossGmv * 0.06) + refunds;
-    const netProfit = Math.max(0, platformCommission - directOpex);
+    const businessOpexInScope = hasActiveFilters ? 0 : recordedBusinessOpex;
+    const directOpex = Math.round(businessOpexInScope + deliverySubsidies + gatewayFees + refunds);
+    const totalPlatformRevenue = platformCommission + platformFeesTotal;
+    const netProfit = Math.round(totalPlatformRevenue - directOpex);
     const profitMargin = grossGmv > 0 ? ((netProfit / grossGmv) * 100).toFixed(1) : "0.0";
-    const totalPayouts = partnerPayables + riderPayables;
-    const cashInHand = Math.max(0, codVolume - refunds);
-    const bankBalance = Math.max(0, digitalVolume - totalPayouts);
+    const opexRatioPct = grossGmv > 0 ? ((directOpex / grossGmv) * 100).toFixed(1) : "0.0";
+    const effectiveCommPct =
+      itemsSubtotalTotal > 0
+        ? ((platformCommission / itemsSubtotalTotal) * 100).toFixed(1)
+        : grossGmv > 0
+        ? ((platformCommission / grossGmv) * 100).toFixed(1)
+        : "0.0";
+
+    const totalPayouts = Math.round((partnerPayables + riderPayables) * 100) / 100;
+    const paidBatchesTotal = batches
+      .filter((b) => b.status === "PAID")
+      .reduce((acc, b) => acc + Number(b.totalPartnerPayable || 0) + Number(b.totalRiderPayable || 0), 0);
+
+    const cashInHand = Math.max(0, Math.round(codVolume - refunds));
+    const bankBalance = Math.max(0, Math.round(digitalVolume - paidBatchesTotal - refunds));
+    const totalLiquidity = cashInHand + bankBalance;
+    const bankSharePct = totalLiquidity > 0 ? Math.round((bankBalance / totalLiquidity) * 100) : 0;
+    const codSharePct = totalLiquidity > 0 ? Math.max(0, 100 - bankSharePct) : 0;
 
     return {
       orderCount: scopedOrders.length,
-      grossGmv,
-      customerCollected,
-      codVolume,
-      digitalVolume,
-      platformCommission,
-      partnerPayables,
-      riderPayables,
-      totalPayouts,
-      gstCollected,
-      refunds,
+      grossGmv: Math.round(grossGmv),
+      customerCollected: Math.round(customerCollected),
+      codVolume: Math.round(codVolume),
+      digitalVolume: Math.round(digitalVolume),
+      platformCommission: Math.round(platformCommission),
+      platformFeesTotal: Math.round(platformFeesTotal),
+      partnerPayables: Math.round(partnerPayables),
+      riderPayables: Math.round(riderPayables),
+      totalPayouts: Math.round(totalPayouts),
+      gstCollected: Math.round(gstCollected),
+      deliverySubsidies: Math.round(deliverySubsidies),
+      refunds: Math.round(refunds),
       directOpex,
       netProfit,
       profitMargin,
+      opexRatioPct,
+      effectiveCommPct,
       cashInHand,
       bankBalance,
+      bankSharePct,
+      codSharePct,
     };
-  }, [scopedOrders]);
+  }, [scopedOrders, batches, recordedBusinessOpex, hasActiveFilters]);
 
   // --------------------------------------------------------------------------
   // 6. Real Trend Graph Data Grouped from Live Orders
@@ -364,13 +455,11 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
       sorted.forEach((order) => {
         const d = new Date(order.placedAt);
         const key = isNaN(d.getTime()) ? "Today" : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
-        const amt = parseOrderAmount(order.total);
-        const commission = Math.round(amt * 0.18);
-        const partnerPayable = Math.max(0, amt - commission);
-        const riderPayable = 45;
-        const payouts = partnerPayable + riderPayable;
-        const expense = Math.round(amt * 0.06);
-        const profit = Math.max(0, commission - expense);
+        const split = getOrderFinancialSplit(order);
+        const amt = order.status === "Cancelled" ? 0 : split.grandTotal;
+        const payouts = split.partnerPayout + split.riderPayout;
+        const expense = split.deliverySubsidy + split.gatewayFee;
+        const profit = split.commission + split.platformFee - expense;
 
         if (!dateMap.has(key)) {
           dateMap.set(key, { gmv: 0, payouts: 0, commission: 0, profit: 0, expense: 0 });
@@ -378,7 +467,7 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
         const curr = dateMap.get(key)!;
         curr.gmv += amt;
         curr.payouts += payouts;
-        curr.commission += commission;
+        curr.commission += split.commission;
         curr.profit += profit;
         curr.expense += expense;
       });
@@ -449,17 +538,16 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
       [""],
       ["ENTRY ID", "TIMESTAMP", "DEBIT ACCOUNT", "CREDIT ACCOUNT", "AMOUNT (INR)", "REF ORDER ID", "STATUS", "NARRATION"],
       ...scopedOrders.slice(0, 100).map((o, idx) => {
-        const amt = parseOrderAmount(o.total);
-        const comm = Math.round(amt * 0.18);
+        const split = getOrderFinancialSplit(o);
         return [
           `"JV-${2026000 + idx}"`,
           `"${o.placedAt || new Date().toISOString()}"`,
           `"1010 - Bank / Escrow Account"`,
           `"2010 - Partner Store Payable"`,
-          amt,
+          split.partnerPayout,
           `"${o.id}"`,
-          `"Settled"`,
-          `"Automated double-entry settlement for order #${o.id}"`,
+          `"${o.status === "Delivered" && o.payment === "Paid" ? "Settled" : o.status}"`,
+          `"Order #${o.id}: Partner ₹${split.partnerPayout}, Rider ₹${split.riderPayout}, Comm ₹${split.commission}"`,
         ].join(",");
       }),
     ].join("\n");
@@ -480,16 +568,6 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
       ["QuickPress Daily Cash Book & Fleet Float Ledger", `Generated: ${new Date().toISOString()}`],
       [""],
       ["DATE", "TRANSACTION ID", "TYPE", "ENTITY / CAPTAIN", "CASH IN (INR)", "CASH OUT (INR)", "BALANCE (INR)", "STATUS"],
-      [
-        new Date().toISOString().slice(0, 10),
-        "CB-OPENING",
-        "Opening Balance",
-        `${selectedCity && selectedCity !== "all" ? selectedCity : "National"} Central Cash Vault`,
-        "25000",
-        "0",
-        "25000",
-        "Reconciled",
-      ],
       ...scopedOrders
         .filter((o) => o.payment === "COD")
         .slice(0, 50)
@@ -634,7 +712,7 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
             <div className="text-2xl font-black text-zinc-950 mt-1 tabular-nums">
               ₹{computedMetrics.grossGmv.toLocaleString("en-IN")}
             </div>
-            <p className="text-[11px] text-emerald-600 font-bold mt-0.5">+18.4% vs last period</p>
+            <p className="text-[11px] text-emerald-600 font-bold mt-0.5">{computedMetrics.orderCount} Orders in scope</p>
           </div>
 
           <div className="bg-white border border-zinc-200/90 rounded-2xl p-4 shadow-xs">
@@ -683,9 +761,10 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
               </thead>
               <tbody className="divide-y divide-zinc-100 font-medium text-zinc-800">
                 {scopedOrders.map((order, idx) => {
-                  const gross = parseOrderAmount(order.total);
-                  const comm = Math.round(gross * 0.18);
-                  const net = Math.max(0, gross - comm);
+                  const split = getOrderFinancialSplit(order);
+                  const gross = split.grandTotal;
+                  const comm = Math.round(split.commission);
+                  const net = Math.round(split.partnerPayout);
 
                   return (
                     <tr key={order.id} className="hover:bg-zinc-50/80 transition-colors">
@@ -932,7 +1011,7 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
           </div>
           <div className="mt-2 pt-1.5 border-t border-zinc-100 flex items-center justify-between">
             <span className="text-[9px] font-black text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-              +18.4%
+              {computedMetrics.orderCount} {computedMetrics.orderCount === 1 ? "Order" : "Orders"}
             </span>
             <ChevronRight className="size-3 text-zinc-400 group-hover:translate-x-0.5 transition-transform" />
           </div>
@@ -979,7 +1058,7 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
             </div>
           </div>
           <div className="mt-2 pt-1.5 border-t border-zinc-100 flex items-center justify-between">
-            <span className="text-[9px] font-bold text-zinc-500 truncate">6.8% Ratio</span>
+            <span className="text-[9px] font-bold text-zinc-500 truncate">{computedMetrics.opexRatioPct}% Ratio</span>
             <ChevronRight className="size-3 text-zinc-400 group-hover:translate-x-0.5 transition-transform" />
           </div>
         </div>
@@ -1049,7 +1128,7 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
             </div>
           </div>
           <div className="mt-2 pt-1.5 border-t border-zinc-100 flex items-center justify-between">
-            <span className="text-[9px] font-bold text-zinc-500 truncate">18% Standard</span>
+            <span className="text-[9px] font-bold text-zinc-500 truncate">{computedMetrics.effectiveCommPct}% Avg Rate</span>
             <ChevronRight className="size-3 text-zinc-400 group-hover:translate-x-0.5 transition-transform" />
           </div>
         </div>
@@ -1071,7 +1150,9 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
             </div>
           </div>
           <div className="mt-2 pt-1.5 border-t border-zinc-100 flex items-center justify-between">
-            <span className="text-[9px] font-bold text-zinc-500 truncate">Partners & Fleet</span>
+            <span className="text-[9px] font-bold text-zinc-500 truncate">
+              Store ₹{computedMetrics.partnerPayables.toLocaleString("en-IN")} · Fleet ₹{computedMetrics.riderPayables.toLocaleString("en-IN")}
+            </span>
             <ChevronRight className="size-3 text-zinc-400 group-hover:translate-x-0.5 transition-transform" />
           </div>
         </div>
@@ -1172,12 +1253,12 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
             {/* Split Progress Bar */}
             <div className="mt-4 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-zinc-700">
-                <span>Bank Escrow ({computedMetrics.bankBalance > 0 ? "85%" : "0%"})</span>
-                <span>Fleet COD ({computedMetrics.cashInHand > 0 ? "15%" : "0%"})</span>
+                <span>Bank Escrow ({computedMetrics.bankSharePct}%)</span>
+                <span>Fleet COD ({computedMetrics.codSharePct}%)</span>
               </div>
               <div className="h-3 w-full bg-zinc-100 rounded-full overflow-hidden flex">
-                <div style={{ width: "85%" }} className="bg-indigo-600 h-full rounded-l-full" />
-                <div style={{ width: "15%" }} className="bg-amber-500 h-full rounded-r-full" />
+                <div style={{ width: `${computedMetrics.bankSharePct}%` }} className="bg-indigo-600 h-full rounded-l-full" />
+                <div style={{ width: `${computedMetrics.codSharePct}%` }} className="bg-amber-500 h-full rounded-r-full" />
               </div>
             </div>
 
@@ -1271,16 +1352,19 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
                 <th className="p-3">Store Partner</th>
                 <th className="p-3">City</th>
                 <th className="p-3 text-right">Order Value</th>
-                <th className="p-3 text-right">Commission (18%)</th>
+                <th className="p-3 text-right">Commission</th>
                 <th className="p-3 text-right">Merchant Payout</th>
+                <th className="p-3 text-right">Fleet Payout</th>
                 <th className="p-3 text-center">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 font-medium text-zinc-800">
               {scopedOrders.slice(0, 15).map((order) => {
-                const total = parseOrderAmount(order.total);
-                const comm = Math.round(total * 0.18);
-                const payout = Math.max(0, total - comm);
+                const split = getOrderFinancialSplit(order);
+                const total = split.grandTotal;
+                const comm = Math.round(split.commission);
+                const payout = Math.round(split.partnerPayout);
+                const riderPay = Math.round(split.riderPayout);
 
                 return (
                   <tr key={order.id} className="hover:bg-zinc-50/80 transition-colors">
@@ -1296,9 +1380,13 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
                     </td>
                     <td className="p-3 text-right font-mono font-bold text-emerald-700">
                       ₹{comm.toLocaleString("en-IN")}
+                      {split.commissionRatePct > 0 ? ` (${split.commissionRatePct}%)` : ""}
                     </td>
                     <td className="p-3 text-right font-mono font-bold text-zinc-900">
                       ₹{payout.toLocaleString("en-IN")}
+                    </td>
+                    <td className="p-3 text-right font-mono font-bold text-zinc-700">
+                      {split.usesOwnRiders ? "₹0 (Own Fleet)" : `₹${riderPay.toLocaleString("en-IN")}`}
                     </td>
                     <td className="p-3 text-center">
                       <StatusPill
@@ -1489,33 +1577,36 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
               </thead>
               <tbody className="divide-y divide-zinc-100 font-mono text-[11px]">
                 {scopedOrders.slice(0, 10).map((o, idx) => {
-                  const amt = parseOrderAmount(o.total);
+                  const split = getOrderFinancialSplit(o);
+                  const amt = split.grandTotal;
                   return (
                     <React.Fragment key={o.id}>
                       <tr className="bg-zinc-50/40">
                         <td className="p-2.5 font-bold text-zinc-900">JV-{2026000 + idx}</td>
                         <td className="p-2.5 text-zinc-500 font-sans">{o.placedAt.slice(0, 10)}</td>
                         <td className="p-2.5 font-sans font-bold text-zinc-900">
-                          1010 - Bank / Escrow Account
+                          1010 - Bank / Cash Receivable
                         </td>
                         <td className="p-2.5 text-right font-black text-emerald-700">₹{amt}</td>
                         <td className="p-2.5 text-right text-zinc-400">—</td>
                         <td className="p-2.5 font-sans">#{o.id}</td>
                         <td className="p-2.5 text-center">
-                          <StatusPill status="Settled" />
+                          <StatusPill status={o.payment === "Paid" && o.status === "Delivered" ? "Settled" : "Pending"} />
                         </td>
                       </tr>
                       <tr>
-                        <td className="p-2.5 text-zinc-400 font-sans">↳ Credit Line</td>
+                        <td className="p-2.5 text-zinc-400 font-sans">↳ Split Line</td>
                         <td className="p-2.5 text-zinc-400 font-sans">—</td>
                         <td className="p-2.5 font-sans text-zinc-600 pl-6">
-                          2010 - Partner Store Payable
+                          2010 - Partner Payable (₹{Math.round(split.partnerPayout)}) + Fleet (₹{Math.round(split.riderPayout)}) + Comm (₹{Math.round(split.commission)})
                         </td>
                         <td className="p-2.5 text-right text-zinc-400">—</td>
-                        <td className="p-2.5 text-right font-black text-blue-700">₹{amt}</td>
-                        <td className="p-2.5 font-sans text-zinc-400">Order Settled</td>
+                        <td className="p-2.5 text-right font-black text-blue-700">
+                          ₹{Math.round(split.partnerPayout + split.riderPayout + split.commission)}
+                        </td>
+                        <td className="p-2.5 font-sans text-zinc-400">Real Order Split</td>
                         <td className="p-2.5 text-center">
-                          <StatusPill status="Paid" />
+                          <StatusPill status={o.payment === "Paid" ? "Paid" : "Pending"} />
                         </td>
                       </tr>
                     </React.Fragment>
@@ -1559,7 +1650,7 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-zinc-50 p-3 rounded-xl border border-zinc-200">
                 <span className="text-[10px] font-black uppercase text-zinc-500">Opening Balance</span>
-                <div className="text-lg font-black text-zinc-950 mt-1 font-mono">₹25,000</div>
+                <div className="text-lg font-black text-zinc-950 mt-1 font-mono">₹0</div>
               </div>
               <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200 text-emerald-950">
                 <span className="text-[10px] font-black uppercase text-emerald-700">Cash Collected (COD)</span>
@@ -1570,7 +1661,7 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
               <div className="bg-zinc-50 p-3 rounded-xl border border-zinc-200">
                 <span className="text-[10px] font-black uppercase text-zinc-500">Closing Vault Balance</span>
                 <div className="text-lg font-black text-zinc-950 mt-1 font-mono">
-                  ₹{(25000 + computedMetrics.cashInHand).toLocaleString("en-IN")}
+                  ₹{computedMetrics.cashInHand.toLocaleString("en-IN")}
                 </div>
               </div>
             </div>

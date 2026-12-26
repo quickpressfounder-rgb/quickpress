@@ -24,6 +24,22 @@ export type OrderStatus =
   | "Cancelled"
   | "Refunded";
 
+export type AdminOrderFinancials = {
+  grandTotal: number;
+  itemsSubtotal: number;
+  platformCommission: number;
+  commissionRatePct: number;
+  platformFee: number;
+  gstAmount: number;
+  deliveryFee: number;
+  partnerPayout: number;
+  riderPayout: number;
+  deliverySubsidy: number;
+  gatewayFee: number;
+  netRevenue: number;
+  usesOwnRiders: boolean;
+};
+
 export type AdminOrder = {
   id: string;
   code?: string;
@@ -79,6 +95,7 @@ export type AdminOrder = {
     custodyStatus?: string;
   };
   doorstepPiecesVerified?: boolean;
+  financials?: AdminOrderFinancials;
 };
 
 export type DefectType =
@@ -134,6 +151,7 @@ type AdminOrderRow = {
   reassignment?: any;
   custody?: string;
   hasDefectsReported?: boolean;
+  financials?: AdminOrderFinancials;
 };
 
 const money = (value: number) => `₹${value.toLocaleString("en-IN")}`;
@@ -201,6 +219,7 @@ function toAdminOrder(row: AdminOrderRow): AdminOrder {
     ...(row.reassignment !== undefined ? { reassignment: row.reassignment } : {}),
     ...(row.custody !== undefined ? { custody: row.custody } : {}),
     hasDefectsReported: Boolean(row.hasDefectsReported || (row as any).garmentDefects?.length > 0 || (row as any).garment_defects?.length > 0),
+    ...(row.financials ? { financials: row.financials } : {}),
   };
 }
 
@@ -284,6 +303,7 @@ export type OrderDetail = AdminOrder & {
   reviews360?: any;
   garmentDefects?: GarmentDefect[];
   hasDefectsReported?: boolean;
+  financials?: AdminOrderFinancials;
 };
 
 export const STATUS_RANK: Record<string, number> = {

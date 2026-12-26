@@ -74,7 +74,279 @@ def status_label(order: Dict[str, Any]) -> str:
     return ORDER_STATUS_LABEL.get(order.get("status", ""), order.get("status", ""))
 
 
-def to_admin_order_row(order: Dict[str, Any]) -> Dict[str, Any]:
+def _compute_real_order_financials(
+    order: Dict[str, Any],
+    *,
+    fin_doc: Optional[Dict[str, Any]] = None,
+    settlement_doc: Optional[Dict[str, Any]] = None,
+    partner_doc: Optional[Dict[str, Any]] = None,
+    ride_fare: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Compute exact real per-order financials from ledger/settlement/snapshot records without fake averages."""
+    snap = order.get("financialSnapshot") or order.get("pricingSnapshot") or {}
+    totals = order.get("totals") or {}
+    stl = settlement_doc or {}
+    fin = fin_doc or {}
+    p_doc = partner_doc or {}
+
+    status_lower = str(order.get("status") or "").strip().lower()
+    is_cancelled = status_lower in ("cancelled", "canceled", "rejected")
+    is_own_fleet = bool(
+        order.get("usesOwnRiders") is True
+        or order.get("deliveryFleetMode") == "partner_own_fleet"
+        or snap.get("usesOwnRiders") is True
+        or snap.get("deliveryFleetMode") == "partner_own_fleet"
+        or fin.get("usesOwnRiders") is True
+        or p_doc.get("usesOwnRiders") is True
+        or p_doc.get("deliveryFleetMode") == "partner_own_fleet"
+    )
+
+    grand_total = float(
+        fin.get("customerPayable")
+        if fin.get("customerPayable") is not None
+        else (snap.get("grandTotal") or totals.get("grandTotal") or order.get("total") or 0.0)
+    )
+    cust_del_fee = float(
+        fin.get("customerDeliveryFee")
+        if fin.get("customerDeliveryFee") is not None
+        else (snap.get("deliveryFee") if snap.get("deliveryFee") is not None else (totals.get("delivery") or 0.0))
+    )
+    platform_fee = float(
+        fin.get("platformFee")
+        if fin.get("platformFee") is not None
+        else (snap.get("platformFee") if snap.get("platformFee") is not None else (totals.get("handling") or 0.0))
+    )
+    gst_amount = float(
+        fin.get("totalGst")
+        if fin.get("totalGst") is not None
+        else (snap.get("totalGst") if snap.get("totalGst") is not None else (totals.get("gst") or totals.get("tax") or 0.0))
+    )
+    discount_val = float(
+        fin.get("couponDiscount")
+        if fin.get("couponDiscount") is not None
+        else (snap.get("discount") if snap.get("discount") is not None else (totals.get("discount") or 0.0))
+    )
+
+    items_subtotal = float(
+        fin.get("laundryServiceAmount")
+        if fin.get("laundryServiceAmount") is not None
+        else (snap.get("itemsSubtotal") if snap.get("itemsSubtotal") is not None else (totals.get("itemsTotal") or 0.0))
+    )
+    if items_subtotal <= 0.0 and grand_total > 0.0:
+        derived_items = grand_total + discount_val - cust_del_fee - platform_fee - gst_amount
+        items_subtotal = round(max(0.0, derived_items), 2)
+
+    raw_rate = (
+        stl.get("commissionRate")
+        if stl.get("commissionRate") is not None
+        else (
+            fin.get("commissionRate")
+            if fin.get("commissionRate") is not None
+            else (
+                snap.get("commissionRate")
+                if snap.get("commissionRate") is not None
+                else (
+                    p_doc.get("customCommissionRate")
+                    if p_doc.get("customCommissionRate") is not None
+                    else p_doc.get("commissionRate")
+                )
+            )
+        )
+    )
+    comm_rate = float(raw_rate) if raw_rate is not None else 0.18
+    if comm_rate > 1.0:
+        comm_rate = round(comm_rate / 100.0, 4)
+
+    if is_cancelled:
+        return {
+            "grandTotal": round(grand_total, 2),
+            "itemsSubtotal": round(items_subtotal, 2),
+            "platformCommission": 0.0,
+            "commissionRatePct": round(comm_rate * 100.0, 1),
+            "platformFee": 0.0,
+            "gstAmount": 0.0,
+            "deliveryFee": round(cust_del_fee, 2),
+            "partnerPayout": 0.0,
+            "riderPayout": 0.0,
+            "deliverySubsidy": 0.0,
+            "gatewayFee": 0.0,
+            "netRevenue": 0.0,
+            "usesOwnRiders": is_own_fleet,
+        }
+
+    platform_commission = float(
+        stl.get("platformCommission")
+        if stl.get("platformCommission") is not None
+        else (
+            fin.get("quickpressCommission")
+            if fin.get("quickpressCommission") is not None
+            else (
+                snap.get("commission")
+                if snap.get("commission") is not None
+                else (
+                    snap.get("platformEstimatedCommission")
+                    if snap.get("platformEstimatedCommission") is not None
+                    else round(items_subtotal * comm_rate, 2)
+                )
+            )
+        )
+    )
+    if items_subtotal > 0 and raw_rate is None and platform_commission > 0:
+        comm_rate = round(platform_commission / items_subtotal, 4)
+
+    comm_gst = float(
+        stl.get("commissionGst")
+        if stl.get("commissionGst") is not None
+        else (
+            fin.get("commissionGst")
+            if fin.get("commissionGst") is not None
+            else (snap.get("commissionGst") if snap.get("commissionGst") is not None else round(platform_commission * 0.18, 2))
+        )
+    )
+    tds_val = float(
+        stl.get("tdsDeduction")
+        if stl.get("tdsDeduction") is not None
+        else (fin.get("tdsAmount") if fin.get("tdsAmount") is not None else (snap.get("tdsDeduction") or 0.0))
+    )
+    tcs_val = float(
+        stl.get("tcsDeduction")
+        if stl.get("tcsDeduction") is not None
+        else (fin.get("tcsAmount") if fin.get("tcsAmount") is not None else (snap.get("tcsDeduction") or 0.0))
+    )
+    own_del_payout = float(
+        stl.get("partnerSelfDeliveryPayout")
+        if stl.get("partnerSelfDeliveryPayout") is not None
+        else (
+            fin.get("partnerSelfDeliveryPayout")
+            if fin.get("partnerSelfDeliveryPayout") is not None
+            else (snap.get("partnerSelfDeliveryPayout") or order.get("partnerSelfDeliveryPayout") or 0.0)
+        )
+    )
+
+    partner_payout = float(
+        stl.get("partnerNetShare")
+        if stl.get("partnerNetShare") is not None
+        else (
+            fin.get("partnerSettlement")
+            if fin.get("partnerSettlement") is not None
+            else (
+                snap.get("partnerAmount")
+                if snap.get("partnerAmount") is not None
+                else (
+                    snap.get("partnerEstimatedEarnings")
+                    if snap.get("partnerEstimatedEarnings") is not None
+                    else max(
+                        0.0,
+                        round(
+                            items_subtotal
+                            + float(snap.get("laundryGst") or 0.0)
+                            - platform_commission
+                            - comm_gst
+                            - tds_val
+                            - tcs_val
+                            + (own_del_payout if is_own_fleet else 0.0),
+                            2,
+                        ),
+                    )
+                )
+            )
+        )
+    )
+
+    if is_own_fleet:
+        rider_payout = 0.0
+    else:
+        explicit_rider = (
+            stl.get("riderNetEarnings")
+            if stl.get("riderNetEarnings") is not None
+            else (
+                fin.get("deliverySettlement")
+                if fin.get("deliverySettlement") is not None
+                else (
+                    snap.get("riderAmount")
+                    if snap.get("riderAmount") is not None
+                    else order.get("deliverySettlement")
+                )
+            )
+        )
+        if explicit_rider is not None:
+            rider_payout = float(explicit_rider)
+        elif ride_fare is not None:
+            rider_payout = float(ride_fare)
+        elif snap.get("actualDeliveryFee") is not None:
+            rider_payout = float(snap.get("actualDeliveryFee") or 0.0)
+        else:
+            rider_payout = cust_del_fee
+
+    subsidy_owner = str(
+        stl.get("deliverySubsidyOwner")
+        or fin.get("deliverySubsidyOwner")
+        or snap.get("deliverySubsidyOwner")
+        or p_doc.get("deliverySubsidyOwner")
+        or "partner"
+    ).strip().lower()
+    if is_own_fleet:
+        delivery_subsidy = float(
+            stl.get("platformDeliverySubsidy")
+            if stl.get("platformDeliverySubsidy") is not None
+            else (fin.get("deliverySubsidy") or (own_del_payout if subsidy_owner == "platform" else 0.0))
+        )
+    else:
+        delivery_subsidy = float(
+            stl.get("deliverySubsidy")
+            if stl.get("deliverySubsidy") is not None
+            else (
+                fin.get("deliverySubsidy")
+                if fin.get("deliverySubsidy") is not None
+                else (
+                    snap.get("deliverySubsidy")
+                    if snap.get("deliverySubsidy") is not None
+                    else max(0.0, round(rider_payout - cust_del_fee, 2))
+                )
+            )
+        )
+
+    gateway_fee = float(
+        stl.get("gatewayFee")
+        if stl.get("gatewayFee") is not None
+        else (fin.get("gatewayFee") if fin.get("gatewayFee") is not None else (snap.get("gatewayFee") or 0.0))
+    )
+
+    net_revenue = float(
+        fin.get("quickpressNetRevenue")
+        if fin.get("quickpressNetRevenue") is not None
+        else (
+            stl.get("netPlatformMargin")
+            if stl.get("netPlatformMargin") is not None
+            else round(platform_commission + platform_fee - delivery_subsidy - gateway_fee, 2)
+        )
+    )
+
+    return {
+        "grandTotal": round(grand_total, 2),
+        "itemsSubtotal": round(items_subtotal, 2),
+        "platformCommission": round(platform_commission, 2),
+        "commissionRatePct": round(comm_rate * 100.0, 1),
+        "platformFee": round(platform_fee, 2),
+        "gstAmount": round(gst_amount, 2),
+        "deliveryFee": round(cust_del_fee, 2),
+        "partnerPayout": round(partner_payout, 2),
+        "riderPayout": round(rider_payout, 2),
+        "deliverySubsidy": round(delivery_subsidy, 2),
+        "gatewayFee": round(gateway_fee, 2),
+        "netRevenue": round(net_revenue, 2),
+        "usesOwnRiders": is_own_fleet,
+    }
+
+
+def to_admin_order_row(
+    order: Dict[str, Any],
+    *,
+    fin_doc: Optional[Dict[str, Any]] = None,
+    settlement_doc: Optional[Dict[str, Any]] = None,
+    partner_doc: Optional[Dict[str, Any]] = None,
+    ride_fare: Optional[float] = None,
+) -> Dict[str, Any]:
     partner = order.get("partner") or {}
     customer = order.get("customer") or {}
     rider = order.get("rider")
@@ -151,6 +423,13 @@ def to_admin_order_row(order: Dict[str, Any]) -> Dict[str, Any]:
         "doorstepPiecesVerified": bool(order.get("doorstepPiecesVerified") or ((order.get("garmentVerification") or {}).get("doorstepPickup") or {}).get("verified")),
         "garmentDefects": order.get("garment_defects") or order.get("garmentDefects") or [],
         "hasDefectsReported": bool(order.get("hasDefectsReported") or order.get("garment_defects") or order.get("garmentDefects")),
+        "financials": _compute_real_order_financials(
+            order,
+            fin_doc=fin_doc,
+            settlement_doc=settlement_doc,
+            partner_doc=partner_doc,
+            ride_fare=ride_fare,
+        ),
     }
 
 
@@ -202,7 +481,84 @@ class AdminOrderRepository:
         docs = await database.find_sorted(self.collection, query, sort=[("createdAt", -1)])
         if not docs:
             docs = await database.find_sorted("orders", query, sort=[("createdAt", -1)])
-        return [to_admin_order_row(d) for d in docs]
+
+        # Batch-load real financial records so Finance Overview never uses estimated averages
+        order_ids = list({
+            str(oid_val)
+            for d in docs
+            for oid_val in (d.get("_id"), d.get("id"))
+            if oid_val
+        })
+        partner_ids = list({
+            str((d.get("partner") or {}).get("id") or d.get("partnerId") or d.get("partner_id") or "").strip()
+            for d in docs
+            if (d.get("partner") or {}).get("id") or d.get("partnerId") or d.get("partner_id")
+        })
+
+        fin_by_oid: Dict[str, Dict[str, Any]] = {}
+        stl_by_oid: Dict[str, Dict[str, Any]] = {}
+        partner_by_id: Dict[str, Dict[str, Any]] = {}
+        ride_fare_by_oid: Dict[str, float] = {}
+
+        if order_ids:
+            fin_res, stl_res, ride_res, prt_res = await asyncio.gather(
+                database.find_many("order_financials", {"orderId": {"$in": order_ids}}),
+                database.find_many("order_settlements", {"orderId": {"$in": order_ids}}),
+                database.find_many("rides", {"orderId": {"$in": order_ids}}),
+                database.find_many(
+                    "partner_profiles",
+                    {"$or": [{"_id": {"$in": partner_ids}}, {"partnerId": {"$in": partner_ids}}, {"id": {"$in": partner_ids}}]},
+                ) if partner_ids else asyncio.sleep(0, result=[]),
+                return_exceptions=True,
+            )
+            if isinstance(fin_res, list):
+                for f in fin_res:
+                    oid = str(f.get("orderId") or f.get("_id") or "")
+                    if oid:
+                        fin_by_oid[oid] = f
+            if isinstance(stl_res, list):
+                for s in stl_res:
+                    oid = str(s.get("orderId") or "")
+                    if oid:
+                        stl_by_oid[oid] = s
+            if isinstance(ride_res, list):
+                for r in ride_res:
+                    if str(r.get("status") or "").upper() in ("CANCELLED", "EXPIRED", "NO_RIDER_FOUND"):
+                        continue
+                    oid = str(r.get("orderId") or "")
+                    if not oid:
+                        continue
+                    fare = float(
+                        r.get("riderTotalEarnings")
+                        or r.get("estimatedEarning")
+                        or r.get("roundTripTotalFare")
+                        or r.get("baseFare")
+                        or 0.0
+                    )
+                    if fare > 0:
+                        ride_fare_by_oid[oid] = round(ride_fare_by_oid.get(oid, 0.0) + fare, 2)
+            if isinstance(prt_res, list):
+                for p in prt_res:
+                    for key in (p.get("_id"), p.get("partnerId"), p.get("id")):
+                        pid_k = str(key or "").strip()
+                        if pid_k:
+                            partner_by_id[pid_k] = p
+
+        rows = []
+        for d in docs:
+            oid = str(d.get("_id") or d.get("id") or "")
+            alt_oid = str(d.get("id") or d.get("_id") or "")
+            pid = str((d.get("partner") or {}).get("id") or d.get("partnerId") or d.get("partner_id") or "").strip()
+            rows.append(
+                to_admin_order_row(
+                    d,
+                    fin_doc=fin_by_oid.get(oid) or fin_by_oid.get(alt_oid),
+                    settlement_doc=stl_by_oid.get(oid) or stl_by_oid.get(alt_oid),
+                    partner_doc=partner_by_id.get(pid),
+                    ride_fare=ride_fare_by_oid.get(oid) if oid in ride_fare_by_oid else ride_fare_by_oid.get(alt_oid),
+                )
+            )
+        return rows
 
     async def find(self, order_id: str) -> Optional[Dict[str, Any]]:
         doc = await database.find_one(self.collection, {"_id": order_id})
