@@ -33,6 +33,7 @@ import {
 import { Toaster } from "@/shared/ui/sonner";
 import { PullToRefresh } from "../components/dashboard/PullToRefresh";
 import { PartnerLayout } from "../components/layout/PartnerLayout";
+import { BottomSelect } from "../components/common/MobileSelectSheet";
 import { MapPicker, type PickedLocation } from "../components/MapPicker";
 import { ShopProfileSkeleton } from "../components/shop/ShopSkeletons";
 import { ShopSuccessOverlay } from "../components/shop/ShopSuccessOverlay";
@@ -939,19 +940,20 @@ function ShopManagementContent() {
                         <label className="block text-[11px] font-bold text-zinc-500 mb-1">
                           {t("Weekly Holiday", "Weekly Holiday")}
                         </label>
-                        <select
+                        <BottomSelect
                           value={hoursDraft.weeklyOff}
-                          onChange={(e) =>
-                            setHoursDraft((h) => ({ ...h, weeklyOff: e.target.value }))
+                          onChange={(val) =>
+                            setHoursDraft((h) => ({ ...h, weeklyOff: val }))
                           }
-                          className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
-                        >
-                          {WEEKLY_OFF_OPTIONS.map((day) => (
-                            <option key={day} value={day}>
-                              {day === "None" ? "None (Open All 7 Days)" : `${day} Closed`}
-                            </option>
-                          ))}
-                        </select>
+                          options={WEEKLY_OFF_OPTIONS.map((day) => ({
+                            value: day,
+                            label: day === "None" ? "None (Open All 7 Days)" : `${day} Closed`,
+                          }))}
+                          placeholder="Select Weekly Holiday"
+                          title={t("Weekly Holiday", "Weekly Holiday")}
+                          searchable={false}
+                          className="w-full min-h-[38px] rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2 text-xs font-bold text-zinc-950 flex items-center justify-between gap-2 text-left cursor-pointer"
+                        />
                       </div>
 
                       <div>
@@ -1495,17 +1497,15 @@ function ShopManagementContent() {
                 <label className="block text-[11px] font-bold text-zinc-500 mb-1">
                   {t("Category", "Category")}
                 </label>
-                <select
+                <BottomSelect
                   value={profileDraft.category}
-                  onChange={(e) => setProfileDraft((p) => ({ ...p, category: e.target.value }))}
-                  className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
-                >
-                  {BUSINESS_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setProfileDraft((p) => ({ ...p, category: val }))}
+                  options={BUSINESS_CATEGORIES}
+                  placeholder="Select Category"
+                  title={t("Category", "Category")}
+                  searchable={false}
+                  className="w-full min-h-[38px] rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2 text-xs font-semibold text-zinc-950 flex items-center justify-between gap-2 text-left cursor-pointer"
+                />
               </div>
               <div>
                 <label className="flex items-center justify-between gap-1 text-[11px] font-bold text-zinc-500 mb-1">

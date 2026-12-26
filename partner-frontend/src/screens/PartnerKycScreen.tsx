@@ -33,6 +33,7 @@ import {
 } from "../api/partner/partner-operations-api";
 import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { usePartnerContext } from "../context/PartnerContext";
+import { BottomSelect } from "../components/common/MobileSelectSheet";
 import { usePartnerResource } from "../hooks/use-partner-resource";
 import { formatPartnerId } from "../lib/format-ids";
 import { useLanguage } from "../lib/i18n";
@@ -1313,14 +1314,18 @@ export function PartnerKycScreen() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="font-semibold text-zinc-500 block mb-1">GST Registration Type</label>
-                      <select
+                      <BottomSelect
                         value={kycForm.gstRegistrationType === "composition" ? "unregistered" : kycForm.gstRegistrationType}
-                        onChange={(e) => setKycForm({ ...kycForm, gstRegistrationType: e.target.value })}
-                        className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
-                      >
-                        <option value="unregistered">Unregistered (0% Item GST)</option>
-                        <option value="regular">Regular GSTIN (18% Item GST + 0.5% TCS)</option>
-                      </select>
+                        onChange={(val) => setKycForm({ ...kycForm, gstRegistrationType: val })}
+                        options={[
+                          { value: "unregistered", label: "Unregistered (0% Item GST)" },
+                          { value: "regular", label: "Regular GSTIN (18% Item GST + 0.5% TCS)" },
+                        ]}
+                        placeholder="Select GST Type"
+                        title="GST Registration Type"
+                        searchable={false}
+                        className="w-full min-h-[38px] rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2 text-xs font-bold text-zinc-950 flex items-center justify-between gap-2 text-left cursor-pointer"
+                      />
                       <p className="text-[10px] text-zinc-400 mt-1">
                         Sec 10(2A) Composition dealers cannot onboard on marketplace.
                       </p>

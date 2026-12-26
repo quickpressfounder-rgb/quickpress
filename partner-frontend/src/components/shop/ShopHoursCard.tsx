@@ -2,6 +2,7 @@ import { CalendarOff, Clock, DoorClosed, Plane, Sunrise, Sunset } from "lucide-r
 import { formatTimeLabel, WEEKLY_OFF_OPTIONS, type BusinessHours } from "../../data/partner-shop-mock";
 import { toast } from "sonner";
 import { useLanguage } from "../../lib/i18n";
+import { BottomSelect } from "../common/MobileSelectSheet";
 
 function TimeField({
   id,
@@ -111,34 +112,36 @@ export function ShopHoursCard({
         >
           {t("Weekly Holiday / Rest Day", "Weekly Holiday / Rest Day")}
         </label>
-        <div className="flex items-center gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2.5 transition-all focus-within:border-emerald-600 focus-within:bg-white">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-white text-zinc-700 shadow-2xs border border-zinc-100">
-            <CalendarOff className="size-4 stroke-[2.3]" />
-          </span>
-          <select
-            id="weekly-off"
-            value={hours.weeklyOff}
-            onChange={(event) => {
-              onSave({ weeklyOff: event.target.value });
-              toast.success(
-                t(
-                  "Weekly off set to {day}",
-                  { day: t(event.target.value, event.target.value) },
-                  `Weekly off set to ${event.target.value}`
-                )
-              );
-            }}
-            className="min-w-0 flex-1 bg-transparent text-sm font-bold text-zinc-900 outline-none"
-          >
-            {WEEKLY_OFF_OPTIONS.map((day) => (
-              <option key={day} value={day}>
-                {day === "None"
-                  ? t("None (Open 7 Days a Week)", "None (Open 7 Days a Week)")
-                  : t("{day} Closed", { day: t(day, day) }, `${day} Closed`)}
-              </option>
-            ))}
-          </select>
-        </div>
+        <BottomSelect
+          id="weekly-off"
+          value={hours.weeklyOff}
+          onChange={(nextDay) => {
+            onSave({ weeklyOff: nextDay });
+            toast.success(
+              t(
+                "Weekly off set to {day}",
+                { day: t(nextDay, nextDay) },
+                `Weekly off set to ${nextDay}`
+              )
+            );
+          }}
+          options={WEEKLY_OFF_OPTIONS.map((day) => ({
+            value: day,
+            label:
+              day === "None"
+                ? t("None (Open 7 Days a Week)", "None (Open 7 Days a Week)")
+                : t("{day} Closed", { day: t(day, day) }, `${day} Closed`),
+          }))}
+          title={t("Weekly Holiday / Rest Day", "Weekly Holiday / Rest Day")}
+          searchable={false}
+          prefixIcon={
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-white text-zinc-700 shadow-2xs border border-zinc-100">
+              <CalendarOff className="size-4 stroke-[2.3]" />
+            </span>
+          }
+          className="w-full flex items-center justify-between gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2.5 text-left cursor-pointer"
+          textClassName="text-sm font-bold text-zinc-900"
+        />
       </div>
 
       {/* Mode Switches */}

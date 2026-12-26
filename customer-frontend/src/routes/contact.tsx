@@ -15,6 +15,7 @@ import {
   Globe,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { BottomSelect } from "@/components/common/MobileSelectSheet";
 
 import { submitPublicContact, fetchCompanyProfile, type ContactFormPayload, type CompanyLegalProfile } from "@/api/customer/public-api";
 
@@ -276,18 +277,21 @@ function ContactScreen() {
                       <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
                         Inquiry Topic
                       </label>
-                      <select
+                      <BottomSelect
                         value={form.subject}
-                        onChange={(e) => setForm({ ...form, subject: e.target.value })}
-                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-                      >
-                        <option value="Order Inquiry">Order Inquiry</option>
-                        <option value="Billing & Refund">Billing & Refund</option>
-                        <option value="Franchise / Partner Tie-up">Franchise / Partner Tie-up</option>
-                        <option value="Rider Recruitment">Rider Recruitment</option>
-                        <option value="Corporate / Bulk Order">Corporate / Bulk Order</option>
-                        <option value="Other Feedback">Other Feedback</option>
-                      </select>
+                        onChange={(val) => setForm({ ...form, subject: val })}
+                        options={[
+                          "Order Inquiry",
+                          "Billing & Refund",
+                          "Franchise / Partner Tie-up",
+                          "Rider Recruitment",
+                          "Corporate / Bulk Order",
+                          "Other Feedback",
+                        ]}
+                        title="Inquiry Topic"
+                        searchable={false}
+                        className="w-full h-10.5 rounded-xl border border-slate-200 px-3.5 text-sm font-semibold bg-white flex items-center justify-between gap-2 text-left cursor-pointer"
+                      />
                     </div>
                   </div>
 

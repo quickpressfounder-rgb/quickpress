@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import type { DefectType, GarmentDefect } from "@/shared/types/partner";
 import { reportGarmentDefect } from "@/api/partner/partner-defects-api";
 import { useLanguage } from "../../lib/i18n";
+import { BottomSelect } from "../common/MobileSelectSheet";
 
 interface PrewashDefectModalProps {
   isOpen: boolean;
@@ -177,18 +178,21 @@ export function PrewashDefectModal({
             <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
               {t("1. Which Garment Has The Defect?", "1. Which Garment Has The Defect?")}
             </label>
-            <select
+            <BottomSelect
               value={selectedItemName}
-              onChange={(e) => setSelectedItemName(e.target.value)}
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-900 focus:border-zinc-950 focus:outline-none focus:ring-1 focus:ring-zinc-950 shadow-sm"
-            >
-              {availableItems.map((item, idx) => (
-                <option key={item.id || idx} value={item.name}>
-                  {t(item.name, item.name)}
-                </option>
-              ))}
-              <option value="__custom__">{t("+ Other Item (Type manually)", "+ Other Item (Type manually)")}</option>
-            </select>
+              onChange={setSelectedItemName}
+              options={[
+                ...availableItems.map((item) => ({
+                  value: item.name,
+                  label: t(item.name, item.name),
+                })),
+                { value: "__custom__", label: t("+ Other Item (Type manually)", "+ Other Item (Type manually)") },
+              ]}
+              placeholder={t("Select Garment", "Select Garment")}
+              title={t("1. Which Garment Has The Defect?", "1. Which Garment Has The Defect?")}
+              searchable={availableItems.length >= 6}
+              className="w-full min-h-[38px] rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-900 shadow-sm flex items-center justify-between gap-2 text-left cursor-pointer"
+            />
 
             {selectedItemName === "__custom__" && (
               <input

@@ -11,6 +11,7 @@ import {
   type ServiceOffer,
 } from "../../data/partner-services-mock";
 import { ServiceSheet } from "./ServiceDetailsSheet";
+import { BottomSelect } from "../common/MobileSelectSheet";
 
 /** Create-offer sheet — wired to live `/api/partner/offers`. */
 export function OfferSheet({
@@ -90,24 +91,23 @@ export function OfferSheet({
           </p>
         </div>
 
-        <label className="block">
-          <span className="text-[0.68rem] font-bold uppercase tracking-widest text-muted-foreground">
+        <div>
+          <span className="text-[0.68rem] font-bold uppercase tracking-widest text-muted-foreground block mb-2">
             {t("Applies To", "Applies To")}
           </span>
-          <div className="field-focus mt-2 flex items-center rounded-2xl border border-border bg-card px-4 py-3 shadow-soft">
-            <select
-              value={serviceId}
-              onChange={(event) => setServiceId(event.target.value)}
-              className="min-w-0 flex-1 appearance-none bg-transparent text-sm font-semibold tracking-tight text-foreground outline-none"
-            >
-              {services.map((service) => (
-                <option key={service.id} value={service.id}>
-                  {t(service.name, service.name)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </label>
+          <BottomSelect
+            value={serviceId}
+            onChange={setServiceId}
+            options={services.map((service) => ({
+              value: service.id,
+              label: t(service.name, service.name),
+            }))}
+            title={t("Applies To", "Applies To")}
+            searchable={services.length >= 6}
+            className="w-full flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3 shadow-soft text-left cursor-pointer"
+            textClassName="text-sm font-semibold tracking-tight text-foreground"
+          />
+        </div>
 
         <FormField
           id="offer-value"

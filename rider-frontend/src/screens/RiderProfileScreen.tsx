@@ -42,6 +42,7 @@ import { CaptainGuidelinesScreen } from "./CaptainGuidelinesScreen";
 import { CaptainHelpScreen } from "./CaptainHelpScreen";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 import { formatCaptainId } from "../lib/format-ids";
+import { SegmentedDateSelector } from "../components/common/MobileSelectSheet";
 
 function normalizeDisplayPhone(p?: string): string {
   if (!p) return "";
@@ -1439,16 +1440,25 @@ export function RiderProfileScreen() {
                 <label className="text-xs font-bold text-zinc-800 block mb-1.5">
                   {t("Enter Your Date of Birth (DOB)")}
                 </label>
-                <input
-                  type="date"
-                  required
+                <SegmentedDateSelector
                   value={deleteDob}
-                  onChange={(e) => {
-                    setDeleteDob(e.target.value);
+                  onChange={(nextDob) => {
+                    setDeleteDob(nextDob);
                     setDeleteError("");
                   }}
-                  className="w-full p-3 bg-zinc-50 border border-zinc-200 rounded-xl font-medium text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-rose-500"
-                  placeholder={t("DD/MM/YYYY")}
+                  minYear={1955}
+                  maxYear={2008}
+                  yearOrder="desc"
+                  title={t("Enter Your Date of Birth (DOB)")}
+                  dayLabel={t("Day")}
+                  monthLabel={t("Month")}
+                  yearLabel={t("Year")}
+                  ddPlaceholder={t("DD")}
+                  mmPlaceholder={t("MM")}
+                  yyyyPlaceholder={t("YYYY")}
+                  clearLabel={t("Clear")}
+                  doneLabel={t("Done")}
+                  error={Boolean(deleteError)}
                 />
                 <p className="text-[10px] text-zinc-500 mt-1.5">
                   {t("For security, please enter the same Date of Birth registered in your KYC / Registration.")}

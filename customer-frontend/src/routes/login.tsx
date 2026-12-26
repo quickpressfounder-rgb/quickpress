@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  ChevronDown,
   Gift,
   Loader2,
   MessageSquareLock,
@@ -15,6 +14,7 @@ import {
   UserCheck,
   Sparkles,
 } from "lucide-react";
+import { BottomSelect } from "@/components/common/MobileSelectSheet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -370,32 +370,28 @@ function PhoneStep({
           className={`auth-field flex h-14 items-center overflow-hidden rounded-2xl border-2 bg-background ${invalid ? "input-invalid" : "border-border"
             }`}
         >
-          <div className="relative flex h-full items-center border-r border-border pl-3.5">
-            <Smartphone
-              className="pointer-events-none size-[18px] shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-            <select
-              aria-label="Country code"
+          <div className="flex h-full items-center border-r border-border">
+            <BottomSelect
+              ariaLabel="Country code"
               value={country.code}
-              onChange={(event) => {
-                const next = countries.find((c) => c.code === event.target.value);
+              onChange={(code) => {
+                const next = countries.find((c) => c.code === code);
                 if (next) {
                   setCountry(next);
                   setPhone("");
                 }
               }}
-              className="h-full appearance-none bg-transparent pl-2 pr-7 text-[15px] font-bold text-foreground outline-none"
-            >
-              {countries.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-2 size-4 text-muted-foreground"
-              aria-hidden
+              options={countries.map((c) => c.code)}
+              title="Select Country Code"
+              searchable={countries.length >= 6}
+              prefixIcon={
+                <Smartphone
+                  className="pointer-events-none size-[18px] shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+              }
+              className="flex h-full items-center gap-1.5 bg-transparent pl-3.5 pr-2.5 text-[15px] font-bold text-foreground cursor-pointer"
+              textClassName="text-[15px] font-bold text-foreground"
             />
           </div>
 

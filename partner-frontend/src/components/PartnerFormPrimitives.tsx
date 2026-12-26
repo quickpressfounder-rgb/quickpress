@@ -2,7 +2,6 @@ import {
   Camera,
   Check,
   CheckCircle2,
-  ChevronDown,
   Image as ImageIcon,
   Plus,
   Trash2,
@@ -11,6 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { InputHTMLAttributes, ReactNode } from "react";
+import { BottomSelect } from "./common/MobileSelectSheet";
 
 /* ---------------- Step progress ---------------- */
 
@@ -202,27 +202,20 @@ export function SelectField({
       >
         {label}
       </label>
-      <div
-        className={`flex items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 shadow-xs transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 ${
-          error ? "border-red-500 bg-red-50/20" : "border-zinc-200"
+      <BottomSelect
+        id={id}
+        value={value}
+        onChange={onChange}
+        options={options}
+        placeholder={placeholder}
+        title={label}
+        searchable={options.length >= 6}
+        prefixIcon={Icon ? <Icon className="size-4 shrink-0 text-zinc-400" /> : undefined}
+        className={`w-full flex items-center justify-between gap-2.5 rounded-2xl border bg-white px-4 py-3 shadow-xs transition-all text-left cursor-pointer ${
+          error ? "border-red-500 bg-red-50/20" : "border-zinc-200 hover:border-zinc-300"
         }`}
-      >
-        {Icon ? <Icon className="size-4 shrink-0 text-zinc-400" /> : null}
-        <select
-          id={id}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          className="min-w-0 flex-1 appearance-none bg-transparent text-sm font-semibold tracking-tight text-zinc-900 outline-none cursor-pointer"
-        >
-          <option value="">{placeholder}</option>
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="size-4 shrink-0 text-zinc-400 pointer-events-none" />
-      </div>
+        textClassName="text-sm font-semibold tracking-tight text-zinc-900"
+      />
       {error ? (
         <p className="mt-1.5 text-xs font-semibold text-red-600">{error}</p>
       ) : null}

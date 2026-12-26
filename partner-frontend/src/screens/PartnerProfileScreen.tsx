@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { BottomSelect } from "../components/common/MobileSelectSheet";
 import {
   AlertCircle,
   AlertTriangle,
@@ -1060,21 +1061,25 @@ export function PartnerProfileScreen() {
 
               {/* Weekly Off Day Select */}
               <div>
-                <label className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Weekly Holiday / Rest Day</label>
-                <select
+                <label className="text-[11px] font-black uppercase tracking-wider text-zinc-500 block mb-1">Weekly Holiday / Rest Day</label>
+                <BottomSelect
                   value={opsConfig.weeklyOff}
-                  onChange={(e) => setOpsConfig({ ...opsConfig, weeklyOff: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50/70 p-2.5 font-bold text-zinc-950 focus:bg-white focus:border-zinc-500 focus:outline-hidden cursor-pointer"
-                >
-                  <option value="None">None (Open 7 Days a Week)</option>
-                  <option value="Sunday">Sunday Closed (रविवार अवकाश)</option>
-                  <option value="Monday">Monday Closed (सोमवार अवकाश)</option>
-                  <option value="Tuesday">Tuesday Closed (मंगलवार अवकाश)</option>
-                  <option value="Wednesday">Wednesday Closed (बुधवार अवकाश)</option>
-                  <option value="Thursday">Thursday Closed (गुरुवार अवकाश)</option>
-                  <option value="Friday">Friday Closed (शुक्रवार अवकाश)</option>
-                  <option value="Saturday">Saturday Closed (शनिवार अवकाश)</option>
-                </select>
+                  onChange={(val) => setOpsConfig({ ...opsConfig, weeklyOff: val })}
+                  options={[
+                    { value: "None", label: "None (Open 7 Days a Week)" },
+                    { value: "Sunday", label: "Sunday Closed (रविवार अवकाश)" },
+                    { value: "Monday", label: "Monday Closed (सोमवार अवकाश)" },
+                    { value: "Tuesday", label: "Tuesday Closed (मंगलवार अवकाश)" },
+                    { value: "Wednesday", label: "Wednesday Closed (बुधवार अवकाश)" },
+                    { value: "Thursday", label: "Thursday Closed (गुरुवार अवकाश)" },
+                    { value: "Friday", label: "Friday Closed (शुक्रवार अवकाश)" },
+                    { value: "Saturday", label: "Saturday Closed (शनिवार अवकाश)" },
+                  ]}
+                  placeholder="Select Weekly Off"
+                  title="Weekly Holiday / Rest Day"
+                  searchable={false}
+                  className="w-full min-h-[42px] rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 font-bold text-xs text-zinc-950 flex items-center justify-between gap-2 text-left cursor-pointer"
+                />
               </div>
 
               {/* Slot Capacity */}

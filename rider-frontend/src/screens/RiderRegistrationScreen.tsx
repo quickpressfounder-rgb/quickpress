@@ -53,6 +53,7 @@ import { reverseGeocodeCoords } from "../api/core/maps-api";
 import { apiGetJson, apiPostJson } from "../api/core/transport";
 import { readSession, writeSession } from "../api/core/session-store";
 import { QuickPressLogo } from "../components/common/QuickPressLogo";
+import { BottomSelect, SegmentedDateSelector } from "../components/common/MobileSelectSheet";
 import { useLanguage } from "../lib/i18n";
 import { SimpleSelfieCaptureModal } from "../components/kyc/SimpleSelfieCaptureModal";
 import { DeliveryKitSelectionStep } from "../components/registration/DeliveryKitSelectionStep";
@@ -1220,44 +1221,6 @@ export function RiderRegistrationScreen() {
     detectLiveLocation();
   }, []);
 
-  // Segmented DOB values for custom picker
-  const dobParts = dob ? dob.split("-") : ["", "", ""];
-  const dobYear = dobParts[0] || "";
-  const dobMonth = dobParts[1] || "";
-  const dobDay = dobParts[2] || "";
-
-  const handleDobChange = (part: "year" | "month" | "day", val: string) => {
-    const y = part === "year" ? val : dobYear;
-    const m = part === "month" ? val : dobMonth;
-    const d = part === "day" ? val : dobDay;
-    if (y && m && d) {
-      setDob(`${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`);
-      clearFieldError("dob");
-    } else if (y || m || d) {
-      setDob(`${y || "2000"}-${(m || "01").padStart(2, "0")}-${(d || "01").padStart(2, "0")}`);
-      clearFieldError("dob");
-    }
-  };
-
-  // Segmented DL Expiry values for custom picker
-  const dlExpiryParts = dlExpiry ? dlExpiry.split("-") : ["", "", ""];
-  const dlExpiryYear = dlExpiryParts[0] || "";
-  const dlExpiryMonth = dlExpiryParts[1] || "";
-  const dlExpiryDay = dlExpiryParts[2] || "";
-
-  const handleDlExpiryChange = (part: "year" | "month" | "day", val: string) => {
-    const y = part === "year" ? val : dlExpiryYear;
-    const m = part === "month" ? val : dlExpiryMonth;
-    const d = part === "day" ? val : dlExpiryDay;
-    if (y && m && d) {
-      setDlExpiry(`${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`);
-      clearFieldError("dlExpiry");
-    } else if (y || m || d) {
-      setDlExpiry(`${y || "2030"}-${(m || "01").padStart(2, "0")}-${(d || "01").padStart(2, "0")}`);
-      clearFieldError("dlExpiry");
-    }
-  };
-
   // Selfie upload from gallery handler
   const handleSelfieFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2390,60 +2353,30 @@ export function RiderRegistrationScreen() {
                     </span>
                   )}
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="relative">
-                    <span className="absolute left-2.5 top-1.5 text-[9px] font-bold text-neutral-400 uppercase tracking-wider">{t("Day")}</span>
-                    <select
-                      value={dobDay}
-                      onChange={(e) => handleDobChange("day", e.target.value)}
-                      className="w-full h-12 pt-4 pb-1 px-2.5 bg-neutral-50/70 hover:bg-neutral-50 border border-neutral-200 focus:border-[#00C853] focus:bg-white rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all cursor-pointer"
-                    >
-                      <option value="">{t("DD")}</option>
-                      {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((d) => (
-                        <option key={d} value={d}>{d}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="relative">
-                    <span className="absolute left-2.5 top-1.5 text-[9px] font-bold text-neutral-400 uppercase tracking-wider">{t("Month")}</span>
-                    <select
-                      value={dobMonth}
-                      onChange={(e) => handleDobChange("month", e.target.value)}
-                      className="w-full h-12 pt-4 pb-1 px-2.5 bg-neutral-50/70 hover:bg-neutral-50 border border-neutral-200 focus:border-[#00C853] focus:bg-white rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all cursor-pointer"
-                    >
-                      <option value="">{t("MM")}</option>
-                      {[
-                        { num: "01", name: t("Jan") },
-                        { num: "02", name: t("Feb") },
-                        { num: "03", name: t("Mar") },
-                        { num: "04", name: t("Apr") },
-                        { num: "05", name: t("May") },
-                        { num: "06", name: t("Jun") },
-                        { num: "07", name: t("Jul") },
-                        { num: "08", name: t("Aug") },
-                        { num: "09", name: t("Sep") },
-                        { num: "10", name: t("Oct") },
-                        { num: "11", name: t("Nov") },
-                        { num: "12", name: t("Dec") },
-                      ].map((m) => (
-                        <option key={m.num} value={m.num}>{m.num} - {m.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="relative">
-                    <span className="absolute left-2.5 top-1.5 text-[9px] font-bold text-neutral-400 uppercase tracking-wider">{t("Year")}</span>
-                    <select
-                      value={dobYear}
-                      onChange={(e) => handleDobChange("year", e.target.value)}
-                      className="w-full h-12 pt-4 pb-1 px-2.5 bg-neutral-50/70 hover:bg-neutral-50 border border-neutral-200 focus:border-[#00C853] focus:bg-white rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all cursor-pointer"
-                    >
-                      <option value="">{t("YYYY")}</option>
-                      {Array.from({ length: 48 }, (_, i) => String(2008 - i)).map((y) => (
-                        <option key={y} value={y}>{y}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+                <SegmentedDateSelector
+                  value={dob}
+                  onChange={(nextDob) => {
+                    setDob(nextDob);
+                    if (nextDob) clearFieldError("dob");
+                  }}
+                  minYear={1955}
+                  maxYear={2008}
+                  yearOrder="desc"
+                  title={t("Date of Birth (DOB)")}
+                  dayLabel={t("Day")}
+                  monthLabel={t("Month")}
+                  yearLabel={t("Year")}
+                  ddPlaceholder={t("DD")}
+                  mmPlaceholder={t("MM")}
+                  yyyyPlaceholder={t("YYYY")}
+                  clearLabel={t("Clear")}
+                  doneLabel={t("Done")}
+                  monthNames={[
+                    t("Jan"), t("Feb"), t("Mar"), t("Apr"), t("May"), t("Jun"),
+                    t("Jul"), t("Aug"), t("Sep"), t("Oct"), t("Nov"), t("Dec"),
+                  ]}
+                  error={Boolean(fieldErrors["dob"])}
+                />
                 {fieldErrors["dob"] && (
                   <p className="mt-1 text-[11px] font-bold text-red-600 flex items-center gap-1">
                     <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
@@ -2482,26 +2415,27 @@ export function RiderRegistrationScreen() {
                     <label className="block text-[10px] font-bold text-neutral-500 uppercase mb-1">
                       {t("Operating City")} <span className="text-red-500 font-black">*</span>
                     </label>
-                    <select
+                    <BottomSelect
                       value={selectedCity}
-                      onChange={(e) => {
-                        setSelectedCity(e.target.value);
+                      onChange={(val) => {
+                        setSelectedCity(val);
                         setPincode("");
                         clearFieldError("selectedCity");
                       }}
-                      className={`w-full h-11 px-3 bg-white border rounded-xl text-xs font-bold text-neutral-900 transition-all ${
-                        fieldErrors["selectedCity"]
-                          ? "border-red-500 ring-2 ring-red-400/20 bg-red-50/10 focus:border-red-500"
-                          : "border-neutral-200 focus:border-[#00C853] focus:ring-2 focus:ring-[#00C853]/15"
-                      }`}
-                    >
-                      <option value="">{t("-- Select Operating City --")}</option>
-                      {liveCities.map((c) => (
-                        <option key={c.city || c.name} value={c.city || c.name}>
-                          {c.city || c.name} ({c.state || t("Uttar Pradesh")})
-                        </option>
-                      ))}
-                    </select>
+                      options={liveCities.map((c) => {
+                        const cityVal = c.city || c.name;
+                        return {
+                          value: cityVal,
+                          label: cityVal,
+                          sublabel: c.state || t("Uttar Pradesh"),
+                        };
+                      })}
+                      placeholder={t("-- Select Operating City --")}
+                      title={t("Operating City")}
+                      searchPlaceholder={t("Search city...")}
+                      searchable={liveCities.length >= 5}
+                      error={Boolean(fieldErrors["selectedCity"])}
+                    />
                     {fieldErrors["selectedCity"] && (
                       <p className="mt-1 text-[11px] font-bold text-red-600 flex items-center gap-1">
                         <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
@@ -3037,26 +2971,31 @@ export function RiderRegistrationScreen() {
                     }`}
                   />
                 ) : (
-                  <select
+                  <BottomSelect
                     value={selectedBrand}
-                    onChange={(e) => {
-                      setSelectedBrand(e.target.value);
+                    onChange={(val) => {
+                      setSelectedBrand(val);
                       setSelectedModel("");
                       clearFieldError("brand");
                     }}
-                    className={`w-full h-11 px-3 bg-white border rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all ${
-                      fieldErrors["brand"]
-                        ? "border-red-500 ring-2 ring-red-400/20 bg-red-50/10 focus:border-red-500"
-                        : "border-neutral-200 focus:border-[#00C853]"
-                    }`}
-                  >
-                    <option value="">{t("-- Select Brand --")}</option>
-                    {Object.keys(VEHICLE_CATALOG).map((b) => (
-                      <option key={b} value={b}>
-                        {t(b)}
-                      </option>
-                    ))}
-                  </select>
+                    options={Object.keys(VEHICLE_CATALOG).map((b) => ({
+                      value: b,
+                      label: t(b),
+                    }))}
+                    placeholder={t("-- Select Brand --")}
+                    title={t("Vehicle Brand")}
+                    searchPlaceholder={t("Search bike or EV brand...")}
+                    searchable
+                    allowCustom
+                    customOptionLabel={t("Type brand name")}
+                    onSelectCustom={() => {
+                      setBrandInputMode("custom");
+                      setSelectedBrand("");
+                      setCustomBrand("");
+                      clearFieldError("brand");
+                    }}
+                    error={Boolean(fieldErrors["brand"])}
+                  />
                 )}
                 {fieldErrors["brand"] && (
                   <p className="mt-1 text-[11px] font-bold text-red-600 flex items-center gap-1">
@@ -3087,7 +3026,7 @@ export function RiderRegistrationScreen() {
                   </button>
                 </div>
 
-                {modelInputMode === "custom" || !selectedBrand ? (
+                {modelInputMode === "custom" ? (
                   <input
                     type="text"
                     required
@@ -3104,25 +3043,55 @@ export function RiderRegistrationScreen() {
                     }`}
                   />
                 ) : (
-                  <select
-                    value={selectedModel}
-                    onChange={(e) => {
-                      setSelectedModel(e.target.value);
+                  <BottomSelect
+                    value={selectedBrand ? selectedModel : ""}
+                    onChange={(val) => {
+                      if (!selectedBrand && val.includes("::")) {
+                        const [b, m] = val.split("::");
+                        if (b) {
+                          setSelectedBrand(b);
+                          setBrandInputMode("select");
+                          clearFieldError("brand");
+                        }
+                        if (m) {
+                          setSelectedModel(m);
+                          clearFieldError("model");
+                        }
+                        return;
+                      }
+                      setSelectedModel(val);
                       clearFieldError("model");
                     }}
-                    className={`w-full h-11 px-3 bg-white border rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all ${
-                      fieldErrors["model"]
-                        ? "border-red-500 ring-2 ring-red-400/20 bg-red-50/10 focus:border-red-500"
-                        : "border-neutral-200 focus:border-[#00C853]"
-                    }`}
-                  >
-                    <option value="">{t("-- Select Model --")}</option>
-                    {(VEHICLE_CATALOG[selectedBrand] || ["Other Model"]).map((m) => (
-                      <option key={m} value={m}>
-                        {t(m)}
-                      </option>
-                    ))}
-                  </select>
+                    options={
+                      selectedBrand
+                        ? (VEHICLE_CATALOG[selectedBrand] || ["Other Model"]).map((m) => ({
+                            value: m,
+                            label: t(m),
+                          }))
+                        : Object.entries(VEHICLE_CATALOG).flatMap(([brandName, models]) =>
+                            models
+                              .filter((m) => m !== "Other Model")
+                              .map((m) => ({
+                                value: `${brandName}::${m}`,
+                                label: t(m),
+                                sublabel: t(brandName),
+                              }))
+                          )
+                    }
+                    placeholder={t("-- Select Model --")}
+                    title={selectedBrand ? `${t(selectedBrand)} · ${t("Vehicle Model")}` : t("Vehicle Model")}
+                    searchPlaceholder={t("Search model (e.g. Splendor, Activa)...")}
+                    searchable
+                    allowCustom
+                    customOptionLabel={t("Type custom model")}
+                    onSelectCustom={() => {
+                      setModelInputMode("custom");
+                      setSelectedModel("");
+                      setCustomModel("");
+                      clearFieldError("model");
+                    }}
+                    error={Boolean(fieldErrors["model"])}
+                  />
                 )}
                 {fieldErrors["model"] && (
                   <p className="mt-1 text-[11px] font-bold text-red-600 flex items-center gap-1">
@@ -3247,60 +3216,30 @@ export function RiderRegistrationScreen() {
                     </span>
                   )}
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="relative">
-                    <span className="absolute left-2.5 top-1.5 text-[9px] font-bold text-neutral-400 uppercase tracking-wider">{t("Day")}</span>
-                    <select
-                      value={dlExpiryDay}
-                      onChange={(e) => handleDlExpiryChange("day", e.target.value)}
-                      className="w-full h-12 pt-4 pb-1 px-2.5 bg-neutral-50/70 hover:bg-neutral-50 border border-neutral-200 focus:border-[#00C853] focus:bg-white rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all cursor-pointer"
-                    >
-                      <option value="">{t("DD")}</option>
-                      {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((d) => (
-                        <option key={d} value={d}>{d}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="relative">
-                    <span className="absolute left-2.5 top-1.5 text-[9px] font-bold text-neutral-400 uppercase tracking-wider">{t("Month")}</span>
-                    <select
-                      value={dlExpiryMonth}
-                      onChange={(e) => handleDlExpiryChange("month", e.target.value)}
-                      className="w-full h-12 pt-4 pb-1 px-2.5 bg-neutral-50/70 hover:bg-neutral-50 border border-neutral-200 focus:border-[#00C853] focus:bg-white rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all cursor-pointer"
-                    >
-                      <option value="">{t("MM")}</option>
-                      {[
-                        { num: "01", name: t("Jan") },
-                        { num: "02", name: t("Feb") },
-                        { num: "03", name: t("Mar") },
-                        { num: "04", name: t("Apr") },
-                        { num: "05", name: t("May") },
-                        { num: "06", name: t("Jun") },
-                        { num: "07", name: t("Jul") },
-                        { num: "08", name: t("Aug") },
-                        { num: "09", name: t("Sep") },
-                        { num: "10", name: t("Oct") },
-                        { num: "11", name: t("Nov") },
-                        { num: "12", name: t("Dec") },
-                      ].map((m) => (
-                        <option key={m.num} value={m.num}>{m.num} - {m.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="relative">
-                    <span className="absolute left-2.5 top-1.5 text-[9px] font-bold text-neutral-400 uppercase tracking-wider">{t("Year")}</span>
-                    <select
-                      value={dlExpiryYear}
-                      onChange={(e) => handleDlExpiryChange("year", e.target.value)}
-                      className="w-full h-12 pt-4 pb-1 px-2.5 bg-neutral-50/70 hover:bg-neutral-50 border border-neutral-200 focus:border-[#00C853] focus:bg-white rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all cursor-pointer"
-                    >
-                      <option value="">{t("YYYY")}</option>
-                      {Array.from({ length: 26 }, (_, i) => String(2025 + i)).map((y) => (
-                        <option key={y} value={y}>{y}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+                <SegmentedDateSelector
+                  value={dlExpiry}
+                  onChange={(nextExpiry) => {
+                    setDlExpiry(nextExpiry);
+                    if (nextExpiry) clearFieldError("dlExpiry");
+                  }}
+                  minYear={2025}
+                  maxYear={2050}
+                  yearOrder="asc"
+                  title={t("Licence Valid Till (Expiry Date)")}
+                  dayLabel={t("Day")}
+                  monthLabel={t("Month")}
+                  yearLabel={t("Year")}
+                  ddPlaceholder={t("DD")}
+                  mmPlaceholder={t("MM")}
+                  yyyyPlaceholder={t("YYYY")}
+                  clearLabel={t("Clear")}
+                  doneLabel={t("Done")}
+                  monthNames={[
+                    t("Jan"), t("Feb"), t("Mar"), t("Apr"), t("May"), t("Jun"),
+                    t("Jul"), t("Aug"), t("Sep"), t("Oct"), t("Nov"), t("Dec"),
+                  ]}
+                  error={Boolean(fieldErrors["dlExpiry"])}
+                />
                 {fieldErrors["dlExpiry"] && (
                   <p className="mt-1 text-[11px] font-bold text-red-600 flex items-center gap-1">
                     <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
@@ -3359,25 +3298,22 @@ export function RiderRegistrationScreen() {
                 <label className="block text-[11px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
                   {t("Select Bank Name")} <span className="text-red-500 font-black">*</span>
                 </label>
-                <select
+                <BottomSelect
                   value={selectedBankDropdown}
-                  onChange={(e) => {
-                    setSelectedBankDropdown(e.target.value);
+                  onChange={(val) => {
+                    setSelectedBankDropdown(val);
                     clearFieldError("bankName");
                   }}
-                  className={`w-full h-11 px-3 bg-white border rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all ${
-                    fieldErrors["bankName"]
-                      ? "border-red-500 ring-2 ring-red-400/20 bg-red-50/10 focus:border-red-500"
-                      : "border-neutral-200 focus:border-[#00C853]"
-                  }`}
-                >
-                  <option value="">{t("-- Choose Your Bank --")}</option>
-                  {INDIAN_BANKS.map((b) => (
-                    <option key={b} value={b}>
-                      {t(b)}
-                    </option>
-                  ))}
-                </select>
+                  options={INDIAN_BANKS.map((b) => ({
+                    value: b,
+                    label: t(b),
+                  }))}
+                  placeholder={t("-- Choose Your Bank --")}
+                  title={t("Select Bank Name")}
+                  searchPlaceholder={t("Search bank name...")}
+                  searchable
+                  error={Boolean(fieldErrors["bankName"])}
+                />
 
                 {selectedBankDropdown === "Other Bank" && (
                   <div className="mt-2">

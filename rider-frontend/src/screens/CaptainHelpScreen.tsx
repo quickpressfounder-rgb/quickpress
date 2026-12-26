@@ -49,6 +49,7 @@ import { subscribeRiderSupport } from "../lib/rider-socket";
 import { playSuccessChime, triggerHaptic } from "../lib/captain-audio";
 import { useLanguage } from "../lib/i18n";
 import { RiderBottomNav } from "../components/RiderBottomNav";
+import { BottomSelect } from "../components/common/MobileSelectSheet";
 import {
   CAPTAIN_TUTORIAL_LAUNCH_KEY,
   CaptainTutorialCardsModal,
@@ -1070,19 +1071,20 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
 
         {recentOrders.length > 0 && (
           <div>
-            <label className="text-[11px] font-bold text-[#667085]">Linked Trip / Order</label>
-            <select
+            <label className="text-[11px] font-bold text-[#667085] block mb-1">Linked Trip / Order</label>
+            <BottomSelect
               value={sheetOrderId}
-              onChange={(e) => setSheetOrderId(e.target.value)}
-              className="mt-1 h-10 w-full rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] px-3 text-xs font-semibold outline-none focus:border-[#05AC5F]"
-            >
-              <option value="">General (No specific trip)</option>
-              {recentOrders.map((ro) => (
-                <option key={ro.orderId} value={ro.orderId}>
-                  {ro.label}
-                </option>
-              ))}
-            </select>
+              onChange={setSheetOrderId}
+              options={[
+                { value: "", label: "General (No specific trip)" },
+                ...recentOrders.map((ro) => ({ value: ro.orderId, label: ro.label })),
+              ]}
+              placeholder="General (No specific trip)"
+              title="Linked Trip / Order"
+              searchPlaceholder="Search trip or order..."
+              searchable={recentOrders.length >= 5}
+              className="h-10 w-full rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] px-3 text-xs font-semibold flex items-center justify-between gap-2 text-left cursor-pointer"
+            />
           </div>
         )}
 

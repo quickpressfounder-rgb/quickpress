@@ -19,6 +19,7 @@ import { toast } from "sonner";
 
 import { Toaster } from "@/shared/ui/sonner";
 import { PartnerLayout } from "../components/layout/PartnerLayout";
+import { BottomSelect, SegmentedDateSelector } from "../components/common/MobileSelectSheet";
 import { usePartnerOrders } from "../context/PartnerOrdersContext";
 import {
   fetchPartnerAnalytics,
@@ -647,41 +648,50 @@ export function AnalyticsScreen() {
               <span className="h-5 w-px bg-zinc-200 shrink-0" />
 
               {/* Speed Select Pill */}
-              <select
-                aria-label="Speed Tier"
+              <BottomSelect
+                ariaLabel="Speed Tier"
                 value={speedFilter}
-                onChange={(e) => setSpeedFilter(e.target.value as DeliverySpeedFilter)}
-                className="h-8 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 cursor-pointer focus:outline-hidden"
-              >
-                <option value="all">All Speeds</option>
-                <option value="express">15-Min Express</option>
-                <option value="standard">Standard Slot</option>
-              </select>
+                onChange={(val) => setSpeedFilter(val as DeliverySpeedFilter)}
+                options={[
+                  { value: "all", label: "All Speeds" },
+                  { value: "express", label: "15-Min Express" },
+                  { value: "standard", label: "Standard Slot" },
+                ]}
+                title="Speed Tier"
+                searchable={false}
+                className="h-8 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 flex items-center gap-1.5 cursor-pointer"
+              />
 
               {/* Category Select Pill */}
-              <select
-                aria-label="Service Category"
+              <BottomSelect
+                ariaLabel="Service Category"
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
-                className="h-8 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 cursor-pointer focus:outline-hidden"
-              >
-                <option value="all">All Categories</option>
-                <option value="wash_iron">Wash &amp; Iron</option>
-                <option value="dry_clean">Dry Clean</option>
-                <option value="shoe_care">Shoe Care</option>
-                <option value="bedding">Bedding</option>
-              </select>
+                onChange={(val) => setCategoryFilter(val as CategoryFilter)}
+                options={[
+                  { value: "all", label: "All Categories" },
+                  { value: "wash_iron", label: "Wash & Iron" },
+                  { value: "dry_clean", label: "Dry Clean" },
+                  { value: "shoe_care", label: "Shoe Care" },
+                  { value: "bedding", label: "Bedding" },
+                ]}
+                title="Service Category"
+                searchable={false}
+                className="h-8 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 flex items-center gap-1.5 cursor-pointer"
+              />
 
               {/* Order Scope Select Pill */}
-              <select
-                aria-label="Order Scope"
+              <BottomSelect
+                ariaLabel="Order Scope"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                className="h-8 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 cursor-pointer focus:outline-hidden"
-              >
-                <option value="completed_only">Settled &amp; Delivered</option>
-                <option value="all">Include Active</option>
-              </select>
+                onChange={(val) => setStatusFilter(val as StatusFilter)}
+                options={[
+                  { value: "completed_only", label: "Settled & Delivered" },
+                  { value: "all", label: "Include Active" },
+                ]}
+                title="Order Scope"
+                searchable={false}
+                className="h-8 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 flex items-center gap-1.5 cursor-pointer"
+              />
 
               {activeFilterCount > 0 ? (
                 <button
@@ -698,20 +708,34 @@ export function AnalyticsScreen() {
             {/* Custom Date Picker */}
             {showCustomPicker ? (
               <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-zinc-100 text-xs">
-                <Calendar className="size-4 text-zinc-500" />
-                <input
-                  type="date"
-                  value={customStartDate}
-                  onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="h-8 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900"
-                />
+                <Calendar className="size-4 text-zinc-500 shrink-0" />
+                <div className="w-40">
+                  <SegmentedDateSelector
+                    compactSingleTrigger
+                    value={customStartDate}
+                    onChange={setCustomStartDate}
+                    minYear={2024}
+                    maxYear={new Date().getFullYear() + 1}
+                    yearOrder="desc"
+                    title="Start Date"
+                    singleTriggerPlaceholder="Start Date"
+                    triggerClassName="h-8 w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 flex items-center justify-between gap-1.5 cursor-pointer"
+                  />
+                </div>
                 <span className="text-zinc-400">to</span>
-                <input
-                  type="date"
-                  value={customEndDate}
-                  onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="h-8 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900"
-                />
+                <div className="w-40">
+                  <SegmentedDateSelector
+                    compactSingleTrigger
+                    value={customEndDate}
+                    onChange={setCustomEndDate}
+                    minYear={2024}
+                    maxYear={new Date().getFullYear() + 1}
+                    yearOrder="desc"
+                    title="End Date"
+                    singleTriggerPlaceholder="End Date"
+                    triggerClassName="h-8 w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 flex items-center justify-between gap-1.5 cursor-pointer"
+                  />
+                </div>
               </div>
             ) : null}
           </div>

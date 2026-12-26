@@ -43,6 +43,7 @@ import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { PartnerListSkeleton } from "../components/PartnerSkeletons";
 import { ShopCapacityModal } from "../components/shop/ShopCapacityModal";
 import { ShopCoverageModal } from "../components/shop/ShopCoverageModal";
+import { BottomSelect, SegmentedDateSelector } from "../components/common/MobileSelectSheet";
 import { ShopHoursModal } from "../components/shop/ShopHoursModal";
 import { usePartnerContext } from "../context/PartnerContext";
 import { usePartnerResource } from "../hooks/use-partner-resource";
@@ -843,14 +844,17 @@ export function BusinessSettingsScreen() {
                 <label className="block text-[11px] font-bold text-zinc-500 mb-1">
                   {t("Owner Date of Birth", "Owner Date of Birth")} *
                 </label>
-                <input
-                  type="date"
+                <SegmentedDateSelector
                   value={dobInput}
-                  onChange={(e) => {
-                    setDobInput(e.target.value);
+                  onChange={(next) => {
+                    setDobInput(next);
                     if (closureError) setClosureError(null);
                   }}
-                  className="h-10.5 w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 text-xs font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none cursor-pointer"
+                  minYear={1952}
+                  maxYear={2007}
+                  yearOrder="desc"
+                  title={t("Owner Date of Birth", "Owner Date of Birth")}
+                  error={Boolean(closureError)}
                 />
               </div>
 
@@ -858,17 +862,21 @@ export function BusinessSettingsScreen() {
                 <label className="block text-[11px] font-bold text-zinc-500 mb-1">
                   {t("Reason for Closure", "Reason for Closure")}
                 </label>
-                <select
+                <BottomSelect
                   value={closureReason}
-                  onChange={(e) => setClosureReason(e.target.value)}
-                  className="h-10.5 w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 text-xs font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none cursor-pointer"
-                >
-                  <option value="Relocating business / Moving store">Relocating business / Moving store</option>
-                  <option value="Operational hiatus / Taking a break">Operational hiatus / Taking a break</option>
-                  <option value="Switching business model">Switching business model</option>
-                  <option value="Personal reasons">Personal reasons</option>
-                  <option value="Other reasons">Other reasons</option>
-                </select>
+                  onChange={setClosureReason}
+                  options={[
+                    "Relocating business / Moving store",
+                    "Operational hiatus / Taking a break",
+                    "Switching business model",
+                    "Personal reasons",
+                    "Other reasons",
+                  ]}
+                  placeholder="Select Reason"
+                  title={t("Reason for Closure", "Reason for Closure")}
+                  searchable={false}
+                  className="h-10.5 w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 text-xs font-bold text-zinc-950 flex items-center justify-between gap-2 text-left cursor-pointer"
+                />
               </div>
 
               <label className="flex items-start gap-2.5 rounded-xl border border-zinc-200 bg-[#F6F7F9] p-3 cursor-pointer">

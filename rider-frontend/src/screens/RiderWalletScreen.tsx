@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Building2,
-  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -51,6 +50,7 @@ import { triggerHaptic } from "../lib/captain-audio";
 import { subscribeRiderWallet } from "../lib/rider-socket";
 import { useLanguage } from "../lib/i18n";
 import { safeStorage } from "../lib/safe-storage";
+import { SegmentedDateSelector } from "../components/common/MobileSelectSheet";
 
 const WALLET_CACHE_KEY = "qp_cached_rider_wallet_v2";
 const TXNS_CACHE_KEY = "qp_cached_rider_txns_v2";
@@ -959,15 +959,21 @@ export function RiderWalletScreen() {
           </div>
 
           {dateFilter === "custom" && (
-            <div className="bg-white rounded-2xl border border-zinc-200 p-2.5 flex items-center gap-2 text-xs">
-              <Calendar className="size-4 text-zinc-500 shrink-0" />
-              <input
-                type="date"
-                value={customDate}
-                onChange={(e) => setCustomDate(e.target.value)}
-                className="flex-1 bg-transparent text-xs font-bold text-zinc-900 focus:outline-none"
-              />
-            </div>
+            <SegmentedDateSelector
+              compactSingleTrigger
+              value={customDate}
+              onChange={(next) => setCustomDate(next)}
+              minYear={2024}
+              maxYear={new Date().getFullYear() + 1}
+              yearOrder="desc"
+              title={t("Filter Transactions by Date")}
+              singleTriggerPlaceholder={t("Select date (DD/MM/YYYY)")}
+              dayLabel={t("Day")}
+              monthLabel={t("Month")}
+              yearLabel={t("Year")}
+              clearLabel={t("Clear")}
+              doneLabel={t("Done")}
+            />
           )}
 
           {/* Type Filter Chips */}

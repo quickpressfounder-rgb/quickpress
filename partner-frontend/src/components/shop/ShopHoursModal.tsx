@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { WEEKLY_OFF_OPTIONS, formatTimeLabel } from "../../data/partner-shop-mock";
 import { useLanguage } from "../../lib/i18n";
 import { ShopSheet } from "./ShopSheet";
+import { BottomSelect } from "../common/MobileSelectSheet";
 
 export interface ShopHoursModalProps {
   open: boolean;
@@ -172,24 +173,26 @@ export function ShopHoursModal({
           <label className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
             {t("Weekly Holiday / Maintenance Rest Day", "Weekly Holiday / Maintenance Rest Day")}
           </label>
-          <div className="flex items-center gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-emerald-600 focus-within:bg-white transition-all">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-white text-zinc-700 shadow-2xs border border-zinc-100">
-              <CalendarOff className="size-4 stroke-[2.3]" />
-            </span>
-            <select
-              value={weeklyOff}
-              onChange={(e) => setWeeklyOff(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-sm font-bold text-zinc-900 outline-none cursor-pointer"
-            >
-              {WEEKLY_OFF_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt === "None"
-                    ? t("None (Open All 7 Days)", "None (Open All 7 Days)")
-                    : t("{day} (Weekly Off)", { day: t(opt, opt) }, `${opt} (Weekly Off)`)}
-                </option>
-              ))}
-            </select>
-          </div>
+          <BottomSelect
+            value={weeklyOff}
+            onChange={setWeeklyOff}
+            options={WEEKLY_OFF_OPTIONS.map((opt) => ({
+              value: opt,
+              label:
+                opt === "None"
+                  ? t("None (Open All 7 Days)", "None (Open All 7 Days)")
+                  : t("{day} (Weekly Off)", { day: t(opt, opt) }, `${opt} (Weekly Off)`),
+            }))}
+            title={t("Weekly Holiday / Maintenance Rest Day", "Weekly Holiday / Maintenance Rest Day")}
+            searchable={false}
+            prefixIcon={
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-white text-zinc-700 shadow-2xs border border-zinc-100">
+                <CalendarOff className="size-4 stroke-[2.3]" />
+              </span>
+            }
+            className="w-full flex items-center justify-between gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-left cursor-pointer"
+            textClassName="text-sm font-bold text-zinc-900"
+          />
         </div>
 
         {/* Summary Card */}

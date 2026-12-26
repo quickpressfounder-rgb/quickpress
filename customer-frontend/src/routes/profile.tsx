@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { BottomSelect } from "@/components/common/MobileSelectSheet";
 import {
   ArrowDownLeft,
   ArrowLeft,
@@ -1603,17 +1604,14 @@ function ProfileScreen() {
                     <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
                       Relationship
                     </label>
-                    <select
+                    <BottomSelect
                       value={nomineeRelation}
-                      onChange={(e) => setNomineeRelation(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-xl border border-border bg-card text-xs text-foreground focus:outline-none focus:border-primary"
-                    >
-                      <option value="Spouse">Spouse</option>
-                      <option value="Parent">Parent</option>
-                      <option value="Child">Child</option>
-                      <option value="Sibling">Sibling</option>
-                      <option value="Other">Other</option>
-                    </select>
+                      onChange={setNomineeRelation}
+                      options={["Spouse", "Parent", "Child", "Sibling", "Other"]}
+                      title="Relationship"
+                      searchable={false}
+                      className="w-full h-9 px-2.5 rounded-xl border border-border bg-card text-xs font-semibold text-foreground flex items-center justify-between gap-2 text-left cursor-pointer"
+                    />
                   </div>
 
                   <div>

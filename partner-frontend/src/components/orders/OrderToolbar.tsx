@@ -7,6 +7,7 @@ import {
   type OrderSortId,
 } from "../../context/PartnerOrdersContext";
 import { useLanguage } from "../../lib/i18n";
+import { BottomSelect } from "../common/MobileSelectSheet";
 
 /** Search + filter chips + sort selector for the orders list. */
 export function OrderToolbar({
@@ -53,21 +54,20 @@ export function OrderToolbar({
           ) : null}
         </div>
 
-        <label className="flex shrink-0 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-3 shadow-soft">
-          <ArrowUpDown className="size-4 text-muted-foreground" />
-          <span className="sr-only">{t("Sort orders", "Sort orders")}</span>
-          <select
-            value={sort}
-            onChange={(event) => onSortChange(event.target.value as OrderSortId)}
-            className="bg-transparent text-xs font-bold tracking-tight text-foreground outline-none"
-          >
-            {ORDER_SORTS.map((option) => (
-              <option key={option.id} value={option.id}>
-                {t(option.label, option.label)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <BottomSelect
+          ariaLabel={t("Sort orders", "Sort orders")}
+          value={sort}
+          onChange={(val) => onSortChange(val as OrderSortId)}
+          options={ORDER_SORTS.map((option) => ({
+            value: option.id,
+            label: t(option.label, option.label),
+          }))}
+          title={t("Sort orders", "Sort orders")}
+          searchable={false}
+          prefixIcon={<ArrowUpDown className="size-4 text-muted-foreground" />}
+          className="flex shrink-0 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-3 shadow-soft text-xs font-bold tracking-tight text-foreground cursor-pointer"
+          textClassName="text-xs font-bold tracking-tight text-foreground"
+        />
       </div>
 
       <div className="no-scrollbar -mx-5 flex items-center gap-2 overflow-x-auto px-5 md:mx-0 md:flex-wrap md:px-0">

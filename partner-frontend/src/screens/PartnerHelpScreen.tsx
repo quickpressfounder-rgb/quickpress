@@ -31,6 +31,7 @@ import {
 import { toast } from "sonner";
 
 import { PartnerLayout } from "../components/layout/PartnerLayout";
+import { BottomSelect } from "../components/common/MobileSelectSheet";
 import { useLanguage } from "../lib/i18n";
 import { subscribePartnerSupport } from "../lib/partner-socket";
 import { partnerRoutes } from "../navigation/partner-routes";
@@ -912,18 +913,22 @@ export function PartnerHelpScreen() {
                     {orders.length} order(s) loaded
                   </span>
                 </div>
-                <select
+                <BottomSelect
                   value={selectedOrderCode}
-                  onChange={(e) => setSelectedOrderCode(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] px-3 text-xs font-semibold text-[#0C0C0C] outline-none focus:border-[#05AC5F]"
-                >
-                  <option value="">General Store / Non-order Issue</option>
-                  {orders.slice(0, 15).map((ord) => (
-                    <option key={ord.id} value={ord.code}>
-                      #{ord.code} · {ord.customerName} · ₹{ord.amount ?? ord.total ?? 0} · {ord.stage}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedOrderCode}
+                  options={[
+                    { value: "", label: "General Store / Non-order Issue" },
+                    ...orders.slice(0, 15).map((ord) => ({
+                      value: ord.code,
+                      label: `#${ord.code} · ${ord.customerName} · ₹${ord.amount ?? ord.total ?? 0} · ${ord.stage}`,
+                    })),
+                  ]}
+                  placeholder="General Store / Non-order Issue"
+                  title="Select Order"
+                  searchPlaceholder="Search order ID or customer..."
+                  searchable={orders.length >= 5}
+                  className="h-11 w-full rounded-xl border border-[#E4E7EC] bg-[#F8F9FB] px-3 text-xs font-semibold text-[#0C0C0C] flex items-center justify-between gap-2 text-left cursor-pointer"
+                />
               </section>
 
               {/* Topic Grid */}

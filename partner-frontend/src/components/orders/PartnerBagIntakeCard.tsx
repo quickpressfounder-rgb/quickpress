@@ -11,6 +11,7 @@ import type { PartnerOrder } from "@/shared/types/partner";
 import { verifyPartnerBagIntake } from "@/api/partner/partner-orders-api";
 import { useLanguage } from "../../lib/i18n";
 import { SwipeSlider } from "../ui/SwipeSlider";
+import { BottomSelect } from "../common/MobileSelectSheet";
 
 interface PartnerBagIntakeCardProps {
   order: PartnerOrder;
@@ -279,16 +280,19 @@ export function PartnerBagIntakeCard({ order, onIntakeVerified }: PartnerBagInta
 
           {(showDiscrepancy || piecesCount !== expectedPieces) && (
             <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2 text-xs">
-              <select
+              <BottomSelect
                 value={discrepancyType}
-                onChange={(e) => setDiscrepancyType(e.target.value)}
-                className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-xs text-slate-900 font-semibold focus:outline-none"
-              >
-                <option value="piece_mismatch">{t("Garment Count Does Not Match", "Garment Count Does Not Match")}</option>
-                <option value="broken_seal">{t("Bag Seal Was Broken / Tampered", "Bag Seal Was Broken / Tampered")}</option>
-                <option value="damaged_bag">{t("Packaging / Bag Was Damaged", "Packaging / Bag Was Damaged")}</option>
-                <option value="other">{t("Other Handover Issue", "Other Handover Issue")}</option>
-              </select>
+                onChange={setDiscrepancyType}
+                options={[
+                  { value: "piece_mismatch", label: t("Garment Count Does Not Match", "Garment Count Does Not Match") },
+                  { value: "broken_seal", label: t("Bag Seal Was Broken / Tampered", "Bag Seal Was Broken / Tampered") },
+                  { value: "damaged_bag", label: t("Packaging / Bag Was Damaged", "Packaging / Bag Was Damaged") },
+                  { value: "other", label: t("Other Handover Issue", "Other Handover Issue") },
+                ]}
+                title={t("Report Issue", "Report Issue")}
+                searchable={false}
+                className="w-full min-h-[36px] rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-xs text-slate-900 font-semibold flex items-center justify-between gap-2 text-left cursor-pointer"
+              />
 
               <input
                 type="text"

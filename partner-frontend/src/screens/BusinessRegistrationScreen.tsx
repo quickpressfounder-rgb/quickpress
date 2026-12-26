@@ -64,6 +64,7 @@ import { toast } from "sonner";
 
 import { Toaster } from "@/shared/ui/sonner";
 import { PartnerAuthHeader } from "../components/PartnerAuthHeader";
+import { BottomSelect, SegmentedDateSelector } from "../components/common/MobileSelectSheet";
 import { MapPicker, type PickedLocation } from "../components/MapPicker";
 import { SimpleSelfieCaptureModal } from "../components/kyc/SimpleSelfieCaptureModal";
 import { KycDocumentCaptureCard } from "../components/kyc/KycDocumentCaptureCard";
@@ -666,33 +667,6 @@ export function BusinessRegistrationScreen() {
   const [emailOtpInvalid, setEmailOtpInvalid] = useState(false);
   const [gender, setGender] = useState<"Male" | "Female" | "Other">("Male");
   const [dob, setDob] = useState("");
-
-  // Segmented DOB values for custom picker
-  const dobParts = dob ? dob.split("-") : ["", "", ""];
-  const dobYear = dobParts[0] || "";
-  const dobMonth = dobParts[1] || "";
-  const dobDay = dobParts[2] || "";
-
-  const handleDobChange = (part: "year" | "month" | "day", val: string) => {
-    const y = part === "year" ? val : dobYear;
-    const m = part === "month" ? val : dobMonth;
-    const d = part === "day" ? val : dobDay;
-    if (y && m && d) {
-      setDob(`${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`);
-      if (fieldErrors["dob"]) {
-        const next = { ...fieldErrors };
-        delete next["dob"];
-        setFieldErrors(next);
-      }
-    } else if (y || m || d) {
-      setDob(`${y || "2000"}-${(m || "01").padStart(2, "0")}-${(d || "01").padStart(2, "0")}`);
-      if (fieldErrors["dob"]) {
-        const next = { ...fieldErrors };
-        delete next["dob"];
-        setFieldErrors(next);
-      }
-    }
-  };
   const [alternatePhone, setAlternatePhone] = useState("");
   const [referralCode, setReferralCode] = useState(() => {
     if (typeof window !== "undefined") {
@@ -2547,60 +2521,22 @@ export function BusinessRegistrationScreen() {
                   <label className="block text-xs font-bold text-neutral-700 mb-1">
                     Date of Birth <span className="text-red-500">*</span>
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="relative">
-                      <span className="absolute left-2.5 top-1.5 text-[9px] font-bold text-neutral-400 uppercase tracking-wider">Day</span>
-                      <select
-                        value={dobDay}
-                        onChange={(e) => handleDobChange("day", e.target.value)}
-                        className="w-full h-11 pt-4 pb-1 px-2.5 bg-neutral-50/70 hover:bg-neutral-50 border border-neutral-200 focus:border-[#00C853] focus:bg-white rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all cursor-pointer"
-                      >
-                        <option value="">DD</option>
-                        {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((d) => (
-                          <option key={d} value={d}>{d}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="relative">
-                      <span className="absolute left-2.5 top-1.5 text-[9px] font-bold text-neutral-400 uppercase tracking-wider">Month</span>
-                      <select
-                        value={dobMonth}
-                        onChange={(e) => handleDobChange("month", e.target.value)}
-                        className="w-full h-11 pt-4 pb-1 px-2.5 bg-neutral-50/70 hover:bg-neutral-50 border border-neutral-200 focus:border-[#00C853] focus:bg-white rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all cursor-pointer"
-                      >
-                        <option value="">MM</option>
-                        {[
-                          { num: "01", name: "Jan" },
-                          { num: "02", name: "Feb" },
-                          { num: "03", name: "Mar" },
-                          { num: "04", name: "Apr" },
-                          { num: "05", name: "May" },
-                          { num: "06", name: "Jun" },
-                          { num: "07", name: "Jul" },
-                          { num: "08", name: "Aug" },
-                          { num: "09", name: "Sep" },
-                          { num: "10", name: "Oct" },
-                          { num: "11", name: "Nov" },
-                          { num: "12", name: "Dec" },
-                        ].map((m) => (
-                          <option key={m.num} value={m.num}>{m.num} - {m.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="relative">
-                      <span className="absolute left-2.5 top-1.5 text-[9px] font-bold text-neutral-400 uppercase tracking-wider">Year</span>
-                      <select
-                        value={dobYear}
-                        onChange={(e) => handleDobChange("year", e.target.value)}
-                        className="w-full h-11 pt-4 pb-1 px-2.5 bg-neutral-50/70 hover:bg-neutral-50 border border-neutral-200 focus:border-[#00C853] focus:bg-white rounded-xl text-xs font-bold text-neutral-900 focus:outline-none transition-all cursor-pointer"
-                      >
-                        <option value="">YYYY</option>
-                        {Array.from({ length: 55 }, (_, i) => String(2007 - i)).map((y) => (
-                          <option key={y} value={y}>{y}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                  <SegmentedDateSelector
+                    value={dob}
+                    onChange={(nextDob) => {
+                      setDob(nextDob);
+                      if (nextDob && fieldErrors["dob"]) {
+                        const next = { ...fieldErrors };
+                        delete next["dob"];
+                        setFieldErrors(next);
+                      }
+                    }}
+                    minYear={1952}
+                    maxYear={2007}
+                    yearOrder="desc"
+                    title="Date of Birth"
+                    error={Boolean(fieldErrors["dob"])}
+                  />
                   {fieldErrors["dob"] && (
                     <p className="mt-1 text-[11px] font-semibold text-red-500">{fieldErrors["dob"]}</p>
                   )}
@@ -2981,44 +2917,54 @@ export function BusinessRegistrationScreen() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-neutral-700 mb-1">Years in Industry</label>
-                  <select
+                  <BottomSelect
                     value={experience}
-                    onChange={(e) => setExperience(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-neutral-200 text-xs font-semibold bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-100"
-                  >
-                    {EXPERIENCE_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setExperience}
+                    options={EXPERIENCE_OPTIONS}
+                    placeholder="Select years in industry"
+                    title="Years in Industry"
+                    searchable={false}
+                    className="w-full h-10 px-3 rounded-xl border border-neutral-200 text-xs font-semibold bg-white flex items-center justify-between gap-2 text-left cursor-pointer"
+                  />
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-bold text-neutral-700">Entity Type (Sec 194-O)</label>
                     <span className="text-[10px] text-neutral-400">TDS Compliance</span>
                   </div>
-                  <select
-                    value={entityType}
-                    onChange={(e) => setEntityType(e.target.value as "individual_huf" | "company_llp_firm")}
-                    className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white mb-2"
-                  >
-                    <option value="individual_huf">Individual / HUF (Proprietorship)</option>
-                    <option value="company_llp_firm">Company / LLP / Partnership Firm</option>
-                  </select>
+                  <div className="mb-2">
+                    <BottomSelect
+                      value={entityType}
+                      onChange={(val) => setEntityType(val as "individual_huf" | "company_llp_firm")}
+                      options={[
+                        { value: "individual_huf", label: "Individual / HUF (Proprietorship)" },
+                        { value: "company_llp_firm", label: "Company / LLP / Partnership Firm" },
+                      ]}
+                      placeholder="Select Entity Type"
+                      title="Entity Type (Sec 194-O)"
+                      searchable={false}
+                      className="w-full h-9 px-3 rounded-xl border border-neutral-200 text-xs font-semibold bg-white flex items-center justify-between gap-2 text-left cursor-pointer"
+                    />
+                  </div>
 
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-bold text-neutral-700">GST Registration Status</label>
                     <span className="text-[10px] text-neutral-400">Option A Tax Compliance</span>
                   </div>
-                  <select
-                    value={gstRegistrationType}
-                    onChange={(e) => setGstRegistrationType(e.target.value as "unregistered" | "regular")}
-                    className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white mb-2"
-                  >
-                    <option value="unregistered">Unregistered (&lt; ₹20L turnover · 0% item GST)</option>
-                    <option value="regular">Regular GSTIN (18% item GST + 0.5% TCS)</option>
-                  </select>
+                  <div className="mb-2">
+                    <BottomSelect
+                      value={gstRegistrationType}
+                      onChange={(val) => setGstRegistrationType(val as "unregistered" | "regular")}
+                      options={[
+                        { value: "unregistered", label: "Unregistered (< ₹20L turnover · 0% item GST)" },
+                        { value: "regular", label: "Regular GSTIN (18% item GST + 0.5% TCS)" },
+                      ]}
+                      placeholder="Select GST Status"
+                      title="GST Registration Status"
+                      searchable={false}
+                      className="w-full h-9 px-3 rounded-xl border border-neutral-200 text-xs font-semibold bg-white flex items-center justify-between gap-2 text-left cursor-pointer"
+                    />
+                  </div>
                   <p className="text-[10px] text-neutral-500 mb-2">
                     Note: Sec 10(2A) Composition dealers cannot sell services through e-commerce platforms.
                   </p>
@@ -3073,18 +3019,16 @@ export function BusinessRegistrationScreen() {
                   <label className="block text-xs font-bold text-neutral-700 mb-1">
                     City <span className="text-red-500">*</span>
                   </label>
-                  <select
+                  <BottomSelect
                     value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white"
-                  >
-                    <option value="">-- Select Operating City --</option>
-                    {approvedCities.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setCity}
+                    options={approvedCities}
+                    placeholder="-- Select Operating City --"
+                    title="Select Operating City"
+                    searchPlaceholder="Search city..."
+                    searchable={approvedCities.length >= 5}
+                    className="w-full h-9 px-3 rounded-xl border border-neutral-200 text-xs font-semibold bg-white flex items-center justify-between gap-2 text-left cursor-pointer"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-neutral-700 mb-1">Area / Sector</label>
@@ -3193,17 +3137,15 @@ export function BusinessRegistrationScreen() {
                   </div>
                   <div>
                     <label className="text-[10px] font-bold text-neutral-500 uppercase">Weekly Off</label>
-                    <select
+                    <BottomSelect
                       value={weeklyOff}
-                      onChange={(e) => setWeeklyOff(e.target.value)}
-                      className="w-full mt-0.5 px-2.5 py-1.5 rounded-lg border border-neutral-200 text-xs font-semibold bg-white"
-                    >
-                      {DAYS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setWeeklyOff}
+                      options={DAYS}
+                      placeholder="Select Weekly Off"
+                      title="Weekly Off"
+                      searchable={false}
+                      className="w-full mt-0.5 h-8 px-2.5 rounded-lg border border-neutral-200 text-xs font-semibold bg-white flex items-center justify-between gap-2 text-left cursor-pointer"
+                    />
                   </div>
                 </div>
               </div>
@@ -3655,14 +3597,18 @@ export function BusinessRegistrationScreen() {
                     <label className="block text-[11px] font-bold text-neutral-800 mb-1">
                       Free-Delivery Order Subsidy Handling
                     </label>
-                    <select
+                    <BottomSelect
                       value={deliverySubsidyOwner}
-                      onChange={(e) => setDeliverySubsidyOwner(e.target.value as "partner" | "platform")}
-                      className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white"
-                    >
-                      <option value="partner">Store funds Free-Delivery self-delivery trips (Recommended · Standard Commercial)</option>
-                      <option value="platform">Platform funded Choice 1B self-delivery incentive</option>
-                    </select>
+                      onChange={(val) => setDeliverySubsidyOwner(val as "partner" | "platform")}
+                      options={[
+                        { value: "partner", label: "Store funds Free-Delivery self-delivery trips (Recommended · Standard Commercial)" },
+                        { value: "platform", label: "Platform funded Choice 1B self-delivery incentive" },
+                      ]}
+                      placeholder="Select Subsidy Handling"
+                      title="Free-Delivery Order Subsidy Handling"
+                      searchable={false}
+                      className="w-full min-h-[38px] px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white flex items-center justify-between gap-2 text-left cursor-pointer"
+                    />
                   </div>
                 )}
               </div>
@@ -3690,17 +3636,16 @@ export function BusinessRegistrationScreen() {
                 <label className="block text-xs font-bold text-neutral-700 mb-1">
                   {t("Select Bank Name", "Bank Name")} <span className="text-red-500">*</span>
                 </label>
-                <select
+                <BottomSelect
                   value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 text-xs font-semibold bg-white"
-                >
-                  {INDIAN_BANKS.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setBankName}
+                  options={INDIAN_BANKS}
+                  placeholder={t("Select Bank Name", "Select Bank Name")}
+                  title={t("Select Bank Name", "Bank Name")}
+                  searchPlaceholder="Search bank name..."
+                  searchable
+                  className="w-full h-10 px-3.5 rounded-xl border border-neutral-200 text-xs font-semibold bg-white flex items-center justify-between gap-2 text-left cursor-pointer"
+                />
                 {bankName === "Other Bank" && (
                   <input
                     type="text"
@@ -4004,21 +3949,24 @@ export function BusinessRegistrationScreen() {
                     <label className="block text-[11px] font-bold text-neutral-700 mb-1">
                       Billing Unit <span className="text-red-500">*</span>
                     </label>
-                    <select
+                    <BottomSelect
                       value={serviceUnits[editingService.id] || editingService.unit || "pc"}
-                      onChange={(e) => {
-                        const unitVal = e.target.value;
+                      onChange={(unitVal) => {
                         setServiceUnits((prev) => ({ ...prev, [editingService.id]: unitVal }));
                       }}
-                      className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-black text-neutral-900 bg-white focus:outline-hidden focus:border-emerald-600 cursor-pointer"
-                    >
-                      <option value="pc">Per Pc (Piece)</option>
-                      <option value="kg">Per Kg</option>
-                      <option value="pair">Per Pair</option>
-                      <option value="set">Per Set</option>
-                      <option value="panel">Per Panel</option>
-                      <option value="meter">Per Meter</option>
-                    </select>
+                      options={[
+                        { value: "pc", label: "Per Pc (Piece)" },
+                        { value: "kg", label: "Per Kg" },
+                        { value: "pair", label: "Per Pair" },
+                        { value: "set", label: "Per Set" },
+                        { value: "panel", label: "Per Panel" },
+                        { value: "meter", label: "Per Meter" },
+                      ]}
+                      placeholder="Select Billing Unit"
+                      title="Billing Unit"
+                      searchable={false}
+                      className="w-full h-9 px-3 rounded-xl border border-neutral-200 text-xs font-black text-neutral-900 bg-white flex items-center justify-between gap-2 text-left cursor-pointer"
+                    />
                   </div>
                 </div>
 
@@ -4134,10 +4082,10 @@ export function BusinessRegistrationScreen() {
                         <label className="block text-[11px] font-bold text-neutral-700 mb-1">
                           Express Turnaround SLA
                         </label>
-                        <select
-                          value={serviceConfigs[editingService.id]?.expressSlaHours || 8}
-                          onChange={(e) => {
-                            const val = Number(e.target.value) || 8;
+                        <BottomSelect
+                          value={String(serviceConfigs[editingService.id]?.expressSlaHours || 8)}
+                          onChange={(raw) => {
+                            const val = Number(raw) || 8;
                             setServiceConfigs((prev) => ({
                               ...prev,
                               [editingService.id]: {
@@ -4152,14 +4100,18 @@ export function BusinessRegistrationScreen() {
                               },
                             }));
                           }}
-                          className="w-full px-3 py-2 rounded-xl border border-amber-300 text-xs font-black text-neutral-900 bg-white focus:outline-hidden focus:border-amber-600 cursor-pointer"
-                        >
-                          <option value={4}>4 Hours (Super Express)</option>
-                          <option value={6}>6 Hours (Same Day)</option>
-                          <option value={8}>8 Hours (Same Day)</option>
-                          <option value={12}>12 Hours (Half Day)</option>
-                          <option value={18}>18 Hours (Next Morning)</option>
-                        </select>
+                          options={[
+                            { value: "4", label: "4 Hours (Super Express)" },
+                            { value: "6", label: "6 Hours (Same Day)" },
+                            { value: "8", label: "8 Hours (Same Day)" },
+                            { value: "12", label: "12 Hours (Half Day)" },
+                            { value: "18", label: "18 Hours (Next Morning)" },
+                          ]}
+                          placeholder="Express Turnaround SLA"
+                          title="Express Turnaround SLA"
+                          searchable={false}
+                          className="w-full h-9 px-3 rounded-xl border border-amber-300 text-xs font-black text-neutral-900 bg-white flex items-center justify-between gap-2 text-left cursor-pointer"
+                        />
                       </div>
                     </div>
                   </div>
