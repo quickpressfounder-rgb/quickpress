@@ -763,7 +763,7 @@ export function AdminShell({
                     if (searchQuery.trim()) setSearchOpen(true);
                   }}
                   placeholder="Search orders, customers, partners, riders..."
-                  className="h-9 w-72 rounded-xl border border-border bg-input pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring shadow-2xs"
+                  className="h-9 w-72 rounded-xl border border-input bg-background pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring shadow-2xs"
                 />
                 {isSearching && (
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 size-3 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />

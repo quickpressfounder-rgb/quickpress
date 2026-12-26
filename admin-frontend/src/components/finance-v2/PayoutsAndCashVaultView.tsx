@@ -507,7 +507,7 @@ export function PayoutsAndCashVaultView() {
                   value={utrInput}
                   onChange={(e) => setUtrInput(e.target.value)}
                   placeholder="Enter bank UTR reference number"
-                  className="h-9 w-full rounded-xl border border-border bg-input px-3 text-xs font-mono"
+                  className="h-9 w-full rounded-xl border border-input bg-background px-3 text-xs font-mono"
                 />
               </div>
               <div>
@@ -517,7 +517,7 @@ export function PayoutsAndCashVaultView() {
                 <select
                   value={modeInput}
                   onChange={(e) => setModeInput(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-border bg-input px-3 text-xs font-semibold"
+                  className="h-9 w-full rounded-xl border border-input bg-background px-3 text-xs font-semibold"
                 >
                   <option value="IMPS">IMPS</option>
                   <option value="NEFT">NEFT</option>

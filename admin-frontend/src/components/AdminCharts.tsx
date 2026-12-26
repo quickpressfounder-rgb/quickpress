@@ -117,16 +117,16 @@ export function FinancialPerformanceChart({
             formatter={(v: number, name: string) => [`₹${Number(v || 0).toLocaleString("en-IN")}`, name]}
           />
           <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "8px" }} />
-          <Bar dataKey="partnerPayout" name="Partner Payout" fill="var(--chart-1)" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="riderPayout" name="Captain Payout" fill="var(--chart-4)" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="profit" name="Net Profit" fill="var(--chart-2)" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="partnerPayout" name="Partner Payout" fill="var(--chart-3)" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="riderPayout" name="Captain Payout" fill="var(--chart-1)" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="profit" name="Net Profit" fill="var(--chart-5)" radius={[4, 4, 0, 0]} />
         </BarChart>
       ) : (
         <ComposedChart data={chartData} margin={{ left: 2, right: 8, top: 8, bottom: 0 }}>
           <defs>
             <linearGradient id="finRevFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.22} />
-              <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0.01} />
+              <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.22} />
+              <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0.01} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -141,7 +141,7 @@ export function FinancialPerformanceChart({
             type="monotone"
             dataKey="revenue"
             name="Realized Revenue"
-            stroke="var(--chart-1)"
+            stroke="var(--chart-2)"
             strokeWidth={2.5}
             fill="url(#finRevFill)"
           />
@@ -149,7 +149,7 @@ export function FinancialPerformanceChart({
             type="monotone"
             dataKey="profit"
             name="Net Profit"
-            stroke="var(--chart-2)"
+            stroke="var(--chart-4)"
             strokeWidth={2.5}
             dot={{ r: 3, strokeWidth: 1.5 }}
             activeDot={{ r: 5 }}
@@ -171,8 +171,8 @@ export function RevenueAreaChart({ data, loading }: { data: SeriesPoint[] | unde
       <AreaChart data={chartData} margin={{ left: 2, right: 8, top: 8 }}>
         <defs>
           <linearGradient id="revFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.24} />
-            <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0.01} />
+            <stop offset="0%" stopColor="var(--chart-3)" stopOpacity={0.22} />
+            <stop offset="100%" stopColor="var(--chart-3)" stopOpacity={0.01} />
           </linearGradient>
         </defs>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -185,7 +185,7 @@ export function RevenueAreaChart({ data, loading }: { data: SeriesPoint[] | unde
         <Area
           type="monotone"
           dataKey="value"
-          stroke="var(--chart-1)"
+          stroke="var(--chart-3)"
           strokeWidth={2.5}
           fill="url(#revFill)"
           name="Revenue"
@@ -217,8 +217,8 @@ export function OrdersBarChart({ data, loading }: { data: SeriesPoint[] | undefi
         <YAxis {...axis} width={36} allowDecimals={false} />
         <Tooltip contentStyle={customTooltipStyle} cursor={{ fill: "rgba(0,0,0,0.03)" }} />
         <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "6px" }} />
-        <Bar dataKey="value" name="Orders" fill="var(--chart-1)" radius={[5, 5, 0, 0]} />
-        <Bar dataKey="secondary" name="Cancelled" fill="var(--chart-5)" radius={[5, 5, 0, 0]} />
+        <Bar dataKey="value" name="Orders" fill="var(--chart-3)" radius={[5, 5, 0, 0]} />
+        <Bar dataKey="secondary" name="Cancelled" fill="var(--destructive)" radius={[5, 5, 0, 0]} />
       </BarChart>
     </Frame>
   );

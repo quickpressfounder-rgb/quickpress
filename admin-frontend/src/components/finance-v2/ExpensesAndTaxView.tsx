@@ -135,12 +135,12 @@ export function ExpensesAndTaxView() {
               placeholder="Expense Title (e.g. Server / Meta Ads)"
               value={expForm.title}
               onChange={(e) => setExpForm({ ...expForm, title: e.target.value })}
-              className="sm:col-span-2 h-9 rounded-xl border border-border bg-input px-3 text-xs"
+              className="sm:col-span-2 h-9 rounded-xl border border-input bg-background px-3 text-xs"
             />
             <select
               value={expForm.category}
               onChange={(e) => setExpForm({ ...expForm, category: e.target.value })}
-              className="h-9 rounded-xl border border-border bg-input px-2.5 text-xs font-semibold"
+              className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs font-semibold"
             >
               <option value="OPERATIONS">Operations</option>
               <option value="MARKETING">Marketing / Ads</option>
@@ -153,13 +153,13 @@ export function ExpensesAndTaxView() {
               placeholder="Base Amount (₹)"
               value={expForm.baseAmount}
               onChange={(e) => setExpForm({ ...expForm, baseAmount: e.target.value })}
-              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
+              className="h-9 rounded-xl border border-input bg-background px-3 text-xs"
             />
             <input
               placeholder="City"
               value={expForm.city}
               onChange={(e) => setExpForm({ ...expForm, city: e.target.value })}
-              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
+              className="h-9 rounded-xl border border-input bg-background px-3 text-xs"
             />
             <button
               type="button"
@@ -226,33 +226,33 @@ export function ExpensesAndTaxView() {
               placeholder="CPIN Number"
               value={challanForm.cpin}
               onChange={(e) => setChallanForm({ ...challanForm, cpin: e.target.value })}
-              className="h-9 rounded-xl border border-border bg-input px-3 text-xs font-mono"
+              className="h-9 rounded-xl border border-input bg-background px-3 text-xs font-mono"
             />
             <input
               placeholder="Period (e.g. Dec 2026)"
               value={challanForm.taxPeriod}
               onChange={(e) => setChallanForm({ ...challanForm, taxPeriod: e.target.value })}
-              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
+              className="h-9 rounded-xl border border-input bg-background px-3 text-xs"
             />
             <input
               type="date"
               value={challanForm.paymentDate}
               onChange={(e) => setChallanForm({ ...challanForm, paymentDate: e.target.value })}
-              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
+              className="h-9 rounded-xl border border-input bg-background px-3 text-xs"
             />
             <input
               type="number"
               placeholder="CGST (₹)"
               value={challanForm.cgstPaid}
               onChange={(e) => setChallanForm({ ...challanForm, cgstPaid: e.target.value })}
-              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
+              className="h-9 rounded-xl border border-input bg-background px-3 text-xs"
             />
             <input
               type="number"
               placeholder="SGST / IGST (₹)"
               value={challanForm.sgstPaid}
               onChange={(e) => setChallanForm({ ...challanForm, sgstPaid: e.target.value })}
-              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
+              className="h-9 rounded-xl border border-input bg-background px-3 text-xs"
             />
             <button
               type="button"

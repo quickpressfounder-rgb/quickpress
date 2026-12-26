@@ -114,7 +114,7 @@ export function FreshFinanceRulesView() {
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Audit reason..."
-            className="h-9 w-56 rounded-xl border border-border bg-input px-3 text-xs text-foreground"
+            className="h-9 w-56 rounded-xl border border-input bg-background px-3 text-xs text-foreground"
           />
           <button
             type="button"
