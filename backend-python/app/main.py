@@ -27,6 +27,7 @@ from app.api.commission import router as commission_router
 from app.api.earnings import router as earnings_router
 from app.api.financial import router as financial_router
 from app.api.finance_engine import router as finance_engine_router
+from app.api.finance_v2 import router as finance_v2_router
 from app.api.finance_ledger_api import router as finance_ledger_router
 from app.api.cod_api import router as cod_router
 from app.api.finance_search_api import router as finance_search_router
@@ -318,6 +319,7 @@ def create_app() -> FastAPI:
     app.include_router(earnings_router, prefix=settings.api_prefix)
     app.include_router(financial_router, prefix=settings.api_prefix)
     app.include_router(finance_engine_router, prefix=settings.api_prefix)
+    app.include_router(finance_v2_router, prefix=settings.api_prefix)
     app.include_router(finance_ledger_router, prefix=settings.api_prefix)
     app.include_router(cod_router, prefix=settings.api_prefix)
     app.include_router(finance_search_router, prefix=settings.api_prefix)

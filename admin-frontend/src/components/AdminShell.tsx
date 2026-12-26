@@ -156,33 +156,27 @@ function getAvatarInitials(name?: string, email?: string): string {
 export const FINANCE_SUB_ITEMS = [
   {
     id: "overview",
-    label: "Overview",
+    label: "One-View Overview",
     tab: "overview",
     search: { tab: "overview" },
   },
   {
     id: "payouts",
-    label: "Payouts (Customer, Partner, Captain)",
+    label: "Payouts & Cash Vault",
     tab: "settlements",
     search: { tab: "settlements" },
   },
   {
-    id: "tax-center",
-    label: "Tax Center",
-    tab: "tax-center",
-    search: { tab: "tax-center" },
-  },
-  {
-    id: "memberships",
-    label: "Membership",
-    tab: "memberships",
-    search: { tab: "memberships" },
-  },
-  {
     id: "rules",
-    label: "Finance Rules",
+    label: "Fresh Finance Rules",
     tab: "rules",
     search: { tab: "rules" },
+  },
+  {
+    id: "tax-center",
+    label: "Expenses & Tax",
+    tab: "tax-center",
+    search: { tab: "tax-center" },
   },
 ] as const;
 

@@ -1,0 +1,561 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { Banknote, Building2, CheckCircle2, Landmark, Plus, Trash2, Truck } from "lucide-react";
+import { toast } from "sonner";
+import {
+  addFinanceV2BankAccount,
+  deleteFinanceV2BankAccount,
+  disburseFinanceV2Payout,
+  fetchFinanceV2Payouts,
+  type FinanceV2Filters,
+} from "@/api/finance-v2";
+import { DEFAULT_FINANCE_FILTERS, FinanceGlobalFilterBar } from "./FinanceGlobalFilterBar";
+
+function formatInr(n: number | undefined) {
+  const val = Number(n || 0);
+  const abs = Math.abs(val).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  return val < 0 ? `-₹${abs}` : `₹${abs}`;
+}
+
+export function PayoutsAndCashVaultView() {
+  const queryClient = useQueryClient();
+  const [filters, setFilters] = useState<FinanceV2Filters>(DEFAULT_FINANCE_FILTERS);
+  const [subTab, setSubTab] = useState<"partners" | "riders" | "cod" | "banks">("partners");
+
+  const [disburseTarget, setDisburseTarget] = useState<{
+    entityId: string;
+    entityType: "partner" | "rider";
+    name: string;
+    amount: number;
+  } | null>(null);
+  const [utrInput, setUtrInput] = useState("");
+  const [modeInput, setModeInput] = useState("IMPS");
+
+  const [showAddBank, setShowAddBank] = useState(false);
+  const [bankForm, setBankForm] = useState({
+    bankName: "",
+    accountNumber: "",
+    accountType: "CURRENT",
+    branch: "",
+    ifsc: "",
+    balance: "0",
+  });
+
+  const payoutsQuery = useQuery({
+    queryKey: ["finance-v2", "payouts", filters],
+    queryFn: () => fetchFinanceV2Payouts(filters),
+    placeholderData: keepPreviousData,
+  });
+
+  const disburseMutation = useMutation({
+    mutationFn: disburseFinanceV2Payout,
+    onSuccess: () => {
+      toast.success("Payout disbursed with Bank UTR and synced to ledger.");
+      setDisburseTarget(null);
+      setUtrInput("");
+      void queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
+    },
+    onError: (err: any) => toast.error(err?.message || "Failed to disburse payout"),
+  });
+
+  const addBankMutation = useMutation({
+    mutationFn: addFinanceV2BankAccount,
+    onSuccess: () => {
+      toast.success("Corporate bank account added.");
+      setShowAddBank(false);
+      setBankForm({ bankName: "", accountNumber: "", accountType: "CURRENT", branch: "", ifsc: "", balance: "0" });
+      void queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
+    },
+    onError: (err: any) => toast.error(err?.message || "Could not add bank account"),
+  });
+
+  const deleteBankMutation = useMutation({
+    mutationFn: deleteFinanceV2BankAccount,
+    onSuccess: () => {
+      toast.success("Bank account removed.");
+      void queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
+    },
+  });
+
+  const data = payoutsQuery.data;
+  const partners: any[] = data?.partners || [];
+  const riders: any[] = data?.riders || [];
+  const codVault: any[] = data?.codVault || [];
+  const bankAccounts: any[] = data?.bankAccounts || [];
+  const partnerKpi = data?.summary?.partner;
+  const riderKpi = data?.summary?.rider;
+  const cashKpi = data?.summary?.cashBank;
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-lg font-black tracking-tight text-[#0C0C0C]">
+          Payouts, COD Vault &amp; Bank Accounts
+        </h2>
+        <p className="text-xs text-zinc-500">
+          Settle pending Partner and Delivery Captain payouts with real Bank UTRs, track COD cash in fleet custody, and manage corporate bank balances.
+        </p>
+      </div>
+
+      <FinanceGlobalFilterBar filters={filters} onChange={setFilters} availableCities={[]} />
+
+      {/* Top 3 Real Position Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-2xl border border-[#DDE5ED] bg-white p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+              Partner Payouts
+            </span>
+            <Building2 className="size-4 text-zinc-500" />
+          </div>
+          <p className="mt-1 text-2xl font-black text-[#0C0C0C] tabular-nums">
+            {formatInr(partnerKpi?.amount)}
+          </p>
+          <p className="mt-1 text-xs text-zinc-600">
+            Paid: <strong className="text-[#048A4C]">{formatInr(partnerKpi?.settledAmount)}</strong> · Pending:{" "}
+            <strong className="text-amber-700">{formatInr(partnerKpi?.pendingAmount)}</strong>
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#DDE5ED] bg-white p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+              Rider Payouts (QuickPress Fleet)
+            </span>
+            <Truck className="size-4 text-zinc-500" />
+          </div>
+          <p className="mt-1 text-2xl font-black text-[#0C0C0C] tabular-nums">
+            {formatInr(riderKpi?.amount)}
+          </p>
+          <p className="mt-1 text-xs text-zinc-600">
+            Paid: <strong className="text-[#048A4C]">{formatInr(riderKpi?.settledAmount)}</strong> · Pending:{" "}
+            <strong className="text-amber-700">{formatInr(riderKpi?.pendingAmount)}</strong>
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#DDE5ED] bg-white p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+              Cash &amp; Bank Liquidity
+            </span>
+            <Landmark className="size-4 text-zinc-500" />
+          </div>
+          <p className="mt-1 text-2xl font-black text-[#048A4C] tabular-nums">
+            {formatInr(cashKpi?.amount)}
+          </p>
+          <p className="mt-1 text-xs text-zinc-600">
+            Banks: <strong>{formatInr(cashKpi?.bankAccountsBalance)}</strong> · Escrow:{" "}
+            <strong>{formatInr(cashKpi?.bankEscrowNet)}</strong> · Cash Vault:{" "}
+            <strong>{formatInr(cashKpi?.cashInHand)}</strong>
+          </p>
+        </div>
+      </div>
+
+      {/* Sub-navigation */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: "partners", label: `Partners (${partners.length})` },
+          { id: "riders", label: `Captains (${riders.length})` },
+          { id: "cod", label: `COD Cash Vault (${codVault.length})` },
+          { id: "banks", label: `Bank Accounts (${bankAccounts.length})` },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setSubTab(tab.id as any)}
+            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
+              subTab === tab.id
+                ? "bg-[#0C0C0C] text-white"
+                : "bg-white border border-[#DDE5ED] text-zinc-700 hover:bg-[#F9FAFC]"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Partner Payables Table */}
+      {subTab === "partners" && (
+        <div className="rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F9FAFC] text-zinc-600 font-bold border-b border-[#DDE5ED]">
+                <tr>
+                  <th className="py-3 px-4">Partner Store</th>
+                  <th className="py-3 px-3">GST / Track</th>
+                  <th className="py-3 px-3 text-right">Orders</th>
+                  <th className="py-3 px-3 text-right">Gross GMV</th>
+                  <th className="py-3 px-3 text-right">Commission + Tax</th>
+                  <th className="py-3 px-3 text-right">Net Payable</th>
+                  <th className="py-3 px-3">Status / UTR</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {partners.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="p-8 text-center text-zinc-500">
+                      No partner payout records available.
+                    </td>
+                  </tr>
+                ) : (
+                  partners.map((p) => (
+                    <tr key={p.partnerId || p.id} className="hover:bg-[#F9FAFC]">
+                      <td className="py-3 px-4">
+                        <p className="font-bold text-[#0C0C0C]">{p.partnerName || p.name}</p>
+                        <p className="text-[11px] text-zinc-500">{p.city}</p>
+                      </td>
+                      <td className="py-3 px-3 text-zinc-700">
+                        {p.gstType || p.taxType || "Unregistered"}
+                        {p.usesOwnRiders ? " · Own Fleet" : ""}
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums">{p.orderCount || 0}</td>
+                      <td className="py-3 px-3 text-right tabular-nums">{formatInr(p.grossGmv)}</td>
+                      <td className="py-3 px-3 text-right tabular-nums text-zinc-600">
+                        {formatInr((p.commission || 0) + (p.tds || 0) + (p.tcs || 0))}
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums font-black text-[#0C0C0C]">
+                        {formatInr(p.netPayable)}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                            p.status === "PAID"
+                              ? "bg-[#05AC5F]/10 text-[#048A4C] border-[#05AC5F]/30"
+                              : "bg-amber-50 text-amber-800 border-amber-200"
+                          }`}
+                        >
+                          {p.status}
+                          {p.utr ? ` (${p.utr})` : ""}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        {p.status !== "PAID" && Number(p.netPayable || 0) > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDisburseTarget({
+                                entityId: String(p.partnerId || p.id),
+                                entityType: "partner",
+                                name: String(p.partnerName || p.name),
+                                amount: Number(p.netPayable || 0),
+                              })
+                            }
+                            className="rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                          >
+                            Settle UTR
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-400">
+                            <CheckCircle2 className="size-3.5 text-[#05AC5F]" />
+                            Done
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Rider Payables Table */}
+      {subTab === "riders" && (
+        <div className="rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F9FAFC] text-zinc-600 font-bold border-b border-[#DDE5ED]">
+                <tr>
+                  <th className="py-3 px-4">Delivery Captain</th>
+                  <th className="py-3 px-3 text-right">Trips</th>
+                  <th className="py-3 px-3 text-right">Base + Surge</th>
+                  <th className="py-3 px-3 text-right">Bonus</th>
+                  <th className="py-3 px-3 text-right">Net Payable</th>
+                  <th className="py-3 px-3">Status / UTR</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {riders.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-zinc-500">
+                      No rider payout records available.
+                    </td>
+                  </tr>
+                ) : (
+                  riders.map((r) => (
+                    <tr key={r.riderId || r.id} className="hover:bg-[#F9FAFC]">
+                      <td className="py-3 px-4">
+                        <p className="font-bold text-[#0C0C0C]">{r.riderName || r.name}</p>
+                        <p className="text-[11px] text-zinc-500">{r.city}</p>
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums">{r.tripCount || 0}</td>
+                      <td className="py-3 px-3 text-right tabular-nums">
+                        {formatInr((r.baseFare || 0) + (r.distanceSurge || 0))}
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums">{formatInr(r.bonusAmount)}</td>
+                      <td className="py-3 px-3 text-right tabular-nums font-black text-[#0C0C0C]">
+                        {formatInr(r.netPayable)}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                            r.status === "PAID"
+                              ? "bg-[#05AC5F]/10 text-[#048A4C] border-[#05AC5F]/30"
+                              : "bg-amber-50 text-amber-800 border-amber-200"
+                          }`}
+                        >
+                          {r.status}
+                          {r.utr ? ` (${r.utr})` : ""}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        {r.status !== "PAID" && Number(r.netPayable || 0) > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDisburseTarget({
+                                entityId: String(r.riderId || r.id),
+                                entityType: "rider",
+                                name: String(r.riderName || r.name),
+                                amount: Number(r.netPayable || 0),
+                              })
+                            }
+                            className="rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                          >
+                            Disburse UTR
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-400">
+                            <CheckCircle2 className="size-3.5 text-[#05AC5F]" />
+                            Done
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* COD Vault Table */}
+      {subTab === "cod" && (
+        <div className="rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F9FAFC] text-zinc-600 font-bold border-b border-[#DDE5ED]">
+                <tr>
+                  <th className="py-3 px-4">Date</th>
+                  <th className="py-3 px-3">Order ID</th>
+                  <th className="py-3 px-3">Captain</th>
+                  <th className="py-3 px-3 text-right">Collected</th>
+                  <th className="py-3 px-3 text-right">Deposited</th>
+                  <th className="py-3 px-3 text-right">Pending Vault</th>
+                  <th className="py-3 px-4">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {codVault.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-zinc-500">
+                      No COD cash collections logged in this timeframe.
+                    </td>
+                  </tr>
+                ) : (
+                  codVault.map((c) => (
+                    <tr key={c.id} className="hover:bg-[#F9FAFC]">
+                      <td className="py-2.5 px-4 font-mono">{c.ymd}</td>
+                      <td className="py-2.5 px-3 font-mono font-bold">{c.orderId}</td>
+                      <td className="py-2.5 px-3 font-semibold">{c.riderName} ({c.city})</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums">{formatInr(c.collected)}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#048A4C]">{formatInr(c.deposited)}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums font-bold">{formatInr(c.pending)}</td>
+                      <td className="py-2.5 px-4">{c.status}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Bank Accounts Panel */}
+      {subTab === "banks" && (
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowAddBank((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0C0C0C] px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+            >
+              <Plus className="size-3.5" />
+              <span>Add Corporate Bank Account</span>
+            </button>
+          </div>
+
+          {showAddBank && (
+            <div className="rounded-2xl border border-[#DDE5ED] bg-white p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                placeholder="Bank Name (e.g. HDFC Current)"
+                value={bankForm.bankName}
+                onChange={(e) => setBankForm({ ...bankForm, bankName: e.target.value })}
+                className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              />
+              <input
+                placeholder="Account Number"
+                value={bankForm.accountNumber}
+                onChange={(e) => setBankForm({ ...bankForm, accountNumber: e.target.value })}
+                className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              />
+              <input
+                placeholder="IFSC Code"
+                value={bankForm.ifsc}
+                onChange={(e) => setBankForm({ ...bankForm, ifsc: e.target.value })}
+                className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              />
+              <input
+                placeholder="Branch"
+                value={bankForm.branch}
+                onChange={(e) => setBankForm({ ...bankForm, branch: e.target.value })}
+                className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              />
+              <input
+                type="number"
+                placeholder="Opening Balance (₹)"
+                value={bankForm.balance}
+                onChange={(e) => setBankForm({ ...bankForm, balance: e.target.value })}
+                className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  addBankMutation.mutate({
+                    ...bankForm,
+                    balance: Number(bankForm.balance || 0),
+                  })
+                }
+                disabled={!bankForm.bankName || addBankMutation.isPending}
+                className="h-9 rounded-xl bg-[#05AC5F] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Save Account
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {bankAccounts.length === 0 ? (
+              <div className="col-span-full rounded-2xl border border-[#DDE5ED] bg-white p-8 text-center text-xs text-zinc-500">
+                No corporate bank accounts configured yet. Add one above to include it in Cash &amp; Bank totals.
+              </div>
+            ) : (
+              bankAccounts.map((acc) => (
+                <div
+                  key={acc.id}
+                  className="rounded-2xl border border-[#DDE5ED] bg-white p-4 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Banknote className="size-4 text-[#05AC5F]" />
+                      <p className="text-sm font-black text-[#0C0C0C]">{acc.bankName}</p>
+                    </div>
+                    <p className="text-xs text-zinc-500 mt-1 font-mono">
+                      {acc.accountNumber} · IFSC {acc.ifsc}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-base font-black text-[#0C0C0C] tabular-nums">
+                      {formatInr(acc.balance)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => deleteBankMutation.mutate(acc.id)}
+                      className="p-1.5 rounded-lg border border-zinc-200 text-zinc-500 hover:text-rose-700 cursor-pointer"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* UTR Disbursal Modal */}
+      {disburseTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#DDE5ED] bg-white p-5 space-y-4">
+            <h3 className="text-base font-black text-[#0C0C0C]">
+              Settle {disburseTarget.entityType === "partner" ? "Partner" : "Captain"} Payout
+            </h3>
+            <p className="text-xs text-zinc-600">
+              Recording real bank payout for <strong>{disburseTarget.name}</strong> of{" "}
+              <strong className="text-[#048A4C]">{formatInr(disburseTarget.amount)}</strong>.
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-zinc-500 mb-1">
+                  Bank UTR / Transaction Ref
+                </label>
+                <input
+                  value={utrInput}
+                  onChange={(e) => setUtrInput(e.target.value)}
+                  placeholder="Enter bank UTR reference number"
+                  className="h-9 w-full rounded-xl border border-[#DDE5ED] px-3 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-zinc-500 mb-1">
+                  Transfer Rail
+                </label>
+                <select
+                  value={modeInput}
+                  onChange={(e) => setModeInput(e.target.value)}
+                  className="h-9 w-full rounded-xl border border-[#DDE5ED] px-3 text-xs font-semibold"
+                >
+                  <option value="IMPS">IMPS</option>
+                  <option value="NEFT">NEFT</option>
+                  <option value="RTGS">RTGS</option>
+                  <option value="UPI">UPI</option>
+                  <option value="RAZORPAYX">RazorpayX</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDisburseTarget(null)}
+                className="h-9 rounded-xl border border-[#DDE5ED] px-3.5 text-xs font-bold text-zinc-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!utrInput.trim() || disburseMutation.isPending}
+                onClick={() =>
+                  disburseMutation.mutate({
+                    entityId: disburseTarget.entityId,
+                    entityType: disburseTarget.entityType,
+                    amount: disburseTarget.amount,
+                    utr: utrInput.trim(),
+                    mode: modeInput,
+                  })
+                }
+                className="h-9 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-4 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+              >
+                Confirm UTR Disbursal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
