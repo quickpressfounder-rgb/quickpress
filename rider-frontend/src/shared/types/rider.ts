@@ -14,6 +14,7 @@ export type RiderSession = {
   isSuspended?: boolean;
   token?: string;
   refreshToken?: string;
+  sessionId?: string;
   agreementToken?: string;
   riderType?: "quickpress_fleet" | "partner_own_fleet" | string;
   isOwnFleetStaff?: boolean;

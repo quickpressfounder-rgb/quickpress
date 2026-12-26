@@ -60,6 +60,7 @@ function toRiderSession(session: AuthSession): RiderSession {
     isSuspended,
     token: session.token,
     refreshToken: session.refreshToken,
+    ...(session.sessionId ? { sessionId: session.sessionId } : {}),
     riderType: (acc as any)?.riderType || (session as any)?.riderType || "quickpress_fleet",
     isOwnFleetStaff:
       String((acc as any)?.riderType || (session as any)?.riderType || "").toLowerCase() ===

@@ -32,6 +32,17 @@ export function RiderAuthScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const forcedReason = window.sessionStorage.getItem("qp_rider_forced_logout_reason");
+      if (forcedReason) {
+        window.sessionStorage.removeItem("qp_rider_forced_logout_reason");
+        setError(forcedReason);
+      }
+    } catch {}
+  }, []);
+
   // Fast synchronous session check: redirect immediately only for valid non-suspended sessions
   useEffect(() => {
     const sess = readSession("rider") || readSession();

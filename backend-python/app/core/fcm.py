@@ -73,11 +73,16 @@ async def register_fcm_token(user_id: str, fcm_token: str, device_type: str = "w
             if not doc_id or doc_id in seen_user_ids:
                 continue
             seen_user_ids.add(doc_id)
-            tokens = [t for t in (user.get("fcm_tokens") or []) if t]
-            if fcm_token in tokens:
-                tokens = [t for t in tokens if t != fcm_token]
-            tokens.append(fcm_token)
-            tokens = tokens[-10:]
+            is_rider_user = str(user.get("role") or "").lower() == "rider"
+            if is_rider_user:
+                # Single-device Rider policy: keep only the newest active phone's FCM token
+                tokens = [fcm_token]
+            else:
+                tokens = [t for t in (user.get("fcm_tokens") or []) if t]
+                if fcm_token in tokens:
+                    tokens = [t for t in tokens if t != fcm_token]
+                tokens.append(fcm_token)
+                tokens = tokens[-10:]
             await database.collection("users").update_one(
                 {"_id": doc_id},
                 {"$set": {"fcm_tokens": tokens, "fcm_token": fcm_token, "device_type": device_type}},
@@ -98,16 +103,10 @@ async def register_fcm_token(user_id: str, fcm_token: str, device_type: str = "w
             )
 
         if rp:
-            r_tokens = [t for t in (rp.get("fcm_tokens") or []) if t]
-            if rp.get("fcm_token") and rp["fcm_token"] not in r_tokens:
-                r_tokens.append(rp["fcm_token"])
-            if fcm_token in r_tokens:
-                r_tokens = [t for t in r_tokens if t != fcm_token]
-            r_tokens.append(fcm_token)
-            r_tokens = r_tokens[-10:]
+            # Single-device Rider policy: replace previous phone's FCM token so replaced phones never keep ringing
             await database.collection("rider_profiles").update_one(
                 {"_id": rp.get("_id")},
-                {"$set": {"fcm_tokens": r_tokens, "fcm_token": fcm_token, "device_type": device_type}},
+                {"$set": {"fcm_tokens": [fcm_token], "fcm_token": fcm_token, "device_type": device_type}},
             )
     except Exception as e:
         logger.warning("Failed to register FCM token for user %s: %s", user_id, e)
@@ -151,6 +150,7 @@ async def send_fcm_push(
     badge: Optional[int] = None,
     icon: Optional[str] = None,
     role: Optional[str] = None,
+    explicit_tokens: Optional[List[str]] = None,
 ) -> int:
     """Send FCM push notification to one or multiple users.
     
@@ -168,11 +168,15 @@ async def send_fcm_push(
         return 0
 
     user_ids = [user_id_or_ids] if isinstance(user_id_or_ids, str) else user_id_or_ids
-    if not user_ids:
+    if not user_ids and not explicit_tokens:
         return 0
 
-    # Collect all FCM tokens across ALL matching users, partner_profiles, and rider_profiles
+    # Collect all FCM tokens across explicit tokens or matching users/profiles
     tokens: List[str] = []
+    if explicit_tokens:
+        for t in explicit_tokens:
+            if t and t not in tokens:
+                tokens.append(t)
 
     def _add_doc_tokens(doc: Optional[Dict[str, Any]]) -> None:
         if not doc:
@@ -248,18 +252,24 @@ async def send_fcm_push(
     if "url" in clean_data and "click_action" not in clean_data:
         clean_data["click_action"] = clean_data["url"]
 
-    # Determine notification category: stop-ring, order cancellation, or urgent new order alarm
+    # Determine notification category: stop-ring, session-terminated, order cancellation, or urgent new order alarm
     target_role = (role or clean_data.get("role") or "customer").lower()
     is_stop_ring = clean_data.get("kind") == "order-stop-ring" or clean_data.get("type") == "order.stop_ring"
+    is_session_terminated = (
+        clean_data.get("kind") == "session-terminated"
+        or clean_data.get("type") in ("rider.session_replaced", "session.terminated")
+    )
     is_cancel = clean_data.get("kind") == "order-cancelled" or clean_data.get("type") in (
         "order.cancelled", "order_cancelled", "ride.cancelled"
     )
-    is_urgent = (not is_cancel) and (not is_stop_ring) and (
+    is_urgent = (not is_cancel) and (not is_stop_ring) and (not is_session_terminated) and (
         target_role in ("partner", "rider", "captain")
         or clean_data.get("type") in ("new_order_offer", "order.rider_offer", "order-new", "dispatch.offer")
     )
 
-    if is_cancel and target_role in ("partner", "rider", "captain"):
+    if is_session_terminated:
+        clean_data["priority"] = "high"
+    elif is_cancel and target_role in ("partner", "rider", "captain"):
         clean_data["channel_id"] = "quickpress_order_cancelled"
         clean_data["type"] = "order.cancelled"
         clean_data["kind"] = "order-cancelled"
@@ -277,15 +287,18 @@ async def send_fcm_push(
     notification_icon = icon or "/favicon.png"
     notification = messaging.Notification(title=title, body=body, image=icon)
 
-    import datetime
-
-    # For urgent orders and cancel bell alerts on partner/rider apps, omitting top-level
-    # notification ensures Android OS invokes QuickPressFirebaseService.onMessageReceived()
-    # directly so the native Cancel Bell or Order Alarm triggers cleanly over lockscreen.
-    use_pure_data = is_stop_ring or is_urgent or (is_cancel and target_role in ("partner", "rider", "captain"))
+    # For urgent orders, cancel bell, stop_ring, and forced session logout on partner/rider apps,
+    # omitting top-level notification guarantees Android invokes QuickPressFirebaseService.onMessageReceived()
+    # directly even when minimized or killed.
+    use_pure_data = (
+        is_stop_ring
+        or is_session_terminated
+        or is_urgent
+        or (is_cancel and target_role in ("partner", "rider", "captain"))
+    )
     top_notification = None if use_pure_data else notification
 
-    if is_stop_ring:
+    if is_stop_ring or is_session_terminated:
         android_config = messaging.AndroidConfig(
             priority="high",
             ttl=datetime.timedelta(seconds=60),

@@ -84,12 +84,45 @@ export function joinRiderOrderRoom(orderId?: string | null): () => void {
   };
 }
 
-export function syncRiderSocketAuth(sessionData?: any): void {
-  if (socket && socket.connected) {
-    joinRiderRooms(socket);
-  } else {
-    initRiderSocket();
+function decodeSidFromToken(token?: string): string {
+  if (!token || typeof window === "undefined") return "";
+  try {
+    const rawPart = token.split(".")[1];
+    if (!rawPart) return "";
+    const b64 = rawPart.replace(/-/g, "+").replace(/_/g, "/");
+    const json = JSON.parse(window.atob(b64));
+    return String(json?.sid || "").trim();
+  } catch {
+    return "";
   }
+}
+
+export function disconnectRiderSocket(): void {
+  if (socket) {
+    try {
+      socket.disconnect();
+    } catch {}
+    socket = null;
+  }
+}
+
+export function syncRiderSocketAuth(sessionData?: any): void {
+  const session: any = sessionData || readSession("rider") || readSession();
+  const token = session?.["token"] || "";
+  const riderId = session?.["riderId"] || session?.["account"]?.["riderId"] || session?.["account"]?.["linkedId"] || "";
+  const phone = (session?.["account"]?.["phone"] || session?.["phone"] || "").replace("+", "").trim();
+  const userId = session?.["account"]?.["id"] || session?.["account"]?.["user_id"] || session?.["userId"] || "";
+  if (socket) {
+    socket.auth = { role: "rider", riderId, userId, phone, token };
+    if (socket.connected) {
+      socket.disconnect();
+      socket.connect();
+    } else {
+      socket.connect();
+    }
+    return;
+  }
+  initRiderSocket();
 }
 
 export function initRiderSocket(): Socket | null {
@@ -224,6 +257,54 @@ export function initRiderSocket(): Socket | null {
       });
       socket.on("order.partner_accepted", (data) => {
         handleOrderEvent(data);
+      });
+
+      socket.on("rider.session_replaced", (data: any) => {
+        try {
+          const sess: any = readSession("rider") || readSession();
+          if (!sess?.token) return;
+          const mySid = String(sess?.sessionId || decodeSidFromToken(sess?.token) || "").trim();
+          const activeSid = String(data?.activeSessionId || "").trim();
+          if (activeSid && mySid && mySid === activeSid) {
+            return;
+          }
+          console.warn("[RiderSocket] Session replaced on another device; forcing immediate logout.");
+          disconnectRiderSocket();
+          window.dispatchEvent(
+            new CustomEvent("qp:rider:session_terminated", {
+              detail: {
+                ...(data || {}),
+                reason: "logged_in_other_device",
+                message:
+                  data?.message ||
+                  "Aapki Captain ID dusre phone me login ho gayi hai, isliye is phone se logout kar diya gaya hai.",
+              },
+            }),
+          );
+        } catch {}
+      });
+      socket.on("session.terminated", (data: any) => {
+        try {
+          const sess: any = readSession("rider") || readSession();
+          if (!sess?.token) return;
+          const mySid = String(sess?.sessionId || decodeSidFromToken(sess?.token) || "").trim();
+          const activeSid = String(data?.activeSessionId || "").trim();
+          if (activeSid && mySid && mySid === activeSid) {
+            return;
+          }
+          disconnectRiderSocket();
+          window.dispatchEvent(
+            new CustomEvent("qp:rider:session_terminated", {
+              detail: {
+                ...(data || {}),
+                reason: "logged_in_other_device",
+                message:
+                  data?.message ||
+                  "Aapki Captain ID dusre phone me login ho gayi hai, isliye is phone se logout kar diya gaya hai.",
+              },
+            }),
+          );
+        } catch {}
       });
 
       // Rider status & online & approval events

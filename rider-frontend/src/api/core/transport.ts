@@ -116,7 +116,20 @@ async function httpRequest<T>(
       controller.signal,
     );
 
-    if (response.status === 401) throw new ApiError("unauthorized", "Session expired", 401);
+    if (response.status === 401) {
+      let msg = "Session expired";
+      const termHeader = response.headers.get("X-Session-Terminated");
+      try {
+        const errJson = await response.json();
+        if (errJson && typeof errJson.detail === "string" && errJson.detail.trim()) {
+          msg = errJson.detail.trim();
+        }
+      } catch {}
+      if (termHeader === "other_device" && !msg.toLowerCase().includes("another device")) {
+        msg = "Session terminated: this Captain ID was logged in on another device.";
+      }
+      throw new ApiError("unauthorized", msg, 401);
+    }
     if (response.status === 404) throw new ApiError("not-found", `${path} not found`, 404);
     if (!response.ok) {
       let message = `${method} ${path} failed with ${response.status}`;

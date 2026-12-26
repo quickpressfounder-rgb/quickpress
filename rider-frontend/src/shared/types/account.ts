@@ -29,6 +29,7 @@ export type AuthSession = {
   refreshToken: string;
   expiresAt: string;
   account: Account;
+  sessionId?: string;
   status?: string;
   isVerified?: boolean;
   isOnboarded?: boolean;

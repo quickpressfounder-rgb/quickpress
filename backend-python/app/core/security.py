@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from fastapi import HTTPException, status
 from jose import JWTError, jwt
@@ -16,27 +16,29 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def create_access_token(user_id: str, role: str) -> Tuple[str, datetime]:
+def create_access_token(user_id: str, role: str, session_id: Optional[str] = None) -> Tuple[str, datetime]:
     settings = get_settings()
     ttl_minutes = max(settings.access_token_ttl_minutes, 43200)
     expires_at = _now() + timedelta(minutes=ttl_minutes)
-    payload = {
+    payload: Dict[str, Any] = {
         "sub": user_id,
         "role": role,
         "type": "access",
         "iat": int(_now().timestamp()),
         "exp": int(expires_at.timestamp()),
     }
+    if session_id:
+        payload["sid"] = session_id
     token = jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
     return token, expires_at
 
 
-def create_refresh_token(user_id: str, role: str) -> Tuple[str, str, datetime]:
+def create_refresh_token(user_id: str, role: str, session_id: Optional[str] = None) -> Tuple[str, str, datetime]:
     settings = get_settings()
     token_id = str(uuid.uuid4())
     ttl_days = max(settings.refresh_token_ttl_days, 180)
     expires_at = _now() + timedelta(days=ttl_days)
-    payload = {
+    payload: Dict[str, Any] = {
         "sub": user_id,
         "role": role,
         "type": "refresh",
@@ -44,6 +46,8 @@ def create_refresh_token(user_id: str, role: str) -> Tuple[str, str, datetime]:
         "iat": int(_now().timestamp()),
         "exp": int(expires_at.timestamp()),
     }
+    if session_id:
+        payload["sid"] = session_id
     token = jwt.encode(payload, settings.refresh_secret, algorithm=settings.jwt_algorithm)
     return token, token_id, expires_at
 

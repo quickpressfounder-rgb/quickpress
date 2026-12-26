@@ -137,6 +137,7 @@ class User(BaseModel):
     is_onboarded: bool = False
     is_verified: bool = False
     linked_id: Optional[str] = None  # customers/partners/riders/admins document id
+    active_session_id: Optional[str] = None  # Single-device session lock for Riders
     logged_out_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)

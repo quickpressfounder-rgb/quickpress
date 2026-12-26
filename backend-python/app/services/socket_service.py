@@ -65,6 +65,35 @@ async def connect(sid: str, environ: dict, auth: Optional[dict] = None) -> None:
         partner_id = str(auth.get("partnerId") or auth.get("partner_id") or "").strip()
         rider_id = str(auth.get("riderId") or auth.get("rider_id") or "").strip()
         phone = str(auth.get("phone") or "").replace("+", "").strip()
+        token = str(auth.get("token") or "").strip()
+
+        # Single-device Rider check on Socket handshake: kick offline/stale device immediately when it reconnects
+        if role == "rider" and token:
+            try:
+                from app.core.security import decode_token
+                from app.db.repositories import users
+                claims = decode_token(token, expected_type="access")
+                sub = str(claims.get("sub") or "").strip()
+                token_sid = str(claims.get("sid") or "").strip()
+                if sub:
+                    u = await users.by_id(sub)
+                    active_sid = str(getattr(u, "active_session_id", None) or "").strip() if u else ""
+                    if u and active_sid and token_sid != active_sid:
+                        await sio.emit(
+                            "rider.session_replaced",
+                            {
+                                "activeSessionId": active_sid,
+                                "userId": u.id,
+                                "riderId": u.linked_id or rider_id or u.id,
+                                "role": "rider",
+                                "reason": "logged_in_other_device",
+                                "message": "Your Captain ID was logged in on another device.",
+                            },
+                            to=sid,
+                        )
+                        return
+            except Exception:
+                pass
 
         if user_id:
             await sio.enter_room(sid, f"user:{user_id}")

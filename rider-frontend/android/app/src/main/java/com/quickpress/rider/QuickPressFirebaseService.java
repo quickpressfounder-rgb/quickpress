@@ -1,6 +1,7 @@
 package com.quickpress.rider;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.util.Log;
 import androidx.annotation.NonNull;
@@ -101,6 +102,38 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
             boolean isStopRing = "order-stop-ring".equals(kind) || "order.stop_ring".equals(type);
             if (isStopRing) {
                 MainActivity.stopBackgroundOrderRingDirectly(getApplicationContext());
+                return;
+            }
+
+            boolean isSessionTerminated = "session-terminated".equals(kind)
+                    || "rider.session_replaced".equals(type)
+                    || "session.terminated".equals(type);
+            if (isSessionTerminated) {
+                MainActivity.stopBackgroundOrderRingDirectly(getApplicationContext());
+                try {
+                    Intent locStop = new Intent(getApplicationContext(), CaptainLocationService.class);
+                    locStop.setAction(CaptainLocationService.ACTION_STOP);
+                    getApplicationContext().stopService(locStop);
+                } catch (Exception ignored) {}
+                try {
+                    Intent bubbleStop = new Intent(getApplicationContext(), FloatingBubbleService.class);
+                    bubbleStop.setAction(FloatingBubbleService.ACTION_STOP);
+                    getApplicationContext().stopService(bubbleStop);
+                } catch (Exception ignored) {}
+                try {
+                    SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                    prefs.edit()
+                            .remove("rider_id")
+                            .remove("user_id")
+                            .remove("phone")
+                            .putString("force_logout_reason",
+                                    "Aapki Captain ID dusre phone me login ho gayi hai, isliye is phone se logout kar diya gaya hai.")
+                            .apply();
+                } catch (Exception ignored) {}
+                MainActivity.triggerForceLogoutNotification(
+                        getApplicationContext(),
+                        title != null ? title : "Captain Account Signed Out",
+                        body != null ? body : "Logged out because your Captain ID was signed in on another phone.");
                 return;
             }
 

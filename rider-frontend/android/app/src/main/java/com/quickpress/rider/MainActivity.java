@@ -487,6 +487,30 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    public static void triggerForceLogoutNotification(final Context context, final String title, final String body) {
+        try {
+            NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null)
+                return;
+            Intent intent = new Intent(context, MainActivity.class);
+            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            PendingIntent pi = PendingIntent.getActivity(context, 9091, intent, pendingFlags);
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, "quickpress_orders")
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle(title != null ? title : "Captain Account Signed Out")
+                    .setContentText(body != null ? body : "Signed in on another device.")
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi);
+            manager.notify(9091, builder.build());
+        } catch (Exception ignored) {
+        }
+    }
+
     public static synchronized void startOrderAlarmDirectly(final Context context, final String orderCode,
             final String amount, final String customerName, final String pickupAddress) {
         try {
@@ -1154,6 +1178,39 @@ public class MainActivity extends BridgeActivity {
                         }
                     }
                 });
+            } catch (Exception ignored) {
+            }
+            return "";
+        }
+
+        @JavascriptInterface
+        public void clearRiderIdentity() {
+            isCaptainOnline = false;
+            try {
+                SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME, Context.MODE_PRIVATE);
+                prefs.edit()
+                        .remove("rider_id")
+                        .remove("user_id")
+                        .remove("phone")
+                        .apply();
+            } catch (Exception ignored) {
+            }
+            runOnUiThread(() -> {
+                stopFloatingBubbleInternal();
+                stopCaptainLocationServiceInternal();
+                stopBackgroundOrderRingDirectly(MainActivity.this);
+            });
+        }
+
+        @JavascriptInterface
+        public String consumeForceLogoutReason() {
+            try {
+                SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME, Context.MODE_PRIVATE);
+                String reason = prefs.getString("force_logout_reason", "");
+                if (reason != null && !reason.isEmpty()) {
+                    prefs.edit().remove("force_logout_reason").apply();
+                    return reason;
+                }
             } catch (Exception ignored) {
             }
             return "";

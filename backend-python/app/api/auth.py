@@ -264,12 +264,126 @@ async def _issue_session(
     user: User,
     is_new: bool = False,
     rotated_token_id: str | None = None,
+    existing_session_id: str | None = None,
 ) -> AuthSessionResponse:
     # Clear termination timestamp immediately on user object so in-process operations aren't rejected
     user.logged_out_at = None
 
-    access_token, access_expires = create_access_token(user.id, user.role.value)
-    refresh_token, token_id, refresh_expires = create_refresh_token(user.id, user.role.value)
+    session_id: str | None = None
+    if user.role == Role.rider:
+        if rotated_token_id:
+            session_id = existing_session_id or getattr(user, "active_session_id", None) or f"rsess_{uuid.uuid4().hex}"
+        else:
+            # Single-device enforcement for Riders: fresh login terminates ALL previous phone sessions
+            session_id = f"rsess_{uuid.uuid4().hex}"
+            user.active_session_id = session_id
+
+            stale_tokens: list[str] = []
+            try:
+                u_doc = await database.find_one("users", {"_id": user.id})
+                if u_doc:
+                    for t in (u_doc.get("fcm_tokens") or []):
+                        if t and t not in stale_tokens:
+                            stale_tokens.append(str(t))
+                    if u_doc.get("fcm_token") and str(u_doc["fcm_token"]) not in stale_tokens:
+                        stale_tokens.append(str(u_doc["fcm_token"]))
+                rp_filters = [{"_id": user.id}, {"userId": user.id}]
+                if user.linked_id:
+                    rp_filters.extend([{"_id": user.linked_id}, {"riderId": user.linked_id}])
+                rp_doc = await database.find_one("rider_profiles", {"$or": rp_filters})
+                if rp_doc:
+                    for t in (rp_doc.get("fcm_tokens") or []):
+                        if t and t not in stale_tokens:
+                            stale_tokens.append(str(t))
+                    if rp_doc.get("fcm_token") and str(rp_doc["fcm_token"]) not in stale_tokens:
+                        stale_tokens.append(str(rp_doc["fcm_token"]))
+                    await database.collection("rider_profiles").update_one(
+                        {"_id": rp_doc.get("_id")},
+                        {"$set": {"fcm_tokens": [], "fcm_token": None, "active_session_id": session_id}},
+                    )
+            except Exception as tok_exc:
+                _log.warning("Rider single-device token cleanup warning: %s", tok_exc)
+
+            # Synchronously overwrite active_session_id, clear stale FCM tokens on users, and revoke old refresh tokens
+            now_sync = datetime.now(timezone.utc).isoformat()
+            try:
+                await database.update(
+                    "users",
+                    {"_id": user.id},
+                    {
+                        "$set": {
+                            "active_session_id": session_id,
+                            "fcm_tokens": [],
+                            "fcm_token": None,
+                            "logged_out_at": None,
+                            "last_login_at": now_sync,
+                            "updated_at": now_sync,
+                        }
+                    },
+                )
+            except Exception as upd_exc:
+                _log.warning("Rider active_session_id persist warning: %s", upd_exc)
+
+            try:
+                await refresh_tokens.revoke_all_for_user(user.id)
+            except Exception as rev_all_exc:
+                _log.warning("Rider revoke_all_for_user warning: %s", rev_all_exc)
+
+            # Instantly notify & kick previous phone(s) via Socket.IO + targeted stale FCM push
+            kick_payload = {
+                "activeSessionId": session_id,
+                "userId": user.id,
+                "riderId": user.linked_id or user.id,
+                "role": "rider",
+                "reason": "logged_in_other_device",
+                "message": "Your Captain ID was logged in on another device.",
+            }
+            async def _kick_previous_rider_devices():
+                try:
+                    from app.services.socket_service import sio
+                    targets = {f"user:{user.id}", f"rider:{user.id}"}
+                    if user.linked_id:
+                        targets.add(f"rider:{user.linked_id}")
+                        targets.add(f"rider_{user.linked_id}")
+                    phone_digits = "".join(c for c in str(user.phone or "") if c.isdigit())
+                    if len(phone_digits) >= 10:
+                        targets.add(f"rider:{phone_digits[-10:]}")
+                        targets.add(f"rider:91{phone_digits[-10:]}")
+                        targets.add(f"rider:+91{phone_digits[-10:]}")
+                        targets.add(f"phone:{phone_digits[-10:]}")
+                        targets.add(f"phone:91{phone_digits[-10:]}")
+                    for rm in targets:
+                        await sio.emit("rider.session_replaced", kick_payload, room=rm)
+                        await sio.emit("session.terminated", kick_payload, room=rm)
+                except Exception as sio_exc:
+                    _log.warning("Rider Socket kick broadcast warning: %s", sio_exc)
+
+                if stale_tokens:
+                    try:
+                        from app.core.fcm import send_fcm_push
+                        await send_fcm_push(
+                            user.id,
+                            title="Captain Account Signed Out",
+                            body="Logged out because your Captain ID was signed in on another phone.",
+                            data={
+                                "type": "rider.session_replaced",
+                                "kind": "session-terminated",
+                                "activeSessionId": session_id,
+                                "userId": str(user.id),
+                                "riderId": str(user.linked_id or user.id),
+                                "role": "rider",
+                                "url": "/auth",
+                            },
+                            role="rider",
+                            explicit_tokens=stale_tokens,
+                        )
+                    except Exception as fcm_exc:
+                        _log.warning("Rider FCM kick push warning: %s", fcm_exc)
+
+            asyncio.create_task(_kick_previous_rider_devices())
+
+    access_token, access_expires = create_access_token(user.id, user.role.value, session_id=session_id)
+    refresh_token, token_id, refresh_expires = create_refresh_token(user.id, user.role.value, session_id=session_id)
     
     # Rotate old refresh token synchronously before returning so concurrent replay sees it immediately
     if rotated_token_id and rotated_token_id != token_id:
@@ -315,6 +429,7 @@ async def _issue_session(
         refreshToken=refresh_token,
         expiresAt=access_expires.isoformat(),
         account=account,
+        sessionId=session_id,
     )
 
 
@@ -815,6 +930,16 @@ async def refresh(payload: RefreshRequest) -> AuthSessionResponse:
         except Exception:
             pass
 
+    # Single-device enforcement strictly for Riders: reject refresh if session was replaced by another phone
+    if user.role == Role.rider and getattr(user, "active_session_id", None):
+        token_sid = str(claims.get("sid") or "").strip()
+        if token_sid != str(user.active_session_id).strip():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session terminated: this Captain ID was logged in on another device.",
+                headers={"X-Session-Terminated": "other_device"},
+            )
+
     # Reject already-revoked / replayed refresh tokens past the 60s concurrency grace window
     old_jti = str(claims.get("jti") or "")
     token_type = str(claims.get("type") or claims.get("typ") or "")
@@ -834,6 +959,7 @@ async def refresh(payload: RefreshRequest) -> AuthSessionResponse:
     return await _issue_session(
         user,
         rotated_token_id=(old_jti if token_type == "refresh" and old_jti else None),
+        existing_session_id=str(claims.get("sid") or "") or None,
     )
 
 

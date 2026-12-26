@@ -37,12 +37,38 @@ function role(explicit?: AccountRole): AccountRole {
   return (explicit ?? (activeSessionRole() as AccountRole)) satisfies AccountRole;
 }
 
-function persist(session: AuthSession): AuthSession {
-  writeSession(session, session.account.role);
-  if (session.account?.id) {
-    void onesignalLogin(session.account.id);
+function decodeSidFromJwt(token?: string): string {
+  if (!token || typeof window === "undefined") return "";
+  try {
+    const rawPart = token.split(".")[1];
+    if (!rawPart) return "";
+    const b64 = rawPart.replace(/-/g, "+").replace(/_/g, "/");
+    const json = JSON.parse(window.atob(b64));
+    return String(json?.sid || "").trim();
+  } catch {
+    return "";
   }
-  return session;
+}
+
+function emitForcedSessionTermination(message: string) {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(
+      new CustomEvent("qp:rider:session_terminated", {
+        detail: { reason: "logged_in_other_device", message },
+      }),
+    );
+  } catch {}
+}
+
+function persist(session: AuthSession): AuthSession {
+  const sid = session.sessionId || decodeSidFromJwt(session.token);
+  const next = sid ? { ...session, sessionId: sid } : session;
+  writeSession(next, next.account.role);
+  if (next.account?.id) {
+    void onesignalLogin(next.account.id);
+  }
+  return next;
 }
 
 /* ------------------------------------------------------------------ phone */
@@ -138,8 +164,20 @@ export async function refreshSession(explicitRole?: AccountRole): Promise<AuthSe
       }
       if (err instanceof ApiError && (err.status === 401 || err.kind === "unauthorized")) {
         const msg = String(err.message || "").toLowerCase();
-        if (msg.includes("terminated") || msg.includes("not found") || msg.includes("suspended") || msg.includes("blocked")) {
+        if (
+          msg.includes("another device") ||
+          msg.includes("terminated") ||
+          msg.includes("revoked") ||
+          msg.includes("not found") ||
+          msg.includes("suspended") ||
+          msg.includes("blocked")
+        ) {
           clearSession(target);
+          if (target === "rider" && (msg.includes("another device") || msg.includes("terminated") || msg.includes("revoked"))) {
+            emitForcedSessionTermination(
+              "Aapki Captain ID dusre phone me login ho gayi hai, isliye is phone se logout kar diya gaya hai.",
+            );
+          }
           return null;
         }
       }
@@ -183,6 +221,14 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
       return null;
     }
     if (error instanceof ApiError && (error.status === 401 || error.kind === "unauthorized")) {
+      const msgLower = String(error.message || "").toLowerCase();
+      if (target === "rider" && msgLower.includes("another device")) {
+        clearSession(target);
+        emitForcedSessionTermination(
+          "Aapki Captain ID dusre phone me login ho gayi hai, isliye is phone se logout kar diya gaya hai.",
+        );
+        return null;
+      }
       const refreshed = await refreshSession(target);
       if (refreshed && sessionGeneration() === gen) return refreshed;
       clearSession(target);

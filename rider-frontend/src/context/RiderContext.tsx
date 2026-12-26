@@ -24,10 +24,12 @@ import {
   writeSession,
 } from "@/api/core/session-store";
 import { apiGetJson } from "@/api/core/transport";
-import { initRiderSocket, subscribeRiderStatus } from "@/lib/rider-socket";
+import { initRiderSocket, subscribeRiderStatus, disconnectRiderSocket, syncRiderSocketAuth } from "@/lib/rider-socket";
 import { onesignalLogin, onesignalLogout } from "@/api/core/onesignal";
-import { setCaptainOnlineStatus, stopFloatingBubble } from "@/lib/captain-device-opt";
+import { setCaptainOnlineStatus, stopFloatingBubble, stopBackgroundOrderRing } from "@/lib/captain-device-opt";
+import { stopOrderAlertSound, stopOrderCancelledBell } from "@/lib/captain-audio";
 import { syncRiderFcmTokenWithIdentity } from "@/api/core/native-push";
+import { toast } from "sonner";
 import { formatCaptainId } from "@/lib/format-ids";
 
 function isStatusEventForSession(data: any, sess: RiderSession | null): boolean {
@@ -416,6 +418,7 @@ export function RiderProvider({ children }: { children: ReactNode }) {
             ...(existing || {}),
             token: next.token,
             refreshToken: next.refreshToken ?? existing?.refreshToken ?? "",
+            sessionId: next.sessionId ?? existing?.sessionId,
             expiresAt: existing?.expiresAt || new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
             isVerified: next.isVerified,
             isOnboarded: next.isOnboarded,
@@ -445,16 +448,103 @@ export function RiderProvider({ children }: { children: ReactNode }) {
           },
           "rider"
         );
+        syncRiderSocketAuth({ ...next, account: { id: next.userId || next.riderId, phone: next.phone, linkedId: next.riderId } });
         void syncRiderFcmTokenWithIdentity(next);
       }
     },
     [setPhone],
   );
+  const forceLocalSignOut = useCallback((reasonMessage?: string) => {
+    signedOutRef.current = true;
+    const msg =
+      reasonMessage ||
+      "Aapki Captain ID dusre phone me login ho gayi hai, isliye is phone se logout kar diya gaya hai.";
+    try {
+      stopOrderAlertSound();
+      stopOrderCancelledBell();
+      stopBackgroundOrderRing();
+    } catch {}
+    disconnectRiderSocket();
+    setCaptainOnlineStatus(false);
+    stopFloatingBubble();
+    try {
+      (window as any).QuickPressRiderBridge?.clearRiderIdentity?.();
+    } catch {}
+    setOnlineState(false);
+    setPhoneState("");
+    setSession(null);
+    clearSession("rider");
+    clearSession();
+    void onesignalLogout();
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem("qp_rider_forced_logout_reason", msg);
+        window.localStorage.removeItem("quickpress.session.rider");
+        window.localStorage.removeItem("quickpress.remember.rider");
+        window.localStorage.removeItem("qp.session.rider");
+        window.localStorage.removeItem("qp.rider.activeOrder");
+        window.localStorage.removeItem("qp.rider.pendingPhone");
+        window.localStorage.removeItem("qp.rider.isOnline");
+        window.localStorage.removeItem("qp_rider_token");
+        window.localStorage.removeItem("qp_access_token");
+        window.localStorage.removeItem("qp_active_rider_order");
+        window.localStorage.removeItem("qp_active_delivery_order");
+        window.localStorage.removeItem("qp_rider_profile_photo");
+        window.localStorage.removeItem("qp_rider_profile_cache");
+        window.localStorage.removeItem("qp_rider_government_name");
+        window.localStorage.removeItem("qp_rider_name");
+        window.localStorage.removeItem("qp_rider_id");
+        window.localStorage.removeItem("qp_rider_phone");
+        window.localStorage.removeItem("qp_cached_rider_orders_v1");
+        window.sessionStorage.removeItem("quickpress.session.rider");
+        window.sessionStorage.removeItem("qp.rider.pendingPhone");
+        window.sessionStorage.removeItem("qp.rider.authMode");
+        window.sessionStorage.removeItem("qp_rider_token");
+        window.sessionStorage.removeItem("qp_rider_government_name");
+        window.sessionStorage.removeItem("qp_rider_id");
+      } catch {}
+      try {
+        toast.error(msg, { duration: 8000 });
+      } catch {}
+      if (!window.location.pathname.startsWith("/auth")) {
+        window.location.replace("/auth");
+      }
+    }
+  }, []);
+
+  // Listen for instant single-device forced logout events from Socket / FCM / 401 refresh
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onTerminated = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      forceLocalSignOut(detail?.message);
+    };
+    window.addEventListener("qp:rider:session_terminated", onTerminated);
+
+    // Check native Android forced-logout flag set while app was killed/backgrounded
+    try {
+      const nativeReason = String(
+        (window as any).QuickPressRiderBridge?.consumeForceLogoutReason?.() || ""
+      ).trim();
+      if (nativeReason) {
+        forceLocalSignOut(nativeReason);
+      }
+    } catch {}
+
+    return () => {
+      window.removeEventListener("qp:rider:session_terminated", onTerminated);
+    };
+  }, [forceLocalSignOut]);
+
   const signOut = useCallback(() => {
     signedOutRef.current = true;
     const currentRefresh = (readSession("rider") || readSession())?.refreshToken;
+    disconnectRiderSocket();
     setCaptainOnlineStatus(false);
     stopFloatingBubble();
+    try {
+      (window as any).QuickPressRiderBridge?.clearRiderIdentity?.();
+    } catch {}
     setOnlineState(false);
     setPhoneState("");
     setSession(null);

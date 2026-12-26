@@ -126,6 +126,38 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
         } catch {}
         return;
       }
+      if (
+        data["kind"] === "session-terminated" ||
+        data["type"] === "rider.session_replaced" ||
+        data["type"] === "session.terminated"
+      ) {
+        try {
+          const current = readSession("rider") || readSession();
+          const activeSid = String(data["activeSessionId"] || "").trim();
+          let mySid = String((current as any)?.sessionId || "").trim();
+          if (!mySid && current?.token) {
+            const rawPart = current.token.split(".")[1];
+            if (rawPart) {
+              const j = JSON.parse(window.atob(rawPart.replace(/-/g, "+").replace(/_/g, "/")));
+              mySid = String(j?.sid || "").trim();
+            }
+          }
+          if (activeSid && mySid && mySid === activeSid) {
+            return;
+          }
+          window.dispatchEvent(
+            new CustomEvent("qp:rider:session_terminated", {
+              detail: {
+                ...data,
+                reason: "logged_in_other_device",
+                message:
+                  "Aapki Captain ID dusre phone me login ho gayi hai, isliye is phone se logout kar diya gaya hai.",
+              },
+            }),
+          );
+        } catch {}
+        return;
+      }
       const suppressAlarm =
         String(data["suppressAlarm"] || "").toLowerCase() === "true" ||
         String(data["adminOverride"] || "").toLowerCase() === "true" ||

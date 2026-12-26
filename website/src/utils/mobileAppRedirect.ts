@@ -31,7 +31,7 @@ export const APK_PARTNER_DOWNLOAD_URL =
   "/apks/QuickPress-Partner.apk?v=1.0.36";
 
 export const APK_CAPTAIN_DOWNLOAD_URL =
-  "/apks/QuickPress-Captain.apk?v=1.0.42";
+  "/apks/QuickPress-Captain.apk?v=1.0.43";
 
 export const IOS_CUSTOM_SCHEME_URL =
   "quickpress://open";

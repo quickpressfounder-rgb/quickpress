@@ -148,6 +148,16 @@ async def current_user(
         except Exception:
             pass
 
+    # Single-device enforcement strictly for Riders: reject tokens from a superseded device immediately
+    if user.role == Role.rider and getattr(user, "active_session_id", None):
+        token_sid = str(payload.get("sid") or "").strip()
+        if token_sid != str(user.active_session_id).strip():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session terminated: this Captain ID was logged in on another device.",
+                headers={"X-Session-Terminated": "other_device"},
+            )
+
     if user.status in (UserStatus.suspended, UserStatus.blocked):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account has been suspended or blocked")
     return user
@@ -218,6 +228,10 @@ async def optional_user(
                     is_verified=True,
                     is_onboarded=True,
                 )
+        if user and user.role == Role.rider and getattr(user, "active_session_id", None):
+            token_sid = str(payload.get("sid") or "").strip()
+            if token_sid != str(user.active_session_id).strip():
+                return None
         return user
     except Exception:
         return None

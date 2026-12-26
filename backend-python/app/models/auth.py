@@ -116,3 +116,4 @@ class AuthSessionResponse(BaseModel):
     refreshToken: str
     expiresAt: str
     account: AccountResponse
+    sessionId: Optional[str] = None
