@@ -110,6 +110,8 @@ class CartRepository:
         partner_id: Optional[str] = None,
         payment_mode: str = "upi",
         coupon_discount: int = 0,
+        customer_city: Optional[str] = None,
+        customer_area: Optional[str] = None,
     ) -> CartChargesResponse:
         # 1. Primary: Live Unified Financial Rules (Option A GST + Consolidated Platform Fee)
         delivery = 25
@@ -124,28 +126,37 @@ class CartRepository:
         distance_band = "0–5 km"
         rules: Dict[str, Any] = {}
 
+        margin_protection_enabled = True
+        target_platform_profit = 50.0
+        area_ov = None
+
         try:
-            from app.services.unified_finance_service import unified_finance_service
+            from app.services.unified_finance_service import resolve_area_rule_override, unified_finance_service
             rules = await unified_finance_service.get_active_rules()
             d = rules.get("delivery", {})
             p = rules.get("pricing", {})
             f = rules.get("fees", {})
             g = rules.get("gst", {})
 
-            base_fee_val = float(d.get("baseFee", 30.0))
-            per_km_val = float(d.get("perKmRate", 8.0))
-            min_del_val = float(d.get("minimumDeliveryFee", 25.0))
-            slabs = d.get("slabs", [])
-            matched_slab = (
-                next((s for s in slabs if s["minKm"] <= distance_km < s["maxKm"]), None)
-                if isinstance(slabs, list)
-                else None
-            )
-            if matched_slab:
-                calc_del_fee = float(matched_slab["fee"])
-            else:
+            area_ov = resolve_area_rule_override(rules, customer_city, customer_area)
+            base_fee_val = float(area_ov.get("baseFee", d.get("baseFee", 30.0))) if area_ov else float(d.get("baseFee", 30.0))
+            per_km_val = float(area_ov.get("perKmRate", d.get("perKmRate", 8.0))) if area_ov else float(d.get("perKmRate", 8.0))
+            min_del_val = float(area_ov.get("minFee", d.get("minimumDeliveryFee", 25.0))) if area_ov else float(d.get("minimumDeliveryFee", 25.0))
+            if area_ov is not None:
                 base_dist_val = float(d.get("baseDistanceKm", 2.0))
                 calc_del_fee = round(base_fee_val + max(0.0, distance_km - base_dist_val) * per_km_val, 2)
+            else:
+                slabs = d.get("slabs", [])
+                matched_slab = (
+                    next((s for s in slabs if s["minKm"] <= distance_km < s["maxKm"]), None)
+                    if isinstance(slabs, list)
+                    else None
+                )
+                if matched_slab:
+                    calc_del_fee = float(matched_slab["fee"])
+                else:
+                    base_dist_val = float(d.get("baseDistanceKm", 2.0))
+                    calc_del_fee = round(base_fee_val + max(0.0, distance_km - base_dist_val) * per_km_val, 2)
             delivery = int(round(max(calc_del_fee, min_del_val)))
 
             def _rule_fee(key: str, default_v: float) -> float:
@@ -168,7 +179,17 @@ class CartRepository:
             gst_rate = float(g.get("laundryGstRate", 0.0)) if gst_enabled else 0.0
             service_gst_rate = float(g.get("platformGstRate", 0.18)) if gst_enabled else 0.0
             delivery_gst_rate = float(g.get("deliveryGstRate", service_gst_rate)) if gst_enabled else 0.0
-            free_thresh = float(d.get("freeDeliveryThreshold", 499.0))
+            free_thresh = float(
+                area_ov.get("freeDeliveryThreshold")
+                if (area_ov and area_ov.get("freeDeliveryThreshold") is not None)
+                else d.get("freeDeliveryThreshold", 499.0)
+            )
+            margin_protection_enabled = bool(d.get("marginProtectionEnabled", True))
+            target_platform_profit = float(
+                area_ov.get("targetPlatformProfit")
+                if (area_ov and area_ov.get("targetPlatformProfit") is not None)
+                else d.get("targetPlatformProfit", 50.0)
+            )
             dynamic_free_mov = int(round(free_thresh))
         except Exception:
             delivery_gst_rate = 0.18
@@ -226,13 +247,19 @@ class CartRepository:
             p_tax_prof = resolve_partner_tax_profile(p_doc)
             gst_rate = float(p_tax_prof["itemGstRate"])
             partner_tax_reg = str(p_tax_prof["gstRegistrationType"])
-        global_mov_val = float((rules.get("pricing") or {}).get("minimumOrderValue", 0.0)) if isinstance(rules, dict) else 0.0
+        global_mov_val = float(
+            area_ov.get("minimumOrderValue")
+            if (area_ov and area_ov.get("minimumOrderValue") is not None)
+            else ((rules.get("pricing") or {}).get("minimumOrderValue", 0.0) if isinstance(rules, dict) else 0.0)
+        )
+        collab_cfg = rules.get("collab", {}) if isinstance(rules, dict) else {}
         partner_mov_val = resolve_partner_effective_mov(
             p_doc,
             global_mov=global_mov_val,
             is_dry_clean=is_dry_clean_or_express_order(cart_lines, is_express=False),
             is_express=False,
             is_scheduled_steam_wave=is_scheduled_steam_iron_wave(cart_lines),
+            collab_rules=collab_cfg,
         )
         effective_mov_val = max(global_mov_val, partner_mov_val)
 
@@ -274,12 +301,18 @@ class CartRepository:
                     rules=rules if isinstance(rules, dict) else None,
                     monthly_orders=partner_monthly_orders,
                     partner_rating=float(p_doc.get("rating")) if (isinstance(p_doc, dict) and p_doc.get("rating") is not None) else None,
+                    customer_city=customer_city,
+                    customer_area=customer_area,
                 )
                 partner_comm_override = float(resolved_tier["commissionRate"]) if resolved_tier.get("isCustomOverride") else None
                 partner_rating = float(p_doc.get("rating")) if (isinstance(p_doc, dict) and p_doc.get("rating") is not None) else None
                 base_comm_rate = float(resolved_tier["commissionRate"])
                 comm_cfg = rules.get("commission", {}) if isinstance(rules, dict) else {}
-                subsidy_owner = resolve_delivery_subsidy_owner(p_doc, commission_rate=base_comm_rate)
+                subsidy_owner = resolve_delivery_subsidy_owner(
+                    p_doc,
+                    commission_rate=base_comm_rate,
+                    collab_rules=collab_cfg,
+                )
                 tier_rules = comm_cfg.get("tiers") if isinstance(comm_cfg.get("tiers"), dict) else None
                 pg_rate = float(rules.get("settlement", {}).get("gatewayFeePercent", 2.0) or 2.0) / 100.0
 
@@ -343,6 +376,8 @@ class CartRepository:
                     delivery_subsidy_owner=subsidy_owner,
                     gst_enabled=gst_enabled_flag,
                     gst_inclusive=(pricing_mode_str == "inclusive"),
+                    floor_inr=(target_platform_profit if margin_protection_enabled else 0.0),
+                    margin_protection_enabled=margin_protection_enabled,
                 )
                 delivery = int(round(mg_eval["customerDeliveryFee"]))
                 handling = int(round(mg_eval["handlingFee"] + mg_eval["platformFee"]))
@@ -665,6 +700,19 @@ class CartRepository:
                 selected_addr, p_doc, fallback_km=default_distance_km
             ) if len(grouped_order) > 1 or selected_addr is not None else float(default_distance_km or 2.5)
 
+            cust_city_val = str(
+                getattr(selected_addr, "city", None)
+                or (p_doc or {}).get("city")
+                or ""
+            ).strip() or None
+            cust_area_val = str(
+                getattr(selected_addr, "area", None)
+                or getattr(selected_addr, "landmark", None)
+                or (p_doc or {}).get("zone")
+                or (p_doc or {}).get("area")
+                or ""
+            ).strip() or None
+
             g_charges = await self.charges(
                 user_id,
                 items_subtotal=g_subtotal,
@@ -672,6 +720,8 @@ class CartRepository:
                 partner_id=pid or None,
                 payment_mode=payment_mode,
                 coupon_discount=alloc_coupons[idx],
+                customer_city=cust_city_val,
+                customer_area=cust_area_val,
             )
 
             g_member_discount = 0

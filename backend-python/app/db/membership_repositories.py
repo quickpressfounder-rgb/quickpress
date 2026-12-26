@@ -569,6 +569,8 @@ class MembershipRepository:
                 plus_free_delivery_max_km=plus_max_km,
                 plus_quota_remaining=remaining,
                 single_rider_mode=bool(rp_cfg.get("singleRiderMode", True)),
+                floor_inr=(float(d_cfg.get("targetPlatformProfit", 50.0)) if bool(d_cfg.get("marginProtectionEnabled", True)) else 0.0),
+                margin_protection_enabled=bool(d_cfg.get("marginProtectionEnabled", True)),
             )
             if cart_subtotal is not None:
                 effective_free_min = int(round(plus_mov_rule)) if mg_eval["isFreeDelivery"] else int(round(mg_eval["dynamicFreeDeliveryMinOrder"]))

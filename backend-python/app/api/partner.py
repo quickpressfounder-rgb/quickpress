@@ -3590,16 +3590,31 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
     clean_partner_type = raw_partner_type if raw_partner_type in VALID_PARTNER_TYPES else "independent"
     clean_parent_brand = str(getattr(payload, "parentBrandName", None) or "").strip() or None
     clean_noc_url = str(getattr(payload, "franchiseNocUrl", None) or "").strip() or None
+    from app.services.marketplace_tax_service import resolve_collab_commission_default
+    from app.services.unified_finance_service import resolve_area_rule_override, unified_finance_service
+    active_fin_rules = await unified_finance_service.get_active_rules()
+    collab_cfg = active_fin_rules.get("collab") or {}
+    global_std_rate = float((active_fin_rules.get("commission") or {}).get("standardRate") or 0.25)
+
     # New self-registrations always start with NOC & Tumble Dryer verified = False until Admin signs off
     tumble_dryer_flag = bool(getattr(payload, "tumbleDryerVerified", False))
     eff_mov_default = resolve_partner_effective_mov(
-        {"partnerType": clean_partner_type, "minimumOrderValue": getattr(payload, "minimumOrderValue", None)}
+        {"partnerType": clean_partner_type, "minimumOrderValue": getattr(payload, "minimumOrderValue", None)},
+        collab_rules=collab_cfg,
     )
     eff_subsidy_owner = (
         str(getattr(payload, "deliverySubsidyOwner", None)).strip().lower()
         if str(getattr(payload, "deliverySubsidyOwner", None) or "").strip().lower() in ("partner", "platform")
-        else resolve_delivery_subsidy_owner({"partnerType": clean_partner_type})
+        else resolve_delivery_subsidy_owner({"partnerType": clean_partner_type}, collab_rules=collab_cfg)
     )
+    area_ov = resolve_area_rule_override(active_fin_rules, payload.city, payload.area)
+    if clean_partner_type in ("franchise_collab", "regional_chain"):
+        default_comm_dec = resolve_collab_commission_default(clean_partner_type, collab_cfg, global_standard_rate=global_std_rate)
+    elif area_ov and area_ov.get("partnerCommissionPercent") is not None:
+        av = float(area_ov["partnerCommissionPercent"])
+        default_comm_dec = round((av / 100.0) if av > 1.0 else av, 4)
+    else:
+        default_comm_dec = global_std_rate
 
     changes = {
         "_id": store_id_str,
@@ -3613,6 +3628,9 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         "declaredTumbleDryer": tumble_dryer_flag,
         "minimumOrderValue": eff_mov_default,
         "minOrderValue": int(round(eff_mov_default)),
+        "commissionRate": default_comm_dec,
+        "commissionPercent": round(default_comm_dec * 100.0, 2),
+        "commissionIsDefault": True,
         "deliveryFleetMode": resolved_fleet_mode,
         "usesOwnRiders": is_own_fleet_reg,
         "deliverySubsidyOwner": eff_subsidy_owner,

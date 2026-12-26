@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Sliders,
   Save,
@@ -58,7 +58,13 @@ import {
 } from "@/shared/ui/dialog";
 import { toast } from "sonner";
 import { fetchCities, type CityIntelligence } from "@/api/cities";
-import { getPodOptOutRates } from "@/api/finance-api";
+import {
+  fetchPartnerCommissionsList,
+  getPodOptOutRates,
+  removePartnerCustomCommission,
+  updatePartnerCustomCommission,
+  type PartnerCommissionSummary,
+} from "@/api/finance-api";
 
 interface UnifiedStakeholderRulesEngineProps {
   editableRules: any;
@@ -84,6 +90,14 @@ export function UnifiedStakeholderRulesEngine({
 
   // Geographic Scope Selection ("City::Area") — Strictly City/Area-wise, no Universal pricing
   const [selectedScope, setSelectedScope] = useState<string>("Kasganj::Soron Gate");
+  const queryClient = useQueryClient();
+
+  // Partner / Collab Override inline editor state
+  const [partnerOverrideSearch, setPartnerOverrideSearch] = useState("");
+  const [editingPartner, setEditingPartner] = useState<PartnerCommissionSummary | null>(null);
+  const [editingPartnerRatePct, setEditingPartnerRatePct] = useState("15");
+  const [editingPartnerReason, setEditingPartnerReason] = useState("Collab / Store Custom Commission");
+  const [simPartnerTrack, setSimPartnerTrack] = useState<"zone" | "franchise_collab" | "regional_chain" | "standard">("zone");
 
   // Modals for Area Management
   const [isMatrixModalOpen, setIsMatrixModalOpen] = useState(false);
@@ -112,6 +126,45 @@ export function UnifiedStakeholderRulesEngine({
     queryKey: ["admin", "finance", "pod-opt-out-rates"],
     queryFn: () => getPodOptOutRates(15.0),
     staleTime: 60000,
+  });
+
+  // Query: Partner & Collab Store Commission Overrides
+  const partnerCommissionsQuery = useQuery<PartnerCommissionSummary[]>({
+    queryKey: ["finance", "partner-commissions"],
+    queryFn: fetchPartnerCommissionsList,
+    staleTime: 30000,
+  });
+
+  const setPartnerOverrideMutation = useMutation({
+    mutationFn: ({ partnerId, ratePct, reason }: { partnerId: string; ratePct: number; reason: string }) =>
+      updatePartnerCustomCommission(partnerId, ratePct, reason),
+    onSuccess: (res, vars) => {
+      updateField(`commission.partnerOverrides.${vars.partnerId}`, {
+        rate: Math.round((vars.ratePct / 100) * 10000) / 10000,
+        ratePct: vars.ratePct,
+        reason: vars.reason,
+      });
+      queryClient.invalidateQueries({ queryKey: ["finance", "partner-commissions"] });
+      queryClient.invalidateQueries({ queryKey: ["finance", "rules"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "partners"] });
+      setEditingPartner(null);
+      toast.success(`Custom commission ${res.ratePct ?? vars.ratePct}% saved & synced across QuickPress`);
+    },
+    onError: (err: any) => toast.error(err?.message || "Failed to save store commission override"),
+  });
+
+  const removePartnerOverrideMutation = useMutation({
+    mutationFn: (partnerId: string) => removePartnerCustomCommission(partnerId),
+    onSuccess: (_, partnerId) => {
+      const nextOverrides = { ...(editableRules?.commission?.partnerOverrides || {}) };
+      delete nextOverrides[partnerId];
+      updateField("commission.partnerOverrides", nextOverrides);
+      queryClient.invalidateQueries({ queryKey: ["finance", "partner-commissions"] });
+      queryClient.invalidateQueries({ queryKey: ["finance", "rules"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "partners"] });
+      toast.success("Store reverted to default track / volume tier rate");
+    },
+    onError: (err: any) => toast.error(err?.message || "Failed to revert store commission"),
   });
 
   // Consolidated List of Operational Hubs and Areas
@@ -200,8 +253,10 @@ export function UnifiedStakeholderRulesEngine({
         expressPrice: editableRules?.pricing?.universalExpressPrice ?? "99",
         baseFee: editableRules?.delivery?.baseFee ?? "29",
         perKmRate: editableRules?.delivery?.perKmRate ?? "8.0",
-        minFee: editableRules?.pricing?.minimumOrderValue ?? "99",
-        freeDeliveryThreshold: editableRules?.delivery?.freeDeliveryThreshold ?? "149",
+        minFee: editableRules?.delivery?.minimumDeliveryFee ?? "25",
+        minimumOrderValue: editableRules?.pricing?.minimumOrderValue ?? "99",
+        freeDeliveryThreshold: editableRules?.delivery?.freeDeliveryThreshold ?? "499",
+        targetPlatformProfit: editableRules?.delivery?.targetPlatformProfit ?? "50",
         expressDeliveryFee: editableRules?.pricing?.universalExpressPrice ?? "40",
         rainSurge: editableRules?.surge?.rainSurgeFee ?? "20",
         nightSurge: editableRules?.delivery?.nightSurge ?? "25",
@@ -231,8 +286,10 @@ export function UnifiedStakeholderRulesEngine({
       area,
       baseFee: editableRules?.delivery?.baseFee ?? "25",
       perKmRate: editableRules?.delivery?.perKmRate ?? "7.0",
-      minFee: editableRules?.pricing?.minimumOrderValue ?? "99",
-      freeDeliveryThreshold: editableRules?.delivery?.freeDeliveryThreshold ?? "149",
+      minFee: editableRules?.delivery?.minimumDeliveryFee ?? "25",
+      minimumOrderValue: editableRules?.pricing?.minimumOrderValue ?? "99",
+      freeDeliveryThreshold: editableRules?.delivery?.freeDeliveryThreshold ?? "499",
+      targetPlatformProfit: editableRules?.delivery?.targetPlatformProfit ?? "50",
       expressDeliveryFee: editableRules?.pricing?.universalExpressPrice ?? "35",
       rainSurge: editableRules?.surge?.rainSurgeFee ?? "15",
       nightSurge: editableRules?.delivery?.nightSurge ?? "20",
@@ -281,7 +338,8 @@ export function UnifiedStakeholderRulesEngine({
       area: newAreaName.trim(),
       baseFee: newAreaBaseFee,
       perKmRate: newAreaPerKm,
-      minFee: "99",
+      minFee: "25",
+      minimumOrderValue: "99",
       freeDeliveryThreshold: newAreaFreeDelivery,
       expressDeliveryFee: "35",
       rainSurge: "15",
@@ -320,10 +378,20 @@ export function UnifiedStakeholderRulesEngine({
   );
 
   const effectiveMov = Number(
-    isAreaScope && activeAreaOverride?.minFee !== undefined
-      ? activeAreaOverride.minFee
+    isAreaScope && activeAreaOverride?.minimumOrderValue !== undefined
+      ? activeAreaOverride.minimumOrderValue
       : (editableRules?.pricing?.minimumOrderValue ?? 99)
   );
+
+  const effectiveTargetProfit = Number(
+    isAreaScope && activeAreaOverride?.targetPlatformProfit !== undefined
+      ? activeAreaOverride.targetPlatformProfit
+      : (editableRules?.delivery?.targetPlatformProfit ?? 50)
+  );
+
+  const marginProtectionActive = Boolean(editableRules?.delivery?.marginProtectionEnabled ?? true);
+  const gatewayFeePercent = Number(editableRules?.settlement?.gatewayFeePercent ?? 2.0);
+  const platformFeeCharge = Number(editableRules?.fees?.platformFee ?? editableRules?.pricing?.platformFee ?? 15);
 
   const globalStandardCommission = Number(
     editableRules?.commission?.standardPercent ??
@@ -338,6 +406,16 @@ export function UnifiedStakeholderRulesEngine({
       ? activeAreaOverride.partnerCommissionPercent
       : globalStandardCommission
   );
+  const collabFranchisePct = Number(editableRules?.collab?.franchiseCollab?.defaultCommissionPercent ?? 15);
+  const collabRegionalPct = Number(editableRules?.collab?.regionalChain?.defaultCommissionPercent ?? 18);
+  const simulatedPartnerCommission =
+    simPartnerTrack === "franchise_collab"
+      ? collabFranchisePct
+      : simPartnerTrack === "regional_chain"
+        ? collabRegionalPct
+        : simPartnerTrack === "standard"
+          ? globalStandardCommission
+          : effectivePartnerCommission;
 
   const effectiveRiderBasePay = Number(
     isAreaScope && activeAreaOverride?.riderBasePay !== undefined
@@ -384,17 +462,28 @@ export function UnifiedStakeholderRulesEngine({
   const [simCustomerIsRain, setSimCustomerIsRain] = useState<boolean>(false);
 
   // Customer Cart Calculations
-  const isFreeDelivery = simCartValue >= effectiveFreeDeliveryThreshold;
-  const effectiveSimDeliveryFee = isFreeDelivery ? 0 : effectiveDeliveryBaseFee;
+  const isFreeDeliveryEligible = simCartValue >= effectiveFreeDeliveryThreshold;
+  const simRiderRoundTripCost = Number(editableRules?.riderPayout?.roundTripBaseFare ?? 40);
+  const simCommissionEarned = Math.round((simCartValue * (effectivePartnerCommission / 100)) * 100) / 100;
+  const simPgEstimate = Math.round((simCartValue * (gatewayFeePercent / 100)) * 100) / 100;
+  const simProjectedMarginIfFree = simCommissionEarned + platformFeeCharge + handlingFee - simRiderRoundTripCost - simPgEstimate;
+  const simGuardBlockedFree = marginProtectionActive && isFreeDeliveryEligible && simProjectedMarginIfFree < effectiveTargetProfit;
+  const isFreeDelivery = isFreeDeliveryEligible && !simGuardBlockedFree;
+  const simGuardShortfallFee = simGuardBlockedFree
+    ? Math.max(effectiveDeliveryBaseFee, Math.ceil(effectiveTargetProfit - simProjectedMarginIfFree))
+    : effectiveDeliveryBaseFee;
+  const effectiveSimDeliveryFee = isFreeDelivery ? 0 : (marginProtectionActive ? Math.max(effectiveDeliveryBaseFee, simGuardShortfallFee) : effectiveDeliveryBaseFee);
   const effectiveSimSurgeFee = simCustomerIsRain ? effectiveRainSurge : 0;
   const effectiveSimExpressFee = simCustomerIsExpress ? expressCustomerFee : 0;
   const totalCustomerPay =
     simCartValue +
     effectiveSimDeliveryFee +
+    platformFeeCharge +
     handlingFee +
     packagingFee +
     effectiveSimSurgeFee +
     effectiveSimExpressFee;
+  const simProjectedNetMargin = Math.round((simCommissionEarned + effectiveSimDeliveryFee + platformFeeCharge + handlingFee - simRiderRoundTripCost - simPgEstimate) * 100) / 100;
 
   // Partner Calculator State (supports Registered GSTIN vs Unregistered <₹20L + Own Fleet)
   const [simPartnerGmv, setSimPartnerGmv] = useState<number>(1000);
@@ -417,7 +506,7 @@ export function UnifiedStakeholderRulesEngine({
   const simCommGstRate = Number(editableRules?.gst?.commissionGstPercent ?? 18);
 
   const simLaundryGstAmount = Math.round((simPartnerGmv * simItemGstRate) / 100 * 100) / 100;
-  const platformCommissionAmount = Math.round(((simPartnerGmv * effectivePartnerCommission) / 100) * 100) / 100;
+  const platformCommissionAmount = Math.round(((simPartnerGmv * simulatedPartnerCommission) / 100) * 100) / 100;
   const platformGstAmount = Math.round(((platformCommissionAmount * simCommGstRate) / 100) * 100) / 100;
   const partnerTds194o = Math.round(((simPartnerGmv * simTdsRate) / 100) * 100) / 100;
   const partnerTcsSec52 = Math.round(((simPartnerGmv * simTcsRate) / 100) * 100) / 100;
@@ -709,7 +798,7 @@ export function UnifiedStakeholderRulesEngine({
                         className="bg-white border-zinc-300 text-emerald-800 font-black text-sm pl-7 shadow-2xs"
                       />
                     </div>
-                    <p className="text-[10px] text-zinc-500">Orders $\ge$ this get 100% free delivery.</p>
+                    <p className="text-[10px] text-zinc-500">Orders ≥ this get 100% free delivery.</p>
                   </div>
 
                   <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
@@ -750,18 +839,18 @@ export function UnifiedStakeholderRulesEngine({
                         min="0"
                         step="10"
                         value={
-                          isAreaScope && activeAreaOverride?.minFee !== undefined
-                            ? activeAreaOverride.minFee
+                          isAreaScope && activeAreaOverride?.minimumOrderValue !== undefined
+                            ? activeAreaOverride.minimumOrderValue
                             : (editableRules?.pricing?.minimumOrderValue ?? "99")
                         }
                         onChange={(e) => {
-                          if (isAreaScope) handleUpdateAreaField("minFee", e.target.value);
+                          if (isAreaScope) handleUpdateAreaField("minimumOrderValue", e.target.value);
                           else updateField("pricing.minimumOrderValue", e.target.value);
                         }}
                         className="bg-white border-zinc-300 text-zinc-950 font-black text-sm pl-7 shadow-2xs"
                       />
                     </div>
-                    <p className="text-[10px] text-zinc-500">Minimum subtotal required to checkout.</p>
+                    <p className="text-[10px] text-zinc-500">Minimum basket subtotal required to checkout.</p>
                   </div>
                 </div>
 
@@ -805,7 +894,7 @@ export function UnifiedStakeholderRulesEngine({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   <div className="space-y-1.5 bg-emerald-50/50 p-3.5 rounded-2xl border border-emerald-200">
                     <div className="flex items-center justify-between">
-                      <Label className="text-xs font-bold text-zinc-900">Target Platform Profit (₹)</Label>
+                      <Label className="text-xs font-bold text-zinc-900">Safety Guard Profit Floor (₹)</Label>
                       <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Margin Floor</span>
                     </div>
                     <div className="relative">
@@ -819,7 +908,9 @@ export function UnifiedStakeholderRulesEngine({
                         className="bg-white border-emerald-300 text-emerald-900 font-black text-sm pl-7 shadow-2xs"
                       />
                     </div>
-                    <p className="text-[10px] text-zinc-500">Guaranteed net margin reserved before allocating delivery subsidy.</p>
+                    <p className="text-[10px] text-zinc-500">
+                      Backend-only minimum net contribution per order before subsidies (never shown to customers/partners).
+                    </p>
                   </div>
 
                   <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
@@ -840,10 +931,93 @@ export function UnifiedStakeholderRulesEngine({
                   </div>
                 </div>
 
-                {/* QuickPress Plus 8km Zero-Loss Rules */}
+                {/* Global Platform Fees & PG Rate Controls */}
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-zinc-100">
+                  <div className="space-y-1.5 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                    <Label className="text-[11px] font-bold text-zinc-800">Platform Fee (₹)</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={editableRules?.fees?.platformFee ?? editableRules?.pricing?.platformFee ?? "15"}
+                        onChange={(e) => {
+                          updateField("fees.platformFee", e.target.value);
+                          updateField("pricing.platformFee", e.target.value);
+                        }}
+                        className="bg-white border-zinc-300 font-black text-sm pl-7 shadow-2xs"
+                      />
+                    </div>
+                    <p className="text-[10px] text-zinc-500">Flat checkout service fee.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-[11px] font-bold text-zinc-800">Handling Fee (₹)</Label>
+                      <Switch
+                        checked={Boolean(editableRules?.fees?.handlingFeeEnabled)}
+                        onCheckedChange={(c) => updateField("fees.handlingFeeEnabled", c)}
+                      />
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={editableRules?.fees?.handlingFee ?? "0"}
+                        onChange={(e) => {
+                          updateField("fees.handlingFee", e.target.value);
+                          updateField("pricing.handlingFee", e.target.value);
+                        }}
+                        className="bg-white border-zinc-300 font-bold text-sm pl-7 shadow-2xs"
+                      />
+                    </div>
+                    <p className="text-[10px] text-zinc-500">Optional handling surcharge.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-[11px] font-bold text-zinc-800">Packaging Fee (₹)</Label>
+                      <Switch
+                        checked={Boolean(editableRules?.fees?.packagingFeeEnabled)}
+                        onCheckedChange={(c) => updateField("fees.packagingFeeEnabled", c)}
+                      />
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={editableRules?.fees?.packagingFee ?? "0"}
+                        onChange={(e) => updateField("fees.packagingFee", e.target.value)}
+                        className="bg-white border-zinc-300 font-bold text-sm pl-7 shadow-2xs"
+                      />
+                    </div>
+                    <p className="text-[10px] text-zinc-500">Optional garment cover fee.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                    <Label className="text-[11px] font-bold text-zinc-800">Gateway PG Cost (%)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="10"
+                      step="0.1"
+                      value={editableRules?.settlement?.gatewayFeePercent ?? "2.0"}
+                      onChange={(e) => updateField("settlement.gatewayFeePercent", e.target.value)}
+                      className="bg-white border-zinc-300 font-bold text-sm shadow-2xs"
+                    />
+                    <p className="text-[10px] text-zinc-500">Razorpay fee factored into guard.</p>
+                  </div>
+                </div>
+
+                {/* QuickPress Plus Zero-Loss Rules */}
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 pt-2 border-t border-zinc-100">
                   <div className="space-y-1.5 bg-sky-50/70 p-3 rounded-2xl border border-sky-200">
-                    <Label className="text-[11px] font-bold text-sky-950">Plus Free MOV (₹)</Label>
+                    <Label className="text-[11px] font-bold text-sky-950">Plus 0–5km MOV (₹)</Label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
                       <Input
@@ -855,7 +1029,23 @@ export function UnifiedStakeholderRulesEngine({
                         className="bg-white border-sky-300 text-sky-950 font-black text-sm pl-7 shadow-2xs"
                       />
                     </div>
-                    <p className="text-[10px] text-zinc-500">Min subtotal for Plus ₹0 delivery.</p>
+                    <p className="text-[10px] text-zinc-500">Free delivery up to 5 km.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-sky-50/70 p-3 rounded-2xl border border-sky-200">
+                    <Label className="text-[11px] font-bold text-sky-950">Plus 5–8km MOV (₹)</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="10"
+                        value={editableRules?.delivery?.plusFreeDelivery8KmMinOrder ?? "399"}
+                        onChange={(e) => updateField("delivery.plusFreeDelivery8KmMinOrder", e.target.value)}
+                        className="bg-white border-sky-300 text-sky-950 font-black text-sm pl-7 shadow-2xs"
+                      />
+                    </div>
+                    <p className="text-[10px] text-zinc-500">Free delivery in 5–8 km.</p>
                   </div>
 
                   <div className="space-y-1.5 bg-sky-50/70 p-3 rounded-2xl border border-sky-200">
@@ -869,7 +1059,7 @@ export function UnifiedStakeholderRulesEngine({
                       onChange={(e) => updateField("delivery.plusFreeDeliveryMaxKm", e.target.value)}
                       className="bg-white border-sky-300 text-sky-950 font-black text-sm shadow-2xs"
                     />
-                    <p className="text-[10px] text-zinc-500">Free delivery up to X km.</p>
+                    <p className="text-[10px] text-zinc-500">Max free radius.</p>
                   </div>
 
                   <div className="space-y-1.5 bg-sky-50/70 p-3 rounded-2xl border border-sky-200">
@@ -882,7 +1072,7 @@ export function UnifiedStakeholderRulesEngine({
                       onChange={(e) => updateField("delivery.plusMonthlyFreeDeliveryCap", e.target.value)}
                       className="bg-white border-sky-300 text-sky-950 font-black text-sm shadow-2xs"
                     />
-                    <p className="text-[10px] text-zinc-500">Free orders/month cap.</p>
+                    <p className="text-[10px] text-zinc-500">Free orders/mo cap.</p>
                   </div>
 
                   <div className="space-y-1.5 bg-sky-50/70 p-3 rounded-2xl border border-sky-200">
@@ -898,7 +1088,7 @@ export function UnifiedStakeholderRulesEngine({
                         className="bg-white border-sky-300 text-sky-950 font-black text-sm pl-7 shadow-2xs"
                       />
                     </div>
-                    <p className="text-[10px] text-zinc-500">Min subtotal for extra % off.</p>
+                    <p className="text-[10px] text-zinc-500">Min subtotal for % off.</p>
                   </div>
                 </div>
               </div>
@@ -963,6 +1153,10 @@ export function UnifiedStakeholderRulesEngine({
                       {isFreeDelivery ? "FREE (Above ₹" + effectiveFreeDeliveryThreshold + ")" : `₹${effectiveSimDeliveryFee}`}
                     </span>
                   </div>
+                  <div className="flex justify-between text-zinc-600">
+                    <span>Platform Fee</span>
+                    <span className="font-bold text-zinc-900">₹{platformFeeCharge}</span>
+                  </div>
                   {handlingFee > 0 && (
                     <div className="flex justify-between text-zinc-600">
                       <span>Handling Fee</span>
@@ -990,6 +1184,12 @@ export function UnifiedStakeholderRulesEngine({
                   <div className="pt-2 border-t border-zinc-100 flex justify-between font-black text-sm text-zinc-950">
                     <span>Total Customer Pays</span>
                     <span className="text-emerald-700">₹{totalCustomerPay}</span>
+                  </div>
+                  <div className="pt-2 border-t border-dashed border-zinc-200 flex items-center justify-between text-[10px]">
+                    <span className="font-semibold text-zinc-500">Admin Safety Guard Check</span>
+                    <span className={`font-bold ${simProjectedNetMargin >= effectiveTargetProfit || !marginProtectionActive ? "text-emerald-700" : "text-amber-700"}`}>
+                      Net ₹{simProjectedNetMargin.toFixed(0)} vs Floor ₹{effectiveTargetProfit}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1145,22 +1345,48 @@ export function UnifiedStakeholderRulesEngine({
                   </div>
 
                   <div className="space-y-1.5 bg-zinc-50/80 p-4 rounded-2xl border border-zinc-200">
-                    <Label className="text-xs font-bold text-zinc-800">Partner Settlement Schedule</Label>
-                    <Select
-                      value={editableRules?.settlement?.cycle ?? "T_PLUS_1"}
-                      onValueChange={(v) => updateField("settlement.cycle", v)}
-                    >
-                      <SelectTrigger className="bg-white border-zinc-300 text-xs font-bold text-zinc-900 shadow-2xs h-10">
-                        <SelectValue placeholder="Select Cycle" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="T_PLUS_1">T+1 Daily Auto-Disbursal (Standard)</SelectItem>
-                        <SelectItem value="T_PLUS_2">T+2 Settlement Cycle</SelectItem>
-                        <SelectItem value="WEEKLY_MONDAY">Weekly Every Monday</SelectItem>
-                        <SelectItem value="INSTANT_FLOAT">Instant Escrow Release (Pre-funded)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <p className="text-[10px] text-zinc-500">Automated payout disbursal cycle via RazorpayX Escrow.</p>
+                    <Label className="text-xs font-bold text-zinc-800">Partner Settlement Schedule &amp; Day</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Select
+                        value={editableRules?.settlement?.cycle ?? "WEEKLY"}
+                        onValueChange={(v) => {
+                          updateField("settlement.cycle", v);
+                          updateField("partnerSettlement.cycle", v);
+                        }}
+                      >
+                        <SelectTrigger className="bg-white border-zinc-300 text-xs font-bold text-zinc-900 shadow-2xs h-10">
+                          <SelectValue placeholder="Select Cycle" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="WEEKLY">Weekly Cycle</SelectItem>
+                          <SelectItem value="BIWEEKLY">Bi-Weekly Cycle</SelectItem>
+                          <SelectItem value="DAILY">Daily Auto-Settle</SelectItem>
+                          <SelectItem value="T_PLUS_1">T+1 Bank Disbursal</SelectItem>
+                          <SelectItem value="T_PLUS_2">T+2 Settlement</SelectItem>
+                          <SelectItem value="INSTANT_FLOAT">Instant Escrow</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Select
+                        value={editableRules?.settlement?.payoutDay ?? "WEDNESDAY"}
+                        onValueChange={(v) => {
+                          updateField("settlement.payoutDay", v);
+                          updateField("partnerSettlement.payoutDay", v);
+                        }}
+                      >
+                        <SelectTrigger className="bg-white border-zinc-300 text-xs font-bold text-zinc-900 shadow-2xs h-10">
+                          <SelectValue placeholder="Payout Day" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="MONDAY">Monday</SelectItem>
+                          <SelectItem value="TUESDAY">Tuesday</SelectItem>
+                          <SelectItem value="WEDNESDAY">Wednesday</SelectItem>
+                          <SelectItem value="THURSDAY">Thursday</SelectItem>
+                          <SelectItem value="FRIDAY">Friday</SelectItem>
+                          <SelectItem value="SATURDAY">Saturday</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <p className="text-[10px] text-zinc-500">Automated payout disbursal schedule via RazorpayX Escrow.</p>
                   </div>
                 </div>
 
@@ -1250,6 +1476,340 @@ export function UnifiedStakeholderRulesEngine({
                   </div>
                 </div>
               </div>
+
+              {/* Collab & Partner Track Commercial Defaults */}
+              <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-4 shadow-2xs">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-3 flex-wrap gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-zinc-950">Collab &amp; Partner Track Commercial Rules</h3>
+                    <p className="text-[11px] text-zinc-500">
+                      Default commission bands, per-partner MOV floors, and Own-Fleet subsidy rules applied across Partner Onboarding, Cart &amp; Checkout.
+                    </p>
+                  </div>
+                  <Badge className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                    Multi-Track Live
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Track 1: National Franchise Collab */}
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-emerald-950">Franchise Collab</span>
+                      <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[9px] font-bold">
+                        {editableRules?.collab?.franchiseCollab?.minCommissionPercent ?? "12"}–{editableRules?.collab?.franchiseCollab?.maxCommissionPercent ?? "15"}%
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <Label className="text-[10px] font-bold text-zinc-700">Default Comm (%)</Label>
+                        <Input
+                          type="number"
+                          min="5"
+                          max="35"
+                          step="0.5"
+                          value={editableRules?.collab?.franchiseCollab?.defaultCommissionPercent ?? "15"}
+                          onChange={(e) => updateField("collab.franchiseCollab.defaultCommissionPercent", e.target.value)}
+                          className="h-8 bg-white text-xs font-black"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-[10px] font-bold text-zinc-700">Wash MOV (₹)</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="10"
+                          value={editableRules?.collab?.franchiseCollab?.washMov ?? "349"}
+                          onChange={(e) => updateField("collab.franchiseCollab.washMov", e.target.value)}
+                          className="h-8 bg-white text-xs font-black"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-[10px] font-bold text-zinc-700">Dry/Exp MOV (₹)</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="10"
+                          value={editableRules?.collab?.franchiseCollab?.dryCleanExpressMov ?? "499"}
+                          onChange={(e) => updateField("collab.franchiseCollab.dryCleanExpressMov", e.target.value)}
+                          className="h-8 bg-white text-xs font-bold"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-[10px] font-bold text-zinc-700">Free-Del Subsidy</Label>
+                        <Select
+                          value={editableRules?.collab?.franchiseCollab?.defaultSubsidyOwner ?? "partner"}
+                          onValueChange={(v) => updateField("collab.franchiseCollab.defaultSubsidyOwner", v)}
+                        >
+                          <SelectTrigger className="h-8 bg-white text-[11px] font-bold">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="partner">Partner Pays</SelectItem>
+                            <SelectItem value="platform">Platform Pays</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <label className="flex items-center justify-between pt-1 text-[10px] font-semibold text-zinc-700 cursor-pointer">
+                      <span>Require Verified Brand NOC</span>
+                      <Switch
+                        checked={Boolean(editableRules?.collab?.franchiseCollab?.requireVerifiedNoc ?? true)}
+                        onCheckedChange={(v) => updateField("collab.franchiseCollab.requireVerifiedNoc", v)}
+                      />
+                    </label>
+                  </div>
+
+                  {/* Track 2: Regional Multi-Hub Chain */}
+                  <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-zinc-950">Regional Multi-Hub</span>
+                      <Badge className="bg-zinc-200 text-zinc-800 text-[9px] font-bold">
+                        {editableRules?.collab?.regionalChain?.minCommissionPercent ?? "15"}–{editableRules?.collab?.regionalChain?.maxCommissionPercent ?? "20"}%
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <Label className="text-[10px] font-bold text-zinc-700">Default Comm (%)</Label>
+                        <Input
+                          type="number"
+                          min="5"
+                          max="40"
+                          step="0.5"
+                          value={editableRules?.collab?.regionalChain?.defaultCommissionPercent ?? "18"}
+                          onChange={(e) => updateField("collab.regionalChain.defaultCommissionPercent", e.target.value)}
+                          className="h-8 bg-white text-xs font-black"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-[10px] font-bold text-zinc-700">Store MOV (₹)</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="10"
+                          value={editableRules?.collab?.regionalChain?.mov ?? "299"}
+                          onChange={(e) => updateField("collab.regionalChain.mov", e.target.value)}
+                          className="h-8 bg-white text-xs font-black"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <Label className="text-[10px] font-bold text-zinc-700">Own-Fleet Free Delivery Subsidy</Label>
+                        <Select
+                          value={editableRules?.collab?.regionalChain?.defaultSubsidyOwner ?? "partner"}
+                          onValueChange={(v) => updateField("collab.regionalChain.defaultSubsidyOwner", v)}
+                        >
+                          <SelectTrigger className="h-8 bg-white text-[11px] font-bold">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="partner">Partner Pays</SelectItem>
+                            <SelectItem value="platform">Platform Pays</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-zinc-500">Zero-royalty multi-hub laundromat networks.</p>
+                  </div>
+
+                  {/* Track 3: Independent Store Rules */}
+                  <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-zinc-950">Independent Laundromat</span>
+                      <Badge className="bg-zinc-200 text-zinc-800 text-[9px] font-bold">Tier Slabs</Badge>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <Label className="text-[10px] font-bold text-zinc-700">Standard MOV (₹)</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="10"
+                          value={editableRules?.collab?.independent?.standardMov ?? "249"}
+                          onChange={(e) => updateField("collab.independent.standardMov", e.target.value)}
+                          className="h-8 bg-white text-xs font-black"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-[10px] font-bold text-zinc-700">Steam Wave MOV (₹)</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="10"
+                          value={editableRules?.collab?.independent?.steamWaveMov ?? "149"}
+                          onChange={(e) => updateField("collab.independent.steamWaveMov", e.target.value)}
+                          className="h-8 bg-white text-xs font-black"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <Label className="text-[10px] font-bold text-zinc-700">Default Free Delivery Subsidy</Label>
+                        <Select
+                          value={editableRules?.collab?.independent?.defaultSubsidyOwner ?? "platform"}
+                          onValueChange={(v) => updateField("collab.independent.defaultSubsidyOwner", v)}
+                        >
+                          <SelectTrigger className="h-8 bg-white text-[11px] font-bold">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="platform">Platform Pays (QuickPress Fleet)</SelectItem>
+                            <SelectItem value="partner">Partner Pays</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-zinc-500">Applies morning/evening Steam Wave ₹149 rule.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Per-Store & Collab Partner Custom Commission Overrides */}
+              <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-4 shadow-2xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-100 pb-3">
+                  <div>
+                    <h3 className="text-sm font-black text-zinc-950">Store &amp; Collab Custom Commission Overrides</h3>
+                    <p className="text-[11px] text-zinc-500">
+                      Set per-store custom commission (12%–25%) with 2-way sync across Partner Directory, Cart Quotes &amp; Settlements.
+                    </p>
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="absolute left-3 top-2.5 size-3.5 text-zinc-400" />
+                    <Input
+                      placeholder="Search store, ID or city..."
+                      value={partnerOverrideSearch}
+                      onChange={(e) => setPartnerOverrideSearch(e.target.value)}
+                      className="h-8 pl-8 text-xs bg-zinc-50 border-zinc-200"
+                    />
+                  </div>
+                </div>
+
+                {editingPartner && (
+                  <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="text-xs font-black text-emerald-950">
+                        Editing Commission: {editingPartner.businessName} ({editingPartner.partnerId})
+                      </div>
+                      <div className="text-[10.5px] text-zinc-600">
+                        Current: {editingPartner.effectiveCommissionPct}% · Track: {editingPartner.partnerType || "independent"} · Fleet: {editingPartner.usesOwnRiders ? "Own Fleet" : "QuickPress Fleet"}
+                      </div>
+                    </div>
+                    <div className="flex items-end gap-2 flex-wrap">
+                      <div className="w-24">
+                        <Label className="text-[10px] font-bold text-zinc-700">Rate (%)</Label>
+                        <Input
+                          type="number"
+                          min="1"
+                          max="45"
+                          step="0.5"
+                          value={editingPartnerRatePct}
+                          onChange={(e) => setEditingPartnerRatePct(e.target.value)}
+                          className="h-8 bg-white text-xs font-black"
+                        />
+                      </div>
+                      <div className="w-48">
+                        <Label className="text-[10px] font-bold text-zinc-700">Reason / SLA Note</Label>
+                        <Input
+                          value={editingPartnerReason}
+                          onChange={(e) => setEditingPartnerReason(e.target.value)}
+                          className="h-8 bg-white text-xs"
+                        />
+                      </div>
+                      <Button
+                        size="sm"
+                        disabled={setPartnerOverrideMutation.isPending}
+                        onClick={() => {
+                          const num = Number(editingPartnerRatePct);
+                          if (!Number.isFinite(num) || num <= 0 || num > 60) {
+                            toast.error("Enter a valid commission percentage between 1 and 60");
+                            return;
+                          }
+                          setPartnerOverrideMutation.mutate({
+                            partnerId: editingPartner.partnerId,
+                            ratePct: num,
+                            reason: editingPartnerReason.trim() || "Finance Rule Custom Rate",
+                          });
+                        }}
+                        className="h-8 text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer"
+                      >
+                        Apply Override
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setEditingPartner(null)}
+                        className="h-8 text-xs"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200 max-h-64 overflow-y-auto text-xs">
+                  {(partnerCommissionsQuery.data || [])
+                    .filter((p) => {
+                      const q = partnerOverrideSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        p.businessName?.toLowerCase().includes(q) ||
+                        p.partnerId?.toLowerCase().includes(q) ||
+                        p.city?.toLowerCase().includes(q) ||
+                        p.partnerType?.toLowerCase().includes(q)
+                      );
+                    })
+                    .slice(0, 12)
+                    .map((p) => (
+                      <div key={p.partnerId} className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-zinc-50/70">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-zinc-900 truncate">{p.businessName}</span>
+                            <Badge className="bg-zinc-100 text-zinc-700 border-zinc-200 text-[9px] font-bold">
+                              {p.partnerType === "franchise_collab" ? "Franchise Collab" : p.partnerType === "regional_chain" ? "Regional Chain" : "Independent"}
+                            </Badge>
+                            {p.usesOwnRiders && (
+                              <Badge className="bg-sky-50 text-sky-800 border-sky-200 text-[9px] font-bold">Own Fleet</Badge>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-zinc-500 mt-0.5">
+                            {p.partnerId} · {p.city || "Kasganj"} · {p.monthlyOrders ?? p.orderCount ?? 0} orders/mo{p.overrideReason ? ` · ${p.overrideReason}` : ""}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Badge className={`${p.isCustomOverride || p.customCommissionPct !== null ? "bg-emerald-100 text-emerald-900 border-emerald-300" : "bg-zinc-100 text-zinc-800 border-zinc-200"} font-black text-[11px]`}>
+                            {p.effectiveCommissionPct}%
+                          </Badge>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setEditingPartner(p);
+                              setEditingPartnerRatePct(String(p.effectiveCommissionPct));
+                              setEditingPartnerReason(p.overrideReason || (p.partnerType === "franchise_collab" ? "Collab Custom Rate" : "Store Custom Commission"));
+                            }}
+                            className="h-7 text-[11px] font-bold border-zinc-300 cursor-pointer"
+                          >
+                            Set Rate
+                          </Button>
+                          {(p.isCustomOverride || p.customCommissionPct !== null) && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={removePartnerOverrideMutation.isPending}
+                              onClick={() => removePartnerOverrideMutation.mutate(p.partnerId)}
+                              className="h-7 text-[11px] text-rose-700 hover:bg-rose-50 cursor-pointer"
+                            >
+                              Reset
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  {(partnerCommissionsQuery.data || []).length === 0 && (
+                    <div className="py-6 text-center text-zinc-400 text-xs">
+                      {partnerCommissionsQuery.isLoading ? "Loading stores..." : "No partner stores found."}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* Live Partner Earning Simulator */}
@@ -1267,8 +1827,31 @@ export function UnifiedStakeholderRulesEngine({
                   </Badge>
                 </div>
 
-                <div className="text-[11px] text-zinc-600 bg-white/80 p-2.5 rounded-xl border border-emerald-100 font-medium">
-                  Zone Scope: <strong>{currentScopeLabel}</strong> (Commission: {effectivePartnerCommission}%)
+                <div className="text-[11px] text-zinc-600 bg-white/80 p-2.5 rounded-xl border border-emerald-100 font-medium space-y-2">
+                  <div>
+                    Zone Scope: <strong>{currentScopeLabel}</strong> (Simulated Commission: <strong>{simulatedPartnerCommission}%</strong>)
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {[
+                      { id: "zone", label: `Zone (${effectivePartnerCommission}%)` },
+                      { id: "franchise_collab", label: `Collab (${collabFranchisePct}%)` },
+                      { id: "regional_chain", label: `Chain (${collabRegionalPct}%)` },
+                      { id: "standard", label: `Base (${globalStandardCommission}%)` },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSimPartnerTrack(opt.id as any)}
+                        className={`px-1.5 py-1 rounded-lg text-[9.5px] font-bold border transition-all ${
+                          simPartnerTrack === opt.id
+                            ? "bg-emerald-700 text-white border-emerald-800"
+                            : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="space-y-3">
@@ -1355,7 +1938,7 @@ export function UnifiedStakeholderRulesEngine({
                     </div>
                   )}
                   <div className="flex justify-between text-rose-700">
-                    <span>Less: Platform Commission ({effectivePartnerCommission}%)</span>
+                    <span>Less: Platform Commission ({simulatedPartnerCommission}%)</span>
                     <span className="font-bold">-₹{platformCommissionAmount.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-rose-700">
@@ -1585,7 +2168,7 @@ export function UnifiedStakeholderRulesEngine({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
                   <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
                     <Label className="text-xs font-bold text-zinc-800">Minimum Floor Guarantee (₹)</Label>
                     <Input
@@ -1611,15 +2194,96 @@ export function UnifiedStakeholderRulesEngine({
                   </div>
 
                   <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
-                    <Label className="text-xs font-bold text-zinc-800">Express Priority Bonus (₹)</Label>
+                    <Label className="text-xs font-bold text-zinc-800">Free Waiting Grace (mins)</Label>
                     <Input
                       type="number"
                       min="0"
-                      value={editableRules?.delivery?.expressDeliveryFee ?? "25"}
-                      onChange={(e) => updateField("delivery.expressDeliveryFee", e.target.value)}
+                      value={editableRules?.riderPayout?.freeWaitingMinutes ?? "5"}
+                      onChange={(e) => updateField("riderPayout.freeWaitingMinutes", e.target.value)}
                       className="bg-white border-zinc-300 font-bold text-xs shadow-2xs"
                     />
-                    <p className="text-[10px] text-zinc-500">Bonus paid to rider for urgent express pickups.</p>
+                    <p className="text-[10px] text-zinc-500">Grace minutes before waiting pay applies.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
+                    <Label className="text-xs font-bold text-zinc-800">Express Priority Fee / Bonus (₹)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={editableRules?.expressPickup?.fee ?? editableRules?.delivery?.expressDeliveryFee ?? "40"}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateField("expressPickup.fee", val);
+                        updateField("delivery.expressDeliveryFee", val);
+                        const riderPct = Number(editableRules?.expressPickup?.riderSharePercent ?? 80);
+                        updateField("riderPayout.expressBonus", String(Math.round(((Number(val) || 0) * riderPct) / 100)));
+                      }}
+                      className="bg-white border-zinc-300 font-bold text-xs shadow-2xs"
+                    />
+                    <p className="text-[10px] text-zinc-500">Split {editableRules?.expressPickup?.riderSharePercent ?? 80}% Rider / {editableRules?.expressPickup?.partnerSharePercent ?? 20}% Partner.</p>
+                  </div>
+                </div>
+
+                {/* Late Night & Weather Bonus Controls */}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-zinc-100">
+                  <div className="space-y-1.5 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-[11px] font-bold text-zinc-800">Late Night Bonus (₹)</Label>
+                      <Switch
+                        checked={Boolean(editableRules?.riderPayout?.lateNightEnabled ?? true)}
+                        onCheckedChange={(v) => updateField("riderPayout.lateNightEnabled", v)}
+                      />
+                    </div>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={editableRules?.riderPayout?.nightSurge ?? editableRules?.delivery?.nightSurge ?? "25"}
+                      onChange={(e) => {
+                        updateField("riderPayout.nightSurge", e.target.value);
+                        updateField("delivery.nightSurge", e.target.value);
+                      }}
+                      className="h-8 bg-white font-bold text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                    <Label className="text-[11px] font-bold text-zinc-800">Night Start (24h)</Label>
+                    <Input
+                      value={editableRules?.riderPayout?.lateNightStartTime ?? "22:00"}
+                      onChange={(e) => updateField("riderPayout.lateNightStartTime", e.target.value)}
+                      className="h-8 bg-white font-mono font-bold text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                    <Label className="text-[11px] font-bold text-zinc-800">Night End (24h)</Label>
+                    <Input
+                      value={editableRules?.riderPayout?.lateNightEndTime ?? "06:00"}
+                      onChange={(e) => updateField("riderPayout.lateNightEndTime", e.target.value)}
+                      className="h-8 bg-white font-mono font-bold text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-[11px] font-bold text-zinc-800">Rain Surge (₹)</Label>
+                      <Switch
+                        checked={Boolean(editableRules?.surge?.enabled)}
+                        onCheckedChange={(v) => updateField("surge.enabled", v)}
+                      />
+                    </div>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={editableRules?.surge?.rainSurgeFee ?? "20"}
+                      onChange={(e) => {
+                        updateField("surge.rainSurgeFee", e.target.value);
+                        updateField("surge.surgeFee", e.target.value);
+                        updateField("riderPayout.rainSurge", e.target.value);
+                        updateField("delivery.rainSurge", e.target.value);
+                      }}
+                      className="h-8 bg-white font-bold text-xs"
+                    />
                   </div>
                 </div>
               </div>
@@ -1871,20 +2535,50 @@ export function UnifiedStakeholderRulesEngine({
             </div>
 
             {/* State Tax Jurisdiction Box */}
-            <div className="p-4 bg-purple-50/50 rounded-2xl border border-purple-200 flex items-center justify-between flex-wrap gap-3">
-              <div className="space-y-0.5">
+            <div className="p-4 bg-purple-50/50 rounded-2xl border border-purple-200 grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+              <div className="md:col-span-2 space-y-0.5">
                 <div className="flex items-center gap-2">
                   <Receipt className="size-4 text-purple-700" />
                   <span className="font-black text-xs text-purple-950">
-                    Jurisdiction GSTIN &amp; State Classification
+                    Jurisdiction GSTIN, Home State &amp; Tax Pricing Mode
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-600">
-                  Currently active for <strong>{currentScopeCity} Hub</strong>. Intra-state orders split into CGST (9%) + SGST (9%).
+                  Used on every GST invoice for <strong>{currentScopeCity}</strong> (intra-state splits into CGST + SGST; inter-state bills IGST).
                 </p>
               </div>
-              <div className="flex items-center gap-2 font-mono text-xs font-bold bg-white px-3 py-1.5 rounded-xl border border-purple-200 text-purple-950">
-                <span>{currentScopeCity?.toLowerCase().includes("delhi") ? "07AABCQ1234F1Z5 (DL)" : "09AAACK1234M1Z5 (UP)"}</span>
+              <div className="space-y-1">
+                <Label className="text-[10px] font-bold text-purple-950">Company GSTIN (15-char)</Label>
+                <Input
+                  value={editableRules?.gst?.quickpressGstin ?? "09AAECQ1234F1Z5"}
+                  onChange={(e) => updateField("gst.quickpressGstin", e.target.value.toUpperCase())}
+                  className="h-9 bg-white border-purple-200 font-mono text-xs font-bold text-purple-950"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold text-purple-950">Home State</Label>
+                  <Input
+                    value={editableRules?.gst?.defaultState ?? "Uttar Pradesh"}
+                    onChange={(e) => updateField("gst.defaultState", e.target.value)}
+                    className="h-9 bg-white border-purple-200 text-xs font-bold"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold text-purple-950">Mode</Label>
+                  <Select
+                    value={String(editableRules?.gst?.pricingMode ?? "exclusive")}
+                    onValueChange={(v) => updateField("gst.pricingMode", v)}
+                  >
+                    <SelectTrigger className="h-9 bg-white border-purple-200 text-xs font-bold">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="exclusive">Exclusive</SelectItem>
+                      <SelectItem value="inclusive">Inclusive</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </div>
 
@@ -2275,6 +2969,64 @@ export function UnifiedStakeholderRulesEngine({
                 <p className="text-[10px] text-zinc-500">Surcharge for orders delivered past turnaround promise.</p>
               </div>
             </div>
+
+            {/* Order Stage Cancellation Fees & Delay Grace Policy */}
+            <div className="pt-4 border-t border-zinc-100 space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-zinc-950">
+                    Stage-Wise Cancellation Fees &amp; SLA Grace Window
+                  </h4>
+                  <p className="text-[11px] text-zinc-500">
+                    Applied automatically when orders cancel via Customer App or Admin Console
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs font-bold text-zinc-700">Late SLA Grace (mins):</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="120"
+                    value={editableRules?.lateFee?.gracePeriodMinutes ?? "15"}
+                    onChange={(e) => updateField("lateFee.gracePeriodMinutes", e.target.value)}
+                    className="w-20 h-8 bg-white border-zinc-300 font-bold text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                {[
+                  { key: "PICKUP_ASSIGNED", label: "Pickup Assigned Fee (₹)" },
+                  { key: "PICKUP_ARRIVED", label: "Rider Arrived Fee (₹)" },
+                  { key: "AT_STORE", label: "At Store Fee (₹)" },
+                  { key: "PROCESSING", label: "In Processing Fee (₹)" },
+                ].map((st) => (
+                  <div key={st.key} className="space-y-1 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                    <Label className="text-[11px] font-bold text-zinc-800">{st.label}</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        type="number"
+                        min="0"
+                        value={editableRules?.cancellation?.[st.key]?.cancellationFee ?? "0"}
+                        onChange={(e) => updateField(`cancellation.${st.key}.cancellationFee`, e.target.value)}
+                        className="h-8 bg-white font-bold text-xs"
+                        aria-label={`${st.label} amount`}
+                      />
+                      <Input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={editableRules?.cancellation?.[st.key]?.refundPct ?? "100"}
+                        onChange={(e) => updateField(`cancellation.${st.key}.refundPct`, e.target.value)}
+                        className="h-8 bg-white font-bold text-xs"
+                        aria-label={`${st.label} refund percent`}
+                      />
+                    </div>
+                    <p className="text-[9.5px] text-zinc-500">Left: Fee (₹) · Right: Refund (%)</p>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -2424,12 +3176,11 @@ export function UnifiedStakeholderRulesEngine({
                           </td>
 
                           <td className="p-3 font-bold text-emerald-700">
-                            ₹{override?.freeDeliveryThreshold ?? (editableRules?.delivery?.freeDeliveryThreshold ?? "149")}
+                            ₹{override?.freeDeliveryThreshold ?? (editableRules?.delivery?.freeDeliveryThreshold ?? "499")}
                           </td>
 
                           <td className="p-3 font-bold">
-                            {override?.partnerCommissionPercent ??
-                              (100 - (Number(editableRules?.commission?.partnerPayoutPercent) || 85))}%
+                            {override?.partnerCommissionPercent ?? globalStandardCommission}%
                           </td>
 
                           <td className="p-3 font-bold">

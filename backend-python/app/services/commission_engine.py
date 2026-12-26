@@ -136,13 +136,19 @@ class CommissionEngine:
         monthly_orders: Optional[int] = None,
         partner_rating: Optional[float] = None,
         partner_reviews_count: Optional[int] = None,
+        customer_city: Optional[str] = None,
+        customer_area: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Single shared resolver keeping Admin Partner Commission & Finance Engine overrides in 100% sync."""
+        """Single shared resolver keeping Admin Partner Commission, Area Overrides, Collab Track Defaults & Finance Engine in 100% sync."""
         if rules is None:
             from app.services.unified_finance_service import unified_finance_service
             rules = await unified_finance_service.get_active_rules()
 
+        from app.services.marketplace_tax_service import resolve_collab_commission_default
+        from app.services.unified_finance_service import resolve_area_rule_override
+
         comm_cfg = (rules or {}).get("commission", {}) or {}
+        collab_cfg = (rules or {}).get("collab", {}) or {}
         overrides = comm_cfg.get("partnerOverrides") or {}
 
         resolved_doc = partner_doc
@@ -184,7 +190,9 @@ class CommissionEngine:
                 break
 
         doc_rate: Optional[float] = None
+        doc_is_default = False
         if isinstance(resolved_doc, dict):
+            doc_is_default = bool(resolved_doc.get("commissionIsDefault", False))
             raw_doc_rate = resolved_doc.get("commissionRate")
             if raw_doc_rate is None:
                 raw_doc_rate = resolved_doc.get("commissionPercent")
@@ -210,15 +218,68 @@ class CommissionEngine:
             partner_rating=eff_rating,
             partner_reviews_count=eff_revs,
         )
-        custom_rate = override_rate if override_rate is not None else (doc_rate if doc_rate is not None else exp_dec)
+
+        # Check area commission override (delivery.cityAreaPricing[].partnerCommissionPercent or commission.cityAreaOverrides)
+        eff_city = customer_city or ((resolved_doc or {}).get("city") if isinstance(resolved_doc, dict) else None)
+        eff_area = customer_area or ((resolved_doc or {}).get("zone") or (resolved_doc or {}).get("area") if isinstance(resolved_doc, dict) else None)
+        area_rate: Optional[float] = None
+        area_reason: Optional[str] = None
+        area_match = resolve_area_rule_override(rules, eff_city, eff_area)
+        if area_match and area_match.get("partnerCommissionPercent") is not None:
+            a_val = float(area_match["partnerCommissionPercent"])
+            area_rate = round((a_val / 100.0) if a_val > 1.0 else a_val, 4)
+            area_reason = f"Area Rule ({area_match.get('city')} - {area_match.get('area')})"
+        elif isinstance(comm_cfg.get("cityAreaOverrides"), list) and (eff_city or eff_area):
+            city_l = str(eff_city or "").strip().lower()
+            area_l = str(eff_area or "").strip().lower()
+            for co in comm_cfg["cityAreaOverrides"]:
+                if not isinstance(co, dict) or not co.get("active", True):
+                    continue
+                co_city = str(co.get("city") or "").strip().lower()
+                co_area = str(co.get("area") or "").strip().lower()
+                if co_city and city_l and co_city in city_l and (not co_area or co_area == "all areas" or (area_l and co_area in area_l)):
+                    r_v = float(co.get("rate") if co.get("rate") is not None else (float(co.get("ratePercent") or 25.0) / 100.0))
+                    area_rate = round((r_v / 100.0) if r_v > 1.0 else r_v, 4)
+                    area_reason = f"Zone Override ({co.get('city')} - {co.get('area')})"
+                    break
+
+        # Collab track default commission when partner is franchise_collab / regional_chain without custom override
+        p_type = str((resolved_doc or {}).get("partnerType") or (resolved_doc or {}).get("partner_type") or "").strip().lower()
+        track_rate: Optional[float] = None
+        if p_type in ("franchise_collab", "regional_chain") and override_rate is None and (doc_rate is None or doc_is_default):
+            track_rate = resolve_collab_commission_default(
+                p_type,
+                collab_cfg,
+                global_standard_rate=float(comm_cfg.get("standardRate", 0.25)),
+            )
+
+        explicit_doc_rate = None if doc_is_default else doc_rate
+        custom_rate = (
+            override_rate
+            if override_rate is not None
+            else (
+                explicit_doc_rate
+                if explicit_doc_rate is not None
+                else (
+                    exp_dec
+                    if exp_dec is not None
+                    else (track_rate if track_rate is not None else (area_rate if area_rate is not None else (doc_rate if p_type in ("franchise_collab", "regional_chain") else None)))
+                )
+            )
+        )
         if custom_rate is not None:
             custom_rate = round(max(0.01, min(0.60, float(custom_rate))), 4)
+            is_track = override_rate is None and explicit_doc_rate is None and exp_dec is None and track_rate is not None
+            is_area = override_rate is None and explicit_doc_rate is None and exp_dec is None and track_rate is None and area_rate is not None
             tier_info = {
                 **tier_info,
                 "commissionRate": custom_rate,
                 "commissionRatePct": round(custom_rate * 100.0, 2),
-                "isCustomOverride": True,
-                "customReason": override_reason or "Partner Custom Rate",
+                "isCustomOverride": not is_area,
+                "customReason": (
+                    override_reason
+                    or (f"{p_type.replace('_', ' ').title()} Default Rate" if is_track else (area_reason if is_area else "Partner Custom Rate"))
+                ),
             }
         return tier_info
 

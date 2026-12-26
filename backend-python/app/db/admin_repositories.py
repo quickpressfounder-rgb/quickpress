@@ -2631,7 +2631,7 @@ class AdminPartnerRepository:
         now = now_iso()
         normalized_decimal = (float(rate) / 100.0) if float(rate) > 1.0 else float(rate)
         normalized_decimal = max(0.0, min(0.50, round(normalized_decimal, 4)))
-        changes = {"commissionRate": normalized_decimal, "serviceCommissionRates": service_rates or {}, "updatedAt": now}
+        changes = {"commissionRate": normalized_decimal, "commissionPercent": round(normalized_decimal * 100.0, 2), "commissionIsDefault": False, "serviceCommissionRates": service_rates or {}, "updatedAt": now}
         await database.update(self.collection, {"_id": partner_id}, changes, upsert=True)
         await database.update(
             "partner_profiles",
@@ -2738,9 +2738,23 @@ class AdminPartnerRepository:
         noc_verified = bool(data.get("franchiseNocVerified", False)) if (partner_type == "franchise_collab" and (noc_url or data.get("franchiseNocVerified"))) else False
         tumble_dryer_verified = bool(data.get("tumbleDryerVerified", False))
 
+        from app.services.marketplace_tax_service import resolve_collab_commission_default
+        from app.services.unified_finance_service import resolve_area_rule_override, unified_finance_service
+        active_fin_rules = await unified_finance_service.get_active_rules()
+        collab_cfg = active_fin_rules.get("collab") or {}
+        global_std_rate = float((active_fin_rules.get("commission") or {}).get("standardRate") or 0.25)
+
         raw_comm = data.get("commissionRate")
+        commission_is_default = raw_comm is None
         if raw_comm is None:
-            comm_dec = 0.15 if partner_type == "franchise_collab" else (0.18 if partner_type == "regional_chain" else 0.25)
+            area_ov = resolve_area_rule_override(active_fin_rules, data.get("city"), data.get("zone") or data.get("area"))
+            if partner_type in ("franchise_collab", "regional_chain"):
+                comm_dec = resolve_collab_commission_default(partner_type, collab_cfg, global_standard_rate=global_std_rate)
+            elif area_ov and area_ov.get("partnerCommissionPercent") is not None:
+                av = float(area_ov["partnerCommissionPercent"])
+                comm_dec = round((av / 100.0) if av > 1.0 else av, 4)
+            else:
+                comm_dec = global_std_rate
         else:
             rv = float(raw_comm)
             comm_dec = round((rv / 100.0) if rv > 1.0 else rv, 4)
@@ -2748,7 +2762,8 @@ class AdminPartnerRepository:
 
         raw_mov = data.get("minimumOrderValue")
         default_mov = resolve_partner_effective_mov(
-            {"partnerType": partner_type, "minimumOrderValue": raw_mov}
+            {"partnerType": partner_type, "minimumOrderValue": raw_mov},
+            collab_rules=collab_cfg,
         )
 
         tax_input = {**data, "gstRegistrationType": clean_reg_type, "phone": clean_phone, "email": clean_email}
@@ -2763,6 +2778,7 @@ class AdminPartnerRepository:
             else resolve_delivery_subsidy_owner(
                 {"partnerType": partner_type, "deliverySubsidyOwner": data.get("deliverySubsidyOwner")},
                 commission_rate=comm_dec,
+                collab_rules=collab_cfg,
             )
         )
 
@@ -2833,6 +2849,7 @@ class AdminPartnerRepository:
             "pan": p_tax["pan"],
             "commissionRate": comm_dec,
             "commissionPercent": comm_pct,
+            "commissionIsDefault": commission_is_default,
             "status": "active",
             "approvalStatus": "approved",
             "kycStatus": "verified",

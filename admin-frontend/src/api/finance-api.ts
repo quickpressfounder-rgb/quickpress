@@ -15,6 +15,8 @@ export interface FinancialRules {
   gst: {
     enabled?: boolean;
     pricingMode?: "exclusive" | "inclusive" | string;
+    sacCode?: string;
+    defaultSacCode?: string;
     laundryGstRate: number;
     unregisteredLaundryGstRate?: number;
     registeredLaundryGstRate?: number;
@@ -33,6 +35,32 @@ export interface FinancialRules {
     tdsNoPanRate?: number;
     enableIndividual5LakhExemption?: boolean;
     categoryTaxOverrides?: Array<{ id: string; category: string; gstRate: number; active: boolean }>;
+  };
+  collab?: {
+    franchiseCollab?: {
+      defaultCommissionPercent?: number;
+      minCommissionPercent?: number;
+      maxCommissionPercent?: number;
+      washMov?: number;
+      dryCleanExpressMov?: number;
+      defaultSubsidyOwner?: "partner" | "platform" | string;
+      requireVerifiedNoc?: boolean;
+    };
+    regionalChain?: {
+      defaultCommissionPercent?: number;
+      minCommissionPercent?: number;
+      maxCommissionPercent?: number;
+      mov?: number;
+      defaultSubsidyOwner?: "partner" | "platform" | string;
+    };
+    independent?: {
+      standardMov?: number;
+      steamWaveMov?: number;
+      defaultSubsidyOwner?: "partner" | "platform" | string;
+    };
+  };
+  partner?: {
+    onboardingFee?: number;
   };
   commission: {
     partnerPayoutPercent?: number;
@@ -64,7 +92,11 @@ export interface FinancialRules {
     expressDeliveryFee?: number;
     slabs: Array<{ minKm: number; maxKm: number; fee: number }>;
     freeDeliveryThreshold: number;
+    marginProtectionEnabled?: boolean;
+    targetPlatformProfit?: number;
     plusFreeDeliveryMinOrder?: number;
+    plusFreeDeliveryBaseMaxKm?: number;
+    plusFreeDelivery8KmMinOrder?: number;
     plusFreeDeliveryMaxKm?: number;
     plusMonthlyFreeDeliveryCap?: number;
     plusDiscountMinOrder?: number;
@@ -79,7 +111,9 @@ export interface FinancialRules {
       baseFee: number;
       perKmRate: number;
       minFee: number;
+      minimumOrderValue?: number;
       freeDeliveryThreshold?: number;
+      targetPlatformProfit?: number;
       expressDeliveryFee?: number;
       rainSurge?: number;
       nightSurge?: number;
@@ -123,6 +157,7 @@ export interface FinancialRules {
     cycle: string;
     payoutDay: string;
     autoApproveMaxAmount: number;
+    gatewayFeePercent?: number;
     requirePanTcs: boolean;
     tcsRate: number;
     tdsRate?: number;
@@ -251,10 +286,17 @@ export interface FinancialRules {
     basePay: number;
     baseDistanceKm: number;
     perKmRate: number;
+    waitingRatePerMin?: number;
+    freeWaitingMinutes?: number;
+    minimumFloor?: number;
+    maximumCap?: number;
     pickupEarning?: number;
     deliveryEarning?: number;
     peakIncentive?: number;
     expressBonus: number;
+    lateNightEnabled?: boolean;
+    lateNightStartTime?: string;
+    lateNightEndTime?: string;
     nightSurge: number;
     rainSurge: number;
     captainCommissionRate: number;
@@ -423,11 +465,20 @@ export interface PartnerCommissionSummary {
   businessName: string;
   ownerName: string;
   phone: string;
+  city?: string;
+  partnerType?: "independent" | "regional_chain" | "franchise_collab" | string;
+  parentBrandName?: string | null;
+  usesOwnRiders?: boolean;
+  deliverySubsidyOwner?: string;
+  minimumOrderValue?: number;
   orderCount: number;
+  monthlyOrders?: number;
   currentTier: string;
+  tier?: string;
   standardRatePct: number;
   customCommissionPct: number | null;
   effectiveCommissionPct: number;
+  isCustomOverride?: boolean;
   overrideReason?: string;
   overrideSetAt?: string;
   bankDetails?: {

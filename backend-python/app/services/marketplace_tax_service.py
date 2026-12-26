@@ -77,6 +77,12 @@ def is_scheduled_steam_iron_wave(
     return True
 
 
+_DRY_CLEAN_RE = re.compile(
+    r"\b(?:dry\s*-?\s*clean\w*|dryclean\w*|blazer\w*|suit\w*|jacket\w*|shoe\w*|sneaker\w*|curtain\w*|carpet\w*|leather\w*)\b",
+    re.IGNORECASE,
+)
+
+
 def is_dry_clean_or_express_order(items: Optional[list] = None, *, is_express: bool = False) -> bool:
     """Return True when basket includes dry-cleaning / jacket / shoe spa or express priority."""
     if is_express:
@@ -89,7 +95,7 @@ def is_dry_clean_or_express_order(items: Optional[list] = None, *, is_express: b
             cat = str(getattr(it, "categoryName", "") or getattr(it, "category", "") or "").lower()
             name = str(getattr(it, "name", "") or "").lower()
         combined = f"{cat} {name}"
-        if any(k in combined for k in ("dry", "clean", "blazer", "suit", "jacket", "shoe", "curtain", "carpet", "leather")):
+        if _DRY_CLEAN_RE.search(combined):
             return True
     return False
 
@@ -101,6 +107,7 @@ def resolve_partner_effective_mov(
     is_dry_clean: bool = False,
     is_express: bool = False,
     is_scheduled_steam_wave: bool = False,
+    collab_rules: Optional[Dict[str, Any]] = None,
 ) -> float:
     """Compute enforceable Minimum Order Value = max(global MOV, partner track/configured MOV)."""
     g_mov = max(0.0, float(global_mov or 0.0))
@@ -111,15 +118,25 @@ def resolve_partner_effective_mov(
         raw_custom_mov = doc.get("minOrderValue")
     custom_mov = float(raw_custom_mov) if raw_custom_mov is not None and float(raw_custom_mov) > 0.0 else 0.0
 
+    c_rules = collab_rules if isinstance(collab_rules, dict) else {}
+    fc_cfg = c_rules.get("franchiseCollab") if isinstance(c_rules.get("franchiseCollab"), dict) else {}
+    rc_cfg = c_rules.get("regionalChain") if isinstance(c_rules.get("regionalChain"), dict) else {}
+    ind_cfg = c_rules.get("independent") if isinstance(c_rules.get("independent"), dict) else {}
+
     if raw_type == "franchise_collab":
-        track_mov = 499.0 if (is_dry_clean or is_express) else 349.0
+        wash_mov = float(fc_cfg.get("washMov") or 349.0)
+        dc_mov = float(fc_cfg.get("dryCleanExpressMov") or 499.0)
+        track_mov = dc_mov if (is_dry_clean or is_express) else wash_mov
         return max(g_mov, custom_mov, track_mov)
     if raw_type == "regional_chain":
-        return max(g_mov, custom_mov, 299.0)
+        rc_mov = float(rc_cfg.get("mov") or 299.0)
+        return max(g_mov, custom_mov, rc_mov)
     if raw_type == "independent":
         if is_scheduled_steam_wave:
-            return max(g_mov, 149.0)
-        return max(g_mov, custom_mov, 249.0)
+            steam_mov = float(ind_cfg.get("steamWaveMov") or 149.0)
+            return max(g_mov, steam_mov)
+        std_mov = float(ind_cfg.get("standardMov") or 249.0)
+        return max(g_mov, custom_mov, std_mov)
 
     if custom_mov > 0.0:
         return max(g_mov, custom_mov)
@@ -140,20 +157,54 @@ def resolve_delivery_subsidy_owner(
     partner_doc: Optional[Dict[str, Any]] = None,
     *,
     commission_rate: Optional[float] = None,
+    collab_rules: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Determine whether 'partner' or 'platform' funds free-delivery subsidies on Own-Fleet orders."""
     doc = partner_doc if isinstance(partner_doc, dict) else {}
     explicit = str(doc.get("deliverySubsidyOwner") or doc.get("delivery_subsidy_owner") or "").strip().lower()
     if explicit in VALID_SUBSIDY_OWNERS:
         return explicit
+    c_rules = collab_rules if isinstance(collab_rules, dict) else {}
     partner_type = str(doc.get("partnerType") or doc.get("partner_type") or "independent").strip().lower()
-    if partner_type in ("franchise_collab", "regional_chain"):
-        return "partner"
+    if partner_type == "franchise_collab":
+        fc_owner = str(((c_rules.get("franchiseCollab") or {}) if isinstance(c_rules.get("franchiseCollab"), dict) else {}).get("defaultSubsidyOwner") or "partner").strip().lower()
+        return fc_owner if fc_owner in VALID_SUBSIDY_OWNERS else "partner"
+    if partner_type == "regional_chain":
+        rc_owner = str(((c_rules.get("regionalChain") or {}) if isinstance(c_rules.get("regionalChain"), dict) else {}).get("defaultSubsidyOwner") or "partner").strip().lower()
+        return rc_owner if rc_owner in VALID_SUBSIDY_OWNERS else "partner"
     if commission_rate is not None:
         cr = float(commission_rate) / 100.0 if float(commission_rate) > 1.0 else float(commission_rate)
         if cr <= 0.18:
             return "partner"
-    return "platform"
+    ind_owner = str(((c_rules.get("independent") or {}) if isinstance(c_rules.get("independent"), dict) else {}).get("defaultSubsidyOwner") or "platform").strip().lower()
+    return ind_owner if ind_owner in VALID_SUBSIDY_OWNERS else "platform"
+
+
+def resolve_collab_commission_default(
+    partner_type: Optional[str],
+    collab_rules: Optional[Dict[str, Any]] = None,
+    *,
+    global_standard_rate: float = 0.25,
+) -> float:
+    """Return decimal default commission rate for a partner track from live collab rules."""
+    pt = str(partner_type or "independent").strip().lower()
+    c_rules = collab_rules if isinstance(collab_rules, dict) else {}
+    if pt == "franchise_collab":
+        fc = c_rules.get("franchiseCollab") if isinstance(c_rules.get("franchiseCollab"), dict) else {}
+        raw = float(fc.get("defaultCommissionPercent") if fc.get("defaultCommissionPercent") is not None else 15.0)
+        min_r = float(fc.get("minCommissionPercent") if fc.get("minCommissionPercent") is not None else 12.0)
+        max_r = float(fc.get("maxCommissionPercent") if fc.get("maxCommissionPercent") is not None else 15.0)
+        pct = max(min(min_r, max_r), min(max(min_r, max_r), raw))
+        return round(pct / 100.0, 4)
+    if pt == "regional_chain":
+        rc = c_rules.get("regionalChain") if isinstance(c_rules.get("regionalChain"), dict) else {}
+        raw = float(rc.get("defaultCommissionPercent") if rc.get("defaultCommissionPercent") is not None else 18.0)
+        min_r = float(rc.get("minCommissionPercent") if rc.get("minCommissionPercent") is not None else 15.0)
+        max_r = float(rc.get("maxCommissionPercent") if rc.get("maxCommissionPercent") is not None else 20.0)
+        pct = max(min(min_r, max_r), min(max(min_r, max_r), raw))
+        return round(pct / 100.0, 4)
+    std = float(global_standard_rate or 0.25)
+    return round((std / 100.0) if std > 1.0 else std, 4)
 
 
 def resolve_own_fleet_delivery_payout(

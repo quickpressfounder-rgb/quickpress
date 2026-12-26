@@ -858,15 +858,23 @@ class OrderRepository:
             user_id=user.id,
         )
 
-        # Check live global + per-partner minimum order value rule (incl. ₹149 Steam Wave & ₹349/₹499 Collab MOV)
-        from app.services.unified_finance_service import unified_finance_service
+        # Check live global + area + per-partner minimum order value rule (incl. ₹149 Steam Wave & ₹349/₹499 Collab MOV)
+        from app.services.unified_finance_service import resolve_area_rule_override, unified_finance_service
         from app.services.marketplace_tax_service import (
             is_dry_clean_or_express_order,
             is_scheduled_steam_iron_wave,
             resolve_partner_effective_mov,
         )
         active_rules = await unified_finance_service.get_active_rules()
-        min_order = float(active_rules.get("pricing", {}).get("minimumOrderValue", 0.0))
+        collab_rules_cfg = active_rules.get("collab", {}) if isinstance(active_rules, dict) else {}
+        req_city = str(getattr(address, "city", None) or getattr(address, "cityLine", None) or "").strip() or None
+        req_area = str(getattr(address, "area", None) or getattr(address, "landmark", None) or "").strip() or None
+        area_rule = resolve_area_rule_override(active_rules, req_city, req_area)
+        min_order = float(
+            area_rule.get("minimumOrderValue")
+            if (area_rule and area_rule.get("minimumOrderValue") is not None)
+            else active_rules.get("pricing", {}).get("minimumOrderValue", 0.0)
+        )
         if min_order > 0 and raw_subtotal < min_order:
             raise ValueError(f"Minimum order amount is ₹{int(min_order)}. Your current items total is ₹{raw_subtotal}. Please add more items to checkout.")
 
@@ -892,6 +900,7 @@ class OrderRepository:
                 is_dry_clean=is_dc,
                 is_express=is_express_order_preflight,
                 is_scheduled_steam_wave=is_steam_wave,
+                collab_rules=collab_rules_cfg,
             )
             if eff_partner_mov > 0 and g_sub < eff_partner_mov:
                 raise ValueError(
@@ -1004,6 +1013,8 @@ class OrderRepository:
             partner_comm_override = None
             partner_rating_val = None
             partner_monthly_orders_val = 0
+            cust_city = str(getattr(address, "city", None) or (p_doc or {}).get("city") or "").strip() or None
+            cust_area = str(getattr(address, "area", None) or getattr(address, "landmark", None) or (p_doc or {}).get("zone") or (p_doc or {}).get("area") or "").strip() or None
             try:
                 from app.services.commission_engine import commission_engine
                 if isinstance(p_doc, dict) and p_doc.get("rating") is not None:
@@ -1015,6 +1026,8 @@ class OrderRepository:
                     rules=active_rules,
                     monthly_orders=partner_monthly_orders_val,
                     partner_rating=partner_rating_val,
+                    customer_city=cust_city,
+                    customer_area=cust_area,
                 )
                 if resolved_comm_info.get("isCustomOverride"):
                     partner_comm_override = float(resolved_comm_info["commissionRate"])
@@ -1030,6 +1043,8 @@ class OrderRepository:
                 is_member=is_member,
                 customer_state=str(getattr(address, "cityLine", None) or getattr(address, "city", None) or "Uttar Pradesh"),
                 partner_state=str((p_doc or {}).get("state") or "Uttar Pradesh"),
+                customer_city=cust_city,
+                customer_area=cust_area,
                 payment_mode=("wallet" if is_wallet_payment else mode),
                 partner_commission_rate=partner_comm_override,
                 partner_monthly_orders=partner_monthly_orders_val,

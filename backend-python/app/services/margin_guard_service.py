@@ -59,14 +59,49 @@ _NON_PG_MODES = frozenset({"cod", "cash", "wallet", "qp_wallet", "cash_on_delive
 
 
 def get_min_platform_net_earning_inr(override_floor: Optional[float] = None) -> float:
-    """Resolve backend-only per-order net margin floor (INR)."""
+    """Resolve backend-only per-order net margin floor (INR), honoring live Finance Rules cache."""
     if override_floor is not None:
         return max(0.0, float(override_floor))
+    try:
+        from app.services.unified_finance_service import unified_finance_service
+        cached_rules = getattr(unified_finance_service, "_rules_cache", None)
+        if isinstance(cached_rules, dict):
+            d_cfg = cached_rules.get("delivery") or {}
+            if d_cfg.get("marginProtectionEnabled") is False:
+                return 0.0
+            if d_cfg.get("targetPlatformProfit") is not None:
+                return max(0.0, float(d_cfg["targetPlatformProfit"]))
+    except Exception:
+        pass
     try:
         val = float(getattr(get_settings(), "min_platform_net_earning_inr", MIN_PLATFORM_NET_EARNING_INR))
         return max(0.0, val)
     except Exception:
         return MIN_PLATFORM_NET_EARNING_INR
+
+
+async def get_live_margin_guard_settings(
+    city: Optional[str] = None,
+    area: Optional[str] = None,
+    *,
+    rules: Optional[Dict[str, Any]] = None,
+) -> Tuple[bool, float]:
+    """Fetch live (marginProtectionEnabled, targetPlatformProfit) from active financial_rules."""
+    try:
+        from app.services.unified_finance_service import resolve_area_rule_override, unified_finance_service
+        eff_rules = rules if isinstance(rules, dict) else await unified_finance_service.get_active_rules()
+        d_cfg = eff_rules.get("delivery") or {}
+        enabled = bool(d_cfg.get("marginProtectionEnabled", True))
+        area_ov = resolve_area_rule_override(eff_rules, city, area) if (city or area) else None
+        raw_floor = (
+            area_ov.get("targetPlatformProfit")
+            if (area_ov and area_ov.get("targetPlatformProfit") is not None)
+            else d_cfg.get("targetPlatformProfit")
+        )
+        floor_val = max(0.0, float(raw_floor)) if raw_floor is not None else get_min_platform_net_earning_inr()
+        return enabled, (floor_val if enabled else 0.0)
+    except Exception:
+        return True, get_min_platform_net_earning_inr()
 
 
 def is_b2b_order(order_or_flags: Any) -> bool:
@@ -247,6 +282,7 @@ class MarginGuardService:
         gst_enabled: bool = True,
         gst_inclusive: bool = False,
         floor_inr: Optional[float] = None,
+        margin_protection_enabled: bool = True,
     ) -> Dict[str, Any]:
         """Compute silent quote adjustments so projected net contribution margin >= ₹50.
 
@@ -260,7 +296,8 @@ class MarginGuardService:
             resolve_partner_tax_profile,
         )
 
-        floor = get_min_platform_net_earning_inr(floor_inr)
+        eff_guard_enabled = bool(margin_protection_enabled)
+        floor = 0.0 if not eff_guard_enabled else get_min_platform_net_earning_inr(floor_inr)
         subtotal = max(0.0, float(items_subtotal or 0.0))
         taxable_laundry = max(0.0, round(subtotal - max(0.0, float(discount_amount or 0.0)), 2))
         comm_base = max(0.0, float(commission_base_amount)) if commission_base_amount is not None else taxable_laundry
@@ -420,6 +457,18 @@ class MarginGuardService:
             total_direct_cost = round(est_2_ride_cost + est_pg_fee + loyalty_res, 2)
             required_inflow = round(total_direct_cost + floor, 2)
             shortfall = max(0.0, round(required_inflow - expected_commission_ex_gst, 2))
+
+            if not eff_guard_enabled:
+                is_free_delivery = bool(eligible_for_free_delivery)
+                free_blocked = False
+                platform_fee = b_plat
+                handling_fee = b_hand
+                new_del = 0.0 if eligible_for_free_delivery else b_del
+                if abs(new_del - cand_del) < 0.01:
+                    cand_del = new_del
+                    break
+                cand_del = new_del
+                continue
 
             if own_fleet_partner_funded:
                 # Partner pays their own delivery subsidy & gets paid-delivery pass-through.
@@ -794,6 +843,13 @@ class MarginGuardService:
             return None
 
         floor = get_min_platform_net_earning_inr(floor_inr)
+        if floor_inr is None:
+            enabled_cfg, cfg_floor = await get_live_margin_guard_settings(
+                city=str((order.get("address") or {}).get("city") or order.get("city") or "") or None,
+            )
+            if not enabled_cfg:
+                return None
+            floor = cfg_floor
         econ = await self._resolve_actual_order_economics(order, settlement_doc=settlement_doc)
         actual_realized_margin = float(econ["actualRealizedMargin"])
         order_id = str(order.get("_id") or order.get("id") or econ.get("orderId") or "")

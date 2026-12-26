@@ -192,6 +192,7 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         "deliveryGstRate": 0.18,      # 5% (Sec 9(5) gig riders) or 18% GST on Delivery Services
         "commissionGstRate": 0.18,    # 18% GST billed on Partner Platform Commission
         "commissionGstExclusive": True,
+        "defaultSacCode": "9997",       # Alias kept in sync with sacCode for Admin UI
         "cgstRate": 0.09,             # 9.0% CGST (Regular supply intra-state)
         "sgstRate": 0.09,             # 9.0% SGST (Regular supply intra-state)
         "igstRate": 0.18,             # 18.0% IGST (Regular supply inter-state)
@@ -206,6 +207,34 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         "categoryTaxOverrides": [
             {"id": "tax-ov-dryclean", "category": "Dry Cleaning", "gstRate": 0.18, "sacCode": "999713", "active": False},
         ],
+    },
+
+    # 3b. COLLAB & PARTNER TRACK COMMERCIAL DEFAULTS (Franchise Collab / Regional Chain / Independent)
+    "collab": {
+        "franchiseCollab": {
+            "defaultCommissionPercent": 15.0,
+            "minCommissionPercent": 12.0,
+            "maxCommissionPercent": 15.0,
+            "washMov": 349.0,
+            "dryCleanExpressMov": 499.0,
+            "defaultSubsidyOwner": "partner",
+            "requireVerifiedNoc": True,
+        },
+        "regionalChain": {
+            "defaultCommissionPercent": 18.0,
+            "minCommissionPercent": 15.0,
+            "maxCommissionPercent": 20.0,
+            "mov": 299.0,
+            "defaultSubsidyOwner": "partner",
+        },
+        "independent": {
+            "standardMov": 249.0,
+            "steamWaveMov": 149.0,
+            "defaultSubsidyOwner": "platform",
+        },
+    },
+    "partner": {
+        "onboardingFee": 0.0,
     },
 
     # 4. COMMISSION ENGINE (SINGLE UNIFIED PLATFORM COMMISSION)
@@ -241,10 +270,17 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         "basePay": 40.0,
         "baseDistanceKm": 2.0,
         "perKmRate": 8.0,
+        "waitingRatePerMin": 2.0,
+        "freeWaitingMinutes": 5,
+        "minimumFloor": 30.0,
+        "maximumCap": 600.0,
         "pickupEarning": 10.0,
         "deliveryEarning": 15.0,
         "peakIncentive": 15.0,
         "expressBonus": 20.0,
+        "lateNightEnabled": True,
+        "lateNightStartTime": "22:00",
+        "lateNightEndTime": "06:00",
         "nightSurge": 0.0,
         "rainSurge": 0.0,
         "captainCommissionRate": 0.0,
@@ -388,6 +424,12 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         "classification": "CUSTOMER_COMPENSATION",  # CUSTOMER_COMPENSATION | PARTNER_PENALTY | QUICKPRESS_ABSORBED
     },
     "penalties": {
+        "storeRejection": 150.0,
+        "riderCancel": 75.0,
+        "customerLateCancel": 50.0,
+        "damageMultiplier": 5.0,
+        "doorstepNoShow": 60.0,
+        "lateHandoverPerHr": 30.0,
         "orderRejection": 50.0,
         "latePickup": 30.0,
         "lateDelivery": 50.0,
@@ -400,9 +442,10 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
 
     # 11. PARTNER SETTLEMENT RULES
     "settlement": {
-        "cycle": "WEEKLY",          # WEEKLY (Mon-Sun) | DAILY | BIWEEKLY
+        "cycle": "WEEKLY",          # WEEKLY (Mon-Sun) | DAILY | BIWEEKLY | T_PLUS_1 | T_PLUS_2 | WEEKLY_MONDAY | INSTANT_FLOAT
         "payoutDay": "WEDNESDAY",
         "autoApproveMaxAmount": 50000.0,
+        "gatewayFeePercent": 2.0,
         "requirePanTcs": True,
         "tcsRate": 0.005,
         "tdsRate": 0.001,
@@ -502,6 +545,60 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
 }
 
 
+def _deep_merge_dicts(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    """Recursively merge dict override onto base without losing nested defaults."""
+    result = dict(base)
+    for k, v in (override or {}).items():
+        if isinstance(v, dict) and isinstance(result.get(k), dict):
+            result[k] = _deep_merge_dicts(result[k], v)
+        else:
+            result[k] = v
+    return result
+
+
+def resolve_area_rule_override(
+    rules: Optional[Dict[str, Any]],
+    city: Optional[str] = None,
+    area: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Find best active area override in delivery.cityAreaPricing matching (city, area) or city fallback."""
+    delivery_cfg = (rules or {}).get("delivery") or {}
+    items = delivery_cfg.get("cityAreaPricing") or []
+    if not isinstance(items, list) or (not city and not area):
+        return None
+    city_l = str(city or "").strip().lower()
+    area_l = str(area or "").strip().lower()
+
+    best_exact: Optional[Dict[str, Any]] = None
+    best_area_partial: Optional[Dict[str, Any]] = None
+    best_city_fallback: Optional[Dict[str, Any]] = None
+
+    for cap in items:
+        if not isinstance(cap, dict) or not cap.get("active", True):
+            continue
+        cap_city = str(cap.get("city") or "").strip().lower()
+        cap_area = str(cap.get("area") or "").strip().lower()
+
+        city_ok = (not cap_city) or (cap_city == "all cities") or (
+            bool(city_l) and (cap_city == city_l or cap_city in city_l or city_l in cap_city)
+        )
+        if not city_ok:
+            continue
+
+        if area_l and cap_area == area_l:
+            best_exact = cap
+            break
+        if area_l and cap_area and cap_area not in ("all", "all areas") and (cap_area in area_l or area_l in cap_area):
+            if best_area_partial is None:
+                best_area_partial = cap
+        elif (not cap_area or cap_area in ("all", "all areas")) and best_city_fallback is None:
+            best_city_fallback = cap
+        elif (not area_l) and best_city_fallback is None:
+            best_city_fallback = cap
+
+    return best_exact or best_area_partial or best_city_fallback
+
+
 class UnifiedFinanceService:
     """Master Unified Financial Engine for QuickPress."""
 
@@ -522,13 +619,8 @@ class UnifiedFinanceService:
 
         try:
             doc = await database.find_one("financial_rules", {"_id": "active_rules"})
-            merged = {**DEFAULT_UNIFIED_RULES}
-            if doc and "rules" in doc:
-                for section, values in doc["rules"].items():
-                    if isinstance(values, dict) and section in merged:
-                        merged[section] = {**merged[section], **values}
-                    else:
-                        merged[section] = values
+            raw_saved = doc.get("rules") if (doc and isinstance(doc.get("rules"), dict)) else {}
+            merged = _deep_merge_dicts(DEFAULT_UNIFIED_RULES, raw_saved)
 
             # Always sync live surge configuration from Admin Settings
             try:
@@ -593,27 +685,44 @@ class UnifiedFinanceService:
         except Exception as e:
             logger.warning("Failed to write financial_audit_logs: %s", e)
 
-        # Merge and persist (preserving nested dict keys like partnerSettlement.registered / unregistered)
-        merged = {**current_rules}
-        for k, v in new_rules.items():
-            if isinstance(v, dict) and k in merged:
-                sub_merged = {**merged[k], **v}
-                for sub_k, sub_v in v.items():
-                    if isinstance(sub_v, dict) and isinstance(merged[k].get(sub_k), dict):
-                        sub_merged[sub_k] = {**merged[k][sub_k], **sub_v}
-                merged[k] = sub_merged
-            else:
-                merged[k] = v
+        # Merge and persist cleanly (preserving nested dict keys like collab.*, partnerSettlement.*)
+        merged = _deep_merge_dicts(current_rules, new_rules)
 
-        # Keep gst.laundryGstRate & gst.unregisteredLaundryGstRate + partnerSettlement.registered/unregistered synced
+        # Keep gst.sacCode & gst.defaultSacCode + laundryGstRate & partnerSettlement synced
         raw_gst_in = new_rules.get("gst") if isinstance(new_rules.get("gst"), dict) else {}
         if isinstance(merged.get("gst"), dict):
+            if "defaultSacCode" in raw_gst_in and "sacCode" not in raw_gst_in:
+                merged["gst"]["sacCode"] = str(raw_gst_in["defaultSacCode"] or "9997")
+            elif "sacCode" in raw_gst_in and "defaultSacCode" not in raw_gst_in:
+                merged["gst"]["defaultSacCode"] = str(raw_gst_in["sacCode"] or "9997")
             if "laundryGstRate" in raw_gst_in and "unregisteredLaundryGstRate" not in raw_gst_in:
                 merged["gst"]["unregisteredLaundryGstRate"] = float(raw_gst_in["laundryGstRate"])
             elif "unregisteredLaundryGstRate" in raw_gst_in and "laundryGstRate" not in raw_gst_in:
                 merged["gst"]["laundryGstRate"] = float(raw_gst_in["unregisteredLaundryGstRate"])
             if "tcsRate" in raw_gst_in and "registeredTcsRate" not in raw_gst_in:
                 merged["gst"]["registeredTcsRate"] = float(raw_gst_in["tcsRate"])
+
+        # Keep settlement.cycle / payoutDay and partnerSettlement.cycle / payoutDay aligned
+        raw_stl_in = new_rules.get("settlement") if isinstance(new_rules.get("settlement"), dict) else {}
+        raw_pstl_in = new_rules.get("partnerSettlement") if isinstance(new_rules.get("partnerSettlement"), dict) else {}
+        if "cycle" in raw_stl_in and "cycle" not in raw_pstl_in:
+            merged.setdefault("partnerSettlement", {})["cycle"] = raw_stl_in["cycle"]
+        elif "cycle" in raw_pstl_in and "cycle" not in raw_stl_in:
+            merged.setdefault("settlement", {})["cycle"] = raw_pstl_in["cycle"]
+        if "payoutDay" in raw_stl_in and "payoutDay" not in raw_pstl_in:
+            merged.setdefault("partnerSettlement", {})["payoutDay"] = raw_stl_in["payoutDay"]
+
+        # Keep penalties aliases aligned cleanly
+        raw_pen_in = new_rules.get("penalties") if isinstance(new_rules.get("penalties"), dict) else {}
+        if isinstance(merged.get("penalties"), dict):
+            if "storeRejection" in raw_pen_in and "orderRejection" not in raw_pen_in:
+                merged["penalties"]["orderRejection"] = float(raw_pen_in["storeRejection"] or 0.0)
+            elif "orderRejection" in raw_pen_in and "storeRejection" not in raw_pen_in:
+                merged["penalties"]["storeRejection"] = float(raw_pen_in["orderRejection"] or 0.0)
+            if "lateHandoverPerHr" in raw_pen_in and "lateDelivery" not in raw_pen_in:
+                merged["penalties"]["lateDelivery"] = float(raw_pen_in["lateHandoverPerHr"] or 0.0)
+            if "customerLateCancel" in raw_pen_in and not isinstance(new_rules.get("cancellation"), dict):
+                merged.setdefault("cancellation", {}).setdefault("PICKUP_ARRIVED", {})["cancellationFee"] = float(raw_pen_in["customerLateCancel"] or 0.0)
 
         # Mirror pricing.handlingFee / fees.handlingFee updates cleanly while keeping 0.0 default disabled
         explicit_fees_toggle = isinstance(new_rules.get("fees"), dict) and "handlingFeeEnabled" in new_rules["fees"]
@@ -715,6 +824,7 @@ class UnifiedFinanceService:
                     p_patch = {
                         "commissionRate": dec_r,
                         "commissionPercent": pct_val,
+                        "commissionIsDefault": False,
                         "customCommissionReason": normalized_overrides[pid_key].get("reason"),
                         "updatedAt": now_iso,
                     }
@@ -739,33 +849,72 @@ class UnifiedFinanceService:
         except Exception as sync_err:
             logger.warning("Failed to 2-way sync partnerOverrides in update_rules: %s", sync_err)
 
-        # 1b. Live sync Single-Rider Round-Trip rates to DistanceRateEngine
+        # 1b. Live sync Single-Rider Round-Trip, Waiting, Surge, Bounds & Area Overrides to DistanceRateEngine
         try:
             from app.services.distance_rate_engine import distance_rate_engine
             rp = merged.get("riderPayout", {}) or {}
-            dist_sync: Dict[str, Any] = {}
-            if "singleRiderMode" in rp:
-                dist_sync["singleRiderMode"] = bool(rp["singleRiderMode"])
-            if "roundTripBaseFare" in rp:
-                dist_sync["roundTripBaseFare"] = float(rp["roundTripBaseFare"])
-            if "roundTripBaseDistanceKm" in rp:
-                dist_sync["roundTripBaseDistanceKm"] = float(rp["roundTripBaseDistanceKm"])
-            if "roundTripExtraKmRate" in rp:
-                dist_sync["roundTripExtraKmRate"] = float(rp["roundTripExtraKmRate"])
-            if "roundTripMinFare" in rp:
-                dist_sync["roundTripMinFare"] = float(rp["roundTripMinFare"])
-            if "optOutPickupSharePercent" in rp:
-                dist_sync["optOutPickupSharePercent"] = float(rp["optOutPickupSharePercent"])
-            if dist_sync:
-                await distance_rate_engine.update_config(dist_sync)
+            d_cfg = merged.get("delivery", {}) or {}
+            surge_cfg = merged.get("surge", {}) or {}
+            exp_cfg = merged.get("expressPickup", {}) or {}
+            city_overrides: Dict[str, Any] = {}
+            for area_row in (d_cfg.get("cityAreaPricing") or []):
+                if not isinstance(area_row, dict) or not area_row.get("active", True):
+                    continue
+                c_name = str(area_row.get("city") or "").strip().title()
+                if not c_name or c_name.lower() == "all cities":
+                    continue
+                c_patch: Dict[str, Any] = {}
+                if area_row.get("riderBasePay") is not None:
+                    rb = float(area_row["riderBasePay"])
+                    c_patch["baseFare"] = rb
+                    c_patch["roundTripBaseFare"] = rb
+                if area_row.get("riderPerKmRate") is not None:
+                    rp_km = float(area_row["riderPerKmRate"])
+                    c_patch["extraKmRate"] = rp_km
+                    c_patch["roundTripExtraKmRate"] = rp_km
+                if area_row.get("minimumFloor") is not None:
+                    mf = float(area_row["minimumFloor"])
+                    c_patch["minimumFare"] = mf
+                    c_patch["roundTripMinFare"] = mf
+                if area_row.get("rainSurge") is not None:
+                    c_patch["rainSurgeFee"] = float(area_row["rainSurge"])
+                if area_row.get("nightSurge") is not None:
+                    c_patch["lateNightFee"] = float(area_row["nightSurge"])
+                if c_patch:
+                    city_overrides[c_name] = c_patch
+
+            dist_sync: Dict[str, Any] = {
+                "singleRiderMode": bool(rp.get("singleRiderMode", True)),
+                "roundTripBaseFare": float(rp.get("roundTripBaseFare", rp.get("basePay", 40.0))),
+                "roundTripBaseDistanceKm": float(rp.get("roundTripBaseDistanceKm", rp.get("baseDistanceKm", 2.0))),
+                "roundTripExtraKmRate": float(rp.get("roundTripExtraKmRate", rp.get("perKmRate", 8.0))),
+                "roundTripMinFare": float(rp.get("roundTripMinFare", rp.get("minimumFloor", 35.0))),
+                "optOutPickupSharePercent": float(rp.get("optOutPickupSharePercent", 40.0)),
+                "baseFare": float(rp.get("basePay", 40.0)),
+                "baseDistanceKm": float(rp.get("baseDistanceKm", 2.0)),
+                "extraKmRate": float(rp.get("perKmRate", 8.0)),
+                "minimumFare": float(rp.get("minimumFloor", 30.0)),
+                "maximumFareCap": float(rp.get("maximumCap", 600.0)),
+                "waitingFeePerMinute": float(rp.get("waitingRatePerMin", 2.0)),
+                "freeWaitingMinutes": int(rp.get("freeWaitingMinutes", 5)),
+                "rainSurgeFee": float(surge_cfg.get("rainSurgeFee", rp.get("rainSurge", d_cfg.get("rainSurge", 20.0)))),
+                "peakHourSurgeFee": float(surge_cfg.get("peakSurgeFee", rp.get("peakIncentive", 15.0))),
+                "lateNightFee": float(rp.get("nightSurge", d_cfg.get("nightSurge", 25.0))),
+                "lateNightEnabled": bool(rp.get("lateNightEnabled", True)),
+                "expressBonus": float(exp_cfg.get("fee", rp.get("expressBonus", 25.0))),
+            }
+            if city_overrides:
+                dist_sync["cityOverrides"] = city_overrides
+            await distance_rate_engine.update_config(dist_sync)
         except Exception as dist_err:
             logger.warning("Failed to sync distance_rate_engine in update_rules: %s", dist_err)
 
-        # 2. Synchronize mirrored DB collections for legacy cart/admin consumers
+        # 2. Synchronize mirrored DB collections for legacy cart/admin/rider consumers
         try:
             p = merged.get("pricing", {})
             d = merged.get("delivery", {})
             g = merged.get("gst", {})
+            rp = merged.get("riderPayout", {}) or {}
             await database.collection("admin_settings").update_one(
                 {"_id": "platform"},
                 {
@@ -780,6 +929,16 @@ class UnifiedFinanceService:
                         "freeDeliveryAbove": float(d.get("freeDeliveryThreshold", 499.0)),
                         "gstPercent": round(float(g.get("unregisteredLaundryGstRate", g.get("laundryGstRate", 0.0))) * 100, 2),
                         "tax_percentage": round(float(g.get("unregisteredLaundryGstRate", g.get("laundryGstRate", 0.0))) * 100, 2),
+                        "deliveryGstPercent": round(float(g.get("deliveryGstRate", 0.18)) * 100, 2),
+                        "riderRates": {
+                            "baseFare": float(rp.get("roundTripBaseFare", rp.get("basePay", 40.0))),
+                            "baseDistanceKm": float(rp.get("roundTripBaseDistanceKm", rp.get("baseDistanceKm", 2.0))),
+                            "perKmRate": float(rp.get("roundTripExtraKmRate", rp.get("perKmRate", 8.0))),
+                            "waitingFreeMinutes": int(rp.get("freeWaitingMinutes", 5)),
+                            "waitingPerMinRate": float(rp.get("waitingRatePerMin", 2.0)),
+                            "nightBonus": float(rp.get("nightSurge", d.get("nightSurge", 25.0))),
+                            "commissionPct": 0.0,
+                        },
                     }
                 },
                 upsert=True,
@@ -793,6 +952,7 @@ class UnifiedFinanceService:
                         "handling": float(p.get("handlingFee", 15.0)),
                         "gstRate": float(g.get("unregisteredLaundryGstRate", g.get("laundryGstRate", 0.0))),
                         "freeDeliveryAbove": float(d.get("freeDeliveryThreshold", 499.0)),
+                        "minimumOrderValue": float(p.get("minimumOrderValue", 99.0)),
                     }
                 },
                 upsert=True,
@@ -900,21 +1060,14 @@ class UnifiedFinanceService:
         min_delivery_fee = float(delivery_cfg.get("minimumDeliveryFee", 25.0))
         calculated_delivery_fee = base_fee
 
-        # Check city/area override first
-        city_area_matched = False
-        if customer_city or customer_area:
-            city_area_pricing = delivery_cfg.get("cityAreaPricing", [])
-            for cap in city_area_pricing:
-                if cap.get("active", True):
-                    city_match = not cap.get("city") or cap.get("city") == "All Cities" or (customer_city and cap.get("city").lower() in customer_city.lower())
-                    area_match = not cap.get("area") or cap.get("area") == "All Areas" or (customer_area and cap.get("area").lower() in customer_area.lower())
-                    if city_match and area_match:
-                        base_fee = float(cap.get("baseFee", base_fee))
-                        per_km = float(cap.get("perKmRate", per_km))
-                        min_delivery_fee = float(cap.get("minFee", min_delivery_fee))
-                        calculated_delivery_fee = round(base_fee + max(0.0, distance_km - float(delivery_cfg.get("baseDistanceKm", 2.0))) * per_km, 2)
-                        city_area_matched = True
-                        break
+        # Check city/area override first using canonical resolver
+        area_ov = resolve_area_rule_override(rules, customer_city, customer_area)
+        city_area_matched = area_ov is not None
+        if area_ov is not None:
+            base_fee = float(area_ov.get("baseFee", base_fee))
+            per_km = float(area_ov.get("perKmRate", per_km))
+            min_delivery_fee = float(area_ov.get("minFee", min_delivery_fee))
+            calculated_delivery_fee = round(base_fee + max(0.0, distance_km - float(delivery_cfg.get("baseDistanceKm", 2.0))) * per_km, 2)
 
         if not city_area_matched:
             slabs = delivery_cfg.get("slabs", [])
@@ -965,16 +1118,31 @@ class UnifiedFinanceService:
             explicit_rate=partner_commission_rate,
             monthly_orders=partner_monthly_orders,
             partner_rating=partner_rating,
+            customer_city=customer_city,
+            customer_area=customer_area,
         )
         est_comm_rate = float(resolved_tier_info["commissionRate"])
-        subsidy_owner = resolve_delivery_subsidy_owner(resolved_partner_doc, commission_rate=est_comm_rate)
+        subsidy_owner = resolve_delivery_subsidy_owner(
+            resolved_partner_doc,
+            commission_rate=est_comm_rate,
+            collab_rules=rules.get("collab"),
+        )
         est_platform_commission = round(gross_service_value * est_comm_rate, 2)
         est_platform_inflow = round(est_platform_commission + platform_fee + handling_fee, 2)
 
-        # Free Delivery & Dynamic Margin Protection (Admin Controlled from Finance Engine)
-        free_thresh = float(delivery_cfg.get("freeDeliveryThreshold", 499.0))
+        # Free Delivery & Dynamic Margin Protection (Admin Controlled from Finance Engine + Area Override)
+        free_thresh = float(
+            area_ov.get("freeDeliveryThreshold")
+            if (area_ov and area_ov.get("freeDeliveryThreshold") is not None)
+            else delivery_cfg.get("freeDeliveryThreshold", 499.0)
+        )
         margin_protection_enabled = bool(delivery_cfg.get("marginProtectionEnabled", True))
-        target_platform_profit = float(delivery_cfg.get("targetPlatformProfit", 50.0))
+        target_platform_profit = float(
+            area_ov.get("targetPlatformProfit")
+            if (area_ov and area_ov.get("targetPlatformProfit") is not None)
+            else delivery_cfg.get("targetPlatformProfit", 50.0)
+        )
+        eff_guard_floor = float(floor_inr) if floor_inr is not None else (target_platform_profit if margin_protection_enabled else 0.0)
         is_eligible_for_free = is_member or (gross_service_value >= free_thresh)
 
         if margin_protection_enabled:
@@ -1087,7 +1255,8 @@ class UnifiedFinanceService:
             delivery_subsidy_owner=subsidy_owner,
             gst_enabled=gst_enabled,
             gst_inclusive=(pricing_mode == "inclusive"),
-            floor_inr=floor_inr,
+            floor_inr=eff_guard_floor,
+            margin_protection_enabled=margin_protection_enabled,
         )
         customer_delivery_fee = float(mg_eval["customerDeliveryFee"])
         platform_fee = float(mg_eval["platformFee"])
@@ -1866,7 +2035,17 @@ class UnifiedFinanceService:
         """Applies a penalty to a partner or delivery captain with ledger integration."""
         rules = await self.get_active_rules()
         penalty_dict = rules.get("penalties", DEFAULT_UNIFIED_RULES["penalties"])
-        amount = custom_amount if custom_amount is not None else float(penalty_dict.get(penalty_type, 50.0))
+        alias_map = {
+            "storeRejection": "orderRejection",
+            "orderRejection": "storeRejection",
+            "lateHandoverPerHr": "lateDelivery",
+            "lateDelivery": "lateHandoverPerHr",
+            "riderCancel": "riderCancel",
+            "customerLateCancel": "customerLateCancel",
+            "doorstepNoShow": "doorstepNoShow",
+        }
+        resolved_key = penalty_type if penalty_type in penalty_dict else alias_map.get(penalty_type, penalty_type)
+        amount = custom_amount if custom_amount is not None else float(penalty_dict.get(resolved_key, 50.0))
 
         penalty_doc = {
             "_id": str(uuid.uuid4()),
@@ -2076,7 +2255,12 @@ class UnifiedFinanceService:
                 continue
 
             monthly_orders = await commission_engine.get_partner_monthly_order_count(p_id)
-            tier_info = commission_engine.calculate_partner_tier(monthly_orders, rules=rules, partner_id=p_id)
+            tier_info = await commission_engine.resolve_partner_commission_rate(
+                partner_id=p_id,
+                partner_doc=p,
+                rules=rules,
+                monthly_orders=monthly_orders,
+            )
 
             override_entry = overrides.get(p_id)
             has_override = override_entry is not None
@@ -2092,21 +2276,44 @@ class UnifiedFinanceService:
 
             bank_info = p.get("bankDetails") or p.get("bank") or {}
 
+            std_pct = round(float(tier_info["standardTierRate"]) * 100, 1)
+            eff_pct = tier_info["commissionRatePct"]
+            cust_pct = round(custom_rate * 100, 1) if custom_rate is not None else None
+            eff_reason = custom_reason or tier_info.get("customReason")
+
             result.append({
                 "partnerId": p_id,
                 "businessName": p.get("businessName") or p.get("storeName") or p.get("name") or "Laundry Store",
                 "ownerName": p.get("ownerName") or p.get("fullName") or p.get("name") or "Store Owner",
                 "phone": p.get("phone") or p.get("mobileNumber") or "",
                 "city": p.get("city") or "Kasganj",
+                "partnerType": str(p.get("partnerType") or "independent").lower(),
+                "parentBrandName": p.get("parentBrandName") or None,
+                "usesOwnRiders": bool(p.get("usesOwnRiders") or p.get("deliveryFleetMode") == "partner_own_fleet"),
+                "deliverySubsidyOwner": str(p.get("deliverySubsidyOwner") or "partner").lower(),
+                "minimumOrderValue": float(p.get("minimumOrderValue") or 0),
                 "monthlyOrders": monthly_orders,
+                "orderCount": monthly_orders,
                 "tier": tier_info["tier"],
-                "standardTierRatePct": tier_info["standardTierRate"] * 100,
-                "effectiveRatePct": tier_info["commissionRatePct"],
-                "isCustomOverride": has_override,
-                "customOverrideRatePct": round(custom_rate * 100, 1) if custom_rate is not None else None,
-                "customReason": custom_reason,
+                "currentTier": tier_info["tier"],
+                "standardTierRatePct": std_pct,
+                "standardRatePct": std_pct,
+                "effectiveRatePct": eff_pct,
+                "effectiveCommissionPct": eff_pct,
+                "isCustomOverride": has_override or bool(tier_info.get("isCustomOverride")),
+                "customOverrideRatePct": cust_pct,
+                "customCommissionPct": cust_pct,
+                "customReason": eff_reason,
+                "overrideReason": eff_reason,
                 "bankAccount": bank_info.get("accountNumber") or bank_info.get("account_number") or "",
                 "bankIfsc": bank_info.get("ifscCode") or bank_info.get("ifsc") or "",
+                "bankDetails": {
+                    "accountNumber": bank_info.get("accountNumber") or bank_info.get("account_number") or "",
+                    "ifsc": bank_info.get("ifscCode") or bank_info.get("ifsc") or "",
+                    "bankName": bank_info.get("bankName") or "",
+                    "accountHolderName": bank_info.get("accountHolder") or bank_info.get("accountHolderName") or "",
+                    "upiId": bank_info.get("upiId") or "",
+                },
                 "isActive": bool(p.get("isActive", True)),
             })
 
@@ -2145,20 +2352,44 @@ class UnifiedFinanceService:
     async def remove_partner_custom_commission(
         self, partner_id: str, admin_id: str
     ) -> Dict[str, Any]:
-        """Removes a custom commission override for a partner, reverting to standard tier."""
+        """Removes a custom commission override for a partner, reverting to standard tier or track default."""
+        from app.services.marketplace_tax_service import resolve_collab_commission_default
+        from app.services.settlement_engine import invalidate_partner_finance_cache
+
         rules = await self.get_active_rules()
         comm = rules.setdefault("commission", {})
         overrides = comm.setdefault("partnerOverrides", {})
 
-        if str(partner_id) in overrides:
-            del overrides[str(partner_id)]
-            await self.update_rules(
-                new_rules=rules,
-                admin_id=admin_id,
-                reason=f"Removed custom commission for partner {partner_id}, reverted to volume tier",
-            )
+        pid_clean = str(partner_id).strip()
+        for k_cand in (pid_clean, pid_clean.upper(), pid_clean.lower()):
+            overrides.pop(k_cand, None)
 
-        return {"ok": True, "partnerId": partner_id, "reverted": True}
+        await self.update_rules(
+            new_rules=rules,
+            admin_id=admin_id,
+            reason=f"Removed custom commission for partner {partner_id}, reverted to volume tier / track default",
+        )
+
+        q_pid = {"$or": [{"_id": pid_clean}, {"partnerId": pid_clean}, {"id": pid_clean}]}
+        p_doc = await database.find_one("partner_profiles", q_pid) or {}
+        p_type = str(p_doc.get("partnerType") or "independent").strip().lower()
+        global_std = float(comm.get("standardRate") or 0.25)
+        reverted_dec = resolve_collab_commission_default(p_type, rules.get("collab"), global_standard_rate=global_std)
+        revert_patch = {
+            "commissionRate": reverted_dec,
+            "commissionPercent": round(reverted_dec * 100.0, 2),
+            "commissionIsDefault": True,
+            "customCommissionReason": None,
+            "updatedAt": datetime.now(timezone.utc).isoformat(),
+        }
+        for col_name in ("partner_profiles", "partners", "admin_partners", "catalog_partners"):
+            try:
+                await database.collection(col_name).update_many(q_pid, {"$set": revert_patch})
+            except Exception:
+                pass
+        invalidate_partner_finance_cache(pid_clean)
+
+        return {"ok": True, "partnerId": partner_id, "reverted": True, "revertedRatePct": round(reverted_dec * 100.0, 1)}
 
     async def disburse_settlement_batch(
         self, batch_id: str, payout_reference: str, admin_id: str

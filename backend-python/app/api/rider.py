@@ -7086,8 +7086,17 @@ async def get_rider_rate_card(user: User = Depends(current_user)) -> dict:
     city = str(profile.get("city") or profile.get("preferredCity") or user.city or "").strip()
 
     from app.db.admin_repositories import admin_settings_repository
+    from app.services.distance_rate_engine import distance_rate_engine
+    from app.services.unified_finance_service import resolve_area_rule_override, unified_finance_service
+
     settings = await admin_settings_repository.get(scope="global") or {}
-    finance_rules = await database.find_one("finance_rules", {"_id": "global"}) or await database.find_one("finance_rules", {}) or {}
+    fin_rules = await unified_finance_service.get_active_rules()
+    rp_cfg = fin_rules.get("riderPayout") or {}
+    surge_cfg = fin_rules.get("surge") or {}
+    dist_cfg = distance_rate_engine.get_config()
+    area = str(profile.get("preferredArea") or profile.get("zone") or profile.get("area") or "").strip()
+    area_ov = resolve_area_rule_override(fin_rules, city or None, area or None)
+
     city_doc = None
     if city:
         city_doc = await database.find_one(
@@ -7095,14 +7104,65 @@ async def get_rider_rate_card(user: User = Depends(current_user)) -> dict:
             {"$or": [{"city": {"$regex": f"^{city}$", "$options": "i"}}, {"name": {"$regex": f"^{city}$", "$options": "i"}}]},
         )
 
-    rider_cfg = (city_doc or {}).get("riderRates") or settings.get("riderRates") or finance_rules.get("riderRates") or {}
-    base_fare = float(rider_cfg.get("baseFare") or finance_rules.get("riderBaseFare") or 25.0)
-    base_distance_km = float(rider_cfg.get("baseDistanceKm") or finance_rules.get("riderBaseDistanceKm") or 1.5)
-    per_km_rate = float(rider_cfg.get("perKmRate") or finance_rules.get("riderPerKmRate") or 8.0)
-    waiting_free_mins = int(rider_cfg.get("waitingFreeMinutes") or 3)
-    waiting_per_min = float(rider_cfg.get("waitingPerMinRate") or 1.0)
-    max_surge_mult = float(rider_cfg.get("maxSurgeMultiplier") or 1.5)
-    night_bonus = float(rider_cfg.get("nightBonus") or 15.0)
+    rider_cfg = (city_doc or {}).get("riderRates") or {}
+    base_fare = float(
+        (area_ov or {}).get("riderBasePay")
+        or rider_cfg.get("baseFare")
+        or rp_cfg.get("roundTripBaseFare")
+        or rp_cfg.get("basePay")
+        or dist_cfg.get("roundTripBaseFare")
+        or 40.0
+    )
+    base_distance_km = float(
+        rider_cfg.get("baseDistanceKm")
+        or rp_cfg.get("roundTripBaseDistanceKm")
+        or rp_cfg.get("baseDistanceKm")
+        or dist_cfg.get("roundTripBaseDistanceKm")
+        or 2.0
+    )
+    per_km_rate = float(
+        (area_ov or {}).get("riderPerKmRate")
+        or rider_cfg.get("perKmRate")
+        or rp_cfg.get("roundTripExtraKmRate")
+        or rp_cfg.get("perKmRate")
+        or dist_cfg.get("roundTripExtraKmRate")
+        or 8.0
+    )
+    waiting_free_mins = int(
+        rider_cfg.get("waitingFreeMinutes")
+        or rp_cfg.get("freeWaitingMinutes")
+        or dist_cfg.get("freeWaitingMinutes")
+        or 5
+    )
+    waiting_per_min = float(
+        rider_cfg.get("waitingPerMinRate")
+        or rp_cfg.get("waitingRatePerMin")
+        or dist_cfg.get("waitingFeePerMinute")
+        or 2.0
+    )
+    max_surge_mult = float(
+        rider_cfg.get("maxSurgeMultiplier")
+        or (fin_rules.get("pricing") or {}).get("surgeMultiplier")
+        or dist_cfg.get("surgeMultiplier")
+        or 1.5
+    )
+    night_bonus = float(
+        (area_ov or {}).get("nightSurge")
+        or rider_cfg.get("nightBonus")
+        or rp_cfg.get("nightSurge")
+        or (fin_rules.get("delivery") or {}).get("nightSurge")
+        or dist_cfg.get("lateNightFee")
+        or 25.0
+    )
+    min_floor = float(
+        (area_ov or {}).get("minimumFloor")
+        or rp_cfg.get("minimumFloor")
+        or dist_cfg.get("minimumFare")
+        or 30.0
+    )
+    max_cap = float(rp_cfg.get("maximumCap") or dist_cfg.get("maximumFareCap") or 600.0)
+    rain_surge = float((area_ov or {}).get("rainSurge") or surge_cfg.get("rainSurgeFee") or rp_cfg.get("rainSurge") or 20.0)
+    express_bonus = float((fin_rules.get("expressPickup") or {}).get("fee") or rp_cfg.get("expressBonus") or 25.0)
     commission_pct = float(rider_cfg.get("commissionPct") if rider_cfg.get("commissionPct") is not None else 0.0)
 
     return {
@@ -7117,7 +7177,12 @@ async def get_rider_rate_card(user: User = Depends(current_user)) -> dict:
         "waitingPerMinRate": waiting_per_min,
         "maxSurgeMultiplier": max_surge_mult,
         "nightBonus": night_bonus,
-        "nightHoursLabel": str(rider_cfg.get("nightHoursLabel") or "11:00 PM to 06:00 AM"),
+        "minimumFloor": min_floor,
+        "maximumCap": max_cap,
+        "rainBonus": rain_surge,
+        "expressBonus": express_bonus,
+        "singleRiderMode": bool(rp_cfg.get("singleRiderMode", True)),
+        "nightHoursLabel": str(rider_cfg.get("nightHoursLabel") or f"{rp_cfg.get('lateNightStartTime', '22:00')} - {rp_cfg.get('lateNightEndTime', '06:00')}"),
         "reimbursementsNote": str(
             rider_cfg.get("reimbursementsNote")
             or "Tolls and local parking charges (if applicable) are reimbursed 100% on producing valid digital receipts."
