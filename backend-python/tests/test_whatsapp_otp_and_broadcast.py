@@ -81,15 +81,103 @@ def test_build_auth_template_payload():
 def test_recommended_meta_templates_complete():
     templates = get_recommended_meta_templates("en_US")
     names = {t["name"]: t["category"] for t in templates}
+    assert set(names.keys()) == {
+        "quickpress_login_otp",
+        "clothes_inspected",
+        "quickpress_announcement",
+        "quickpress_promo_offer",
+    }
     assert names["quickpress_login_otp"] == "AUTHENTICATION"
-    assert names["order_confirmed"] == "UTILITY"
-    assert names["captain_assigned"] == "UTILITY"
     assert names["clothes_inspected"] == "UTILITY"
-    assert names["order_delivered"] == "UTILITY"
     assert names["quickpress_announcement"] == "UTILITY"
     assert names["quickpress_promo_offer"] == "MARKETING"
+    assert "order_confirmed" not in names
+    assert "captain_assigned" not in names
+    assert "order_delivered" not in names
     assert "pickup_otp" not in names
     assert "out_for_delivery" not in names
+    inspected_tpl = next(t for t in templates if t["name"] == "clothes_inspected")
+    body_text = inspected_tpl["payload"]["components"][0]["text"]
+    assert "{{5}}" in body_text and "{{6}}" in body_text
+
+
+@pytest.mark.asyncio
+async def test_clothes_inspected_whatsapp_includes_order_inspection_details(monkeypatch):
+    sent_calls: list[dict] = []
+
+    fake_settings = SimpleNamespace(
+        whatsapp_configured=False,
+        whatsapp_phone_number_id="",
+        whatsapp_access_token="",
+        whatsapp_business_account_id="",
+        whatsapp_template_language="en_US",
+        whatsapp_use_templates=True,
+        whatsapp_clothes_inspected_template="clothes_inspected",
+        whatsapp_broadcast_template="quickpress_announcement",
+        whatsapp_promo_template="quickpress_promo_offer",
+        app_env="development",
+    )
+    monkeypatch.setattr("app.core.whatsapp_service.get_settings", lambda: fake_settings)
+
+    svc = WhatsAppService()
+
+    async def _fake_send_meta(**kwargs):
+        sent_calls.append(kwargs)
+        return True, "wamid.test_insp_1", None
+
+    monkeypatch.setattr(svc, "_send_meta_request", _fake_send_meta)
+
+    sample_order = {
+        "_id": "ord-insp-101",
+        "code": "QP101",
+        "customerName": "Rahul Sharma",
+        "customerPhone": "+919876543210",
+        "partner": {"name": "QuickPress Kasganj Hub"},
+        "bagTag": "QP-BAG-8821",
+        "items": [
+            {"name": "Cotton Shirt", "qty": 3},
+            {"name": "Denim Jeans", "qty": 2},
+        ],
+        "garmentVerification": {
+            "doorstepPickup": {"piecesPickedUp": 5, "bagTag": "QP-BAG-8821"},
+            "partnerIntake": {
+                "bagTagReceived": "QP-BAG-8821",
+                "piecesReceived": 4,
+                "doorstepPieces": 5,
+                "hasDiscrepancy": True,
+                "discrepancyType": "piece_mismatch",
+                "notes": "1 shirt cuff stain noted pre-wash",
+            },
+        },
+        "garment_defects": [
+            {
+                "item_name": "Cotton Shirt",
+                "defect_type": "stain",
+                "description": "Ink mark near left pocket",
+            }
+        ],
+    }
+
+    ok, msg_id, err = await svc.send_order_inspection_whatsapp(sample_order)
+    assert ok is True
+    assert err is None
+    assert len(sent_calls) == 1
+
+    call = sent_calls[0]
+    assert call["template_name"] == "clothes_inspected"
+    assert call["to_phone"] == "+919876543210"
+    assert call["order_id"] == "QP101"
+    params = [p["text"] for p in call["message_payload"]["template"]["components"][0]["parameters"]]
+    assert params[0] == "Rahul Sharma"
+    assert params[1] == "QuickPress Kasganj Hub"
+    assert params[2] == "QP101"
+    assert params[3] == "4"
+    assert params[4] == "QP-BAG-8821"
+    assert "3x Cotton Shirt" in params[5]
+    assert "2x Denim Jeans" in params[5]
+    assert "Store 4 pc vs Doorstep 5 pc" in params[5]
+    assert "1 shirt cuff stain noted pre-wash" in params[5]
+    assert "Ink mark near left pocket" in params[5]
 
 
 @pytest.mark.asyncio
@@ -153,9 +241,7 @@ async def test_bulk_whatsapp_deduplicates_phones(monkeypatch):
         whatsapp_use_templates=True,
         whatsapp_broadcast_template="quickpress_announcement",
         whatsapp_promo_template="quickpress_promo_offer",
-        whatsapp_order_confirmed_template="order_confirmed",
         whatsapp_clothes_inspected_template="clothes_inspected",
-        whatsapp_order_delivered_template="order_delivered",
         app_env="development",
     )
     monkeypatch.setattr("app.core.whatsapp_service.get_settings", lambda: fake_settings)

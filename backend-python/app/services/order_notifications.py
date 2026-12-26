@@ -373,24 +373,6 @@ async def dispatch_order_created_notifications(order: Dict[str, Any]) -> None:
             except Exception as eml_err:
                 print(f"[Notifications] Error queueing confirmation email: {eml_err}")
 
-        if customer_phone:
-            try:
-                from app.core.whatsapp_service import whatsapp_service
-                pickup_slot = str((order.get("pickup") or {}).get("slot") or "Scheduled Today")
-                items_count = len(order.get("items") or []) or 1
-                tasks.append(
-                    whatsapp_service.send_order_confirmed_whatsapp(
-                        customer_phone,
-                        customer_name,
-                        code,
-                        pickup_slot,
-                        float(grand_total),
-                        items_count,
-                    )
-                )
-            except Exception as wa_err:
-                print(f"[Notifications] Error queueing WhatsApp confirmation: {wa_err}")
-
         # 2. Partner Notification (Full rich payload for Zomato-style background ring & FullScreenIntent card)
         if partner_id:
             pickup_info = order.get("pickup") or {}
@@ -758,18 +740,6 @@ async def dispatch_order_transition_notifications(
                         order_code=code,
                     )
                 )
-            if customer_phone:
-                try:
-                    from app.core.whatsapp_service import whatsapp_service
-                    tasks.append(
-                        whatsapp_service.send_order_delivered_whatsapp(
-                            customer_phone,
-                            customer_name,
-                            code,
-                        )
-                    )
-                except Exception as wa_err:
-                    print(f"[Notifications] Error queueing delivered WhatsApp: {wa_err}")
             # Order delivery invoice email is dispatched cleanly once from order_lifecycle.py with idempotency.
             if partner_id:
                 tasks.append(

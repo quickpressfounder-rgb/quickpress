@@ -89,29 +89,9 @@ export const Route = createFileRoute("/notifications")({
 
 const WA_TEMPLATE_PRESETS = [
   {
-    id: "order_confirmed",
-    name: "Order Confirmed",
-    body: "Hello {name}, your QuickPress order #{orderId} has been confirmed! Pickup is scheduled. Track live progress anytime.",
-  },
-  {
-    id: "captain_assigned",
-    name: "Captain Assigned",
-    body: "Hello {name}, Captain {riderName} has been assigned for your laundry pickup. Bike: {vehicleNumber}.",
-  },
-  {
     id: "clothes_inspected",
-    name: "Clothes Inspected & Counted",
-    body: "Hello {name}, your garments have arrived at the store hub and cleared dual-inspection. Cleaning has started!",
-  },
-  {
-    id: "out_for_delivery",
-    name: "Out For Delivery with OTP",
-    body: "Hello {name}, your freshly laundered clothes are out for delivery! Share OTP {deliveryOtp} with Captain upon arrival.",
-  },
-  {
-    id: "order_delivered",
-    name: "Order Delivered & Tax Invoice",
-    body: "Hello {name}, your order #{orderId} has been delivered! View your GST Tax Invoice and rate your experience.",
+    name: "Clothes Inspected & Order Details",
+    body: "Hello {name}, QuickPress Hub completed garment inspection for Order #{orderId}. Verified Pieces: 5 | Bag Tag: QP-BAG | Details: 2x Shirt, 1x Jeans — Count Matched & Barcode Tagged.",
   },
   {
     id: "quickpress_announcement",
@@ -298,9 +278,9 @@ export function NotificationsPage() {
   const [waForm, setWaForm] = useState({
     toPhone: "",
     recipientName: "Valued Customer",
-    templateName: "order_confirmed",
+    templateName: "clothes_inspected",
     messageBody:
-      "Hello Valued Customer, your QuickPress order #QP-2026 has been confirmed! Pickup is scheduled. Track live progress anytime.",
+      "Hello Valued Customer, QuickPress Hub completed garment inspection for Order #QP-2026. Verified Pieces: 5 | Bag Tag: QP-BAG | Details: 2x Shirt, 1x Jeans — Count Matched & Barcode Tagged.",
     orderId: "QP-2026",
   });
   const [waStatusFilter, setWaStatusFilter] = useState("all");

@@ -321,11 +321,11 @@ async def get_omni_settings(user: User = Depends(require_roles(Role.admin))):
         "omniChannel": {
             "whatsappEnabled": bool(omni_cfg.get("whatsappEnabled", True)),
             "smsEnabled": bool(omni_cfg.get("smsEnabled", True)),
-            "orderConfirmedWhatsapp": bool(omni_cfg.get("orderConfirmedWhatsapp", True)),
-            "captainAssignedWhatsapp": bool(omni_cfg.get("captainAssignedWhatsapp", True)),
+            "orderConfirmedWhatsapp": bool(omni_cfg.get("orderConfirmedWhatsapp", False)),
+            "captainAssignedWhatsapp": bool(omni_cfg.get("captainAssignedWhatsapp", False)),
             "clothesInspectedWhatsapp": bool(omni_cfg.get("clothesInspectedWhatsapp", True)),
-            "outForDeliveryWhatsapp": bool(omni_cfg.get("outForDeliveryWhatsapp", True)),
-            "orderDeliveredWhatsapp": bool(omni_cfg.get("orderDeliveredWhatsapp", True)),
+            "outForDeliveryWhatsapp": bool(omni_cfg.get("outForDeliveryWhatsapp", False)),
+            "orderDeliveredWhatsapp": bool(omni_cfg.get("orderDeliveredWhatsapp", False)),
             "deliveryOtpSms": bool(omni_cfg.get("deliveryOtpSms", True)),
         },
         "dispatch": {

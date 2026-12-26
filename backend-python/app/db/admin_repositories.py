@@ -5093,11 +5093,11 @@ class AdminSettingsRepository:
         "omniChannel": {
             "whatsappEnabled": True,
             "smsEnabled": True,
-            "orderConfirmedWhatsapp": True,
-            "captainAssignedWhatsapp": True,
+            "orderConfirmedWhatsapp": False,
+            "captainAssignedWhatsapp": False,
             "clothesInspectedWhatsapp": True,
-            "outForDeliveryWhatsapp": True,
-            "orderDeliveredWhatsapp": True,
+            "outForDeliveryWhatsapp": False,
+            "orderDeliveredWhatsapp": False,
             "deliveryOtpSms": True,
         },
     }

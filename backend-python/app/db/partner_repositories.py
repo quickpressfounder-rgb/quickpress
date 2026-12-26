@@ -1599,6 +1599,20 @@ class PartnerOrderRepository:
 
         await self._credit_captain_pickup_payout_once(updated)
 
+        if not updated.get("whatsappInspectionSentAt"):
+            try:
+                await database.collection(lifecycle.ORDERS).update_one(
+                    {"_id": canonical_id},
+                    {"$set": {"whatsappInspectionSentAt": now}},
+                )
+                from app.core.whatsapp_service import whatsapp_service
+
+                asyncio.create_task(
+                    whatsapp_service.send_order_inspection_whatsapp(updated)
+                )
+            except Exception:
+                pass
+
         try:
             from app.services.socket_service import broadcast_order_event
             event_payload = {
@@ -1671,13 +1685,14 @@ class PartnerOrderRepository:
             "custody": "partner",
             "receivedAtStoreAt": now,
             "droppedAtPartnerAt": now,
+            "whatsappInspectionSentAt": now,
             "updatedAt": now,
         }
         if incoming_tag:
             changes["bagTag"] = incoming_tag
 
         target_status = lifecycle.AT_PARTNER if current_status in (
-            lifecycle.PICKED_UP, lifecycle.RIDER_ACCEPTED, lifecycle.RIDER_ASSIGNED, lifecycle.STORE_DROP_CONFIRMED
+            lifecycle.STORE_DROP_CONFIRMED, lifecycle.AT_STORE, lifecycle.AT_PARTNER, lifecycle.PICKED_UP, lifecycle.RIDER_ACCEPTED, lifecycle.RIDER_ASSIGNED
         ) else current_status
 
         updated = await lifecycle.transition(
@@ -1688,6 +1703,19 @@ class PartnerOrderRepository:
             metadata={"bagIntake": partner_intake_record},
             changes=changes,
         )
+        try:
+            from app.core.whatsapp_service import whatsapp_service
+
+            asyncio.create_task(
+                whatsapp_service.send_order_inspection_whatsapp(
+                    updated,
+                    verified_count=final_pieces,
+                    bag_tag=incoming_tag,
+                    inspection_status="Discrepancy Flagged" if final_discrepancy else "Verified & In Care",
+                )
+            )
+        except Exception:
+            pass
         return lifecycle.to_partner_order(updated)
 
     async def start_processing(self, partner_id: str, order_id: str) -> Dict[str, Any]:

@@ -109,58 +109,11 @@ def get_recommended_meta_templates(language_code: str = "en_US") -> List[Dict[st
             },
         },
         {
-            "key": "order_confirmed",
-            "name": settings.whatsapp_order_confirmed_template,
-            "language": lang,
-            "category": "UTILITY",
-            "description": "Order confirmed notification with pickup slot, garment count & total.",
-            "payload": {
-                "name": settings.whatsapp_order_confirmed_template,
-                "language": lang,
-                "category": "UTILITY",
-                "components": [
-                    {
-                        "type": "BODY",
-                        "text": (
-                            "Hello {{1}}, your QuickPress order #{{2}} is confirmed! "
-                            "Pickup Slot: {{3}}, Estimated Items: {{4}}, Total: Rs. {{5}}. "
-                            "Our nearest delivery captain will be assigned shortly."
-                        ),
-                        "example": {"body_text": [["Rahul", "QP-2026", "10:00 AM - 11:00 AM", "5", "249.00"]]},
-                    }
-                ],
-            },
-        },
-        {
-            "key": "captain_assigned",
-            "name": settings.whatsapp_captain_assigned_template,
-            "language": lang,
-            "category": "UTILITY",
-            "description": "Captain assigned alert with ETA and contact number.",
-            "payload": {
-                "name": settings.whatsapp_captain_assigned_template,
-                "language": lang,
-                "category": "UTILITY",
-                "components": [
-                    {
-                        "type": "BODY",
-                        "text": (
-                            "Hello {{1}}, Captain {{2}} is on the way to {{3}} for Order #{{4}}. "
-                            "ETA: ~{{5}} mins | Captain Contact: {{6}}. Please track live in the QuickPress app."
-                        ),
-                        "example": {
-                            "body_text": [["Rahul", "Amit Kumar", "pickup your laundry", "QP-2026", "15", "+919876543210"]]
-                        },
-                    }
-                ],
-            },
-        },
-        {
             "key": "clothes_inspected",
             "name": settings.whatsapp_clothes_inspected_template,
             "language": lang,
             "category": "UTILITY",
-            "description": "Laundromat partner garment inspection and barcode count verification.",
+            "description": "Laundromat partner garment inspection report with piece count, bag tag, items & defect notes.",
             "payload": {
                 "name": settings.whatsapp_clothes_inspected_template,
                 "language": lang,
@@ -169,39 +122,23 @@ def get_recommended_meta_templates(language_code: str = "en_US") -> List[Dict[st
                     {
                         "type": "BODY",
                         "text": (
-                            "Hello {{1}}, partner hub {{2}} inspected your laundry for Order #{{3}}. "
-                            "Verified garments: {{4}}. Professional eco-wash and barcode tagging has started."
+                            "Hello {{1}}, partner hub {{2}} completed garment inspection for Order #{{3}}. "
+                            "Verified Garments: {{4}} | Bag Tag: {{5}} | Inspection Details: {{6}}. "
+                            "Cleaning and barcode tagging has started."
                         ),
-                        "example": {"body_text": [["Rahul", "QuickPress Hub", "QP-2026", "5"]]},
+                        "example": {
+                            "body_text": [
+                                [
+                                    "Rahul",
+                                    "QuickPress Hub",
+                                    "QP-2026",
+                                    "5",
+                                    "QP-BAG-4491",
+                                    "2x Shirt, 1x Jeans | Count Matched (5/5 pc) | Collar pre-checked",
+                                ]
+                            ]
+                        },
                     }
-                ],
-            },
-        },
-        {
-            "key": "order_delivered",
-            "name": settings.whatsapp_order_delivered_template,
-            "language": lang,
-            "category": "UTILITY",
-            "description": "Order delivered confirmation with invoice & Google review link.",
-            "payload": {
-                "name": settings.whatsapp_order_delivered_template,
-                "language": lang,
-                "category": "UTILITY",
-                "components": [
-                    {
-                        "type": "BODY",
-                        "text": (
-                            "Hello {{1}}, your QuickPress order #{{2}} has been delivered safely! "
-                            "Download your GST invoice in the app or review your experience here. Thank you for choosing QuickPress!"
-                        ),
-                        "example": {"body_text": [["Rahul", "QP-2026"]]},
-                    },
-                    {
-                        "type": "BUTTONS",
-                        "buttons": [
-                            {"type": "URL", "text": "Write Review To Claim Off", "url": "https://g.page/r/withquickpress/review"}
-                        ],
-                    },
                 ],
             },
         },
@@ -437,167 +374,8 @@ class WhatsAppService:
         return await omni_channel_repo.verify_phone_otp(phone, code)
 
     # -------------------------------------------------------------------------
-    # LIFECYCLE TRANSACTIONAL WHATSAPP MESSAGES (META TEMPLATE + CLEAN AUDIT)
+    # GARMENT INSPECTION WHATSAPP MESSAGE (META TEMPLATE + ORDER INSPECTION DETAIL)
     # -------------------------------------------------------------------------
-
-    async def send_order_confirmed_whatsapp(
-        self,
-        phone: str,
-        customer_name: str,
-        order_id: str,
-        pickup_slot: str,
-        amount: float,
-        items_count: int = 1,
-    ) -> Tuple[bool, str, Optional[str]]:
-        """Sends WhatsApp confirmation when order is successfully placed."""
-        settings = get_settings()
-        body = (
-            f"*Order Confirmed — QuickPress Laundry*\n\n"
-            f"Hello *{customer_name}*,\n"
-            f"Your order *#{order_id}* has been received and scheduled for pickup.\n\n"
-            f"• Pickup Slot: {pickup_slot}\n"
-            f"• Estimated Items: {items_count} garment(s)\n"
-            f"• Total Amount: ₹{amount:.2f}\n\n"
-            f"Our nearest delivery captain will be dispatched to your location shortly."
-        )
-        buttons = [
-            {"id": "track_order", "title": "Track Order Live"},
-            {"id": "support_help", "title": "Contact Support"},
-        ]
-
-        if settings.whatsapp_use_templates:
-            payload = _build_template_payload(
-                settings.whatsapp_order_confirmed_template,
-                settings.whatsapp_template_language,
-                [customer_name, order_id, pickup_slot, str(items_count), f"{amount:.2f}"],
-            )
-        else:
-            payload = {
-                "type": "interactive",
-                "interactive": {
-                    "type": "button",
-                    "body": {"text": body},
-                    "action": {
-                        "buttons": [
-                            {"type": "reply", "reply": {"id": b["id"], "title": b["title"]}} for b in buttons
-                        ]
-                    },
-                },
-            }
-
-        return await self._send_meta_request(
-            to_phone=phone,
-            message_payload=payload,
-            template_name=settings.whatsapp_order_confirmed_template,
-            recipient_name=customer_name,
-            order_id=order_id,
-            buttons=buttons,
-            display_body=body,
-        )
-
-    async def send_captain_assigned_whatsapp(
-        self,
-        phone: str,
-        customer_name: str,
-        order_id: str,
-        captain_name: str,
-        captain_phone: str,
-        eta_minutes: int = 15,
-        ride_type: str = "pickup",
-    ) -> Tuple[bool, str, Optional[str]]:
-        """Sends Captain details and live ETA when captain is assigned."""
-        settings = get_settings()
-        action_text = "pickup your laundry" if ride_type == "pickup" else "deliver your clean laundry"
-        body = (
-            f"*Delivery Captain Assigned — QuickPress*\n\n"
-            f"Hello *{customer_name}*,\n"
-            f"Captain *{captain_name}* is on the way to {action_text}.\n\n"
-            f"• Estimated Arrival: ~{eta_minutes} mins\n"
-            f"• Captain Contact: {captain_phone}\n"
-            f"• Order ID: #{order_id}\n\n"
-            f"Please keep your clothes ready for handoff."
-        )
-        buttons = [{"id": "track_rider", "title": "Track on Live Map"}]
-
-        if settings.whatsapp_use_templates:
-            payload = _build_template_payload(
-                settings.whatsapp_captain_assigned_template,
-                settings.whatsapp_template_language,
-                [customer_name, captain_name, action_text, order_id, str(eta_minutes), captain_phone],
-            )
-        else:
-            payload = {
-                "type": "interactive",
-                "interactive": {
-                    "type": "button",
-                    "body": {"text": body},
-                    "action": {
-                        "buttons": [
-                            {"type": "reply", "reply": {"id": b["id"], "title": b["title"]}} for b in buttons
-                        ]
-                    },
-                },
-            }
-
-        return await self._send_meta_request(
-            to_phone=phone,
-            message_payload=payload,
-            template_name=settings.whatsapp_captain_assigned_template,
-            recipient_name=customer_name,
-            order_id=order_id,
-            buttons=buttons,
-            display_body=body,
-        )
-
-    async def send_pickup_otp_whatsapp(
-        self,
-        phone: str,
-        customer_name: str,
-        order_id: str,
-        pickup_otp: str,
-        captain_name: str,
-    ) -> Tuple[bool, str, Optional[str]]:
-        """Sends Doorstep Pickup OTP to customer when captain is arriving for collection."""
-        settings = get_settings()
-        body = (
-            f"*Doorstep Pickup OTP — QuickPress*\n\n"
-            f"Hello *{customer_name}*,\n"
-            f"Captain *{captain_name}* has arrived to collect your laundry for Order *#{order_id}*.\n\n"
-            f"• Pickup Verification OTP: *{pickup_otp}*\n"
-            f"_(Share this 4-digit code with the captain only after handing over your clothes.)_\n\n"
-            f"Track your order live anytime in the QuickPress app."
-        )
-        buttons = [{"id": "track_order", "title": "Track Live"}]
-
-        if settings.whatsapp_use_templates:
-            payload = _build_template_payload(
-                settings.whatsapp_pickup_otp_template,
-                settings.whatsapp_template_language,
-                [customer_name, captain_name, order_id, str(pickup_otp)],
-            )
-        else:
-            payload = {
-                "type": "interactive",
-                "interactive": {
-                    "type": "button",
-                    "body": {"text": body},
-                    "action": {
-                        "buttons": [
-                            {"type": "reply", "reply": {"id": b["id"], "title": b["title"]}} for b in buttons
-                        ]
-                    },
-                },
-            }
-
-        return await self._send_meta_request(
-            to_phone=phone,
-            message_payload=payload,
-            template_name=settings.whatsapp_pickup_otp_template,
-            recipient_name=customer_name,
-            order_id=order_id,
-            buttons=buttons,
-            display_body=body,
-        )
 
     async def send_clothes_inspected_whatsapp(
         self,
@@ -606,24 +384,49 @@ class WhatsAppService:
         order_id: str,
         verified_count: int,
         store_name: str,
+        bag_tag: str = "Barcode Tagged",
+        inspection_details: str = "All garments inspected cleanly and tagged for washing.",
+        inspection_status: str = "Verified",
     ) -> Tuple[bool, str, Optional[str]]:
-        """Sends clothes count verification notice once partner checks items."""
+        """Sends detailed garment inspection report once Partner Store inspects items."""
         settings = get_settings()
+        try:
+            from app.db.admin_repositories import admin_settings_repository
+
+            admin_settings = await admin_settings_repository.get()
+            omni_cfg = admin_settings.get("omniChannel") or {}
+            if not omni_cfg.get("clothesInspectedWhatsapp", True):
+                return True, "skipped_clothes_inspected_disabled", None
+        except Exception:
+            pass
+
+        clean_bag = str(bag_tag or "").strip() or "Barcode Tagged"
+        clean_details = str(inspection_details or "").strip() or "All garments inspected cleanly"
+        clean_status = str(inspection_status or "").strip() or "Verified"
+
         body = (
-            f"*Clothes Count Verified — QuickPress Hub*\n\n"
+            f"*Garment Inspection Report — QuickPress Hub*\n\n"
             f"Hello *{customer_name}*,\n"
-            f"Our partner laundromat *{store_name}* has received and inspected your garments.\n\n"
-            f"• Verified Garments Count: {verified_count} Item(s)\n"
-            f"• Care Stage: Sorting & Professional Eco-Wash started\n"
-            f"• Order ID: #{order_id}\n\n"
-            f"Every item has been tagged with a unique barcode for zero-mix assurance."
+            f"Our partner laundromat *{store_name}* has completed the garment inspection for Order *#{order_id}*.\n\n"
+            f"• Verified Garments: {verified_count} Item(s)\n"
+            f"• Bag Tag / Seal: {clean_bag}\n"
+            f"• Inspection Status: {clean_status}\n"
+            f"• Inspection Details: {clean_details}\n\n"
+            f"Every garment is tagged with a unique barcode for zero-mix care."
         )
 
         if settings.whatsapp_use_templates:
             payload = _build_template_payload(
                 settings.whatsapp_clothes_inspected_template,
                 settings.whatsapp_template_language,
-                [customer_name, store_name, order_id, str(verified_count)],
+                [
+                    customer_name or "Valued Customer",
+                    store_name or "QuickPress Hub",
+                    str(order_id),
+                    str(verified_count),
+                    clean_bag,
+                    clean_details,
+                ],
             )
         else:
             payload = {"type": "text", "text": {"body": body}}
@@ -633,112 +436,120 @@ class WhatsAppService:
             message_payload=payload,
             template_name=settings.whatsapp_clothes_inspected_template,
             recipient_name=customer_name,
-            order_id=order_id,
+            order_id=str(order_id),
             display_body=body,
         )
 
-    async def send_out_for_delivery_whatsapp(
+    async def send_order_inspection_whatsapp(
         self,
-        phone: str,
-        customer_name: str,
-        order_id: str,
-        delivery_otp: str,
-        captain_name: str,
+        order: Dict[str, Any],
+        *,
+        verified_count: Optional[int] = None,
+        bag_tag: Optional[str] = None,
+        inspection_status: Optional[str] = None,
+        extra_note: Optional[str] = None,
     ) -> Tuple[bool, str, Optional[str]]:
-        """Sends Out for Delivery notification with customer delivery OTP."""
-        settings = get_settings()
-        body = (
-            f"*Out for Delivery — QuickPress Fresh & Clean*\n\n"
-            f"Hello *{customer_name}*,\n"
-            f"Your laundry order *#{order_id}* has been steam-pressed and is out for delivery with Captain *{captain_name}*.\n\n"
-            f"• Delivery Verification OTP: *{delivery_otp}*\n"
-            f"_(Share this 4-digit code with the captain only after receiving your sealed package.)_\n\n"
-            f"Thank you for choosing QuickPress!"
-        )
-        buttons = [{"id": "track_delivery", "title": "Track Captain Live"}]
+        """Builds full order inspection summary from order intake + defects and dispatches WhatsApp alert."""
+        from app.db.client import database
 
-        if settings.whatsapp_use_templates:
-            payload = _build_template_payload(
-                settings.whatsapp_out_for_delivery_template,
-                settings.whatsapp_template_language,
-                [customer_name, order_id, captain_name, str(delivery_otp)],
+        customer = order.get("customer") or {}
+        customer_name = str(
+            order.get("customerName") or customer.get("name") or "Valued Customer"
+        ).strip()
+        phone = str(order.get("customerPhone") or customer.get("phone") or "").strip()
+        user_id = str(order.get("userId") or order.get("customerId") or customer.get("id") or "").strip()
+        if not phone and user_id:
+            try:
+                user_doc = await database.find_one("users", {"_id": user_id}) or {}
+                phone = str(user_doc.get("phone") or "").strip()
+            except Exception:
+                pass
+        if not phone:
+            return False, "", "No customer phone number on order"
+
+        partner = order.get("partner") or {}
+        store_name = str(
+            partner.get("name") or order.get("partnerName") or "QuickPress Hub"
+        ).strip()
+        order_code = str(
+            order.get("code") or order.get("orderCode") or order.get("_id") or order.get("id") or "QP"
+        ).strip()
+
+        gv = order.get("garmentVerification") or {}
+        partner_intake = gv.get("partnerIntake") or gv.get("storeIntake") or {}
+        doorstep = gv.get("doorstepPickup") or {}
+
+        items = order.get("items") or []
+        default_count = sum(int(it.get("quantity") or it.get("qty") or 1) for it in items) if items else int(order.get("itemCount") or 1)
+        final_count = int(
+            verified_count
+            if verified_count is not None
+            else (
+                partner_intake.get("piecesReceived")
+                if partner_intake.get("piecesReceived") is not None
+                else (doorstep.get("piecesPickedUp") or default_count or 1)
             )
-        else:
-            payload = {
-                "type": "interactive",
-                "interactive": {
-                    "type": "button",
-                    "body": {"text": body},
-                    "action": {
-                        "buttons": [
-                            {"type": "reply", "reply": {"id": b["id"], "title": b["title"]}} for b in buttons
-                        ]
-                    },
-                },
-            }
-
-        return await self._send_meta_request(
-            to_phone=phone,
-            message_payload=payload,
-            template_name=settings.whatsapp_out_for_delivery_template,
-            recipient_name=customer_name,
-            order_id=order_id,
-            buttons=buttons,
-            display_body=body,
         )
+        final_bag_tag = str(
+            bag_tag
+            or partner_intake.get("bagTagReceived")
+            or order.get("bagTag")
+            or order.get("bag_tag")
+            or doorstep.get("bagTag")
+            or "Barcode Tagged"
+        ).strip()
 
-    async def send_order_delivered_whatsapp(
-        self,
-        phone: str,
-        customer_name: str,
-        order_id: str,
-        invoice_url: Optional[str] = None,
-        google_review_url: str = "https://g.page/r/withquickpress/review",
-    ) -> Tuple[bool, str, Optional[str]]:
-        """Sends Order Delivered alert with invoice, Google review invite, and rating request."""
-        settings = get_settings()
-        body = (
-            f"*Order Delivered Successfully — QuickPress*\n\n"
-            f"Hello *{customer_name}*,\n"
-            f"Your laundry order *#{order_id}* has been safely delivered.\n\n"
-            f"We hope you love the crispness and fragrance of your fresh clothes!\n\n"
-            f"Support your local care captain with a quick 5-star Google review:\n"
-            f"{google_review_url}\n\n"
-            f"Your official GST Tax Invoice is available for download."
-        )
-        buttons = [
-            {"id": "rate_order", "title": "Rate Service"},
-            {"id": "repeat_order", "title": "Book Next Laundry"},
-        ]
+        parts: List[str] = []
+        if items:
+            item_labels = [
+                f"{int(it.get('quantity') or it.get('qty') or 1)}x {str(it.get('name') or 'Garment').strip()}"
+                for it in items[:4]
+            ]
+            if len(items) > 4:
+                item_labels.append(f"+{len(items) - 4} more")
+            parts.append("Items: " + ", ".join(item_labels))
 
-        if settings.whatsapp_use_templates:
-            payload = _build_template_payload(
-                settings.whatsapp_order_delivered_template,
-                settings.whatsapp_template_language,
-                [customer_name, order_id],
-            )
+        doorstep_pieces = partner_intake.get("doorstepPieces") or doorstep.get("piecesPickedUp")
+        has_discrepancy = bool(partner_intake.get("hasDiscrepancy"))
+        if doorstep_pieces is not None:
+            if int(final_count) == int(doorstep_pieces) and not has_discrepancy:
+                parts.append(f"Count matched ({final_count}/{doorstep_pieces} pc)")
+            else:
+                disc_type = str(partner_intake.get("discrepancyType") or "count difference").replace("_", " ")
+                parts.append(f"Store {final_count} pc vs Doorstep {doorstep_pieces} pc ({disc_type})")
         else:
-            payload = {
-                "type": "interactive",
-                "interactive": {
-                    "type": "button",
-                    "body": {"text": body},
-                    "action": {
-                        "buttons": [
-                            {"type": "reply", "reply": {"id": b["id"], "title": b["title"]}} for b in buttons
-                        ]
-                    },
-                },
-            }
+            parts.append(f"Total verified: {final_count} pc")
 
-        return await self._send_meta_request(
-            to_phone=phone,
-            message_payload=payload,
-            template_name=settings.whatsapp_order_delivered_template,
-            recipient_name=customer_name,
-            order_id=order_id,
-            buttons=buttons,
-            display_body=body,
+        intake_notes = str(partner_intake.get("notes") or "").strip()
+        if intake_notes:
+            parts.append(f"Store Note: {intake_notes}")
+
+        defects = order.get("garment_defects") or order.get("garmentDefects") or []
+        if defects and not extra_note:
+            latest = defects[-1] if isinstance(defects[-1], dict) else {}
+            if latest:
+                d_item = str(latest.get("item_name") or "Garment").strip()
+                d_type = str(latest.get("defect_type") or "stain").replace("_", " ").title()
+                d_desc = str(latest.get("description") or "").strip()
+                parts.append(
+                    f"Pre-wash check: {d_item} ({d_type})" + (f" - {d_desc}" if d_desc else "")
+                )
+
+        if extra_note and str(extra_note).strip():
+            parts.append(str(extra_note).strip())
+
+        resolved_status = inspection_status or ("Discrepancy Flagged" if has_discrepancy else "Verified & In Care")
+        summary_text = " | ".join(parts)[:420]
+
+        return await self.send_clothes_inspected_whatsapp(
+            phone=phone,
+            customer_name=customer_name,
+            order_id=order_code,
+            verified_count=final_count,
+            store_name=store_name,
+            bag_tag=final_bag_tag,
+            inspection_details=summary_text,
+            inspection_status=resolved_status,
         )
 
     # -------------------------------------------------------------------------
@@ -779,12 +590,15 @@ class WhatsAppService:
                     message_body,
                     coupon_code or "QUICKPRESS",
                 ]
-            elif used_template == settings.whatsapp_order_confirmed_template:
-                params = [recipient_name or "Customer", order_id or "QP-2026", "Scheduled", "1", "0.00"]
             elif used_template == settings.whatsapp_clothes_inspected_template:
-                params = [recipient_name or "Customer", "QuickPress Hub", order_id or "QP-2026", "Garments"]
-            elif used_template == settings.whatsapp_order_delivered_template:
-                params = [recipient_name or "Customer", order_id or "QP-2026"]
+                params = [
+                    recipient_name or "Customer",
+                    "QuickPress Hub",
+                    order_id or "QP-2026",
+                    "Garments Verified",
+                    "QP-BAG",
+                    message_body or "All garments inspected cleanly",
+                ]
             else:
                 # Default quickpress_announcement: {{1}}=Title/Subject, {{2}}=Body
                 used_template = (

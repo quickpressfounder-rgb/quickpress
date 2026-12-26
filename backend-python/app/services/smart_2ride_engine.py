@@ -1898,27 +1898,6 @@ class Smart2RideEngine:
                 extra_data={"rideId": ride_id, "riderId": rider_id, "riderName": r_name},
             )
 
-            # Automated WhatsApp notification to customer
-            try:
-                from app.core.whatsapp_service import whatsapp_service
-                cust_phone = (order or {}).get("customerPhone") or ((order or {}).get("customer") or {}).get("phone")
-                cust_name = (order or {}).get("customerName") or ((order or {}).get("customer") or {}).get("name") or "Valued Customer"
-                ride_type = ride.get("rideType", "pickup")
-                if cust_phone:
-                    asyncio.create_task(
-                        whatsapp_service.send_captain_assigned_whatsapp(
-                            phone=str(cust_phone),
-                            customer_name=str(cust_name),
-                            order_id=order_id,
-                            captain_name=str(r_name),
-                            captain_phone=str(r_phone),
-                            eta_minutes=15,
-                            ride_type=ride_type,
-                        )
-                    )
-            except Exception as exc:
-                logger.warning("WhatsApp captain assigned trigger error: %s", exc)
-
             return await database.find_one(RIDES_COLLECTION, {"_id": ride_id}) or ride
 
     async def handle_rider_reject(
@@ -2874,29 +2853,6 @@ class Smart2RideEngine:
                 )
             )
 
-            # Automated WhatsApp Out For Delivery Alert to Customer (NO Delivery OTP in WhatsApp; OTP stays in Customer App)
-            try:
-                from app.core.whatsapp_service import whatsapp_service
-                cust_phone = (updated or order).get("customerPhone") or ((updated or order).get("customer") or {}).get("phone")
-                cust_name = (updated or order).get("customerName") or ((updated or order).get("customer") or {}).get("name") or "Valued Customer"
-                rider_obj = (updated or order).get("rider") or {}
-                cap_name = str(rider_obj.get("name") or "QuickPress Captain")
-                cap_phone = str(rider_obj.get("phone") or "9258730561")
-                if cust_phone:
-                    asyncio.create_task(
-                        whatsapp_service.send_captain_assigned_whatsapp(
-                            phone=str(cust_phone),
-                            customer_name=str(cust_name),
-                            order_id=canonical_id,
-                            captain_name=cap_name,
-                            captain_phone=cap_phone,
-                            eta_minutes=15,
-                            ride_type="delivery",
-                        )
-                    )
-            except Exception as exc:
-                logger.warning("WhatsApp Out For Delivery notification error: %s", exc)
-
         return {
             "ok": True,
             "status": lifecycle.OUT_FOR_DELIVERY,
@@ -3057,22 +3013,6 @@ class Smart2RideEngine:
                 }
             },
         )
-
-        # Automated WhatsApp Order Delivered Notification
-        try:
-            from app.core.whatsapp_service import whatsapp_service
-            cust_phone = (order or {}).get("customerPhone") or ((order or {}).get("customer") or {}).get("phone")
-            cust_name = (order or {}).get("customerName") or ((order or {}).get("customer") or {}).get("name") or "Valued Customer"
-            if cust_phone:
-                asyncio.create_task(
-                    whatsapp_service.send_order_delivered_whatsapp(
-                        phone=str(cust_phone),
-                        customer_name=str(cust_name),
-                        order_id=canonical_id,
-                    )
-                )
-        except Exception as exc:
-            logger.warning("WhatsApp order delivered notification error: %s", exc)
 
         # Record COD collected cash accurately:
         # Own-Fleet Store Staff COD stays in Partner shop settlement (never blocks rider floatingCash limit).

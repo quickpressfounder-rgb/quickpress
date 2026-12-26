@@ -164,20 +164,34 @@ class DefectService:
         except Exception as push_err:
             logger.debug("Push notification enqueue error for defect: %s", push_err)
 
-        # 6. Email Customer about garment inspection & defect check
+        # 6. Email + WhatsApp Customer about garment inspection & defect check
         try:
             import asyncio
             from app.core.email_service import send_clothes_inspected_email
-            items_cnt = len(order.get("items") or []) or 1
+            from app.core.whatsapp_service import whatsapp_service
+
+            items_cnt = sum(int(it.get("quantity") or it.get("qty") or 1) for it in (order.get("items") or [])) or 1
+            defect_label = defect_record.defect_type.value.replace("_", " ").title()
             asyncio.create_task(
                 send_clothes_inspected_email(
                     order,
                     verified_count=items_cnt,
-                    service_type=f"{defect_record.item_name} — {defect_record.defect_type.value.replace('_', ' ').title()}",
+                    service_type=f"{defect_record.item_name} — {defect_label}",
+                )
+            )
+            defect_note = f"Pre-wash issue noted on {defect_record.item_name} ({defect_label})"
+            if defect_record.description:
+                defect_note += f": {defect_record.description}"
+            asyncio.create_task(
+                whatsapp_service.send_order_inspection_whatsapp(
+                    order,
+                    verified_count=items_cnt,
+                    inspection_status="Defect Tagged — Please Check App",
+                    extra_note=defect_note,
                 )
             )
         except Exception as eml_err:
-            logger.debug("Defect inspection email skipped: %s", eml_err)
+            logger.debug("Defect inspection email/WhatsApp skipped: %s", eml_err)
 
         logger.info(
             "Garment defect %s reported for order %s on %s by %s",
