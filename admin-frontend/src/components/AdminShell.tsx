@@ -243,16 +243,16 @@ function SidebarNav({
                         }}
                         className={`group relative flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold transition-all ${
                           isFinanceRoute
-                            ? "bg-emerald-50 text-emerald-950 font-extrabold border border-emerald-200 shadow-2xs"
-                            : "text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-900 border border-transparent"
+                            ? "bg-accent text-accent-foreground font-extrabold border border-primary/25 shadow-2xs"
+                            : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground border border-transparent"
                         }`}
                       >
                         <div className="flex items-center gap-2.5">
                           <div
                             className={`flex size-7 items-center justify-center rounded-lg transition-colors ${
                               isFinanceRoute
-                                ? "bg-emerald-600 text-white shadow-xs"
-                                : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200 group-hover:text-zinc-900"
+                                ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-xs"
+                                : "bg-muted text-muted-foreground group-hover:bg-background group-hover:text-sidebar-foreground"
                             }`}
                           >
                             <Icon className="size-3.5" />
@@ -261,20 +261,20 @@ function SidebarNav({
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          <span className="rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200/80 px-2 py-0.5 text-[9px] font-black">
-                            Beta
+                          <span className="rounded-full bg-accent text-accent-foreground border border-primary/20 px-2 py-0.5 text-[9px] font-black">
+                            V2
                           </span>
                           <ChevronDown
-                            className={`size-3.5 text-zinc-400 transition-transform duration-200 ${
-                              isFinanceOpen ? "rotate-180 text-zinc-700" : ""
+                            className={`size-3.5 text-muted-foreground transition-transform duration-200 ${
+                              isFinanceOpen ? "rotate-180 text-foreground" : ""
                             }`}
                           />
                         </div>
                       </button>
 
-                      {/* Sub-Items Tree (Matching User's Screenshot) */}
+                      {/* Sub-Items Tree */}
                       {isFinanceOpen && (
-                        <div className="relative ml-5 pl-3 border-l-2 border-zinc-200/90 dark:border-zinc-800 space-y-0.5 my-1.5 transition-all">
+                        <div className="relative ml-5 pl-3 border-l-2 border-sidebar-border space-y-0.5 my-1.5 transition-all">
                           {FINANCE_SUB_ITEMS.map((sub) => {
                             const isSubActive =
                               isFinanceRoute &&
@@ -293,13 +293,13 @@ function SidebarNav({
                                 onClick={onNavigate}
                                 className={`group flex items-center justify-between rounded-xl px-3 py-2 text-xs transition-all ${
                                   isSubActive
-                                    ? "bg-zinc-900 text-white font-black shadow-xs dark:bg-white dark:text-zinc-950"
-                                    : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100/90 font-medium"
+                                    ? "bg-sidebar-primary text-sidebar-primary-foreground font-black shadow-xs"
+                                    : "text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent font-medium"
                                 }`}
                               >
                                 <span className="truncate leading-tight">{sub.label}</span>
                                 {isSubActive && (
-                                  <span className="size-1.5 rounded-full bg-emerald-400 shrink-0 ml-1.5" />
+                                  <span className="size-1.5 rounded-full bg-primary-foreground shrink-0 ml-1.5" />
                                 )}
                               </Link>
                             );
@@ -321,15 +321,15 @@ function SidebarNav({
                     to={item.to}
                     onClick={onNavigate}
                     className={`group relative flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold transition-all ${active
-                        ? "bg-emerald-50 text-emerald-800 font-extrabold border border-emerald-200 shadow-sm"
-                        : "text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-900 border border-transparent"
+                        ? "bg-accent text-accent-foreground font-extrabold border border-primary/25 shadow-2xs"
+                        : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground border border-transparent"
                       }`}
                   >
                     <div className="flex items-center gap-2.5">
                       <div
                         className={`flex size-7 items-center justify-center rounded-lg transition-colors ${active
-                            ? "bg-emerald-600 text-white shadow-sm"
-                            : "bg-zinc-100 text-zinc-500 group-hover:bg-zinc-200 group-hover:text-zinc-900"
+                            ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-xs"
+                            : "bg-muted text-muted-foreground group-hover:bg-background group-hover:text-sidebar-foreground"
                           }`}
                       >
                         <Icon className="size-3.5" />
@@ -338,7 +338,7 @@ function SidebarNav({
                     </div>
 
                     {active && (
-                      <span className="size-1.5 rounded-full bg-emerald-600" />
+                      <span className="size-1.5 rounded-full bg-sidebar-primary" />
                     )}
                   </Link>
                 );
@@ -356,26 +356,26 @@ function BrandBlock({ account }: { account?: Account | null | undefined }) {
   const deptTitle = isSuper ? "Master Operations Console" : (account?.departmentRole || "Staff Console");
 
   return (
-    <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-4.5 bg-white">
+    <div className="flex items-center justify-between border-b border-sidebar-border px-4 py-4.5 bg-sidebar">
       <div className="flex items-center gap-2.5">
-        <div className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-md shadow-emerald-500/20">
+        <div className="flex size-9 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-sm">
           <Shield className="size-4.5" />
         </div>
         <div className="leading-tight">
           <div className="flex items-center gap-1.5">
-            <span className="text-sm font-black tracking-tight text-[#111827]">
-              Quick<span className="text-[#16A34A]">Press</span>
+            <span className="text-sm font-black tracking-tight text-sidebar-foreground">
+              Quick<span className="text-primary">Press</span>
             </span>
             <span
               className={`rounded px-1.5 py-0.2 text-[9px] font-black border ${isSuper
-                  ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                  ? "bg-accent text-accent-foreground border-primary/25"
                   : "bg-blue-100 text-blue-900 border-blue-300"
                 }`}
             >
               {isSuper ? "ADMIN" : "STAFF"}
             </span>
           </div>
-          <p className="truncate text-[10px] font-semibold text-zinc-500 max-w-[145px]">
+          <p className="truncate text-[10px] font-semibold text-muted-foreground max-w-[145px]">
             {deptTitle}
           </p>
         </div>
@@ -593,30 +593,30 @@ export function AdminShell({
   };
 
   return (
-    <div className="flex min-h-screen bg-white text-zinc-950 font-sans antialiased selection:bg-zinc-900 selection:text-white">
+    <div className="flex min-h-screen bg-background text-foreground font-sans antialiased selection:bg-primary selection:text-primary-foreground">
       {/* Desktop Sticky Sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-zinc-200 bg-white lg:flex">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
         <BrandBlock account={account} />
         <SidebarNav account={account} />
 
         {/* Bottom Operator Identity Card */}
-        <div className="border-t border-zinc-200 p-3.5 bg-white">
-          <div className="flex items-center justify-between rounded-xl bg-white border border-zinc-200 p-2.5 shadow-sm">
+        <div className="border-t border-sidebar-border p-3.5 bg-sidebar">
+          <div className="flex items-center justify-between rounded-xl bg-background border border-border p-2.5 shadow-2xs">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="size-6 rounded-md border border-emerald-500/40 shrink-0 flex items-center justify-center bg-emerald-600 text-white font-black text-[10px]">
+              <div className="size-6 rounded-md border border-primary/30 shrink-0 flex items-center justify-center bg-primary text-primary-foreground font-black text-[10px]">
                 {avatarLetters}
               </div>
               <div className="text-[11px] leading-tight min-w-0">
-                <p className="truncate font-bold text-zinc-900">{staffName}</p>
-                <p className="truncate text-[9px] text-emerald-700 font-semibold">{staffRole}</p>
+                <p className="truncate font-bold text-foreground">{staffName}</p>
+                <p className="truncate text-[9px] text-primary font-semibold">{staffRole}</p>
               </div>
             </div>
             <button
               onClick={() => toast.info(`Assigned Territory: ${staffScope}`)}
-              className="text-zinc-400 hover:text-zinc-700 p-1 shrink-0"
+              className="text-muted-foreground hover:text-foreground p-1 shrink-0"
               title={`Scope: ${staffScope}`}
             >
-              <ShieldCheck className="size-3.5 text-emerald-600" />
+              <ShieldCheck className="size-3.5 text-primary" />
             </button>
           </div>
         </div>
@@ -625,20 +625,20 @@ export function AdminShell({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Floating Header */}
-        <header className="sticky top-0 z-20 border-b border-zinc-200 bg-white/90 backdrop-blur-xl shadow-xs">
+        <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur-xl shadow-2xs">
           <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
             {/* Mobile Sheet Trigger */}
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
                 <button
                   type="button"
-                  className="flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 lg:hidden active:scale-95 shadow-sm"
+                  className="flex size-9 items-center justify-center rounded-xl border border-border bg-background text-foreground hover:bg-accent lg:hidden active:scale-95 shadow-2xs"
                   aria-label="Open menu"
                 >
                   <Menu className="size-4" />
                 </button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-72 p-0 bg-white text-zinc-900 border-zinc-200">
+              <SheetContent side="left" className="w-72 p-0 bg-sidebar text-sidebar-foreground border-sidebar-border">
                 <SheetTitle className="sr-only">Admin Navigation</SheetTitle>
                 <BrandBlock account={account} />
                 <SidebarNav account={account} onNavigate={() => setMobileOpen(false)} />
@@ -648,16 +648,16 @@ export function AdminShell({
             {/* Page Title & Subtitle */}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h1 className="truncate text-base sm:text-lg font-black tracking-tight text-zinc-900">
+                <h1 className="truncate text-base sm:text-lg font-black tracking-tight text-foreground">
                   {title}
                 </h1>
-                <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-accent border border-primary/20 px-2 py-0.5 text-[10px] font-bold text-accent-foreground">
                   <CheckCircle2 className="size-3" />
                   <span>Realtime Sync</span>
                 </span>
               </div>
               {subtitleText ? (
-                <p className="hidden truncate text-xs font-medium text-zinc-500 sm:block">
+                <p className="hidden truncate text-xs font-medium text-muted-foreground sm:block">
                   {subtitleText}
                 </p>
               ) : null}
@@ -666,7 +666,7 @@ export function AdminShell({
             {/* Search Bar + Active Orders & Alerts Header Tab */}
             <div className="flex items-center gap-2">
               <div className="relative hidden md:block">
-                <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
+                <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
                   value={searchQuery}
                   onChange={(e) => handleSearchInput(e.target.value)}
@@ -674,7 +674,7 @@ export function AdminShell({
                     if (searchQuery.trim()) setSearchOpen(true);
                   }}
                   placeholder="Search orders, customers, partners, riders..."
-                  className="h-9 w-72 rounded-xl border border-zinc-200 bg-zinc-50 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600 shadow-xs"
+                  className="h-9 w-72 rounded-xl border border-border bg-input pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring shadow-2xs"
                 />
                 {isSearching && (
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 size-3 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
@@ -812,15 +812,15 @@ export function AdminShell({
                       setSearchOpen(false);
                       setMonitorOpen((prev) => !prev);
                     }}
-                    className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition shadow-xs cursor-pointer ${
+                    className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition shadow-2xs cursor-pointer ${
                       monitorOpen
-                        ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                        : "border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50"
+                        ? "border-primary bg-accent text-accent-foreground"
+                        : "border-border bg-background text-foreground hover:bg-card"
                     }`}
                   >
-                    <ClipboardList className="size-3.5 text-emerald-600 shrink-0" />
+                    <ClipboardList className="size-3.5 text-primary shrink-0" />
                     <span className="hidden sm:inline">Live Orders</span>
-                    <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white tabular-nums">
+                    <span className="rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-black text-primary-foreground tabular-nums">
                       {activeOrders.length}
                     </span>
                   </button>
@@ -1011,10 +1011,10 @@ export function AdminShell({
                 type="button"
                 onClick={() => navigate({ to: adminRoutes.notifications })}
                 title="Notifications"
-                className="relative flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 shadow-sm"
+                className="relative flex size-9 items-center justify-center rounded-xl border border-border bg-background text-muted-foreground transition-colors hover:bg-card hover:text-foreground shadow-2xs"
               >
                 <Bell className="size-4" />
-                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-emerald-600" />
+                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary" />
               </button>
             )}
 
@@ -1023,47 +1023,47 @@ export function AdminShell({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="flex items-center gap-2.5 rounded-xl border border-zinc-200 bg-white p-1.5 pr-2.5 text-left transition-colors hover:bg-zinc-50 shadow-sm"
+                  className="flex items-center gap-2.5 rounded-xl border border-border bg-background p-1.5 pr-2.5 text-left transition-colors hover:bg-card shadow-2xs"
                 >
-                  <div className="size-7 rounded-lg border border-emerald-500/40 shrink-0 flex items-center justify-center bg-emerald-600 text-white font-black text-xs">
+                  <div className="size-7 rounded-lg border border-primary/30 shrink-0 flex items-center justify-center bg-primary text-primary-foreground font-black text-xs">
                     {avatarLetters}
                   </div>
                   <div className="hidden sm:block leading-none text-left">
-                    <p className="truncate text-xs font-black text-zinc-900 max-w-[130px]">
+                    <p className="truncate text-xs font-black text-foreground max-w-[130px]">
                       {staffName}
                     </p>
-                    <p className="truncate text-[10px] text-emerald-700 font-semibold max-w-[130px]">
+                    <p className="truncate text-[10px] text-primary font-semibold max-w-[130px]">
                       {staffRole}
                     </p>
                   </div>
-                  <ChevronDown className="size-3 text-zinc-400 shrink-0" />
+                  <ChevronDown className="size-3 text-muted-foreground shrink-0" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="w-56 rounded-2xl bg-white border-zinc-200 text-zinc-900 shadow-xl p-1.5"
+                className="w-56 rounded-2xl bg-popover border-border text-popover-foreground shadow-xl p-1.5"
               >
                 <DropdownMenuLabel className="px-2.5 py-2">
-                  <p className="text-xs font-black text-zinc-900">{staffName}</p>
-                  <p className="text-[10px] text-zinc-500 truncate">{staffEmail}</p>
+                  <p className="text-xs font-black text-foreground">{staffName}</p>
+                  <p className="text-[10px] text-muted-foreground truncate">{staffEmail}</p>
                   <div className="mt-1.5 flex items-center gap-1.5">
-                    <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
+                    <span className="rounded bg-accent border border-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-accent-foreground">
                       {staffRole}
                     </span>
-                    <span className="rounded bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 text-[9px] font-medium text-zinc-600">
+                    <span className="rounded bg-muted border border-border px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground">
                       {staffScope}
                     </span>
                   </div>
                 </DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-zinc-100" />
+                <DropdownMenuSeparator className="bg-border" />
 
                 {/* Only display Staff & Roles if authorized */}
                 {canAccessModule("staff", account) && (
                   <DropdownMenuItem
                     onClick={() => navigate({ to: adminRoutes.staff })}
-                    className="rounded-xl px-2.5 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+                    className="rounded-xl px-2.5 py-2 text-xs font-bold text-foreground hover:bg-accent cursor-pointer"
                   >
-                    <UserCog className="mr-2 size-4 text-emerald-600" />
+                    <UserCog className="mr-2 size-4 text-primary" />
                     <span>Staff & Roles</span>
                   </DropdownMenuItem>
                 )}
@@ -1072,17 +1072,17 @@ export function AdminShell({
                 {canAccessModule("settings", account) && (
                   <DropdownMenuItem
                     onClick={() => navigate({ to: adminRoutes.settings })}
-                    className="rounded-xl px-2.5 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+                    className="rounded-xl px-2.5 py-2 text-xs font-bold text-foreground hover:bg-accent cursor-pointer"
                   >
                     <HelpCircle className="mr-2 size-4 text-amber-600" />
                     <span>Platform Settings</span>
                   </DropdownMenuItem>
                 )}
 
-                <DropdownMenuSeparator className="bg-zinc-100" />
+                <DropdownMenuSeparator className="bg-border" />
                 <DropdownMenuItem
                   onClick={handleSignOut}
-                  className="rounded-xl px-2.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  className="rounded-xl px-2.5 py-2 text-xs font-bold text-destructive hover:bg-destructive/10 cursor-pointer"
                 >
                   <LogOut className="mr-2 size-4" />
                   <span>Lock & Sign Out</span>

@@ -54,12 +54,12 @@ export function KpiCard(props: KpiCardProps) {
   const iconToneClass = (props.color && KPI_ICON_TONES[props.color]) || KPI_ICON_TONES["emerald"];
 
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-zinc-200/90 bg-white p-4 sm:p-5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] transition-all duration-300 hover:border-zinc-300 hover:shadow-md">
+    <div className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs transition-all duration-300 hover:border-primary/35 hover:shadow-md">
       {/* Top Accent Light Line */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-transparent via-emerald-500 to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
+      <div className="pointer-events-none absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-transparent via-primary to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
 
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500 line-clamp-1">
+        <p className="text-[11px] font-black uppercase tracking-wider text-muted-foreground line-clamp-1">
           {labelText}
         </p>
         <div className={cn("flex size-7 sm:size-8 items-center justify-center rounded-xl border shrink-0", iconToneClass)}>
@@ -68,16 +68,16 @@ export function KpiCard(props: KpiCardProps) {
       </div>
 
       <div className="mt-2.5 flex items-baseline gap-2">
-        <p className="text-xl sm:text-2xl font-black tracking-tight text-zinc-900">{val}</p>
+        <p className="text-xl sm:text-2xl font-black tracking-tight text-foreground">{val}</p>
       </div>
 
-      <div className="mt-3 flex items-center justify-between border-t border-zinc-100 pt-2.5">
+      <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-2.5">
         {deltaVal ? (
           <span
             className={cn(
               "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black",
               isPositive
-                ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                ? "bg-accent text-accent-foreground border border-primary/20"
                 : "bg-rose-50 text-rose-800 border border-rose-200",
             )}
           >
@@ -85,10 +85,10 @@ export function KpiCard(props: KpiCardProps) {
             {deltaVal}
           </span>
         ) : (
-          <span className="text-[10px] text-zinc-400 font-medium">Realtime sync</span>
+          <span className="text-[10px] text-muted-foreground font-medium">Realtime sync</span>
         )}
         {hintText ? (
-          <span className="text-[10px] font-medium text-zinc-400 truncate max-w-[120px]">{hintText}</span>
+          <span className="text-[10px] font-medium text-muted-foreground truncate max-w-[120px]">{hintText}</span>
         ) : null}
       </div>
     </div>
@@ -234,16 +234,16 @@ export const DataTable = React.memo(function DataTable<T = any>({
   // If headers is provided (simple 2D array of ReactNodes)
   if (Array.isArray(headers) && headers.length > 0) {
     return (
-      <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+      <div className="overflow-x-auto rounded-xl border border-border bg-background">
         <Table>
-          <TableHeader className="bg-zinc-50/80">
-            <TableRow className="border-b border-zinc-200 hover:bg-transparent">
+          <TableHeader className="bg-card">
+            <TableRow className="border-b border-border hover:bg-transparent">
               {headers.map((h, idx) => (
                 <TableHead
                   key={idx}
                   className={cn(
-                    "text-[11px] font-black uppercase tracking-wider text-zinc-500 py-3.5",
-                    idx === 0 && "sticky left-0 z-20 bg-zinc-50/95 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]"
+                    "text-[11px] font-black uppercase tracking-wider text-muted-foreground py-3.5",
+                    idx === 0 && "sticky left-0 z-20 bg-card shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]"
                   )}
                 >
                   {h}
@@ -257,7 +257,7 @@ export const DataTable = React.memo(function DataTable<T = any>({
                 key={(row as { id?: string } | null | undefined)?.id || rIdx}
                 onClick={() => onRowClick?.(row)}
                 className={cn(
-                  "contain-render border-b border-zinc-100 transition-colors hover:bg-zinc-50/80",
+                  "contain-render border-b border-border/70 transition-colors hover:bg-card/80",
                   onRowClick ? "cursor-pointer" : "",
                 )}
               >
@@ -266,15 +266,15 @@ export const DataTable = React.memo(function DataTable<T = any>({
                     <TableCell
                       key={cIdx}
                       className={cn(
-                        "py-3.5 text-xs text-zinc-800 font-medium",
-                        cIdx === 0 && "sticky left-0 z-10 bg-white group-hover:bg-zinc-50 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]"
+                        "py-3.5 text-xs text-foreground font-medium",
+                        cIdx === 0 && "sticky left-0 z-10 bg-background group-hover:bg-card shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]"
                       )}
                     >
                       {cell ?? "—"}
                     </TableCell>
                   ))
                 ) : (
-                  <TableCell colSpan={headers.length} className="py-3.5 text-xs text-zinc-800 font-medium">
+                  <TableCell colSpan={headers.length} className="py-3.5 text-xs text-foreground font-medium">
                     {String(row)}
                   </TableCell>
                 )}
@@ -290,16 +290,16 @@ export const DataTable = React.memo(function DataTable<T = any>({
   const safeColumns = Array.isArray(columns) ? columns : [];
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+    <div className="overflow-x-auto rounded-xl border border-border bg-background">
       <Table>
-        <TableHeader className="bg-zinc-50/80">
-          <TableRow className="border-b border-zinc-200 hover:bg-transparent">
+        <TableHeader className="bg-card">
+          <TableRow className="border-b border-border hover:bg-transparent">
               {safeColumns.map((col, idx) => (
                 <TableHead
                   key={col.key}
                   className={cn(
-                    "text-[11px] font-black uppercase tracking-wider text-zinc-500 py-3.5",
-                    idx === 0 && "sticky left-0 z-20 bg-zinc-50/95 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]",
+                    "text-[11px] font-black uppercase tracking-wider text-muted-foreground py-3.5",
+                    idx === 0 && "sticky left-0 z-20 bg-card shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]",
                     col.className
                   )}
                 >
@@ -314,7 +314,7 @@ export const DataTable = React.memo(function DataTable<T = any>({
               key={(row as { id?: string } | null | undefined)?.id || rIdx}
               onClick={() => onRowClick?.(row)}
               className={cn(
-                "contain-render border-b border-zinc-100 transition-colors hover:bg-zinc-50/80",
+                "contain-render border-b border-border/70 transition-colors hover:bg-card/80",
                 onRowClick ? "cursor-pointer" : "",
               )}
             >
@@ -322,8 +322,8 @@ export const DataTable = React.memo(function DataTable<T = any>({
                   <TableCell
                     key={col.key}
                     className={cn(
-                      "py-3.5 text-xs text-zinc-800 font-medium",
-                      idx === 0 && "sticky left-0 z-10 bg-white group-hover:bg-zinc-50 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]",
+                      "py-3.5 text-xs text-foreground font-medium",
+                      idx === 0 && "sticky left-0 z-10 bg-background group-hover:bg-card shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]",
                       col.className
                     )}
                   >
@@ -356,15 +356,15 @@ export function SectionCard({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-zinc-200/90 bg-white p-5 sm:p-6 shadow-[0_4px_20px_rgba(0,0,0,0.03)]",
+        "rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs",
         className,
       )}
     >
       {title || actions ? (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-3.5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-3.5">
           <div>
-            {title ? <h2 className="text-sm sm:text-base font-black tracking-tight text-zinc-900">{title}</h2> : null}
-            {description ? <p className="text-xs text-zinc-500 font-medium mt-0.5">{description}</p> : null}
+            {title ? <h2 className="text-sm sm:text-base font-black tracking-tight text-foreground">{title}</h2> : null}
+            {description ? <p className="text-xs text-muted-foreground font-medium mt-0.5">{description}</p> : null}
           </div>
           {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
         </div>
@@ -384,9 +384,9 @@ export function DetailRow({
   value: ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between border-b border-zinc-100 py-2.5 text-xs">
-      <span className="font-bold text-zinc-500">{label}</span>
-      <span className="font-semibold text-zinc-900 text-right">{value}</span>
+    <div className="flex items-center justify-between border-b border-border/70 py-2.5 text-xs">
+      <span className="font-bold text-muted-foreground">{label}</span>
+      <span className="font-semibold text-foreground text-right">{value}</span>
     </div>
   );
 }

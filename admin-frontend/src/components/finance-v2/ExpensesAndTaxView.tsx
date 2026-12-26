@@ -88,10 +88,10 @@ export function ExpensesAndTaxView() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-black tracking-tight text-[#0C0C0C]">
+        <h2 className="text-lg font-black tracking-tight text-foreground">
           Operating Expenses &amp; Indian Tax Summary
         </h2>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-muted-foreground">
           Log real business operating expenses (deducted from Total Profit) and track GST, Sec 52 TCS, Sec 194-O TDS, and paid Challans.
         </p>
       </div>
@@ -108,9 +108,9 @@ export function ExpensesAndTaxView() {
           { label: "Sec 194-O TDS", val: tax.tds },
           { label: "Net Tax Payable", val: tax.netTaxPayable, highlight: true },
         ].map((item) => (
-          <div key={item.label} className="rounded-2xl border border-[#DDE5ED] bg-white p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">{item.label}</p>
-            <p className={`mt-1 text-lg font-black tabular-nums ${item.highlight ? "text-[#048A4C]" : "text-[#0C0C0C]"}`}>
+          <div key={item.label} className="rounded-2xl border border-border bg-card p-3.5 shadow-2xs">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{item.label}</p>
+            <p className={`mt-1 text-lg font-black tabular-nums ${item.highlight ? "text-primary" : "text-foreground"}`}>
               {formatInr(item.val)}
             </p>
           </div>
@@ -120,27 +120,27 @@ export function ExpensesAndTaxView() {
       {/* Two Side-by-Side Logs */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Operating Expenses */}
-        <div className="rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[#DDE5ED] bg-[#F9FAFC] px-5 py-3.5">
+        <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+          <div className="flex items-center justify-between border-b border-border bg-card px-5 py-3.5">
             <div className="flex items-center gap-2">
-              <FileText className="size-4 text-zinc-700" />
-              <h3 className="text-sm font-black text-[#0C0C0C]">
+              <FileText className="size-4 text-primary" />
+              <h3 className="text-sm font-black text-foreground">
                 Operating Expenses ({formatInr(d?.totalExpenses)})
               </h3>
             </div>
           </div>
 
-          <div className="p-4 border-b border-zinc-100 grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="p-4 border-b border-border/70 grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input
               placeholder="Expense Title (e.g. Server / Meta Ads)"
               value={expForm.title}
               onChange={(e) => setExpForm({ ...expForm, title: e.target.value })}
-              className="sm:col-span-2 h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              className="sm:col-span-2 h-9 rounded-xl border border-border bg-input px-3 text-xs"
             />
             <select
               value={expForm.category}
               onChange={(e) => setExpForm({ ...expForm, category: e.target.value })}
-              className="h-9 rounded-xl border border-[#DDE5ED] px-2.5 text-xs font-semibold"
+              className="h-9 rounded-xl border border-border bg-input px-2.5 text-xs font-semibold"
             >
               <option value="OPERATIONS">Operations</option>
               <option value="MARKETING">Marketing / Ads</option>
@@ -153,13 +153,13 @@ export function ExpensesAndTaxView() {
               placeholder="Base Amount (₹)"
               value={expForm.baseAmount}
               onChange={(e) => setExpForm({ ...expForm, baseAmount: e.target.value })}
-              className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
             />
             <input
               placeholder="City"
               value={expForm.city}
               onChange={(e) => setExpForm({ ...expForm, city: e.target.value })}
-              className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
             />
             <button
               type="button"
@@ -175,31 +175,31 @@ export function ExpensesAndTaxView() {
                   vendor: expForm.vendor || "Admin",
                 })
               }
-              className="inline-flex items-center justify-center gap-1 h-9 rounded-xl bg-[#0C0C0C] text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 h-9 rounded-xl bg-secondary text-secondary-foreground text-xs font-bold disabled:opacity-40 cursor-pointer"
             >
               <Plus className="size-3.5" />
               <span>Add Expense</span>
             </button>
           </div>
 
-          <div className="divide-y divide-zinc-100 max-h-96 overflow-y-auto">
+          <div className="divide-y divide-border/60 max-h-96 overflow-y-auto">
             {expenses.length === 0 ? (
-              <div className="p-8 text-center text-xs text-zinc-500">No expenses logged yet.</div>
+              <div className="p-8 text-center text-xs text-muted-foreground">No expenses logged yet.</div>
             ) : (
               expenses.map((ex) => (
                 <div key={ex.id} className="px-4 py-3 flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
-                    <p className="font-bold text-[#0C0C0C] truncate">{ex.title}</p>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="font-bold text-foreground truncate">{ex.title}</p>
+                    <p className="text-[11px] text-muted-foreground">
                       {ex.ymd} · {ex.category} · {ex.city}
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="font-black text-[#0C0C0C] tabular-nums">{formatInr(ex.totalAmount)}</span>
+                    <span className="font-black text-foreground tabular-nums">{formatInr(ex.totalAmount)}</span>
                     <button
                       type="button"
                       onClick={() => delExpMut.mutate(ex.id)}
-                      className="p-1.5 rounded-lg border border-zinc-200 text-zinc-500 hover:text-rose-700 cursor-pointer"
+                      className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-destructive cursor-pointer"
                     >
                       <Trash2 className="size-3.5" />
                     </button>
@@ -211,48 +211,48 @@ export function ExpensesAndTaxView() {
         </div>
 
         {/* GST Challan Payments */}
-        <div className="rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[#DDE5ED] bg-[#F9FAFC] px-5 py-3.5">
+        <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+          <div className="flex items-center justify-between border-b border-border bg-card px-5 py-3.5">
             <div className="flex items-center gap-2">
-              <Receipt className="size-4 text-zinc-700" />
-              <h3 className="text-sm font-black text-[#0C0C0C]">
+              <Receipt className="size-4 text-primary" />
+              <h3 className="text-sm font-black text-foreground">
                 Tax Challans Paid ({formatInr(d?.totalChallansPaid)})
               </h3>
             </div>
           </div>
 
-          <div className="p-4 border-b border-zinc-100 grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="p-4 border-b border-border/70 grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input
               placeholder="CPIN Number"
               value={challanForm.cpin}
               onChange={(e) => setChallanForm({ ...challanForm, cpin: e.target.value })}
-              className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs font-mono"
+              className="h-9 rounded-xl border border-border bg-input px-3 text-xs font-mono"
             />
             <input
               placeholder="Period (e.g. Dec 2026)"
               value={challanForm.taxPeriod}
               onChange={(e) => setChallanForm({ ...challanForm, taxPeriod: e.target.value })}
-              className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
             />
             <input
               type="date"
               value={challanForm.paymentDate}
               onChange={(e) => setChallanForm({ ...challanForm, paymentDate: e.target.value })}
-              className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
             />
             <input
               type="number"
               placeholder="CGST (₹)"
               value={challanForm.cgstPaid}
               onChange={(e) => setChallanForm({ ...challanForm, cgstPaid: e.target.value })}
-              className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
             />
             <input
               type="number"
               placeholder="SGST / IGST (₹)"
               value={challanForm.sgstPaid}
               onChange={(e) => setChallanForm({ ...challanForm, sgstPaid: e.target.value })}
-              className="h-9 rounded-xl border border-[#DDE5ED] px-3 text-xs"
+              className="h-9 rounded-xl border border-border bg-input px-3 text-xs"
             />
             <button
               type="button"
@@ -267,31 +267,31 @@ export function ExpensesAndTaxView() {
                   igstPaid: Number(challanForm.igstPaid || 0),
                 })
               }
-              className="inline-flex items-center justify-center gap-1 h-9 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 h-9 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold disabled:opacity-40 cursor-pointer"
             >
               <Plus className="size-3.5" />
               <span>Record Challan</span>
             </button>
           </div>
 
-          <div className="divide-y divide-zinc-100 max-h-96 overflow-y-auto">
+          <div className="divide-y divide-border/60 max-h-96 overflow-y-auto">
             {challans.length === 0 ? (
-              <div className="p-8 text-center text-xs text-zinc-500">No tax challans recorded yet.</div>
+              <div className="p-8 text-center text-xs text-muted-foreground">No tax challans recorded yet.</div>
             ) : (
               challans.map((ch) => (
                 <div key={ch.id} className="px-4 py-3 flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
-                    <p className="font-mono font-bold text-[#0C0C0C]">CPIN: {ch.cpin}</p>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="font-mono font-bold text-foreground">CPIN: {ch.cpin}</p>
+                    <p className="text-[11px] text-muted-foreground">
                       {ch.paymentDate} · {ch.taxPeriod}
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="font-black text-[#048A4C] tabular-nums">{formatInr(ch.totalAmount)}</span>
+                    <span className="font-black text-primary tabular-nums">{formatInr(ch.totalAmount)}</span>
                     <button
                       type="button"
                       onClick={() => delChallanMut.mutate(ch.id)}
-                      className="p-1.5 rounded-lg border border-zinc-200 text-zinc-500 hover:text-rose-700 cursor-pointer"
+                      className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-destructive cursor-pointer"
                     >
                       <Trash2 className="size-3.5" />
                     </button>

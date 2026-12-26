@@ -36,19 +36,19 @@ export function OneViewCommandCenter() {
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black tracking-tight text-[#0C0C0C]">
+          <h2 className="text-lg font-black tracking-tight text-foreground">
             Business Financial Position — One View
           </h2>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-muted-foreground">
             Real-time money flow across Orders, Partners, Captains, Taxes, Cash &amp; Bank. Tap any KPI card for full end-to-end transaction tracking.
           </p>
         </div>
         <button
           type="button"
           onClick={() => void overviewQuery.refetch()}
-          className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-[#DDE5ED] bg-white px-3.5 text-xs font-bold text-zinc-800 hover:bg-[#F9FAFC] cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-border bg-card px-3.5 text-xs font-bold text-foreground hover:bg-accent cursor-pointer"
         >
-          <RefreshCw className={`size-3.5 ${overviewQuery.isFetching ? "animate-spin text-[#05AC5F]" : ""}`} />
+          <RefreshCw className={`size-3.5 ${overviewQuery.isFetching ? "animate-spin text-primary" : ""}`} />
           <span>Refresh Data</span>
         </button>
       </div>
@@ -104,13 +104,13 @@ export function OneViewCommandCenter() {
                   } as any,
                 })
               }
-              className="group text-left rounded-2xl border border-[#DDE5ED] bg-white p-4 transition-colors hover:border-[#05AC5F] focus:outline-none focus:ring-2 focus:ring-[#05AC5F]/30 cursor-pointer flex flex-col justify-between gap-3"
+              className="group text-left rounded-2xl border border-border bg-card p-4 shadow-2xs transition-colors hover:border-primary/45 focus:outline-none focus:ring-2 focus:ring-ring/30 cursor-pointer flex flex-col justify-between gap-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   {card?.label || meta.key}
                 </span>
-                <span className="flex size-8 items-center justify-center rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] text-zinc-700 group-hover:border-[#05AC5F]/40 group-hover:text-[#048A4C]">
+                <span className="flex size-8 items-center justify-center rounded-xl bg-background border border-border text-foreground group-hover:border-primary/40 group-hover:text-primary">
                   <Icon className="size-4" />
                 </span>
               </div>
@@ -119,20 +119,20 @@ export function OneViewCommandCenter() {
                 <p
                   className={`text-2xl font-black tracking-tight tabular-nums ${
                     isNegativeProfit
-                      ? "text-rose-700"
+                      ? "text-destructive"
                       : meta.key === "profit" || meta.key === "revenue"
-                      ? "text-[#048A4C]"
-                      : "text-[#0C0C0C]"
+                      ? "text-primary"
+                      : "text-foreground"
                   }`}
                 >
                   {overviewQuery.isLoading && !card ? "—" : val}
                 </p>
-                <p className="mt-1 text-[11px] font-medium text-zinc-500 line-clamp-1">
+                <p className="mt-1 text-[11px] font-medium text-muted-foreground line-clamp-1">
                   {card?.subtext || "Loading live records..."}
                 </p>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-zinc-100 text-[11px] font-bold text-[#048A4C]">
+              <div className="flex items-center justify-between pt-2 border-t border-border/70 text-[11px] font-bold text-primary">
                 <span>Open KPI breakdown page</span>
                 <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
               </div>
@@ -144,29 +144,29 @@ export function OneViewCommandCenter() {
       {/* Day-Wise Financial Ledger & City-Wise Snapshot */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         {/* Day-Wise Table (8 cols) */}
-        <div className="xl:col-span-8 rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[#DDE5ED] bg-[#F9FAFC] px-5 py-3.5">
+        <div className="xl:col-span-8 rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+          <div className="flex items-center justify-between border-b border-border bg-card px-5 py-3.5">
             <div>
-              <h3 className="text-sm font-black text-[#0C0C0C]">
+              <h3 className="text-sm font-black text-foreground">
                 Day-Wise Financial Position
               </h3>
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-muted-foreground">
                 Daily orders, revenue, received money, partner/rider payouts, tax, discounts, and net profit
               </p>
             </div>
-            <span className="text-[11px] font-bold text-zinc-500">
+            <span className="text-[11px] font-bold text-muted-foreground">
               {dayWise.length} days
             </span>
           </div>
 
           {dayWise.length === 0 ? (
-            <div className="p-8 text-center text-xs font-semibold text-zinc-500">
+            <div className="p-8 text-center text-xs font-semibold text-muted-foreground">
               No financial activity recorded for the selected filters.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-50 text-zinc-600 font-bold border-b border-zinc-200">
+                <thead className="bg-card text-muted-foreground font-bold border-b border-border">
                   <tr>
                     <th className="py-2.5 px-3 whitespace-nowrap">Date (IST)</th>
                     <th className="py-2.5 px-3 text-right">Orders</th>
@@ -180,7 +180,7 @@ export function OneViewCommandCenter() {
                     <th className="py-2.5 px-3 text-right">Net Profit</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100">
+                <tbody className="divide-y divide-border/60">
                   {dayWise.map((d) => (
                     <tr
                       key={d.date}
@@ -192,38 +192,38 @@ export function OneViewCommandCenter() {
                         }))
                       }
                       title="Click row to filter entire dashboard to this date"
-                      className="hover:bg-[#F9FAFC] cursor-pointer"
+                      className="hover:bg-card cursor-pointer"
                     >
-                      <td className="py-2.5 px-3 font-mono font-bold text-[#0C0C0C] whitespace-nowrap">
+                      <td className="py-2.5 px-3 font-mono font-bold text-foreground whitespace-nowrap">
                         {d.date}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-zinc-700">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">
                         {d.orders}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums font-bold text-[#0C0C0C]">
+                      <td className="py-2.5 px-3 text-right tabular-nums font-bold text-foreground">
                         {formatInr(d.revenue)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-zinc-700">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-foreground/80">
                         {formatInr(d.received)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-zinc-700">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-foreground/80">
                         {formatInr(d.partnerPayout)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-zinc-700">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-foreground/80">
                         {formatInr(d.riderPayout)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-amber-700">
                         {formatInr(d.discount)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-zinc-700">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-foreground/80">
                         {formatInr(d.tax)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-rose-700">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-destructive">
                         {formatInr(d.refund)}
                       </td>
                       <td
                         className={`py-2.5 px-3 text-right tabular-nums font-black ${
-                          d.profit >= 0 ? "text-[#048A4C]" : "text-rose-700"
+                          d.profit >= 0 ? "text-primary" : "text-destructive"
                         }`}
                       >
                         {formatInr(d.profit)}
@@ -237,25 +237,25 @@ export function OneViewCommandCenter() {
         </div>
 
         {/* City-Wise Snapshot (4 cols) */}
-        <div className="xl:col-span-4 rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[#DDE5ED] bg-[#F9FAFC] px-5 py-3.5">
+        <div className="xl:col-span-4 rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+          <div className="flex items-center justify-between border-b border-border bg-card px-5 py-3.5">
             <div>
-              <h3 className="text-sm font-black text-[#0C0C0C]">
+              <h3 className="text-sm font-black text-foreground">
                 City-Wise Position
               </h3>
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-muted-foreground">
                 Tap any city to filter the One-View
               </p>
             </div>
-            <Package className="size-4 text-zinc-400" />
+            <Package className="size-4 text-muted-foreground" />
           </div>
 
           {cityWise.length === 0 ? (
-            <div className="p-8 text-center text-xs font-semibold text-zinc-500">
+            <div className="p-8 text-center text-xs font-semibold text-muted-foreground">
               No city order records in scope.
             </div>
           ) : (
-            <div className="divide-y divide-zinc-100">
+            <div className="divide-y divide-border/60">
               {cityWise.map((c) => (
                 <button
                   key={c.city}
@@ -266,23 +266,23 @@ export function OneViewCommandCenter() {
                       city: prev.city === c.city ? "all" : c.city,
                     }))
                   }
-                  className="w-full text-left px-5 py-3.5 hover:bg-[#F9FAFC] transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                  className="w-full text-left px-5 py-3.5 hover:bg-card transition-colors flex items-center justify-between gap-3 cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-black text-[#0C0C0C] truncate">
+                    <p className="text-xs font-black text-foreground truncate">
                       {c.city}
                     </p>
-                    <p className="text-[11px] text-zinc-500 mt-0.5">
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
                       {c.orders} orders · {c.delivered} delivered · Payout {formatInr(c.partnerPayout + c.riderPayout)}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-xs font-black text-[#0C0C0C] tabular-nums">
+                    <p className="text-xs font-black text-foreground tabular-nums">
                       {formatInr(c.revenue)}
                     </p>
                     <p
                       className={`text-[11px] font-bold tabular-nums ${
-                        c.profit >= 0 ? "text-[#048A4C]" : "text-rose-700"
+                        c.profit >= 0 ? "text-primary" : "text-destructive"
                       }`}
                     >
                       Profit {formatInr(c.profit)}

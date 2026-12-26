@@ -88,7 +88,7 @@ export function FreshFinanceRulesView() {
 
   if (!draft) {
     return (
-      <div className="rounded-2xl border border-[#DDE5ED] bg-white p-8 text-center text-xs font-semibold text-zinc-500">
+      <div className="rounded-2xl border border-border bg-card p-8 text-center text-xs font-semibold text-muted-foreground">
         Loading active Finance Rules...
       </div>
     );
@@ -101,10 +101,10 @@ export function FreshFinanceRulesView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black tracking-tight text-[#0C0C0C]">
+          <h2 className="text-lg font-black tracking-tight text-foreground">
             Fresh Finance Rules — Single Source of Truth
           </h2>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-muted-foreground">
             5 simple sections controlling Customer Cart/Checkout, Independent &amp; Collab Commissions, Captain Pay, Indian Tax (GST/TCS/TDS), and Profit Floor.
           </p>
         </div>
@@ -114,13 +114,13 @@ export function FreshFinanceRulesView() {
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Audit reason..."
-            className="h-9 w-56 rounded-xl border border-[#DDE5ED] bg-white px-3 text-xs"
+            className="h-9 w-56 rounded-xl border border-border bg-input px-3 text-xs text-foreground"
           />
           <button
             type="button"
             disabled={saveMutation.isPending}
             onClick={() => saveMutation.mutate()}
-            className="inline-flex items-center gap-1.5 h-9 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-4 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-9 rounded-xl bg-primary hover:bg-primary/90 px-4 text-xs font-bold text-primary-foreground disabled:opacity-50 cursor-pointer"
           >
             <Save className="size-3.5" />
             <span>{saveMutation.isPending ? "Saving..." : "Save & Sync All Apps"}</span>
@@ -132,8 +132,8 @@ export function FreshFinanceRulesView() {
         {/* LEFT 8 COLS: 5 CLEAN RULE SECTIONS */}
         <div className="lg:col-span-8 space-y-4">
           {/* SECTION 1: CUSTOMER PRICING & MOV */}
-          <div className="rounded-2xl border border-[#DDE5ED] bg-white p-5 space-y-4">
-            <h3 className="text-sm font-black text-[#0C0C0C] border-b border-zinc-100 pb-2.5">
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+            <h3 className="text-sm font-black text-foreground border-b border-border/70 pb-2.5">
               1. Customer Pricing, Platform Fee &amp; Minimum Order Value (MOV)
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -189,8 +189,8 @@ export function FreshFinanceRulesView() {
           </div>
 
           {/* SECTION 2: PARTNER COMMISSIONS & COLLAB TRACKS */}
-          <div className="rounded-2xl border border-[#DDE5ED] bg-white p-5 space-y-4">
-            <h3 className="text-sm font-black text-[#0C0C0C] border-b border-zinc-100 pb-2.5">
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+            <h3 className="text-sm font-black text-foreground border-b border-border/70 pb-2.5">
               2. Partner Commission Slabs &amp; Collab Tracks
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -246,20 +246,20 @@ export function FreshFinanceRulesView() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
                   Franchise Own-Fleet Free Del. Subsidy Owner
                 </label>
                 <select
                   value={draft.collab?.franchiseCollab?.defaultSubsidyOwner || "partner"}
                   onChange={(e) => setPath(["collab", "franchiseCollab", "defaultSubsidyOwner"], e.target.value)}
-                  className="h-9 w-full rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-3 text-xs font-semibold"
+                  className="h-9 w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground"
                 >
                   <option value="partner">Partner Store Absorbs (Recommended)</option>
                   <option value="platform">Platform Funded</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
                   Settlement Payout Cycle
                 </label>
                 <select
@@ -268,7 +268,7 @@ export function FreshFinanceRulesView() {
                     setPath(["settlement", "cycle"], e.target.value);
                     setPath(["partnerSettlement", "cycle"], e.target.value);
                   }}
-                  className="h-9 w-full rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-3 text-xs font-semibold"
+                  className="h-9 w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground"
                 >
                   <option value="WEEKLY">Weekly (Wednesday Bank Cycle)</option>
                   <option value="BIWEEKLY">Bi-Weekly</option>
@@ -279,8 +279,8 @@ export function FreshFinanceRulesView() {
           </div>
 
           {/* SECTION 3: CAPTAIN PAYOUT & COD FLOAT */}
-          <div className="rounded-2xl border border-[#DDE5ED] bg-white p-5 space-y-4">
-            <h3 className="text-sm font-black text-[#0C0C0C] border-b border-zinc-100 pb-2.5">
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+            <h3 className="text-sm font-black text-foreground border-b border-border/70 pb-2.5">
               3. Delivery Captain Payout &amp; Fleet COD Rules
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -334,8 +334,8 @@ export function FreshFinanceRulesView() {
           </div>
 
           {/* SECTION 4: 2026 INDIAN GST, TCS & TDS */}
-          <div className="rounded-2xl border border-[#DDE5ED] bg-white p-5 space-y-4">
-            <h3 className="text-sm font-black text-[#0C0C0C] border-b border-zinc-100 pb-2.5">
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+            <h3 className="text-sm font-black text-foreground border-b border-border/70 pb-2.5">
               4. Indian GST, Sec 52 TCS &amp; Sec 194-O TDS Rules
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -381,14 +381,14 @@ export function FreshFinanceRulesView() {
                 onChange={(val) => setPath(["gst", "tdsRate"], val / 100)}
               />
             </div>
-            <p className="text-[11px] font-medium text-zinc-500">
+            <p className="text-[11px] font-medium text-muted-foreground">
               Sec 10(2A) Composition Scheme partners remain blocked automatically at onboarding &amp; KYC per GST compliance.
             </p>
           </div>
 
           {/* SECTION 5: PROMOS, REFERRALS & CANCELLATION POLICY */}
-          <div className="rounded-2xl border border-[#DDE5ED] bg-white p-5 space-y-4">
-            <h3 className="text-sm font-black text-[#0C0C0C] border-b border-zinc-100 pb-2.5">
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+            <h3 className="text-sm font-black text-foreground border-b border-border/70 pb-2.5">
               5. Promos, Referrals &amp; Cancellation Fee Caps
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -427,17 +427,17 @@ export function FreshFinanceRulesView() {
 
           {/* Recent Rule Audit Log */}
           {auditLogs.length > 0 && (
-            <div className="rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
-              <div className="border-b border-[#DDE5ED] bg-[#F9FAFC] px-5 py-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-700">
+            <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+              <div className="border-b border-border bg-card px-5 py-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   Recent Rule Change Audit ({auditLogs.length})
                 </h4>
               </div>
-              <div className="divide-y divide-zinc-100 max-h-48 overflow-y-auto">
+              <div className="divide-y divide-border/60 max-h-48 overflow-y-auto">
                 {auditLogs.slice(0, 8).map((log, i) => (
                   <div key={log._id || i} className="px-5 py-2.5 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-zinc-800 truncate">{log.reason || log.action}</span>
-                    <span className="text-[11px] font-mono text-zinc-500 shrink-0 ml-2">
+                    <span className="font-semibold text-foreground truncate">{log.reason || log.action}</span>
+                    <span className="text-[11px] font-mono text-muted-foreground shrink-0 ml-2">
                       {String(log.timestamp || "").slice(0, 16)}
                     </span>
                   </div>
@@ -448,18 +448,18 @@ export function FreshFinanceRulesView() {
         </div>
 
         {/* RIGHT 4 COLS: LIVE SPLIT SIMULATOR */}
-        <div className="lg:col-span-4 rounded-2xl border border-[#DDE5ED] bg-white p-5 space-y-4 lg:sticky lg:top-20">
-          <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+        <div className="lg:col-span-4 rounded-2xl border border-border bg-card p-5 space-y-4 lg:sticky lg:top-20 shadow-2xs">
+          <div className="flex items-center justify-between border-b border-border/70 pb-3">
             <div className="flex items-center gap-2">
-              <Sliders className="size-4 text-[#05AC5F]" />
-              <h3 className="text-sm font-black text-[#0C0C0C]">
+              <Sliders className="size-4 text-primary" />
+              <h3 className="text-sm font-black text-foreground">
                 Live Split Simulator
               </h3>
             </div>
             <button
               type="button"
               onClick={() => simMutation.mutate(simForm)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DDE5ED] px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:bg-[#F9FAFC] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-accent cursor-pointer"
             >
               <RefreshCw className={`size-3 ${simMutation.isPending ? "animate-spin" : ""}`} />
               <span>Run</span>
@@ -468,32 +468,32 @@ export function FreshFinanceRulesView() {
 
           <div className="grid grid-cols-2 gap-2.5 text-xs">
             <div>
-              <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Order Items (₹)</label>
+              <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">Order Items (₹)</label>
               <input
                 type="number"
                 value={simForm.itemsSubtotal}
                 onChange={(e) => setSimForm({ ...simForm, itemsSubtotal: Number(e.target.value || 0) })}
-                className="h-8 w-full rounded-xl border border-[#DDE5ED] px-2.5 text-xs font-bold"
+                className="h-8 w-full rounded-xl border border-border bg-background px-2.5 text-xs font-bold text-foreground"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Distance (km)</label>
+              <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">Distance (km)</label>
               <input
                 type="number"
                 step="0.5"
                 value={simForm.distanceKm}
                 onChange={(e) => setSimForm({ ...simForm, distanceKm: Number(e.target.value || 0) })}
-                className="h-8 w-full rounded-xl border border-[#DDE5ED] px-2.5 text-xs font-bold"
+                className="h-8 w-full rounded-xl border border-border bg-background px-2.5 text-xs font-bold text-foreground"
               />
             </div>
             <div className="col-span-2">
-              <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Partner Track</label>
+              <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">Partner Track</label>
               <select
                 value={simForm.partnerType}
                 onChange={(e) =>
                   setSimForm({ ...simForm, partnerType: e.target.value as any })
                 }
-                className="h-8 w-full rounded-xl border border-[#DDE5ED] px-2.5 text-xs font-semibold"
+                className="h-8 w-full rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-foreground"
               >
                 <option value="independent">Independent Store</option>
                 <option value="regional_chain">Regional Chain</option>
@@ -502,7 +502,7 @@ export function FreshFinanceRulesView() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 text-[11px] font-semibold text-zinc-700">
+          <div className="flex flex-wrap gap-2 text-[11px] font-semibold text-foreground">
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input
                 type="checkbox"
@@ -532,54 +532,54 @@ export function FreshFinanceRulesView() {
           <button
             type="button"
             onClick={() => simMutation.mutate(simForm)}
-            className="w-full h-9 rounded-xl bg-[#0C0C0C] text-white text-xs font-bold cursor-pointer"
+            className="w-full h-9 rounded-xl bg-secondary text-secondary-foreground text-xs font-bold cursor-pointer hover:bg-secondary/90"
           >
             Calculate Real Split
           </button>
 
           {quote && (
-            <div className="rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] p-3.5 space-y-2 text-xs">
-              <div className="flex justify-between font-bold text-[#0C0C0C] pb-1.5 border-b border-zinc-200">
+            <div className="rounded-xl border border-border bg-background p-3.5 space-y-2 text-xs">
+              <div className="flex justify-between font-bold text-foreground pb-1.5 border-b border-border/70">
                 <span>Customer Payable</span>
                 <span className="tabular-nums">{formatInr(quote.customerPayable)}</span>
               </div>
-              <div className="flex justify-between text-zinc-600">
+              <div className="flex justify-between text-muted-foreground">
                 <span>Items + Platform Fee</span>
                 <span className="tabular-nums">
                   {formatInr(quote.itemsSubtotal)} + {formatInr(quote.platformFee)}
                 </span>
               </div>
-              <div className="flex justify-between text-zinc-600">
+              <div className="flex justify-between text-muted-foreground">
                 <span>Customer Delivery + Total GST</span>
                 <span className="tabular-nums">
                   {formatInr(quote.customerDeliveryFee)} + {formatInr(quote.totalGst)}
                 </span>
               </div>
-              <div className="flex justify-between font-semibold text-zinc-800 pt-1 border-t border-zinc-200">
+              <div className="flex justify-between font-semibold text-foreground pt-1 border-t border-border/70">
                 <span>Partner Net Share</span>
                 <span className="tabular-nums">{formatInr(quote.settlement?.partnerNetShare)}</span>
               </div>
-              <div className="flex justify-between font-semibold text-zinc-800">
+              <div className="flex justify-between font-semibold text-foreground">
                 <span>Rider Payout</span>
                 <span className="tabular-nums">{formatInr(quote.settlement?.riderNetEarnings)}</span>
               </div>
-              <div className="flex justify-between text-zinc-600">
+              <div className="flex justify-between text-muted-foreground">
                 <span>Commission ({Math.round((quote.settlement?.commissionRate || 0) * 100)}%) + Subsidy</span>
                 <span className="tabular-nums">
                   {formatInr(quote.settlement?.platformCommission)} / -{formatInr(quote.deliverySubsidy)}
                 </span>
               </div>
-              <div className="flex justify-between font-black pt-1.5 border-t border-zinc-200">
+              <div className="flex justify-between font-black pt-1.5 border-t border-border/70">
                 <span>QuickPress Net Profit</span>
                 <span
                   className={`tabular-nums ${
-                    Number(quote.settlement?.platformNetRevenue || 0) >= 0 ? "text-[#048A4C]" : "text-rose-700"
+                    Number(quote.settlement?.platformNetRevenue || 0) >= 0 ? "text-primary" : "text-destructive"
                   }`}
                 >
                   {formatInr(quote.settlement?.platformNetRevenue)}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#048A4C]">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
                 <Check className="size-3.5" />
                 <span>Synced with live backend option-A engine</span>
               </div>
@@ -604,7 +604,7 @@ function RuleNumField({
 }) {
   return (
     <div>
-      <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1 truncate">
+      <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 truncate">
         {label}
       </label>
       <input
@@ -612,7 +612,7 @@ function RuleNumField({
         step={step}
         value={value ?? 0}
         onChange={(e) => onChange(Number(e.target.value || 0))}
-        className="h-9 w-full rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-3 text-xs font-bold text-[#0C0C0C] focus:border-[#05AC5F] focus:bg-white focus:outline-none"
+        className="h-9 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground focus:border-ring focus:outline-none"
       />
     </div>
   );

@@ -31,11 +31,11 @@ export function FinanceGlobalFilterBar({
   const hasCustomDates = Boolean(filters.dateFrom || filters.dateTo);
 
   return (
-    <div className="rounded-2xl border border-[#DDE5ED] bg-white p-4 space-y-3">
+    <div className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Day-Wise Timeframe Pills */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mr-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
             Period:
           </span>
           {TIMEFRAME_PILLS.map((pill) => {
@@ -54,8 +54,8 @@ export function FinanceGlobalFilterBar({
                 }
                 className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                   active
-                    ? "bg-[#0C0C0C] text-white"
-                    : "bg-[#F9FAFC] text-zinc-700 border border-[#DDE5ED] hover:bg-zinc-100"
+                    ? "bg-secondary text-secondary-foreground"
+                    : "bg-background text-foreground border border-border hover:bg-accent hover:text-accent-foreground"
                 }`}
               >
                 {pill.label}
@@ -71,20 +71,20 @@ export function FinanceGlobalFilterBar({
             aria-label="From date"
             value={filters.dateFrom || ""}
             onChange={(e) => onChange({ ...filters, dateFrom: e.target.value })}
-            className="h-8 rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-2.5 text-xs font-semibold text-zinc-900 focus:border-[#05AC5F] focus:bg-white focus:outline-none"
+            className="h-8 rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-foreground focus:border-ring focus:outline-none"
           />
-          <span className="text-xs text-zinc-400">to</span>
+          <span className="text-xs text-muted-foreground">to</span>
           <input
             type="date"
             aria-label="To date"
             value={filters.dateTo || ""}
             onChange={(e) => onChange({ ...filters, dateTo: e.target.value })}
-            className="h-8 rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-2.5 text-xs font-semibold text-zinc-900 focus:border-[#05AC5F] focus:bg-white focus:outline-none"
+            className="h-8 rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-foreground focus:border-ring focus:outline-none"
           />
           <button
             type="button"
             onClick={() => onChange(DEFAULT_FINANCE_FILTERS)}
-            className="inline-flex items-center gap-1.5 h-8 rounded-xl border border-[#DDE5ED] bg-white px-2.5 text-xs font-bold text-zinc-700 hover:bg-[#F9FAFC] cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-8 rounded-xl border border-border bg-background px-2.5 text-xs font-bold text-foreground hover:bg-accent cursor-pointer"
           >
             <RotateCcw className="size-3.5" />
             <span>Reset</span>
@@ -93,15 +93,15 @@ export function FinanceGlobalFilterBar({
       </div>
 
       {/* City, Partner Track & Payment Mode */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-zinc-100">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-border/70">
         <div>
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
             City
           </label>
           <select
             value={filters.city}
             onChange={(e) => onChange({ ...filters, city: e.target.value })}
-            className="h-9 w-full rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-3 text-xs font-semibold text-zinc-900 focus:border-[#05AC5F] focus:bg-white focus:outline-none"
+            className="h-9 w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground focus:border-ring focus:outline-none"
           >
             <option value="all">All Cities ({availableCities.length})</option>
             {availableCities.map((c) => (
@@ -113,7 +113,7 @@ export function FinanceGlobalFilterBar({
         </div>
 
         <div>
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
             Partner Track
           </label>
           <select
@@ -121,7 +121,7 @@ export function FinanceGlobalFilterBar({
             onChange={(e) =>
               onChange({ ...filters, partnerTrack: e.target.value as FinanceV2Filters["partnerTrack"] })
             }
-            className="h-9 w-full rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-3 text-xs font-semibold text-zinc-900 focus:border-[#05AC5F] focus:bg-white focus:outline-none"
+            className="h-9 w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground focus:border-ring focus:outline-none"
           >
             <option value="all">All Stores &amp; Fleets</option>
             <option value="independent">Independent Laundromats</option>
@@ -132,7 +132,7 @@ export function FinanceGlobalFilterBar({
         </div>
 
         <div>
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
             Payment Mode
           </label>
           <select
@@ -140,7 +140,7 @@ export function FinanceGlobalFilterBar({
             onChange={(e) =>
               onChange({ ...filters, paymentMode: e.target.value as FinanceV2Filters["paymentMode"] })
             }
-            className="h-9 w-full rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-3 text-xs font-semibold text-zinc-900 focus:border-[#05AC5F] focus:bg-white focus:outline-none"
+            className="h-9 w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground focus:border-ring focus:outline-none"
           >
             <option value="all">All Payment Modes</option>
             <option value="online">Online / UPI / Razorpay</option>

@@ -64,7 +64,7 @@ export function FinanceEnginePage() {
     >
       <div className="space-y-5">
         {/* Clean 4-Tab Bar */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#DDE5ED] pb-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
           {FINANCE_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -75,8 +75,8 @@ export function FinanceEnginePage() {
                 onClick={() => handleSelectTab(tab.id)}
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
                   active
-                    ? "bg-[#05AC5F] text-white"
-                    : "bg-white border border-[#DDE5ED] text-zinc-700 hover:bg-[#F9FAFC]"
+                    ? "bg-primary text-primary-foreground shadow-2xs"
+                    : "bg-card border border-border text-foreground hover:bg-accent hover:text-accent-foreground"
                 }`}
               >
                 <Icon className="size-3.5" />

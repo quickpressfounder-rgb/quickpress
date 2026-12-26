@@ -158,13 +158,13 @@ export function KpiDetailPageView({
       {/* Top Breadcrumb + Page Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-500">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground">
             <button
               type="button"
               onClick={() =>
                 void navigate({ to: "/finance-engine", search: { tab: "overview" } as any })
               }
-              className="hover:text-[#0C0C0C] cursor-pointer"
+              className="hover:text-foreground cursor-pointer"
             >
               Finance Engine
             </button>
@@ -174,12 +174,12 @@ export function KpiDetailPageView({
               onClick={() =>
                 void navigate({ to: "/finance-engine", search: { tab: "overview" } as any })
               }
-              className="hover:text-[#0C0C0C] cursor-pointer"
+              className="hover:text-foreground cursor-pointer"
             >
               One-View Business Position
             </button>
             <span>/</span>
-            <span className="text-[#0C0C0C]">{data?.title || activeMeta.label}</span>
+            <span className="text-foreground">{data?.title || activeMeta.label}</span>
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -188,13 +188,13 @@ export function KpiDetailPageView({
               onClick={() =>
                 void navigate({ to: "/finance-engine", search: { tab: "overview" } as any })
               }
-              className="inline-flex items-center gap-1.5 h-8 rounded-xl border border-[#DDE5ED] bg-white px-3 text-xs font-bold text-zinc-800 hover:bg-[#F9FAFC] cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground hover:bg-accent cursor-pointer"
             >
               <ArrowLeft className="size-3.5" />
               <span>Back to One-View</span>
             </button>
-            <h1 className="text-xl font-black tracking-tight text-[#0C0C0C] flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-xl bg-[#05AC5F]/10 border border-[#05AC5F]/30 text-[#048A4C]">
+            <h1 className="text-xl font-black tracking-tight text-foreground flex items-center gap-2">
+              <span className="flex size-8 items-center justify-center rounded-xl bg-accent border border-primary/25 text-accent-foreground">
                 <ActiveIcon className="size-4" />
               </span>
               <span>{data?.title || activeMeta.label} — Full Breakdown</span>
@@ -206,16 +206,16 @@ export function KpiDetailPageView({
           <button
             type="button"
             onClick={() => void detailQuery.refetch()}
-            className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-[#DDE5ED] bg-white px-3.5 text-xs font-bold text-zinc-800 hover:bg-[#F9FAFC] cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-border bg-card px-3.5 text-xs font-bold text-foreground hover:bg-accent cursor-pointer"
           >
-            <RefreshCw className={`size-3.5 ${detailQuery.isFetching ? "animate-spin text-[#05AC5F]" : ""}`} />
+            <RefreshCw className={`size-3.5 ${detailQuery.isFetching ? "animate-spin text-primary" : ""}`} />
             <span>Refresh</span>
           </button>
           <button
             type="button"
             onClick={handleExportCsv}
             disabled={!data || data.rows.length === 0}
-            className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-[#DDE5ED] bg-white px-3.5 text-xs font-bold text-zinc-800 hover:bg-[#F9FAFC] disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-border bg-card px-3.5 text-xs font-bold text-foreground hover:bg-accent disabled:opacity-40 cursor-pointer"
           >
             <Download className="size-3.5" />
             <span>Export CSV</span>
@@ -235,8 +235,8 @@ export function KpiDetailPageView({
               onClick={() => switchKpi(item.key)}
               className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                 active
-                  ? "bg-[#0C0C0C] text-white"
-                  : "bg-white border border-[#DDE5ED] text-zinc-700 hover:bg-[#F9FAFC]"
+                  ? "bg-primary text-primary-foreground shadow-2xs"
+                  : "bg-card border border-border text-foreground hover:bg-accent hover:text-accent-foreground"
               }`}
             >
               <Icon className="size-3.5" />
@@ -254,29 +254,29 @@ export function KpiDetailPageView({
       />
 
       {/* Hero Headline & Formula Banner */}
-      <div className="rounded-2xl border border-[#DDE5ED] bg-white p-5 space-y-4">
+      <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Reconciled KPI Total
             </p>
-            <p className="mt-1 text-3xl sm:text-4xl font-black tracking-tight tabular-nums text-[#0C0C0C]">
+            <p className="mt-1 text-3xl sm:text-4xl font-black tracking-tight tabular-nums text-foreground">
               {detailQuery.isLoading && !data
                 ? "—"
                 : data?.isCountHeadline
                 ? Number(data.headlineValue || 0).toLocaleString("en-IN")
                 : formatInr(data?.headlineValue ?? 0)}
             </p>
-            <p className="mt-1 text-xs font-semibold text-zinc-600">
+            <p className="mt-1 text-xs font-semibold text-muted-foreground">
               {data?.subtext || "Loading live records..."}
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-4 py-3 max-w-xl">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+          <div className="rounded-xl border border-border bg-background px-4 py-3 max-w-xl">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Calculation &amp; Reconciliation Rule
             </p>
-            <p className="mt-1 text-xs font-bold text-[#0C0C0C]">
+            <p className="mt-1 text-xs font-bold text-foreground">
               {data?.formulaText || "Loading formula..."}
             </p>
           </div>
@@ -284,22 +284,22 @@ export function KpiDetailPageView({
 
         {/* Section 1: Formula Components Grid */}
         {data && data.components.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 pt-3 border-t border-zinc-100">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 pt-3 border-t border-border/70">
             {data.components.map((comp) => (
               <div
                 key={comp.label}
-                className="rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] p-3.5"
+                className="rounded-xl border border-border bg-background p-3.5"
               >
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 truncate">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">
                   {comp.label}
                 </p>
                 <p
                   className={`mt-1 text-lg font-black tabular-nums ${
                     comp.tone === "positive"
-                      ? "text-[#048A4C]"
+                      ? "text-primary"
                       : comp.tone === "negative"
-                      ? "text-rose-700"
-                      : "text-[#0C0C0C]"
+                      ? "text-destructive"
+                      : "text-foreground"
                   }`}
                 >
                   {comp.isCount
@@ -316,26 +316,26 @@ export function KpiDetailPageView({
       {data && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           {/* Left Panel (6 cols): Grouped Category / Entity Breakdown */}
-          <div className="xl:col-span-6 rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between border-b border-[#DDE5ED] bg-[#F9FAFC] px-5 py-3.5">
+          <div className="xl:col-span-6 rounded-2xl border border-border bg-background overflow-hidden flex flex-col shadow-2xs">
+            <div className="flex items-center justify-between border-b border-border bg-card px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <Layers className="size-4 text-[#048A4C]" />
+                <Layers className="size-4 text-primary" />
                 <div>
-                  <h2 className="text-sm font-black text-[#0C0C0C]">
+                  <h2 className="text-sm font-black text-foreground">
                     Category / Entity Breakdown
                   </h2>
-                  <p className="text-[11px] text-zinc-500">
+                  <p className="text-[11px] text-muted-foreground">
                     Store, Captain, Rail, Tax Head, or Plan-wise contribution
                   </p>
                 </div>
               </div>
-              <span className="text-[11px] font-bold text-zinc-500">
+              <span className="text-[11px] font-bold text-muted-foreground">
                 {data.summaryGroups?.length || 0} groups
               </span>
             </div>
 
             {!data.summaryGroups || data.summaryGroups.length === 0 ? (
-              <div className="p-8 text-center text-xs font-semibold text-zinc-500">
+              <div className="p-8 text-center text-xs font-semibold text-muted-foreground">
                 No grouped summary records for the selected filters.
               </div>
             ) : (() => {
@@ -343,7 +343,7 @@ export function KpiDetailPageView({
               return (
                 <div className="overflow-x-auto max-h-96 overflow-y-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-zinc-50 text-zinc-600 font-bold border-b border-zinc-200 sticky top-0">
+                    <thead className="bg-card text-muted-foreground font-bold border-b border-border sticky top-0">
                       <tr>
                         <th className="py-2.5 px-4">Group / Entity</th>
                         <th className="py-2.5 px-3 text-right">Count</th>
@@ -359,35 +359,35 @@ export function KpiDetailPageView({
                         <th className="py-2.5 px-4 text-right">Total Impact</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-100">
+                    <tbody className="divide-y divide-border/60">
                       {data.summaryGroups.map((g, idx) => {
                         const pct = Math.min(100, Math.round((Math.abs(Number(g.total || 0)) / groupTotalAbs) * 100));
                         return (
-                          <tr key={idx} className="hover:bg-[#F9FAFC]">
+                          <tr key={idx} className="hover:bg-card">
                             <td className="py-2.5 px-4">
-                              <div className="font-bold text-[#0C0C0C]">
+                              <div className="font-bold text-foreground">
                                 {g.name}
                                 {g.city ? (
-                                  <span className="ml-1.5 text-[10px] font-medium text-zinc-500">
+                                  <span className="ml-1.5 text-[10px] font-medium text-muted-foreground">
                                     ({g.city})
                                   </span>
                                 ) : null}
                               </div>
-                              <div className="mt-1.5 h-1.5 w-32 rounded-full bg-zinc-100 overflow-hidden">
+                              <div className="mt-1.5 h-1.5 w-32 rounded-full bg-muted overflow-hidden">
                                 <div
                                   className={`h-full rounded-full ${
-                                    Number(g.total || 0) < 0 ? "bg-rose-500" : "bg-[#05AC5F]"
+                                    Number(g.total || 0) < 0 ? "bg-destructive" : "bg-primary"
                                   }`}
                                   style={{ width: `${pct}%` }}
                                 />
                               </div>
                             </td>
-                            <td className="py-2.5 px-3 text-right tabular-nums text-zinc-700">
+                            <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">
                               {g.orders}
                             </td>
                             {g.settled !== undefined && (
                               <>
-                                <td className="py-2.5 px-3 text-right tabular-nums text-[#048A4C] font-semibold">
+                                <td className="py-2.5 px-3 text-right tabular-nums text-primary font-semibold">
                                   {formatInr(g.settled)}
                                 </td>
                                 <td className="py-2.5 px-3 text-right tabular-nums text-amber-700 font-semibold">
@@ -396,13 +396,13 @@ export function KpiDetailPageView({
                               </>
                             )}
                             {g.gmv !== undefined && (
-                              <td className="py-2.5 px-3 text-right tabular-nums text-zinc-700">
+                              <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">
                                 {formatInr(g.gmv)}
                               </td>
                             )}
                             <td
                               className={`py-2.5 px-4 text-right tabular-nums font-black ${
-                                Number(g.total || 0) < 0 ? "text-rose-700" : "text-[#0C0C0C]"
+                                Number(g.total || 0) < 0 ? "text-destructive" : "text-foreground"
                               }`}
                             >
                               {formatInr(g.total)}
@@ -420,30 +420,30 @@ export function KpiDetailPageView({
           {/* Right Panel (6 cols): City-Wise & Day-Wise Breakdown for This KPI */}
           <div className="xl:col-span-6 space-y-5">
             {/* City-Wise Breakdown */}
-            <div className="rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
-              <div className="flex items-center justify-between border-b border-[#DDE5ED] bg-[#F9FAFC] px-5 py-3">
+            <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+              <div className="flex items-center justify-between border-b border-border bg-card px-5 py-3">
                 <div className="flex items-center gap-2">
-                  <MapPin className="size-4 text-[#048A4C]" />
+                  <MapPin className="size-4 text-primary" />
                   <div>
-                    <h2 className="text-sm font-black text-[#0C0C0C]">
+                    <h2 className="text-sm font-black text-foreground">
                       City-Wise Breakdown
                     </h2>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-[11px] text-muted-foreground">
                       Click any city row to scope this page
                     </p>
                   </div>
                 </div>
-                <span className="text-[11px] font-bold text-zinc-500">
+                <span className="text-[11px] font-bold text-muted-foreground">
                   {data.cityBreakdown?.length || 0} cities
                 </span>
               </div>
 
               {!data.cityBreakdown || data.cityBreakdown.length === 0 ? (
-                <div className="p-6 text-center text-xs font-semibold text-zinc-500">
+                <div className="p-6 text-center text-xs font-semibold text-muted-foreground">
                   No city-level activity for selected filters.
                 </div>
               ) : (
-                <div className="divide-y divide-zinc-100 max-h-48 overflow-y-auto">
+                <div className="divide-y divide-border/60 max-h-48 overflow-y-auto">
                   {data.cityBreakdown.map((c) => {
                     const pct = Math.min(100, Math.round((Math.abs(Number(c.amount || 0)) / cityTotalAbs) * 100));
                     const isSelectedCity = filters.city === c.city;
@@ -457,23 +457,23 @@ export function KpiDetailPageView({
                             city: isSelectedCity ? "all" : c.city,
                           })
                         }
-                        className={`w-full text-left px-5 py-3 flex items-center justify-between gap-4 hover:bg-[#F9FAFC] cursor-pointer ${
-                          isSelectedCity ? "bg-[#05AC5F]/5" : ""
+                        className={`w-full text-left px-5 py-3 flex items-center justify-between gap-4 hover:bg-card cursor-pointer ${
+                          isSelectedCity ? "bg-accent/60" : ""
                         }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-black text-[#0C0C0C]">
+                            <span className="text-xs font-black text-foreground">
                               {c.city}
                             </span>
-                            <span className="text-[11px] text-zinc-500">
+                            <span className="text-[11px] text-muted-foreground">
                               {c.count} records
                             </span>
                           </div>
-                          <div className="mt-1.5 h-1.5 w-full max-w-xs rounded-full bg-zinc-100 overflow-hidden">
+                          <div className="mt-1.5 h-1.5 w-full max-w-xs rounded-full bg-muted overflow-hidden">
                             <div
                               className={`h-full rounded-full ${
-                                Number(c.amount || 0) < 0 ? "bg-rose-500" : "bg-[#05AC5F]"
+                                Number(c.amount || 0) < 0 ? "bg-destructive" : "bg-primary"
                               }`}
                               style={{ width: `${pct}%` }}
                             />
@@ -481,7 +481,7 @@ export function KpiDetailPageView({
                         </div>
                         <span
                           className={`text-xs font-black tabular-nums shrink-0 ${
-                            Number(c.amount || 0) < 0 ? "text-rose-700" : "text-[#0C0C0C]"
+                            Number(c.amount || 0) < 0 ? "text-destructive" : "text-foreground"
                           }`}
                         >
                           {formatInr(c.amount)}
@@ -494,39 +494,39 @@ export function KpiDetailPageView({
             </div>
 
             {/* Day-Wise Breakdown */}
-            <div className="rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
-              <div className="flex items-center justify-between border-b border-[#DDE5ED] bg-[#F9FAFC] px-5 py-3">
+            <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+              <div className="flex items-center justify-between border-b border-border bg-card px-5 py-3">
                 <div className="flex items-center gap-2">
-                  <Calendar className="size-4 text-[#048A4C]" />
+                  <Calendar className="size-4 text-primary" />
                   <div>
-                    <h2 className="text-sm font-black text-[#0C0C0C]">
+                    <h2 className="text-sm font-black text-foreground">
                       Day-Wise Breakdown
                     </h2>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-[11px] text-muted-foreground">
                       Click any date row to lock exact day filter
                     </p>
                   </div>
                 </div>
-                <span className="text-[11px] font-bold text-zinc-500">
+                <span className="text-[11px] font-bold text-muted-foreground">
                   {data.dayBreakdown?.length || 0} days
                 </span>
               </div>
 
               {!data.dayBreakdown || data.dayBreakdown.length === 0 ? (
-                <div className="p-6 text-center text-xs font-semibold text-zinc-500">
+                <div className="p-6 text-center text-xs font-semibold text-muted-foreground">
                   No date-level records for selected filters.
                 </div>
               ) : (
                 <div className="overflow-x-auto max-h-56 overflow-y-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-zinc-50 text-zinc-600 font-bold border-b border-zinc-200 sticky top-0">
+                    <thead className="bg-card text-muted-foreground font-bold border-b border-border sticky top-0">
                       <tr>
                         <th className="py-2 px-4">Date (IST)</th>
                         <th className="py-2 px-3 text-right">Records</th>
                         <th className="py-2 px-4 text-right">Total Amount</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-100">
+                    <tbody className="divide-y divide-border/60">
                       {data.dayBreakdown.map((d) => {
                         const isIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(d.date);
                         return (
@@ -540,17 +540,17 @@ export function KpiDetailPageView({
                                 dateTo: d.date,
                               });
                             }}
-                            className={`hover:bg-[#F9FAFC] ${isIsoDate ? "cursor-pointer" : ""}`}
+                            className={`hover:bg-card ${isIsoDate ? "cursor-pointer" : ""}`}
                           >
-                            <td className="py-2 px-4 font-mono font-bold text-[#0C0C0C]">
+                            <td className="py-2 px-4 font-mono font-bold text-foreground">
                               {d.date}
                             </td>
-                            <td className="py-2 px-3 text-right tabular-nums text-zinc-700">
+                            <td className="py-2 px-3 text-right tabular-nums text-muted-foreground">
                               {d.count}
                             </td>
                             <td
                               className={`py-2 px-4 text-right tabular-nums font-black ${
-                                Number(d.amount || 0) < 0 ? "text-rose-700" : "text-[#0C0C0C]"
+                                Number(d.amount || 0) < 0 ? "text-destructive" : "text-foreground"
                               }`}
                             >
                               {formatInr(d.amount)}
@@ -568,40 +568,40 @@ export function KpiDetailPageView({
       )}
 
       {/* Section 3: Complete End-to-End Transaction Audit Trail */}
-      <div className="rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DDE5ED] bg-[#F9FAFC] px-5 py-3.5">
+      <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-5 py-3.5">
           <div>
-            <h2 className="text-sm font-black text-[#0C0C0C]">
+            <h2 className="text-sm font-black text-foreground">
               Complete End-to-End Transaction Trail
             </h2>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-muted-foreground">
               Showing {data?.rows.length ?? 0} of {data?.totalRows ?? 0} verified records
             </p>
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-zinc-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search order, customer, store, UTR..."
-              className="h-9 w-full rounded-xl border border-[#DDE5ED] bg-white pl-8 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#05AC5F] focus:outline-none"
+              className="h-9 w-full rounded-xl border border-border bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
             />
           </div>
         </div>
 
         {detailQuery.isLoading && !data ? (
-          <div className="p-10 text-center text-xs font-semibold text-zinc-500">
+          <div className="p-10 text-center text-xs font-semibold text-muted-foreground">
             Loading transaction records...
           </div>
         ) : !data || data.rows.length === 0 ? (
-          <div className="p-10 text-center text-xs font-semibold text-zinc-500">
+          <div className="p-10 text-center text-xs font-semibold text-muted-foreground">
             No matching transactions found for the current filters.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-50 text-zinc-600 font-bold border-b border-zinc-200">
+              <thead className="bg-card text-muted-foreground font-bold border-b border-border">
                 <tr>
                   {data.columns.map((col) => (
                     <th
@@ -616,9 +616,9 @@ export function KpiDetailPageView({
                   <th className="py-2.5 px-4 text-right">Order 360°</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-border/60">
                 {data.rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[#F9FAFC]">
+                  <tr key={row.id || idx} className="hover:bg-card">
                     {data.columns.map((col) => {
                       const val = row[col.key];
                       const isMoneyCol = MONEY_COLUMNS.has(col.key);
@@ -628,10 +628,10 @@ export function KpiDetailPageView({
                           className={`py-2.5 px-4 whitespace-nowrap ${
                             isMoneyCol
                               ? `text-right tabular-nums font-bold ${
-                                  Number(val || 0) < 0 ? "text-rose-700" : "text-[#0C0C0C]"
+                                  Number(val || 0) < 0 ? "text-destructive" : "text-foreground"
                                 }`
-                              : "text-zinc-800"
-                          } ${col.key === "ref" ? "font-mono font-bold text-[#0C0C0C]" : ""}`}
+                              : "text-foreground/85"
+                          } ${col.key === "ref" ? "font-mono font-bold text-foreground" : ""}`}
                         >
                           {isMoneyCol
                             ? formatInr(Number(val || 0))
@@ -649,13 +649,13 @@ export function KpiDetailPageView({
                               to: `/orders?inspect=${encodeURIComponent(code)}` as any,
                             });
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#DDE5ED] bg-white px-2.5 py-1 text-[11px] font-bold text-[#048A4C] hover:bg-[#05AC5F]/10 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-accent cursor-pointer"
                         >
                           <span>Inspect</span>
                           <ExternalLink className="size-3" />
                         </button>
                       ) : (
-                        <span className="text-[11px] text-zinc-400">—</span>
+                        <span className="text-[11px] text-muted-foreground">—</span>
                       )}
                     </td>
                   </tr>
