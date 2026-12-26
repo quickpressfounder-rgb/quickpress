@@ -822,36 +822,36 @@ export async function fetchOrder(id: string): Promise<OrderDetail> {
     distanceKm: Number(order.distanceKm ?? order.distance ?? order.routing?.distanceKm ?? 0),
     rawTotals: {
       subtotal: Number(
-        order.financials?.itemsSubtotal ??
-          order.totals?.itemsTotal ??
+        order.totals?.itemsTotal ??
           order.totals?.subtotal ??
           order.pricing?.subtotal ??
+          order.financials?.itemsSubtotal ??
           0
       ),
       deliveryFee: Number(
-        order.financials?.deliveryFee ??
-          order.totals?.deliveryFee ??
+        order.totals?.deliveryFee ??
           order.totals?.delivery ??
           order.pricing?.deliveryFee ??
+          order.financials?.deliveryFee ??
           0
       ),
       platformFee: Number(
-        order.financials?.platformFee ??
-          order.totals?.handling ??
+        order.totals?.handling ??
           order.totals?.platformFee ??
           order.pricing?.platformFee ??
+          order.financials?.platformFee ??
           0
       ),
       tax: Number(
-        order.financials?.gstAmount ??
-          order.totals?.gst ??
+        order.totals?.gst ??
           order.totals?.tax ??
           order.pricing?.tax ??
+          order.financials?.gstAmount ??
           0
       ),
       discount: Number(order.totals?.discount ?? order.pricing?.discount ?? 0),
       grandTotal: Number(
-        order.financials?.grandTotal ?? order.totals?.grandTotal ?? order.pricing?.total ?? 0
+        order.totals?.grandTotal ?? order.pricing?.total ?? order.financials?.grandTotal ?? 0
       ),
     },
     auditTrail: order.auditTrail || order.events || [],
