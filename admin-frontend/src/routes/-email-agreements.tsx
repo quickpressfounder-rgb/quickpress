@@ -24,7 +24,6 @@ import {
   Mail,
   MapPin,
   ShieldCheck,
-  Sparkles,
   Search,
   Filter,
   Copy,

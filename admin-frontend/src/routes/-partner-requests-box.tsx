@@ -296,7 +296,7 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
       <div className="bg-white rounded-2xl border border-zinc-200/90 p-5 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-100">
           <div className="flex items-center gap-3">
-            <div className="size-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white shadow-xs">
+            <div className="size-11 rounded-xl bg-primary flex items-center justify-center text-primary-foreground shadow-2xs">
               <FileCheck2 className="size-6" />
             </div>
             <div>
@@ -466,9 +466,9 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
             <button
               key={s.id}
               onClick={() => setStatusFilter(s.id as any)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${statusFilter === s.id
-                ? "bg-zinc-900 text-white font-bold"
-                : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${statusFilter === s.id
+                ? "bg-primary text-primary-foreground font-bold"
+                : "bg-muted text-muted-foreground hover:bg-accent"
                 }`}
             >
               <span>{s.label}</span>
@@ -621,7 +621,7 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
                           size="sm"
                           onClick={() => handleApprove(req)}
                           disabled={approveMutation.isPending || rejectMutation.isPending}
-                          className="text-xs font-bold rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white shadow-xs h-9 gap-1.5"
+                          className="text-xs font-bold rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-2xs h-9 gap-1.5"
                         >
                           <CheckCircle2 className="size-3.5" />
                           <span>Approve &amp; Update Live</span>

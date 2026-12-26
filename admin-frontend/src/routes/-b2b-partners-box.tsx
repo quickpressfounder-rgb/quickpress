@@ -421,7 +421,7 @@ export function B2BPartnersBox() {
                               `QuickPress B2B Laundry Quotation & SLA — Ref ${lead.b2bId}`
                             )}`}
                             title={`Send official quotation email to ${lead.email}`}
-                            className="p-2 rounded-lg bg-zinc-100 hover:bg-black hover:text-white text-zinc-700 border border-zinc-200 transition-colors"
+                            className="p-2 rounded-lg bg-card hover:bg-primary hover:text-primary-foreground text-foreground border border-border transition-colors"
                           >
                             <Mail className="w-3.5 h-3.5" />
                           </a>
@@ -613,7 +613,7 @@ export function B2BPartnersBox() {
                     manager: accountManager,
                   })
                 }
-                className="bg-black hover:bg-zinc-800 text-white rounded-xl text-xs font-bold"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-bold"
               >
                 {updateStatusMutation.isPending ? "Saving..." : "Save Status & Notes"}
               </Button>

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowDownRight, ArrowUpRight, TrendingUp, Sparkles, Inbox } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, TrendingUp, Inbox } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Skeleton } from "@/shared/ui/skeleton";

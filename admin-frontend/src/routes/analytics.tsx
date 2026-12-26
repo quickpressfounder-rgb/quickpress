@@ -6,7 +6,7 @@ import {
   FileText,
   Globe2,
   Calendar,
-  Sparkles,
+  Award,
   ArrowUpRight,
   RefreshCw,
   Layers,
@@ -190,7 +190,7 @@ export function AnalyticsPage() {
           <Button
             size="sm"
             onClick={handleExportQuickSummary}
-            className="h-8 rounded-xl bg-zinc-900 px-3 text-xs font-bold text-white hover:bg-zinc-800 shadow-xs"
+            className="h-8 rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-primary/90 shadow-xs"
           >
             <FileSpreadsheet className="size-3.5 mr-1.5" />
             <span>Export CSV</span>
@@ -505,7 +505,7 @@ export function AnalyticsPage() {
                           : "bg-indigo-100 text-indigo-800"
                       }`}
                     >
-                      {s.icon === "shirt" ? <Shirt className="size-5" /> : s.icon === "layers" ? <Layers className="size-5" /> : s.icon === "shield" ? <ShieldCheck className="size-5" /> : <Sparkles className="size-5" />}
+                      {s.icon === "shirt" ? <Shirt className="size-5" /> : s.icon === "layers" ? <Layers className="size-5" /> : s.icon === "shield" ? <ShieldCheck className="size-5" /> : <Award className="size-5" />}
                     </div>
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${

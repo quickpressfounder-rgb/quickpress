@@ -21,7 +21,6 @@ import {
   X,
   MapPin,
   Clock,
-  Sparkles,
   ArrowRight,
   ChevronRight,
   ShieldAlert,
@@ -723,12 +722,12 @@ export function ReferralsPage() {
                         {/* Status */}
                         <td className="py-3 px-4">
                           {item.status === "claimed_to_cycle" ? (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground">
                               <Check className="size-3" /> In Weekly Cycle
                             </span>
                           ) : item.status === "unlocked" ? (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-slate-900 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-900">
-                              <Sparkles className="size-3 text-slate-900" /> Unlocked (Ready)
+                            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900">
+                              <CheckCircle2 className="size-3 text-emerald-700" /> Unlocked (Ready)
                             </span>
                           ) : item.status === "settled" ? (
                             <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-800">

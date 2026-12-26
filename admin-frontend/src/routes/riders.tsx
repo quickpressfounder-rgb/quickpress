@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -16,7 +16,6 @@ import {
   Building2,
   User,
   ShieldCheck,
-  Sparkles,
   AlertCircle,
   CheckCircle2,
   XCircle,
@@ -185,6 +184,7 @@ export function RidersPage() {
   const allRiders = ridersQuery.data ?? [];
 
   // URL query parameter synchronization (?id=...)
+  const routerSearchStr = useRouterState({ select: (s) => s.location.searchStr });
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search).get("id");
@@ -192,6 +192,11 @@ export function RidersPage() {
     }
     return null;
   });
+
+  useEffect(() => {
+    const p = new URLSearchParams(routerSearchStr || "").get("id");
+    if (p) setSelectedId((prev) => (prev === p ? prev : p));
+  }, [routerSearchStr]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -953,7 +958,7 @@ export function RidersPage() {
                 <Button
                   size="sm"
                   onClick={handleExportCSV}
-                  className="h-8 rounded-xl bg-zinc-900 px-3.5 text-xs font-bold text-white hover:bg-zinc-800 shadow-xs"
+                  className="h-8 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 shadow-xs"
                 >
                   <Download className="size-3.5 mr-1.5" />
                   <span>Export Fleet CSV</span>
@@ -1030,7 +1035,7 @@ export function RidersPage() {
                   {/* Left: Avatar + Title & Meta */}
                   <div className="flex items-center gap-3.5">
                     <div
-                      className="relative flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white font-black text-sm shadow-md overflow-hidden shrink-0 group cursor-pointer"
+                      className="relative flex size-14 items-center justify-center rounded-2xl bg-primary/15 text-primary border border-primary/20 font-black text-sm shadow-xs overflow-hidden shrink-0 group cursor-pointer"
                       onClick={() => {
                         const src =
                           selectedRider.profilePhoto ||
@@ -1124,9 +1129,9 @@ export function RidersPage() {
                     <Button
                       size="sm"
                       onClick={() => setDossierModalOpen(true)}
-                      className="h-8 rounded-xl bg-zinc-950 text-white hover:bg-zinc-800 text-xs font-bold shadow-xs px-3.5"
+                      className="h-8 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold shadow-xs px-3.5"
                     >
-                      <FileCheck2 className="size-3.5 mr-1.5 text-emerald-400" />
+                      <FileCheck2 className="size-3.5 mr-1.5" />
                       <span>Export Captain Dossier</span>
                     </Button>
 
@@ -1135,7 +1140,7 @@ export function RidersPage() {
                       variant={isEditing ? "default" : "outline"}
                       onClick={() => setIsEditing(!isEditing)}
                       className={`h-8 rounded-xl text-xs font-bold ${
-                        isEditing ? "bg-zinc-900 text-white" : "border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+                        isEditing ? "bg-primary text-primary-foreground" : "border-border text-foreground hover:bg-accent"
                       }`}
                     >
                       <Edit3 className="size-3.5 mr-1.5" />
@@ -1370,7 +1375,7 @@ export function RidersPage() {
               </div>
 
               {/* 4. Dedicated Vehicle & Registration Plate Card (360 View Highlight) */}
-              <div className="rounded-2xl border border-zinc-200 bg-gradient-to-r from-amber-500/10 via-zinc-50 to-white p-4 text-xs shadow-xs">
+              <div className="rounded-2xl border border-border bg-amber-50/40 p-4 text-xs shadow-xs">
                 <div className="flex items-center justify-between flex-wrap gap-3">
                   <div className="flex items-center gap-3">
                     <div className="flex size-11 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-900 border border-amber-500/30 shadow-xs">
@@ -2155,10 +2160,10 @@ export function RidersPage() {
         <div className="space-y-6">
           {/* Fleet Intelligence & Reports Engine (Expandable) */}
           {showReportsEngine && (
-            <div className="space-y-4 rounded-3xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50/40 via-white to-teal-50/30 p-5 shadow-sm animate-in fade-in duration-200">
+            <div className="space-y-4 rounded-3xl border border-emerald-200/90 bg-emerald-50/30 p-5 shadow-sm animate-in fade-in duration-200">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-100 pb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                  <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
                     <BarChart3 className="size-4.5" />
                   </div>
                   <div>
@@ -2303,7 +2308,7 @@ export function RidersPage() {
               <Button
                 size="sm"
                 onClick={handleExportCSV}
-                className="h-8.5 rounded-xl bg-zinc-900 px-3.5 text-xs font-bold text-white hover:bg-zinc-800 shadow-xs"
+                className="h-8.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 shadow-xs"
               >
                 <Download className="size-3.5 mr-1.5" />
                 <span>Export Fleet CSV</span>
@@ -2514,8 +2519,8 @@ export function RidersPage() {
                   onClick={() => setShowDayWiseReport(!showDayWiseReport)}
                   className={`h-9 text-xs font-semibold gap-1.5 transition-all ${
                     showDayWiseReport
-                      ? "bg-zinc-900 text-white border-zinc-900 hover:bg-zinc-800"
-                      : "border-zinc-300 text-zinc-700 hover:bg-zinc-50"
+                      ? "bg-primary text-primary-foreground border-primary hover:bg-primary/90"
+                      : "border-border text-foreground hover:bg-accent"
                   }`}
                 >
                   <Calendar className="size-3.5" />
@@ -2850,8 +2855,8 @@ export function RidersPage() {
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all shrink-0 ${
                       isActive
-                        ? "bg-zinc-950 text-white shadow-sm ring-1 ring-zinc-900"
-                        : "bg-white text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 border border-zinc-200/90"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "bg-card text-foreground hover:bg-accent border border-border"
                     }`}
                   >
                     <span>{t.label}</span>
@@ -2880,7 +2885,7 @@ export function RidersPage() {
                   label: "Rider Profile",
                   render: (r) => (
                     <div className="flex items-center gap-3">
-                      <div className="relative flex size-10 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-100 to-indigo-100 text-sky-900 font-black text-xs shadow-xs border border-sky-200/60 overflow-hidden shrink-0">
+                      <div className="relative flex size-10 items-center justify-center rounded-2xl bg-accent text-accent-foreground font-black text-xs shadow-xs border border-border overflow-hidden shrink-0">
                         {r.profilePhoto ? (
                           <img
                             src={r.profilePhoto}
@@ -3290,7 +3295,7 @@ export function RidersPage() {
                             <Button
                               size="sm"
                               onClick={() => setSelectedId(r.id)}
-                              className="flex-1 h-8 text-xs font-bold rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white shadow-xs gap-1.5"
+                              className="flex-1 h-8 text-xs font-bold rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs gap-1.5"
                             >
                               <Eye className="size-3.5" />
                               <span>Captain 360°</span>
@@ -3510,7 +3515,7 @@ export function RidersPage() {
           {isAgreementApproved && (
             <div className="p-3 bg-emerald-50 rounded-2xl border border-emerald-200 text-xs text-emerald-900 space-y-1">
               <p className="font-bold flex items-center gap-1.5 text-emerald-950">
-                <Sparkles className="size-3.5 text-emerald-600" />
+                <ShieldCheck className="size-3.5 text-emerald-600" />
                 <span>Instant Real-Time Unlock</span>
               </p>
               <p className="text-[11px] text-emerald-800">
@@ -3799,7 +3804,7 @@ export function RidersPage() {
         <DialogContent className="max-w-4xl rounded-3xl bg-white text-zinc-950 border border-zinc-200 p-0 overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
           <DialogHeader className="p-5 border-b border-zinc-200 bg-zinc-50/80 flex flex-row items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="size-10 rounded-2xl bg-zinc-950 text-white flex items-center justify-center font-black">
+              <div className="size-10 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center font-black">
                 QP
               </div>
               <div>
@@ -3828,9 +3833,9 @@ export function RidersPage() {
               <Button
                 size="sm"
                 onClick={handleExportRiderDossier}
-                className="h-8 rounded-xl bg-zinc-950 text-white hover:bg-zinc-800 text-xs font-bold shadow-2xs"
+                className="h-8 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold shadow-2xs"
               >
-                <Download className="size-3.5 mr-1 text-emerald-400" />
+                <Download className="size-3.5 mr-1" />
                 <span>Download .TXT</span>
               </Button>
             </div>
@@ -4090,7 +4095,7 @@ export function RidersPage() {
                 {/* 7. Official Digital Verification Seal & Attestation */}
                 <div className="p-4 rounded-2xl border border-zinc-200 bg-zinc-50 flex flex-col sm:flex-row items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="size-12 rounded-2xl bg-zinc-950 text-white flex items-center justify-center font-black text-xs">
+                    <div className="size-12 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center font-black text-xs">
                       SEAL
                     </div>
                     <div>

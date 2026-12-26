@@ -10,7 +10,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Palette,
   Megaphone,
-  Sparkles,
   Save,
   RotateCcw,
   Send,
@@ -412,9 +411,9 @@ export function CampaignsTab() {
         </div>
         <Button
           onClick={() => setModalOpen(true)}
-          className="bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-xs h-9 shadow-xs shrink-0 rounded-xl"
+          className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs h-9 shadow-xs shrink-0 rounded-xl"
         >
-          <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+          <Megaphone className="h-3.5 w-3.5 mr-1.5" />
           Create Campaign Blast
         </Button>
       </div>
@@ -492,9 +491,9 @@ export function CampaignsTab() {
                       {camp.sentCount} / {camp.totalRecipients} ({percent}%)
                     </span>
                   </div>
-                  <div className="w-full bg-zinc-100 h-1.5 rounded-full overflow-hidden">
+                  <div className="w-full bg-muted h-1.5 rounded-full overflow-hidden">
                     <div
-                      className="bg-zinc-900 h-full rounded-full transition-all duration-500"
+                      className="bg-primary h-full rounded-full transition-all duration-500"
                       style={{ width: `${percent}%` }}
                     />
                   </div>
@@ -514,8 +513,8 @@ export function CampaignsTab() {
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="sm:max-w-xl bg-white border-zinc-200 text-zinc-900 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-zinc-950 font-black text-base flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-zinc-900" />
+            <DialogTitle className="text-foreground font-black text-base flex items-center gap-2">
+              <Megaphone className="h-4 w-4 text-primary" />
               Launch Marketing Email Campaign
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-500">
@@ -693,7 +692,7 @@ export function CampaignsTab() {
                   couponCode: couponCode || undefined,
                 })
               }
-              className="bg-zinc-950 hover:bg-zinc-800 text-white font-bold rounded-xl text-xs"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl text-xs"
             >
               <Send className="h-3.5 w-3.5 mr-1.5" />
               {createMutation.isPending ? "Queuing..." : "Queue & Launch Broadcast"}

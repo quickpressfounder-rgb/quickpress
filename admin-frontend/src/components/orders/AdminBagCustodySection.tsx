@@ -208,7 +208,7 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
         <div className="rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-zinc-200/70">
             <div className="flex items-center gap-2">
-              <span className="flex size-6 items-center justify-center rounded-md bg-zinc-900 text-white">
+              <span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
                 <Bike className="size-3.5" />
               </span>
               <span className="text-xs font-bold text-zinc-900 uppercase tracking-wider">
@@ -286,7 +286,7 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
         <div className="rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-zinc-200/70">
             <div className="flex items-center gap-2">
-              <span className="flex size-6 items-center justify-center rounded-md bg-zinc-900 text-white">
+              <span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
                 <Building2 className="size-3.5" />
               </span>
               <span className="text-xs font-bold text-zinc-900 uppercase tracking-wider">

@@ -40,7 +40,6 @@ import {
   ExternalLink,
   Navigation,
   Clock,
-  Sparkles,
   ArrowUpRight,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -386,7 +385,7 @@ export function CitiesPage() {
             <Button
               size="sm"
               onClick={() => setAddingPincodeCityId(currentCity.id)}
-              className="h-8.5 rounded-lg bg-zinc-900 hover:bg-black text-white text-xs font-semibold px-3.5 shadow-xs cursor-pointer flex items-center gap-1.5"
+              className="h-8.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold px-3.5 shadow-2xs cursor-pointer flex items-center gap-1.5"
             >
               <Plus className="size-3.5" />
               <span>Add Pincode</span>
@@ -495,8 +494,8 @@ export function CitiesPage() {
               onClick={() => setSelectedState("All States")}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
                 selectedState === "All States"
-                  ? "border-zinc-900 bg-zinc-900 text-white shadow-xs font-bold"
-                  : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300"
+                  ? "border-primary bg-primary text-primary-foreground shadow-2xs font-bold"
+                  : "border-border bg-card text-foreground hover:bg-accent"
               }`}
             >
               <Layers className="size-3" />
@@ -637,7 +636,7 @@ export function CitiesPage() {
                   <Button
                     size="sm"
                     onClick={() => setAddingPincodeCityId(currentCity.id)}
-                    className="h-8.5 rounded-lg bg-zinc-900 hover:bg-black text-white text-xs font-semibold px-3.5 shadow-xs cursor-pointer flex items-center gap-1.5"
+                    className="h-8.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold px-3.5 shadow-2xs cursor-pointer flex items-center gap-1.5"
                   >
                     <Plus className="size-3.5" />
                     <span>Add Pincode</span>
@@ -793,7 +792,7 @@ export function CitiesPage() {
                     <Button
                       size="sm"
                       onClick={() => setAddingPincodeCityId(currentCity.id)}
-                      className="h-8 rounded-lg bg-zinc-900 hover:bg-black text-white text-xs font-semibold px-3 shadow-xs cursor-pointer flex items-center gap-1.5"
+                      className="h-8 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold px-3 shadow-2xs cursor-pointer flex items-center gap-1.5"
                     >
                       <Plus className="size-3.5" />
                       <span>Add Pincode</span>
@@ -1437,7 +1436,7 @@ export function CitiesPage() {
                   <Button
                     onClick={() => updateDispatchMutation.mutate(waveConfigState)}
                     disabled={updateDispatchMutation.isPending}
-                    className="bg-zinc-900 hover:bg-black text-white font-semibold text-xs h-8.5 px-3.5 rounded-lg flex items-center gap-2 shadow-xs cursor-pointer"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs h-8.5 px-3.5 rounded-lg flex items-center gap-2 shadow-2xs cursor-pointer"
                   >
                     <Save className="size-3.5" />
                     <span>{updateDispatchMutation.isPending ? "Saving..." : "Save Parameters"}</span>
@@ -1818,7 +1817,7 @@ function AddStateDialog() {
             size="sm"
             onClick={() => createMutation.mutate()}
             disabled={!stateName.trim() || createMutation.isPending}
-            className="rounded-lg bg-zinc-900 hover:bg-black text-white text-xs font-bold px-4 py-2 cursor-pointer shadow-xs"
+            className="rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold px-4 py-2 cursor-pointer shadow-2xs"
           >
             {createMutation.isPending ? "Adding..." : "Add State"}
           </Button>
@@ -1959,7 +1958,7 @@ function AddCityDialog({ defaultState }: { defaultState?: string }) {
             size="sm"
             onClick={() => createMutation.mutate()}
             disabled={!city.trim() || createMutation.isPending}
-            className="rounded-lg bg-zinc-900 hover:bg-black text-white text-xs font-bold px-4 py-2 cursor-pointer shadow-xs"
+            className="rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold px-4 py-2 cursor-pointer shadow-2xs"
           >
             {createMutation.isPending ? "Adding..." : "Launch City Hub"}
           </Button>
@@ -2048,7 +2047,7 @@ function AddPincodeDialog({ cityId, onClose }: { cityId: string; onClose: () => 
             size="sm"
             onClick={() => addMutation.mutate()}
             disabled={!pincode.trim() || pincode.length !== 6 || addMutation.isPending}
-            className="rounded-lg bg-zinc-900 hover:bg-black text-white text-xs font-bold px-4 py-2 cursor-pointer shadow-xs"
+            className="rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold px-4 py-2 cursor-pointer shadow-2xs"
           >
             {addMutation.isPending ? "Adding..." : "Add Pincode"}
           </Button>
@@ -2129,7 +2128,7 @@ function AddSectorDialog({
             size="sm"
             onClick={() => updateMutation.mutate()}
             disabled={!newSector.trim() || updateMutation.isPending}
-            className="rounded-lg bg-zinc-900 hover:bg-black text-white text-xs font-bold px-4 py-2 cursor-pointer shadow-xs"
+            className="rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold px-4 py-2 cursor-pointer shadow-2xs"
           >
             {updateMutation.isPending ? "Adding..." : "Add Sector"}
           </Button>
@@ -2245,7 +2244,7 @@ function EditPincodeDialog({
             size="sm"
             onClick={() => updateMutation.mutate()}
             disabled={updateMutation.isPending}
-            className="rounded-lg bg-zinc-900 hover:bg-black text-white text-xs font-bold px-4 py-2 cursor-pointer shadow-xs"
+            className="rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold px-4 py-2 cursor-pointer shadow-2xs"
           >
             {updateMutation.isPending ? "Saving..." : "Save Changes"}
           </Button>
@@ -2345,7 +2344,7 @@ function AssignPartnerPincodesDialog({
             size="sm"
             onClick={() => assignMutation.mutate()}
             disabled={assignMutation.isPending}
-            className="rounded-lg bg-zinc-900 hover:bg-black text-white text-xs font-bold px-4 py-2 cursor-pointer shadow-xs"
+            className="rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold px-4 py-2 cursor-pointer shadow-2xs"
           >
             {assignMutation.isPending ? "Saving..." : "Save Coverage"}
           </Button>
@@ -2445,7 +2444,7 @@ function AssignRiderPincodesDialog({
             size="sm"
             onClick={() => assignMutation.mutate()}
             disabled={assignMutation.isPending}
-            className="rounded-lg bg-zinc-900 hover:bg-black text-white text-xs font-bold px-4 py-2 cursor-pointer shadow-xs"
+            className="rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold px-4 py-2 cursor-pointer shadow-2xs"
           >
             {assignMutation.isPending ? "Saving..." : "Save Stationing"}
           </Button>

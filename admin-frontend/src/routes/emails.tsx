@@ -10,7 +10,6 @@ import {
   RotateCw,
   Eye,
   Reply,
-  Sparkles,
   Paperclip,
   Building2,
   Truck,

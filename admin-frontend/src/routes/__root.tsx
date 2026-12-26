@@ -115,7 +115,7 @@ function StaffLoginForm({ defaultMessage }: { defaultMessage: string }) {
         <button
           type="submit"
           disabled={loading}
-          className="flex-1 inline-flex items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 active:scale-95 px-5 py-2.5 text-xs font-extrabold text-white transition-all shadow-md cursor-pointer disabled:opacity-50"
+          className="flex-1 inline-flex items-center justify-center rounded-xl bg-primary hover:bg-primary/90 active:scale-95 px-5 py-2.5 text-xs font-extrabold text-primary-foreground transition-all shadow-md cursor-pointer disabled:opacity-50"
         >
           {loading ? "Verifying Staff Role..." : "Sign In to Operations Console"}
         </button>

@@ -8,7 +8,6 @@ import {
   Key,
   History,
   Search,
-  Sparkles,
   Lock,
   Mail,
   MapPin,
@@ -103,36 +102,52 @@ export const Route = createFileRoute("/staff")({
 });
 
 /* -------------------------------------------------------------------------
-   RBAC Permission Modules & Category Groupings
+   RBAC Permission Modules & Department Groupings (Aligned to 6 Departments)
 ------------------------------------------------------------------------- */
 export type PermissionDef = {
   key: string;
   label: string;
-  category: "Dispatch" | "Fleet & Stores" | "Customer & Support" | "Finance & Growth" | "Governance";
+  category:
+    | "Dispatch & Network Ops"
+    | "Stores & Catalog"
+    | "Fleet & Logistics"
+    | "Customer, CX & Sales"
+    | "Finance & Growth"
+    | "Marketing & Governance";
   description: string;
 };
 
 export const ALL_PERMISSIONS: PermissionDef[] = [
-  { key: "orders", label: "Orders & Live Dispatch", category: "Dispatch", description: "View live orders, assign partner stores, manual rider dispatch" },
-  { key: "cities", label: "Operating Cities & Geo-Zones", category: "Dispatch", description: "Manage serviceable zones, polygon geofences, hub boundaries" },
-  { key: "partners", label: "Partner Laundromat Stores", category: "Fleet & Stores", description: "Store KYC approvals, wash machine audits, operational status" },
-  { key: "riders", label: "Rider Fleet & Captain KYC", category: "Fleet & Stores", description: "Onboard delivery partners, license verification, cash float limit" },
-  { key: "customers", label: "Customer 360 & Profiles", category: "Customer & Support", description: "Customer ledger, delivery addresses, order history, phone masking" },
-  { key: "support", label: "Helpdesk & Resolution Desk", category: "Customer & Support", description: "Omnichannel ticket management for Customers, Partners & Riders" },
-  { key: "finance", label: "Settlements & Treasury Ledgers", category: "Finance & Growth", description: "Double-entry accounting, partner payouts, wallet credit/debit" },
-  { key: "coupons", label: "Coupons & Promotional Codes", category: "Finance & Growth", description: "Discount vouchers, minimum order thresholds, cashback rules" },
-  { key: "memberships", label: "VIP Memberships & Subscriptions", category: "Finance & Growth", description: "VIP subscription plans, benefits management, recurring MRR" },
-  { key: "services", label: "Master Service Catalog", category: "Governance", description: "Garment categories, unit pricing, express surcharges, GST slabs" },
-  { key: "analytics", label: "Executive Analytics & KPIs", category: "Governance", description: "Platform GMV, cohort retention, SLA compliance, unit economics" },
-  { key: "notifications", label: "Alerts & Broadcast Engine", category: "Governance", description: "Transactional SMS, push announcements, template builder" },
-  { key: "staff", label: "Staff & RBAC Administration", category: "Governance", description: "Add administrators, assign roles, configure access boundaries" },
-  { key: "settings", label: "Platform & Security Governance", category: "Governance", description: "Payment gateway configs, Cloudflare SSO, operational toggles" },
+  { key: "dashboard", label: "Operations Dashboard", category: "Dispatch & Network Ops", description: "Master KPI command view, pipeline telemetry, and financial summary" },
+  { key: "orders", label: "Orders Management", category: "Dispatch & Network Ops", description: "View live orders, assign partner stores, manual rider dispatch" },
+  { key: "crm", label: "Geo & CRM Map", category: "Dispatch & Network Ops", description: "Live radar clusters, customer/store/captain spatial map" },
+  { key: "cities", label: "Operating Cities & Zones", category: "Dispatch & Network Ops", description: "Manage serviceable zones, polygon geofences, hub boundaries" },
+  { key: "partners", label: "Partner Laundromat Stores", category: "Stores & Catalog", description: "Store KYC approvals, wash machine audits, operational status" },
+  { key: "services", label: "Master Service Catalog", category: "Stores & Catalog", description: "Garment categories, unit pricing, express surcharges, GST slabs" },
+  { key: "b2b", label: "B2B Corporate & Hotels", category: "Stores & Catalog", description: "Bulk commercial laundry accounts, SLAs, and contract billing" },
+  { key: "riders", label: "Rider Fleet & Captain KYC", category: "Fleet & Logistics", description: "Onboard delivery partners, license verification, cash float limit" },
+  { key: "delivery-kits", label: "Captain Kits & Bags", category: "Fleet & Logistics", description: "Thermal bags, uniform kit allocations, deposits, and stock" },
+  { key: "customers", label: "Customer 360 & Profiles", category: "Customer, CX & Sales", description: "Customer ledger, delivery addresses, order history, phone masking" },
+  { key: "support", label: "Helpdesk & Resolution Desk", category: "Customer, CX & Sales", description: "Omnichannel ticket management for Customers, Partners & Riders" },
+  { key: "reviews", label: "360° Mutual Reviews", category: "Customer, CX & Sales", description: "Audit ratings exchanged between customers, stores, and captains" },
+  { key: "leads", label: "Inbound Website Leads", category: "Customer, CX & Sales", description: "Onboarding inquiries, consultations, waitlists, and fraud reports" },
+  { key: "finance", label: "Finance Engine & Tax", category: "Finance & Growth", description: "Fresh one-view financials, GST/TCS rules, double-entry ledgers" },
+  { key: "wallet", label: "Wallet, Payouts & Refunds", category: "Finance & Growth", description: "Partner payouts, rider payouts, escrow settlements, manual adjustments" },
+  { key: "memberships", label: "VIP Memberships (Quick+)", category: "Finance & Growth", description: "VIP subscription plans, benefits management, recurring MRR" },
+  { key: "coupons", label: "Coupons & Promo Vouchers", category: "Finance & Growth", description: "Discount vouchers, minimum order thresholds, cashback rules" },
+  { key: "referrals", label: "Referral System & Rewards", category: "Finance & Growth", description: "Multi-role referral rewards, milestone payouts, invite auditing" },
+  { key: "analytics", label: "Executive Analytics & P&L", category: "Finance & Growth", description: "Platform GMV, cohort retention, SLA compliance, unit economics" },
+  { key: "promotions", label: "Promotions, Stories & CMS", category: "Marketing & Governance", description: "Customer hero banners, stories, blog posts, careers, and SEO" },
+  { key: "notifications", label: "Push, WhatsApp & SMS", category: "Marketing & Governance", description: "Transactional alerts, FCM broadcasts, template diagnostics" },
+  { key: "emails", label: "Email Communication Hub", category: "Marketing & Governance", description: "Audience directory, marketing campaigns, and reply threads" },
+  { key: "staff", label: "Staff & RBAC Governance", category: "Marketing & Governance", description: "Add administrators, assign roles, configure access boundaries" },
+  { key: "settings", label: "Platform & Legal Settings", category: "Marketing & Governance", description: "Corporate GSTIN/CIN, SLA legal docs, Cloudflare Zero Trust" },
 ];
 
 export const ROLE_PRESETS: Record<string, { role: string; desc: string; permissions: string[] }> = {
   "Super Admin": {
     role: "Super Admin",
-    desc: "Unrestricted platform master access across all 14 modules, financial ledgers, and staff governance with full View, Edit & Delete capabilities.",
+    desc: "Unrestricted platform master access across all 24 modules, financial ledgers, and staff governance with full View, Edit & Delete capabilities.",
     permissions: [
       "all",
       "*",
@@ -143,42 +158,59 @@ export const ROLE_PRESETS: Record<string, { role: string; desc: string; permissi
     role: "Operations Admin",
     desc: "Operational authority over orders, store partners, rider fleet, master catalog, cities, and support.",
     permissions: [
+      "dashboard:view",
       "orders:view", "orders:edit",
-      "customers:view", "customers:edit",
-      "partners:view", "partners:edit",
-      "riders:view", "riders:edit",
-      "services:view", "services:edit",
+      "crm:view", "crm:edit",
       "cities:view", "cities:edit",
+      "partners:view", "partners:edit",
+      "services:view", "services:edit",
+      "b2b:view",
+      "riders:view", "riders:edit",
+      "delivery-kits:view", "delivery-kits:edit",
+      "customers:view", "customers:edit",
       "support:view", "support:edit",
+      "reviews:view",
     ],
   },
   "Fleet Dispatch Manager": {
     role: "Fleet Dispatch Manager",
     desc: "Dedicated rider fleet supervision, live order dispatch routing, territory zones, and rider escalations.",
     permissions: [
+      "dashboard:view",
       "orders:view", "orders:edit",
-      "riders:view", "riders:edit", "riders:delete",
+      "crm:view",
       "cities:view",
+      "riders:view", "riders:edit", "riders:delete",
+      "delivery-kits:view", "delivery-kits:edit",
       "support:view", "support:edit",
+      "reviews:view",
     ],
   },
   "Support Lead": {
     role: "Support Lead",
     desc: "Frontline customer and partner escalation resolution, ticket management, and coupon issuance.",
     permissions: [
-      "customers:view",
+      "dashboard:view",
       "orders:view",
+      "customers:view",
       "support:view", "support:edit", "support:delete",
+      "reviews:view",
+      "leads:view", "leads:edit",
       "coupons:view", "coupons:edit",
+      "notifications:view",
     ],
   },
   "Finance & Settlements Lead": {
     role: "Finance & Settlements Lead",
     desc: "Accounting audits, payout ledger settlements, VIP subscriptions, and revenue analytics.",
     permissions: [
+      "dashboard:view",
       "finance:view", "finance:edit", "finance:delete",
+      "wallet:view", "wallet:edit",
       "orders:view",
       "memberships:view", "memberships:edit",
+      "coupons:view",
+      "referrals:view",
       "analytics:view",
     ],
   },
@@ -186,20 +218,24 @@ export const ROLE_PRESETS: Record<string, { role: string; desc: string; permissi
     role: "Store Partner Lead",
     desc: "Laundromat onboarding, quality audits, service rates, and partner support tickets.",
     permissions: [
+      "dashboard:view",
       "partners:view", "partners:edit", "partners:delete",
-      "orders:view",
       "services:view", "services:edit",
+      "b2b:view", "b2b:edit",
+      "orders:view",
       "support:view",
+      "reviews:view",
     ],
   },
 };
 
 const CATEGORIES = [
-  "Dispatch",
-  "Fleet & Stores",
-  "Customer & Support",
+  "Dispatch & Network Ops",
+  "Stores & Catalog",
+  "Fleet & Logistics",
+  "Customer, CX & Sales",
   "Finance & Growth",
-  "Governance",
+  "Marketing & Governance",
 ] as const;
 
 export function StaffPage() {
@@ -609,7 +645,7 @@ export function StaffPage() {
                                   className={`flex size-9 items-center justify-center rounded-xl text-xs font-black shrink-0 ${
                                     isSuperAdmin
                                       ? "bg-amber-500 text-white shadow-xs"
-                                      : "bg-zinc-900 text-white"
+                                      : "bg-primary text-primary-foreground"
                                   }`}
                                 >
                                   {m.name.slice(0, 2).toUpperCase()}
@@ -826,7 +862,7 @@ export function StaffPage() {
                           <div className="flex items-center gap-3">
                             <div
                               className={`flex size-11 items-center justify-center rounded-2xl font-black text-sm shadow-xs shrink-0 ${
-                                isSuperAdmin ? "bg-amber-500 text-white" : "bg-zinc-900 text-white"
+                                isSuperAdmin ? "bg-amber-500 text-white" : "bg-primary text-primary-foreground"
                               }`}
                             >
                               {m.name.slice(0, 2).toUpperCase()}
@@ -1003,10 +1039,10 @@ export function StaffPage() {
                         </td>
                       </tr>
                       {ALL_PERMISSIONS.filter((p) => p.category === cat).map((p) => {
-                        const opsHas = (ROLE_PRESETS["Operations Admin"]?.permissions ?? []).includes(p.key);
-                        const fleetHas = (ROLE_PRESETS["Fleet Dispatch Manager"]?.permissions ?? []).includes(p.key);
-                        const supportHas = (ROLE_PRESETS["Support Lead"]?.permissions ?? []).includes(p.key);
-                        const finHas = (ROLE_PRESETS["Finance & Settlements Lead"]?.permissions ?? []).includes(p.key);
+                        const opsHas = hasActionPerm(ROLE_PRESETS["Operations Admin"]?.permissions ?? [], p.key, "view");
+                        const fleetHas = hasActionPerm(ROLE_PRESETS["Fleet Dispatch Manager"]?.permissions ?? [], p.key, "view");
+                        const supportHas = hasActionPerm(ROLE_PRESETS["Support Lead"]?.permissions ?? [], p.key, "view");
+                        const finHas = hasActionPerm(ROLE_PRESETS["Finance & Settlements Lead"]?.permissions ?? [], p.key, "view");
 
                         return (
                           <tr key={p.key} className="hover:bg-zinc-50/60 transition-colors">
@@ -1157,7 +1193,7 @@ export function StaffPage() {
                   label: "Admin Operator",
                   render: (l) => (
                     <div className="flex items-center gap-2">
-                      <div className="flex size-7 items-center justify-center rounded-lg bg-zinc-900 text-white font-bold text-[10px]">
+                      <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-[10px]">
                         {l.actor?.slice(0, 2).toUpperCase() || "OP"}
                       </div>
                       <span className="font-bold text-xs text-zinc-900 truncate max-w-[150px]">{l.actor}</span>
@@ -1307,7 +1343,7 @@ export function StaffPage() {
         ========================================================================= */}
         {activeTab === "cloudflare" && (
           <div className="space-y-6">
-            <div className="rounded-3xl border border-amber-200/80 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-emerald-500/10 p-6 shadow-xs">
+            <div className="rounded-3xl border border-emerald-200 bg-emerald-50/30 p-6 shadow-xs">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-start gap-4">
                   <div className="size-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/20 shrink-0">
@@ -1348,7 +1384,7 @@ export function StaffPage() {
                     href="https://one.dash.cloudflare.com/"
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-bold text-white hover:bg-black transition-all"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition-all"
                   >
                     <span>Cloudflare Zero Trust Dash</span>
                     <ExternalLink className="size-3.5" />
@@ -1776,7 +1812,7 @@ function AddStaffDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" className="h-8 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-xs font-bold text-white shadow-xs transition-all">
+        <Button size="sm" className="h-8 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold text-primary-foreground shadow-xs transition-all">
           <UserPlus className="size-3.5 mr-1.5" />
           <span>Onboard Staff Admin</span>
         </Button>
@@ -1786,7 +1822,7 @@ function AddStaffDialog() {
         {/* Header */}
         <div className="p-6 border-b border-zinc-100 bg-zinc-50/60">
           <div className="flex items-center gap-3">
-            <div className="flex size-11 items-center justify-center rounded-2xl bg-zinc-950 text-white shadow-md">
+            <div className="flex size-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md">
               <UserPlus className="size-5" />
             </div>
             <div>
@@ -2085,7 +2121,7 @@ function AddStaffDialog() {
               size="sm"
               onClick={() => mutation.mutate()}
               disabled={!canSubmit}
-              className="h-9 px-5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-xs font-bold text-white shadow-xs transition-all disabled:opacity-50"
+              className="h-9 px-5 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold text-primary-foreground shadow-xs transition-all disabled:opacity-50"
             >
               {mutation.isPending ? "Creating Operator Account..." : "Confirm & Onboard Staff"}
             </Button>
@@ -2213,7 +2249,7 @@ function EditStaffDialog({ staff, onClose }: { staff: StaffMember; onClose: () =
           <div className="flex items-center gap-3.5">
             <div
               className={`flex size-12 items-center justify-center rounded-2xl text-white font-black text-sm shadow-md ${
-                isSuperAdmin ? "bg-amber-500" : "bg-zinc-950"
+                isSuperAdmin ? "bg-amber-500" : "bg-primary"
               }`}
             >
               {staff.name.slice(0, 2).toUpperCase()}
@@ -2525,7 +2561,7 @@ function EditStaffDialog({ staff, onClose }: { staff: StaffMember; onClose: () =
               size="sm"
               onClick={() => mutation.mutate()}
               disabled={!name.trim() || mutation.isPending}
-              className="h-9 px-5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-xs font-bold text-white shadow-xs transition-all disabled:opacity-50"
+              className="h-9 px-5 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold text-primary-foreground shadow-xs transition-all disabled:opacity-50"
             >
               {mutation.isPending ? "Saving Updates..." : "Save Staff & Access Updates"}
             </Button>

@@ -12,7 +12,6 @@ import {
   User,
   Store,
   Bike,
-  Sparkles,
   Phone,
   Tag,
   Check,
@@ -557,9 +556,9 @@ export function SupportPage() {
           <Button
             size="sm"
             onClick={() => setIsCreateModalOpen(true)}
-            className="h-8 rounded-xl bg-zinc-900 px-3 text-xs font-bold text-white hover:bg-zinc-800 shadow-xs"
+            className="h-8 rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-primary/90 shadow-xs"
           >
-            <PlusCircle className="size-3.5 mr-1.5 text-emerald-400" />
+            <PlusCircle className="size-3.5 mr-1.5" />
             <span>+ Log New Ticket</span>
           </Button>
         </div>
@@ -812,7 +811,7 @@ export function SupportPage() {
                     <button
                       type="button"
                       onClick={() => handleOpenFraudReview(report)}
-                      className="px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-xs cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs cursor-pointer"
                     >
                       Update Status / Notes
                     </button>
@@ -952,7 +951,7 @@ export function SupportPage() {
                       <button
                         type="button"
                         onClick={() => handleOpenInquiryReview(inq)}
-                        className="px-2.5 py-1 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-xs cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs cursor-pointer"
                       >
                         Status
                       </button>
@@ -1101,7 +1100,7 @@ export function SupportPage() {
                       <button
                         type="button"
                         onClick={() => handleOpenApplicationReview(app)}
-                        className="px-2.5 py-1 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-xs cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs cursor-pointer"
                       >
                         Status
                       </button>
@@ -1304,9 +1303,9 @@ export function SupportPage() {
                             size="sm"
                             onClick={() => handleOpenResolveDialog("Closed")}
                             disabled={statusMutation.isPending}
-                            className="h-7.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-2.5 text-xs font-bold text-white shadow-xs cursor-pointer"
+                            className="h-7.5 rounded-lg bg-primary hover:bg-primary/90 px-2.5 text-xs font-bold text-primary-foreground shadow-xs cursor-pointer"
                           >
-                            <Lock className="size-3.5 mr-1 text-zinc-300" />
+                            <Lock className="size-3.5 mr-1" />
                             <span>Close Ticket</span>
                           </Button>
                         ) : null}
@@ -1489,7 +1488,7 @@ export function SupportPage() {
                           <p className="text-[11px] text-zinc-700">
                             <strong>Resolved By:</strong> {activeTicket.resolvedBy || "Lead Admin"}
                             {activeTicket.resolvedByRole && (
-                              <span className="ml-1 rounded bg-zinc-900 text-white px-1 py-0.2 text-[9px] font-black uppercase">
+                              <span className="ml-1 rounded bg-primary text-primary-foreground px-1 py-0.2 text-[9px] font-black uppercase">
                                 {activeTicket.resolvedByRole}
                               </span>
                             )}
@@ -1561,8 +1560,8 @@ export function SupportPage() {
                             </div>
                             <div
                               className={`rounded-2xl px-3.5 py-2 max-w-[80%] text-xs font-medium leading-relaxed space-y-1.5 ${isMe
-                                  ? "bg-zinc-900 text-white rounded-tr-xs shadow-xs"
-                                  : "bg-white text-zinc-900 border border-zinc-200 rounded-tl-xs shadow-2xs"
+                                  ? "bg-primary text-primary-foreground rounded-tr-xs shadow-xs"
+                                  : "bg-card text-foreground border border-border rounded-tl-xs shadow-2xs"
                                 }`}
                             >
                               {imgUrl && (
@@ -1616,7 +1615,7 @@ export function SupportPage() {
                         <button
                           type="button"
                           onClick={() => setIsInternalNote(false)}
-                          className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${!isInternalNote ? "bg-zinc-900 text-white shadow-xs" : "bg-zinc-100 text-zinc-600"
+                          className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${!isInternalNote ? "bg-primary text-primary-foreground shadow-xs" : "bg-muted text-muted-foreground"
                             }`}
                         >
                           Official Customer Reply
@@ -1889,7 +1888,7 @@ export function SupportPage() {
                 createMutation.mutate(newTicket);
               }}
               disabled={createMutation.isPending}
-              className="rounded-xl bg-zinc-900 font-bold text-xs text-white hover:bg-zinc-800 shadow-xs"
+              className="rounded-xl bg-primary font-bold text-xs text-primary-foreground hover:bg-primary/90 shadow-xs"
             >
               {createMutation.isPending ? "Logging..." : "Create Support Ticket"}
             </Button>
@@ -1943,8 +1942,8 @@ export function SupportPage() {
                   type="button"
                   onClick={() => setTargetResolveStatus("Closed")}
                   className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${targetResolveStatus === "Closed"
-                      ? "bg-zinc-900 text-white border-zinc-950 shadow-xs"
-                      : "bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50"
+                      ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                      : "bg-card text-foreground border-border hover:bg-accent"
                     }`}
                 >
                   <Lock className="size-3.5" />
@@ -2007,9 +2006,9 @@ export function SupportPage() {
                 });
               }}
               disabled={statusMutation.isPending}
-              className={`rounded-xl font-bold text-xs text-white shadow-xs ${targetResolveStatus === "Closed"
-                  ? "bg-zinc-900 hover:bg-zinc-800"
-                  : "bg-emerald-600 hover:bg-emerald-700"
+              className={`rounded-xl font-bold text-xs shadow-xs ${targetResolveStatus === "Closed"
+                  ? "bg-primary hover:bg-primary/90 text-primary-foreground"
+                  : "bg-emerald-600 hover:bg-emerald-700 text-white"
                 }`}
             >
               {statusMutation.isPending
@@ -2092,7 +2091,7 @@ export function SupportPage() {
             </Button>
             <Button
               onClick={handleSaveFraudStatus}
-              className="rounded-xl font-bold text-xs text-white bg-zinc-950 hover:bg-zinc-800 shadow-xs"
+              className="rounded-xl font-bold text-xs text-primary-foreground bg-primary hover:bg-primary/90 shadow-xs"
             >
               Save Investigation Status
             </Button>
@@ -2115,7 +2114,7 @@ export function SupportPage() {
           </DialogHeader>
 
           {evidenceZoomUrl && (
-            <div className="py-2 flex items-center justify-center bg-zinc-950 rounded-2xl p-2 max-h-[70vh] overflow-hidden">
+            <div className="py-2 flex items-center justify-center bg-muted border border-border rounded-2xl p-2 max-h-[70vh] overflow-hidden">
               <img
                 src={evidenceZoomUrl}
                 alt="Fraud Proof Evidence"
@@ -2220,7 +2219,7 @@ export function SupportPage() {
             </Button>
             <Button
               onClick={handleSaveInquiryStatus}
-              className="rounded-xl font-bold text-xs text-white bg-zinc-950 hover:bg-zinc-800 shadow-xs"
+              className="rounded-xl font-bold text-xs text-primary-foreground bg-primary hover:bg-primary/90 shadow-xs"
             >
               Save Inquiry Status
             </Button>
@@ -2311,7 +2310,7 @@ export function SupportPage() {
             </Button>
             <Button
               onClick={handleSaveApplicationStatus}
-              className="rounded-xl font-bold text-xs text-white bg-zinc-950 hover:bg-zinc-800 shadow-xs"
+              className="rounded-xl font-bold text-xs text-primary-foreground bg-primary hover:bg-primary/90 shadow-xs"
             >
               Save Application Status
             </Button>

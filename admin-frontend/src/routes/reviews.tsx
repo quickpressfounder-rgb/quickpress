@@ -10,7 +10,7 @@ import {
   Building2,
   Truck,
   MessageSquare,
-  Sparkles,
+  Award,
   ShieldCheck,
   CheckCircle2,
   Calendar,
@@ -49,11 +49,11 @@ function RatingStars({ rating = 0 }: { rating?: number }) {
           className={`size-4 ${
             s <= rating
               ? "fill-amber-400 text-amber-400"
-              : "text-zinc-200 dark:text-zinc-700"
+              : "text-zinc-200"
           }`}
         />
       ))}
-      <span className="ml-1 text-xs font-black text-zinc-900 dark:text-zinc-100">{rating}.0</span>
+      <span className="ml-1 text-xs font-black text-foreground">{rating}.0</span>
     </div>
   );
 }
@@ -62,19 +62,19 @@ function RoleBadge({ role }: { role: string }) {
   switch (role) {
     case "customer":
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 dark:bg-blue-950/60 px-2.5 py-0.5 text-[11px] font-black text-blue-700 dark:text-blue-300">
+        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200/80 px-2.5 py-0.5 text-[11px] font-black text-blue-700">
           <User className="size-3" /> Customer
         </span>
       );
     case "partner":
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300">
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-[11px] font-black text-emerald-700">
           <Building2 className="size-3" /> Partner Store
         </span>
       );
     case "rider":
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/60 px-2.5 py-0.5 text-[11px] font-black text-amber-800 dark:text-amber-300">
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 text-[11px] font-black text-amber-800">
           <Truck className="size-3" /> Delivery Captain
         </span>
       );
@@ -210,14 +210,14 @@ export function AdminReviewsScreen() {
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
               {/* Source Tabs */}
-              <div className="flex items-center gap-1.5 p-1 bg-zinc-100 dark:bg-zinc-800 rounded-2xl w-full sm:w-auto">
+              <div className="flex items-center gap-1.5 p-1 bg-muted rounded-2xl w-full sm:w-auto border border-border">
                 <button
                   type="button"
                   onClick={() => setActiveTab("all")}
                   className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
                     activeTab === "all"
-                      ? "bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900"
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   All ({reviews.length})
@@ -227,8 +227,8 @@ export function AdminReviewsScreen() {
                   onClick={() => setActiveTab("customer")}
                   className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
                     activeTab === "customer"
-                      ? "bg-white dark:bg-zinc-900 text-blue-600 shadow-sm"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900"
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   Customer Reviews
@@ -238,8 +238,8 @@ export function AdminReviewsScreen() {
                   onClick={() => setActiveTab("partner")}
                   className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
                     activeTab === "partner"
-                      ? "bg-white dark:bg-zinc-900 text-emerald-600 shadow-sm"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900"
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   Partner Reviews
@@ -249,8 +249,8 @@ export function AdminReviewsScreen() {
                   onClick={() => setActiveTab("rider")}
                   className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
                     activeTab === "rider"
-                      ? "bg-white dark:bg-zinc-900 text-amber-600 shadow-sm"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900"
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   Captain Reviews
@@ -275,10 +275,10 @@ export function AdminReviewsScreen() {
                 Loading mutual ratings feed...
               </div>
             ) : filteredReviews.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-12 text-center rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800">
-                <Star className="size-10 text-zinc-300 mb-2" />
-                <p className="text-sm font-bold text-zinc-700 dark:text-zinc-300">No mutual reviews found</p>
-                <p className="text-xs text-zinc-500 mt-1">
+              <div className="flex flex-col items-center justify-center p-12 text-center rounded-2xl border border-dashed border-border">
+                <Star className="size-10 text-muted-foreground/40 mb-2" />
+                <p className="text-sm font-bold text-foreground">No mutual reviews found</p>
+                <p className="text-xs text-muted-foreground mt-1">
                   Once orders complete, feedback submitted by Customers, Stores, or Captains will appear here.
                 </p>
               </div>
@@ -287,18 +287,18 @@ export function AdminReviewsScreen() {
                 {filteredReviews.map((r) => (
                   <div
                     key={r.id}
-                    className="p-5 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs hover:border-zinc-300 dark:hover:border-zinc-700 transition-all flex flex-col justify-between"
+                    className="p-5 rounded-3xl border border-border bg-card shadow-xs hover:border-primary/30 transition-all flex flex-col justify-between"
                   >
                     <div>
                       {/* Top Header */}
-                      <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-100 dark:border-zinc-800/80">
+                      <div className="flex items-center justify-between gap-2 pb-3 border-b border-border/60">
                         <div className="flex items-center gap-2">
                           <RoleBadge role={r.sourceRole} />
-                          <span className="font-mono text-xs font-black text-zinc-900 dark:text-zinc-200">
+                          <span className="font-mono text-xs font-black text-foreground">
                             #{r.orderCode || r.orderId}
                           </span>
                         </div>
-                        <span className="text-[11px] font-medium text-zinc-400">
+                        <span className="text-[11px] font-medium text-muted-foreground">
                           {new Date(r.createdAt).toLocaleDateString("en-IN", {
                             day: "numeric",
                             month: "short",
@@ -309,9 +309,9 @@ export function AdminReviewsScreen() {
 
                       {/* Author Line */}
                       <div className="pt-3">
-                        <p className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
+                        <p className="text-xs font-bold text-muted-foreground">
                           Submitted by:{" "}
-                          <span className="text-zinc-950 dark:text-zinc-100 font-black">
+                          <span className="text-foreground font-black">
                             {r.sourceRole === "customer"
                               ? r.customerName || "Customer"
                               : r.sourceRole === "partner"
@@ -322,10 +322,10 @@ export function AdminReviewsScreen() {
                       </div>
 
                       {/* Ratings Breakdown */}
-                      <div className="mt-3 space-y-2 rounded-2xl bg-zinc-50 dark:bg-zinc-900/80 p-3.5 border border-zinc-100 dark:border-zinc-800">
+                      <div className="mt-3 space-y-2 rounded-2xl bg-muted/50 p-3.5 border border-border">
                         {r.storeRating ? (
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                            <span className="font-bold text-foreground flex items-center gap-1.5">
                               <Building2 className="size-3.5 text-emerald-600" />
                               Store Rating:
                             </span>
@@ -335,7 +335,7 @@ export function AdminReviewsScreen() {
 
                         {r.riderRating ? (
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                            <span className="font-bold text-foreground flex items-center gap-1.5">
                               <Truck className="size-3.5 text-amber-600" />
                               Captain Rating:
                             </span>
@@ -345,7 +345,7 @@ export function AdminReviewsScreen() {
 
                         {r.customerRating ? (
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                            <span className="font-bold text-foreground flex items-center gap-1.5">
                               <User className="size-3.5 text-blue-600" />
                               Customer Courtesy:
                             </span>
@@ -356,7 +356,7 @@ export function AdminReviewsScreen() {
 
                       {/* Feedback Comment */}
                       {(r.storeFeedback || r.riderFeedback || r.customerFeedback) ? (
-                        <div className="mt-3 text-xs text-zinc-700 dark:text-zinc-300 bg-amber-50/50 dark:bg-amber-950/20 p-3 rounded-2xl border border-amber-200/60 dark:border-amber-900/40">
+                        <div className="mt-3 text-xs text-foreground bg-amber-50/60 p-3 rounded-2xl border border-amber-200/70">
                           <p className="font-medium italic">
                             "{r.storeFeedback || r.riderFeedback || r.customerFeedback}"
                           </p>
@@ -369,7 +369,7 @@ export function AdminReviewsScreen() {
                           {[...(r.storeTags || []), ...(r.riderTags || []), ...(r.customerTags || [])].map((tag, idx) => (
                             <span
                               key={idx}
-                              className="text-[10.5px] font-bold px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200/60 dark:border-zinc-700/60"
+                              className="text-[10.5px] font-bold px-2 py-0.5 rounded-lg bg-accent text-accent-foreground border border-border"
                             >
                               {tag}
                             </span>
@@ -379,7 +379,7 @@ export function AdminReviewsScreen() {
                     </div>
 
                     {/* Bottom Action: Inspect 360 */}
-                    <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between">
+                    <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between">
                       <span className="text-[11px] font-mono text-zinc-400 truncate max-w-[150px]">
                         ID: {r.id}
                       </span>
@@ -405,7 +405,7 @@ export function AdminReviewsScreen() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base font-black">
-              <Sparkles className="size-5 text-amber-500" />
+              <Award className="size-5 text-primary" />
               360° Mutual Ratings & Quality Loop
             </DialogTitle>
             <DialogDescription className="text-xs">
@@ -426,33 +426,33 @@ export function AdminReviewsScreen() {
               {/* Mutual Matrix */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* 1. Customer Gave */}
-                <div className="p-3.5 rounded-2xl border border-blue-200 dark:border-blue-900 bg-blue-50/40 dark:bg-blue-950/20 space-y-2">
-                  <span className="text-xs font-black text-blue-950 dark:text-blue-200 flex items-center gap-1.5">
+                <div className="p-3.5 rounded-2xl border border-blue-200 bg-blue-50/40 space-y-2">
+                  <span className="text-xs font-black text-blue-950 flex items-center gap-1.5">
                     <User className="size-3.5 text-blue-600" /> Customer Gave
                   </span>
-                  <div className="text-xs space-y-1 pt-1 font-bold text-zinc-700 dark:text-zinc-300">
+                  <div className="text-xs space-y-1 pt-1 font-bold text-foreground">
                     <p>To Store: <span className="font-black text-amber-600">{reviews360.mutualRatings?.customerGaveStore ?? "—"} ⭐</span></p>
                     <p>To Captain: <span className="font-black text-amber-600">{reviews360.mutualRatings?.customerGaveRider ?? "—"} ⭐</span></p>
                   </div>
                 </div>
 
                 {/* 2. Partner Gave */}
-                <div className="p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2">
-                  <span className="text-xs font-black text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
+                <div className="p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/40 space-y-2">
+                  <span className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
                     <Building2 className="size-3.5 text-emerald-600" /> Partner Store Gave
                   </span>
-                  <div className="text-xs space-y-1 pt-1 font-bold text-zinc-700 dark:text-zinc-300">
+                  <div className="text-xs space-y-1 pt-1 font-bold text-foreground">
                     <p>To Captain: <span className="font-black text-amber-600">{reviews360.mutualRatings?.partnerGaveRider ?? "—"} ⭐</span></p>
                     <p>To Customer: <span className="font-black text-amber-600">{reviews360.mutualRatings?.partnerGaveCustomer ?? "—"} ⭐</span></p>
                   </div>
                 </div>
 
                 {/* 3. Captain Gave */}
-                <div className="p-3.5 rounded-2xl border border-amber-200 dark:border-amber-900 bg-amber-50/40 dark:bg-amber-950/20 space-y-2">
-                  <span className="text-xs font-black text-amber-950 dark:text-amber-200 flex items-center gap-1.5">
+                <div className="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/40 space-y-2">
+                  <span className="text-xs font-black text-amber-950 flex items-center gap-1.5">
                     <Truck className="size-3.5 text-amber-600" /> Captain Gave
                   </span>
-                  <div className="text-xs space-y-1 pt-1 font-bold text-zinc-700 dark:text-zinc-300">
+                  <div className="text-xs space-y-1 pt-1 font-bold text-foreground">
                     <p>To Customer: <span className="font-black text-amber-600">{reviews360.mutualRatings?.riderGaveCustomer ?? "—"} ⭐</span></p>
                     <p>To Store: <span className="font-black text-amber-600">{reviews360.mutualRatings?.riderGaveStore ?? "—"} ⭐</span></p>
                   </div>
@@ -460,7 +460,7 @@ export function AdminReviewsScreen() {
               </div>
 
               {/* Status Banner */}
-              <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-bold flex items-center justify-between">
+              <div className="p-3.5 rounded-2xl bg-muted/50 border border-border text-xs font-bold flex items-center justify-between">
                 <span>All 3 Parties Participation:</span>
                 <span className={`inline-flex items-center gap-1 ${
                   reviews360.hasCustomerReview && reviews360.hasPartnerReview && reviews360.hasRiderReview

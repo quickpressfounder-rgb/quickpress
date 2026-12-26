@@ -15,7 +15,6 @@ import {
   Phone,
   Mail,
   Calendar,
-  Sparkles,
   ShoppingBag,
   Wallet,
   Clock,
@@ -658,8 +657,8 @@ function EnterpriseCrmPage() {
                       onClick={() => setSelectedEntityType(t.id)}
                       className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black transition-all shrink-0 cursor-pointer border ${
                         isActive
-                          ? "bg-zinc-950 border-zinc-950 text-white shadow-xs"
-                          : "bg-white border-zinc-200 text-zinc-900 hover:border-zinc-400 hover:bg-zinc-50"
+                          ? "bg-primary border-primary text-primary-foreground shadow-2xs"
+                          : "bg-card border-border text-foreground hover:border-primary/40 hover:bg-accent"
                       }`}
                     >
                       <Icon className="size-3.5" />
@@ -729,13 +728,13 @@ function EnterpriseCrmPage() {
               {/* Smart RFM & AI Cohort Filter Bar + View Mode Toggle */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 scrollbar-none">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-zinc-950 shrink-0 mr-1 flex items-center gap-1">
-                    <Sparkles className="size-3 text-zinc-950" />
+                  <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground shrink-0 mr-1 flex items-center gap-1">
+                    <Award className="size-3 text-primary" />
                     Cohorts:
                   </span>
                   {[
                     { id: "all", label: "All Records", icon: Users },
-                    { id: "champions", label: "VIP & Champions", icon: Sparkles },
+                    { id: "champions", label: "VIP & Champions", icon: Star },
                     { id: "loyal", label: "High Frequency", icon: Award },
                     { id: "churn_risk", label: "At Risk / Churn", icon: AlertCircle },
                     { id: "inactive", label: "Dormant (>30d)", icon: Clock },
@@ -750,8 +749,8 @@ function EnterpriseCrmPage() {
                         onClick={() => setSelectedCohort(c.id)}
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all shrink-0 cursor-pointer border ${
                           isActive
-                            ? "bg-zinc-950 text-white border-zinc-950 shadow-xs"
-                            : "bg-white text-zinc-900 border-zinc-200 hover:border-zinc-400 hover:bg-zinc-50"
+                            ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                            : "bg-card text-foreground border-border hover:border-primary/40 hover:bg-accent"
                         }`}
                       >
                         <Icon className="size-3.5" />
@@ -893,7 +892,7 @@ function EnterpriseCrmPage() {
 
                                 <td className="py-3 px-4">
                                   <div className="flex items-center gap-3">
-                                    <div className="flex size-9 items-center justify-center rounded-xl bg-zinc-950 text-white font-black text-xs shrink-0">
+                                    <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-black text-xs shrink-0">
                                       {item.avatar}
                                     </div>
                                     <div className="min-w-0">
@@ -1046,7 +1045,7 @@ function EnterpriseCrmPage() {
                                   )}
                                 </button>
 
-                                <div className="flex size-11 items-center justify-center rounded-2xl bg-zinc-950 text-white font-black text-xs shrink-0 shadow-xs">
+                                <div className="flex size-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-black text-xs shrink-0 shadow-2xs">
                                   {item.avatar}
                                 </div>
                                 <div className="min-w-0">
@@ -1160,7 +1159,7 @@ function EnterpriseCrmPage() {
                   <Button
                     size="sm"
                     onClick={() => setIsBulkNotifyOpen(true)}
-                    className="bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs h-8 px-3 rounded-xl shadow-xs"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs h-8 px-3 rounded-xl shadow-2xs"
                   >
                     <Send className="size-3.5 mr-1.5" /> Bulk Push
                   </Button>
@@ -1169,9 +1168,9 @@ function EnterpriseCrmPage() {
                     size="sm"
                     variant="outline"
                     onClick={() => setIsBulkTagOpen(true)}
-                    className="border-zinc-700 bg-zinc-800 text-white hover:bg-zinc-700 font-black text-xs h-8 px-3 rounded-xl"
+                    className="border-border bg-card text-foreground hover:bg-accent font-black text-xs h-8 px-3 rounded-xl"
                   >
-                    <Tag className="size-3.5 mr-1.5 text-zinc-300" /> Add Tag
+                    <Tag className="size-3.5 mr-1.5 text-primary" /> Add Tag
                   </Button>
 
                   <Button
@@ -1182,16 +1181,16 @@ function EnterpriseCrmPage() {
                       exportCsvData("selected_crm_profiles", selectedProfiles);
                       toast.success(`Exported ${selectedProfiles.length} profiles to CSV!`);
                     }}
-                    className="border-zinc-700 bg-zinc-800 text-white hover:bg-zinc-700 font-black text-xs h-8 px-3 rounded-xl"
+                    className="border-border bg-card text-foreground hover:bg-accent font-black text-xs h-8 px-3 rounded-xl"
                   >
-                    <FileSpreadsheet className="size-3.5 mr-1.5 text-zinc-300" /> Export CSV
+                    <FileSpreadsheet className="size-3.5 mr-1.5 text-primary" /> Export CSV
                   </Button>
 
                   <Button
                     size="sm"
                     variant="ghost"
                     onClick={() => setSelectedIds([])}
-                    className="text-zinc-400 hover:text-white text-xs h-8 px-2 font-bold"
+                    className="text-muted-foreground hover:text-foreground text-xs h-8 px-2 font-bold"
                   >
                     <X className="size-3.5 mr-1" /> Clear
                   </Button>
@@ -1251,7 +1250,7 @@ function EnterpriseCrmPage() {
                       size="sm"
                       onClick={handleBulkNotify}
                       disabled={isBulkSubmitting}
-                      className="bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs"
                     >
                       {isBulkSubmitting ? "Broadcasting..." : `Send to ${selectedIds.length} Recipients`}
                     </Button>
@@ -1308,7 +1307,7 @@ function EnterpriseCrmPage() {
                       size="sm"
                       onClick={handleBulkTag}
                       disabled={isBulkSubmitting}
-                      className="bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs"
                     >
                       {isBulkSubmitting ? "Applying..." : `Apply to ${selectedIds.length} Profiles`}
                     </Button>
@@ -1472,8 +1471,8 @@ function EnterpriseCrmPage() {
                         onClick={() => setRadarFilter(tab.id as any)}
                         className={`px-3 py-1 rounded-lg text-xs font-black transition-all border cursor-pointer ${
                           radarFilter === tab.id
-                            ? "bg-zinc-950 text-white border-zinc-950 shadow-xs"
-                            : "bg-white text-zinc-800 border-zinc-200 hover:border-zinc-400"
+                            ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                            : "bg-card text-foreground border-border hover:border-primary/40"
                         }`}
                       >
                         {tab.label}
@@ -1505,7 +1504,7 @@ function EnterpriseCrmPage() {
 
                     {/* Central Grid Anchor Pin */}
                     <div className="absolute flex flex-col items-center pointer-events-none z-10">
-                      <div className="size-4 rounded-full bg-zinc-950 ring-4 ring-zinc-300 flex items-center justify-center text-white text-[8px] font-black">
+                      <div className="size-4 rounded-full bg-primary ring-4 ring-accent flex items-center justify-center text-primary-foreground text-[8px] font-black">
                         
                       </div>
                       <span className="text-[9px] font-black text-zinc-950 bg-white px-1.5 py-0.2 rounded border border-zinc-300 mt-1 shadow-xs">
@@ -1538,7 +1537,7 @@ function EnterpriseCrmPage() {
                           >
                             <div
                               className={`size-6 rounded-full flex items-center justify-center text-white text-[10px] font-black shadow-md border-2 border-white ${
-                                isStore ? "bg-zinc-950" : "bg-emerald-600"
+                                isStore ? "bg-secondary" : "bg-primary"
                               }`}
                             >
                               {isStore ? <Building2 className="size-3" /> : <Truck className="size-3" />}
@@ -1586,7 +1585,7 @@ function EnterpriseCrmPage() {
                                 name: selectedPin.name,
                               });
                             }}
-                            className="h-6 text-[11px] font-black bg-zinc-950 text-white px-2.5 rounded-lg"
+                            className="h-6 text-[11px] font-black bg-primary text-primary-foreground px-2.5 rounded-lg"
                           >
                             Open Dossier →
                           </Button>
@@ -1664,7 +1663,7 @@ function EnterpriseCrmPage() {
                       {
                         label: "Delivered & Settled",
                         count: geoPulse?.analytics?.statusDistribution.delivered ?? (geoPulse?.summary.deliveredOrders || 0),
-                        color: "bg-zinc-950",
+                        color: "bg-primary",
                       },
                       {
                         label: "Active In-Flight (In Wash / Run)",
@@ -1734,7 +1733,7 @@ function EnterpriseCrmPage() {
                               </div>
                               <div
                                 style={{ height: `${barHeight}px` }}
-                                className="w-full bg-zinc-950 group-hover:bg-zinc-700 rounded-t-md transition-all shadow-xs"
+                                className="w-full bg-primary group-hover:bg-primary/80 rounded-t-md transition-all shadow-2xs"
                               />
                               <span className="text-[9px] font-bold text-zinc-500 truncate w-full text-center">
                                 {day.date.slice(5)}
@@ -1836,7 +1835,7 @@ function EnterpriseCrmPage() {
                   onClick={() =>
                     exportLeaderboardPdf(leaderboardData, timeframe, geoFilterLabel)
                   }
-                  className="bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs h-9 px-4 rounded-xl shadow-xs"
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs h-9 px-4 rounded-xl shadow-2xs"
                 >
                   <Download className="size-3.5 mr-1.5" /> Download Leaderboard PDF
                 </Button>
@@ -2408,7 +2407,7 @@ function FullPageDossierView({
       <div className="rounded-2xl border border-zinc-200/90 bg-white p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 border-b border-zinc-100 pb-5">
           <div className="flex items-center gap-4">
-            <div className="flex size-16 items-center justify-center rounded-2xl bg-zinc-900 text-white font-black text-xl shadow-md">
+            <div className="flex size-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-black text-xl shadow-md">
               {pName.slice(0, 2).toUpperCase()}
             </div>
             <div>
@@ -3384,7 +3383,7 @@ function FullPageDossierView({
             <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs space-y-4">
               <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
                 <h4 className="text-xs font-black text-zinc-950 uppercase tracking-wider flex items-center gap-2">
-                  <Sparkles className="size-4 text-emerald-600" />
+                  <ShieldCheck className="size-4 text-primary" />
                   Consent &amp; Communication Registry (Sec 6 &amp; 12)
                 </h4>
                 <span className="text-[10px] font-bold text-zinc-400">Live Status</span>
@@ -3900,7 +3899,7 @@ function FullPageDossierView({
               size="sm"
               onClick={handleStatusChange}
               disabled={isSubmittingStatus}
-              className="bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-xs"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs"
             >
               {isSubmittingStatus ? "Updating..." : `Set Status to ${newStatusChoice}`}
             </Button>

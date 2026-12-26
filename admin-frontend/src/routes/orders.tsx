@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import {
@@ -37,7 +37,6 @@ import {
   DollarSign,
   PackageCheck,
   Users,
-  Sparkles,
   Copy,
   Check,
   CheckCheck,
@@ -575,6 +574,9 @@ export function OrdersPage() {
   };
 
   const allOrders = orders.data ?? [];
+  const routerInspect = useRouterState({
+    select: (s) => (s.location.search as Record<string, any>)?.["inspect"] as string | undefined,
+  });
 
   // Support deep-linking or header quick-inspect via ?inspect=<orderIdOrCode> or custom event
   useEffect(() => {
@@ -591,7 +593,7 @@ export function OrdersPage() {
     };
 
     const params = new URLSearchParams(window.location.search);
-    const inspectParam = params.get("inspect");
+    const inspectParam = routerInspect || params.get("inspect");
     if (inspectParam) {
       matchAndSelect(inspectParam);
     }
@@ -602,7 +604,7 @@ export function OrdersPage() {
     };
     window.addEventListener("qp:admin:inspect_order", onInspectEvent);
     return () => window.removeEventListener("qp:admin:inspect_order", onInspectEvent);
-  }, [allOrders]);
+  }, [allOrders, routerInspect]);
   const allPartners = partners.data ?? [];
   const allRiders = riders.data ?? [];
 
@@ -1123,8 +1125,8 @@ export function OrdersPage() {
                   onClick={() => setDateRange(pill.id as any)}
                   className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
                     dateRange === pill.id
-                      ? "bg-zinc-950 text-white font-black shadow-xs"
-                      : "bg-zinc-100 text-zinc-700 hover:text-zinc-950 hover:bg-zinc-200 font-bold"
+                      ? "bg-primary text-primary-foreground font-black shadow-2xs"
+                      : "bg-card text-foreground border border-border hover:bg-accent hover:text-accent-foreground font-bold"
                   }`}
                 >
                   {pill.label}
@@ -1404,8 +1406,8 @@ export function OrdersPage() {
                 }}
                 className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
                   actionQueue === "all" && selectedPipelineStage === null && activeTab === "all"
-                    ? "bg-zinc-900 text-white shadow-xs"
-                    : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                    ? "bg-primary text-primary-foreground shadow-2xs"
+                    : "bg-card border border-border text-foreground hover:bg-accent"
                 }`}
               >
                 <span>All Orders</span>
@@ -1591,8 +1593,8 @@ export function OrdersPage() {
                   onClick={() => setShowDayWiseReport(!showDayWiseReport)}
                   className={`h-9 text-xs font-semibold gap-1.5 transition-all ${
                     showDayWiseReport
-                      ? "bg-zinc-900 text-white border-zinc-900 hover:bg-zinc-800"
-                      : "border-zinc-300 text-zinc-700 hover:bg-zinc-50"
+                      ? "bg-primary text-primary-foreground border-primary hover:bg-primary/90"
+                      : "border-border text-foreground hover:bg-accent"
                   }`}
                 >
                   <Calendar className="size-3.5" />
@@ -2248,7 +2250,7 @@ export function OrdersPage() {
                                   toast.error(err.message || "Failed to download invoice");
                                 }
                               }}
-                              className="p-2 rounded-xl bg-zinc-900 border border-zinc-900 text-white hover:bg-zinc-800 transition-all shadow-2xs"
+                              className="p-2 rounded-xl bg-primary border border-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-2xs cursor-pointer"
                             >
                               <Download className="size-3.5" />
                             </button>

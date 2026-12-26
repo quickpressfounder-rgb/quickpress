@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   CheckSquare,
   Square,
-  Sparkles,
   Inbox,
   Clock,
   MapPin,
@@ -309,15 +308,15 @@ export function AudienceDirectoryTab({ onComposeTo }: AudienceDirectoryTabProps)
                   onClick={() => setRoleFilter(tab.id as any)}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-black transition-all ${
                     active
-                      ? "bg-zinc-950 text-white shadow-xs"
-                      : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{tab.label}</span>
                   <span
                     className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                      active ? "bg-white/20 text-white" : "bg-zinc-200 text-zinc-700"
+                      active ? "bg-white/20 text-primary-foreground" : "bg-background text-muted-foreground"
                     }`}
                   >
                     {tab.count}
@@ -526,8 +525,8 @@ export function AudienceDirectoryTab({ onComposeTo }: AudienceDirectoryTabProps)
                           disabled={!entity.email}
                           className={`text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 ml-auto shadow-xs ${
                             entity.email
-                              ? "bg-zinc-950 hover:bg-zinc-800 text-white"
-                              : "bg-zinc-100 text-zinc-400 cursor-not-allowed"
+                              ? "bg-primary hover:bg-primary/90 text-primary-foreground"
+                              : "bg-muted text-muted-foreground cursor-not-allowed"
                           }`}
                         >
                           <Mail className="h-3.5 w-3.5" />

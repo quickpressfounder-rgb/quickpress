@@ -44,7 +44,6 @@ import {
   ArrowUpDown,
   PlusCircle,
   MinusCircle,
-  Sparkles,
   Scale,
   Landmark,
   BarChart3,
@@ -417,9 +416,9 @@ export function WalletPage() {
           <Button
             size="sm"
             onClick={() => setGlobalAdjustOpen(true)}
-            className="h-8 rounded-xl bg-zinc-900 hover:bg-black text-white text-xs font-bold shadow-xs"
+            className="h-8 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold shadow-xs"
           >
-            <PlusCircle className="size-3.5 mr-1.5 text-emerald-400" />
+            <PlusCircle className="size-3.5 mr-1.5" />
             <span>Manual Recharge / Deduct</span>
           </Button>
 
@@ -587,7 +586,7 @@ export function WalletPage() {
             <div className="space-y-6">
               {/* Settlement Metrics Cards */}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/40 border border-emerald-100 shadow-2xs">
+                <div className="p-4 rounded-2xl bg-emerald-50/40 border border-emerald-200/70 shadow-2xs">
                   <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
                     <span>Partner Store Payouts</span>
                     <Store className="size-4 text-emerald-600" />
@@ -600,7 +599,7 @@ export function WalletPage() {
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/40 border border-amber-100 shadow-2xs">
+                <div className="p-4 rounded-2xl bg-amber-50/40 border border-amber-200/70 shadow-2xs">
                   <div className="flex items-center justify-between text-xs font-bold text-amber-800">
                     <span>Captain Delivery Payouts</span>
                     <Bike className="size-4 text-amber-600" />
@@ -613,7 +612,7 @@ export function WalletPage() {
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50 to-blue-50/40 border border-indigo-100 shadow-2xs">
+                <div className="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-200/70 shadow-2xs">
                   <div className="flex items-center justify-between text-xs font-bold text-indigo-800">
                     <span>Platform Commission (Revenue)</span>
                     <TrendingUp className="size-4 text-indigo-600" />
@@ -626,7 +625,7 @@ export function WalletPage() {
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-50 to-pink-50/40 border border-purple-100 shadow-2xs">
+                <div className="p-4 rounded-2xl bg-purple-50/40 border border-purple-200/70 shadow-2xs">
                   <div className="flex items-center justify-between text-xs font-bold text-purple-800">
                     <span>Platform Net Margin (Profit)</span>
                     <ShieldCheck className="size-4 text-purple-600" />
@@ -1633,8 +1632,8 @@ function AdjustBalanceDialog({ target, onClose }: { target: AccountWallet; onClo
                   onClick={() => setAmount(preset.toString())}
                   className={`h-6 px-2 text-[11px] font-bold rounded-lg border transition-all ${
                     amount === preset.toString()
-                      ? "bg-zinc-900 text-white border-zinc-900 shadow-xs"
-                      : "bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50"
+                      ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                      : "bg-card text-foreground border-border hover:bg-accent"
                   }`}
                 >
                   +₹{preset}
@@ -2099,8 +2098,8 @@ function GlobalAdjustWalletDialog({
         <DialogContent className="max-w-md rounded-2xl bg-white border border-zinc-200">
           <DialogHeader>
             <DialogTitle className="text-sm font-black text-zinc-950 flex items-center gap-2">
-              <span className="flex size-7 items-center justify-center rounded-lg bg-zinc-900 text-white">
-                <PlusCircle className="size-4 text-emerald-400" />
+              <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                <PlusCircle className="size-4" />
               </span>
               Manual User Wallet Recharge / Deduct
             </DialogTitle>

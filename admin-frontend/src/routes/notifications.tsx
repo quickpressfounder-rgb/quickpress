@@ -8,7 +8,6 @@ import {
   Users,
   Building2,
   Truck,
-  Sparkles,
   Search,
   CheckCircle2,
   Clock,
@@ -816,7 +815,7 @@ export function NotificationsPage() {
                   <Button
                     onClick={() => sendMutation.mutate(form)}
                     disabled={!form.title || !form.body || sendMutation.isPending}
-                    className="w-full h-10 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-xs font-bold text-white shadow-xs"
+                    className="w-full h-10 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold text-primary-foreground shadow-xs"
                   >
                     <Send className="size-3.5 mr-1.5" />
                     {sendMutation.isPending ? "Transmitting Across Devices..." : "Dispatch Broadcast Campaign"}
@@ -842,7 +841,7 @@ export function NotificationsPage() {
                 <div className="rounded-2xl bg-white p-3.5 shadow-lg space-y-1.5 border border-zinc-200 text-zinc-950">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
-                      <div className="flex size-5 items-center justify-center rounded-md bg-zinc-950 text-white font-black text-[9px]">
+                      <div className="flex size-5 items-center justify-center rounded-md bg-primary text-primary-foreground font-black text-[9px]">
                         QP
                       </div>
                       <span className="text-[10px] font-black uppercase tracking-wider text-zinc-950">
@@ -1782,7 +1781,7 @@ export function NotificationsPage() {
                           sendWaMutation.mutate(waForm);
                         }}
                         disabled={sendWaMutation.isPending}
-                        className="w-full h-10 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-2"
+                        className="w-full h-10 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs shadow-xs flex items-center justify-center gap-2"
                       >
                         <MessageSquare className="size-4" />
                         <span>
@@ -2039,8 +2038,8 @@ export function NotificationsPage() {
                           onClick={() => setWaStatusFilter(st)}
                           className={`text-xs font-bold px-2.5 py-1 rounded-lg border transition-all ${
                             waStatusFilter === st
-                              ? "bg-zinc-950 text-white border-zinc-950"
-                              : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50"
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "bg-card text-muted-foreground border-border hover:bg-accent"
                           }`}
                         >
                           {st.charAt(0).toUpperCase() + st.slice(1)}
@@ -2259,7 +2258,7 @@ export function NotificationsPage() {
                         sendSmsMutation.mutate(smsForm);
                       }}
                       disabled={sendSmsMutation.isPending}
-                      className="h-10 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-2"
+                      className="h-10 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs shadow-xs flex items-center justify-center gap-2"
                     >
                       <Send className="size-4" />
                       <span>{sendSmsMutation.isPending ? "Transmitting..." : "Dispatch SMS Alert"}</span>

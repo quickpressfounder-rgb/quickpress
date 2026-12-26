@@ -9,7 +9,6 @@ import {
   Save,
   ExternalLink,
   Copy,
-  Sparkles,
   Globe,
   Mail,
   Phone,
@@ -224,8 +223,8 @@ export function SettingsPage() {
                 className={cn(
                   "h-9 px-4 text-xs font-black rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5",
                   isDirty
-                    ? "bg-zinc-950 text-white hover:bg-zinc-800"
-                    : "bg-zinc-100 text-zinc-400 border border-zinc-200/80 cursor-not-allowed"
+                    ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                    : "bg-muted text-muted-foreground border border-border cursor-not-allowed"
                 )}
               >
                 {saveMutation.isPending ? (
@@ -286,11 +285,11 @@ export function SettingsPage() {
         {/* =========================================================================
             2. LIVE INTERACTIVE STATUTORY LETTERHEAD & INVOICE PREVIEW CARD
         ========================================================================= */}
-        <div className="rounded-2xl border border-zinc-200/90 bg-linear-to-b from-zinc-50 to-white p-5 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="size-8 rounded-xl bg-zinc-900 text-white flex items-center justify-center font-black text-xs shadow-2xs">
-                <Printer className="size-4 text-emerald-400" />
+              <div className="size-8 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-black text-xs shadow-2xs">
+                <Printer className="size-4" />
               </div>
               <div>
                 <h3 className="text-xs font-black text-zinc-900 uppercase tracking-wider flex items-center gap-2">
@@ -409,7 +408,7 @@ export function SettingsPage() {
         <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-zinc-200 text-xs font-bold">
           {[
             { id: "entity", label: "Corporate Legal & Tax", icon: Building2, desc: "CIN, PAN, GSTIN & Address" },
-            { id: "profile", label: "Brand Identity", icon: Sparkles, desc: "Name, Tagline & Web" },
+            { id: "profile", label: "Brand Identity", icon: Award, desc: "Name, Tagline & Web" },
             { id: "contact", label: "Communications & Grievance", icon: Mail, desc: "Emails, Toll-Free & Nodal Officer" },
             { id: "signatory", label: "Signatory & Digital Seal", icon: PenTool, desc: "Director Signature & Seal" },
             { id: "documents", label: "Legal Document Vault", icon: FileCheck2, desc: "COI, GST REG-06, PAN Proofs" },
@@ -425,11 +424,11 @@ export function SettingsPage() {
                 className={cn(
                   "flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap border text-xs",
                   isSelected
-                    ? "bg-zinc-950 text-white border-zinc-950 font-black shadow-xs"
-                    : "bg-white text-zinc-600 border-zinc-200/80 hover:bg-zinc-50 hover:text-zinc-900"
+                    ? "bg-primary text-primary-foreground border-primary font-black shadow-xs"
+                    : "bg-card text-muted-foreground border-border hover:bg-accent hover:text-foreground"
                 )}
               >
-                <Icon className={cn("size-3.5", isSelected ? "text-emerald-400" : "text-zinc-400")} />
+                <Icon className={cn("size-3.5", isSelected ? "text-primary-foreground" : "text-muted-foreground")} />
                 <span>{tab.label}</span>
               </button>
             );
@@ -629,10 +628,10 @@ export function SettingsPage() {
           <div className="rounded-2xl border border-zinc-200/90 bg-white p-6 shadow-xs space-y-6">
             <div>
               <div className="flex items-center gap-2">
-                <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  <Sparkles className="size-4" />
+                <span className="p-1.5 rounded-lg bg-accent text-accent-foreground border border-border">
+                  <Award className="size-4" />
                 </span>
-                <h4 className="text-sm font-black text-zinc-950">Brand Identity &amp; Digital Presence</h4>
+                <h4 className="text-sm font-black text-foreground">Brand Identity &amp; Digital Presence</h4>
               </div>
               <p className="text-xs text-zinc-500 mt-1">
                 Public-facing brand marks, product tagline, and official platform domain.

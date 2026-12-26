@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -15,7 +15,6 @@ import {
   FileCheck,
   ShieldCheck,
   ShieldAlert,
-  Sparkles,
   AlertCircle,
   CheckCircle2,
   XCircle,
@@ -210,6 +209,16 @@ function PartnersPage() {
       window.history.pushState({}, "", url.toString());
     }
   };
+
+  const routerSearchId = useRouterState({
+    select: (s) => (s.location.search as Record<string, any>)?.["id"] as string | undefined,
+  });
+
+  useEffect(() => {
+    if (routerSearchId && routerSearchId !== selectedId) {
+      setSelectedIdState(routerSearchId);
+    }
+  }, [routerSearchId, selectedId]);
 
   useEffect(() => {
     const onPop = () => {
@@ -1302,9 +1311,9 @@ function PartnersPage() {
             <Button
               size="sm"
               onClick={handleExportCSV}
-              className="h-8 gap-1.5 rounded-xl bg-zinc-900 text-xs font-bold text-white hover:bg-zinc-800 shadow-xs"
+              className="h-8 gap-1.5 rounded-xl bg-primary text-xs font-bold text-primary-foreground hover:bg-primary/90 shadow-2xs"
             >
-              <Download className="size-3.5 text-emerald-400" />
+              <Download className="size-3.5" />
               <span>Export CSV</span>
             </Button>
           </div>
@@ -1391,7 +1400,7 @@ function PartnersPage() {
                     {/* Left: Emblem + Store Title + Status Pills */}
                     <div className="flex items-start gap-4 min-w-0">
                       <div
-                        className="relative flex size-14 sm:size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-800 text-white font-bold text-lg shadow-sm shrink-0 border border-emerald-500/20 group cursor-pointer overflow-hidden"
+                        className="relative flex size-14 sm:size-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-bold text-lg shadow-xs shrink-0 border border-primary/25 group cursor-pointer overflow-hidden"
                         onClick={() => {
                           const src = isValidStoreImage(profile.header.logo)
                             ? profile.header.logo
@@ -1593,9 +1602,9 @@ function PartnersPage() {
                       <Button
                         size="sm"
                         onClick={() => setDossierModalOpen(true)}
-                        className="h-8.5 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold text-xs px-3 shadow-2xs"
+                        className="h-8.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-xs px-3 shadow-2xs"
                       >
-                        <FileCheck2 className="size-3.5 mr-1.5 text-emerald-400" />
+                        <FileCheck2 className="size-3.5 mr-1.5" />
                         <span>Dossier</span>
                       </Button>
                     </div>
@@ -1988,7 +1997,7 @@ function PartnersPage() {
 
                               {doc.url ? (
                                 <div
-                                  className="group relative aspect-[4/3] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-950 cursor-pointer mb-2.5"
+                                  className="group relative aspect-[4/3] rounded-lg overflow-hidden border border-border bg-card cursor-pointer mb-2.5"
                                   onClick={() => setLightboxImage({ src: doc.url!, title: doc.title })}
                                 >
                                   <img
@@ -2153,7 +2162,7 @@ function PartnersPage() {
 
                           {profile.header.banner ? (
                             <div
-                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-950 cursor-pointer"
+                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-border bg-card cursor-pointer"
                               onClick={() => setLightboxImage({ src: profile.header.banner!, title: "Store Facade Banner" })}
                             >
                               <img
@@ -2186,13 +2195,13 @@ function PartnersPage() {
 
                           {profile.header.logo ? (
                             <div
-                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-950 cursor-pointer"
+                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-border bg-card cursor-pointer"
                               onClick={() => setLightboxImage({ src: profile.header.logo!, title: "Storefront Brand Logo" })}
                             >
                               <img
                                 src={profile.header.logo}
                                 alt="Store Logo"
-                                className="w-full h-full object-contain p-3 bg-zinc-950 group-hover:scale-105 transition-transform duration-200"
+                                className="w-full h-full object-contain p-3 bg-card group-hover:scale-105 transition-transform duration-200"
                               />
                               <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-semibold gap-1.5">
                                 <Eye className="size-4" />
@@ -2215,8 +2224,8 @@ function PartnersPage() {
                   ========================================================================= */}
                   <TabsContent value="services" className="mt-0 space-y-6">
                     <div className="pb-4 border-b border-zinc-100">
-                      <h3 className="font-bold text-sm text-zinc-900 flex items-center gap-2">
-                        <Sparkles className="size-4 text-emerald-600" />
+                      <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+                        <Layers className="size-4 text-primary" />
                         <span>Laundry Services Catalog &amp; Active Rates</span>
                       </h3>
                       <p className="text-xs text-zinc-500 mt-0.5">
@@ -2354,7 +2363,7 @@ function PartnersPage() {
 
                           {profile.header.chequePhoto ? (
                             <div
-                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-950 cursor-pointer"
+                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-border bg-card cursor-pointer"
                               onClick={() => setLightboxImage({ src: profile.header.chequePhoto!, title: "Cancelled Cheque / Passbook Proof" })}
                             >
                               <img
@@ -2834,9 +2843,9 @@ function PartnersPage() {
               <button
                 type="button"
                 onClick={() => setActiveView("b2b")}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 bg-zinc-950 text-white shadow-xs"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 bg-primary text-primary-foreground shadow-2xs"
               >
-                <Building2 className="size-4 text-emerald-400" />
+                <Building2 className="size-4" />
                 <span>B2B Partners (Bulk Orders)</span>
               </button>
             </div>
@@ -2861,10 +2870,10 @@ function PartnersPage() {
         <div className="space-y-6 animate-in fade-in duration-150">
           {/* Partner Intelligence & Reports Engine (Expandable) */}
           {showReportsEngine && (
-            <div className="space-y-4 rounded-3xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50/40 via-white to-teal-50/30 p-5 shadow-sm animate-in fade-in duration-200">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-100 pb-3">
+            <div className="space-y-4 rounded-3xl border border-border bg-card p-5 shadow-xs animate-in fade-in duration-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                  <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-2xs">
                     <BarChart3 className="size-4.5" />
                   </div>
                   <div>
@@ -3216,8 +3225,8 @@ function PartnersPage() {
                   onClick={() => setShowDayWiseReport(!showDayWiseReport)}
                   className={`h-9 text-xs font-semibold gap-1.5 transition-all ${
                     showDayWiseReport
-                      ? "bg-zinc-900 text-white border-zinc-900 hover:bg-zinc-800"
-                      : "border-zinc-300 text-zinc-700 hover:bg-zinc-50"
+                      ? "bg-primary text-primary-foreground border-primary hover:bg-primary/90"
+                      : "border-border text-foreground hover:bg-card"
                   }`}
                 >
                   <Calendar className="size-3.5" />
@@ -3473,7 +3482,7 @@ function PartnersPage() {
                 <Button
                   size="sm"
                   onClick={() => setAddModalOpen(true)}
-                  className="h-9 gap-1.5 text-xs font-bold rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white shadow-xs"
+                  className="h-9 gap-1.5 text-xs font-bold rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-2xs"
                 >
                   <PlusCircle className="size-3.5" />
                   <span>Add Store</span>
@@ -3508,10 +3517,10 @@ function PartnersPage() {
                   <button
                     key={t.id}
                     onClick={() => setStatusTab(t.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all shrink-0 cursor-pointer ${
                       isActive
-                        ? "bg-zinc-950 text-white shadow-sm ring-1 ring-zinc-900"
-                        : "bg-white text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 border border-zinc-200/90"
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "bg-card text-foreground hover:bg-accent border border-border"
                     }`}
                   >
                     <span>{t.label}</span>
@@ -3906,7 +3915,7 @@ function PartnersPage() {
                             <Button
                               size="sm"
                               onClick={() => setSelectedId(r.id)}
-                              className="flex-1 h-8 text-xs font-bold rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white shadow-xs gap-1.5"
+                              className="flex-1 h-8 text-xs font-bold rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-2xs gap-1.5"
                             >
                               <Eye className="size-3.5" />
                               <span>Store 360° Profile</span>
@@ -3936,15 +3945,15 @@ function PartnersPage() {
           LIGHTBOX IMAGE PREVIEW MODAL (FULL RESOLUTION ZOOM)
       ========================================================================= */}
       <Dialog open={Boolean(lightboxImage)} onOpenChange={(open) => !open && setLightboxImage(null)}>
-        <DialogContent className="sm:max-w-4xl bg-zinc-950 text-white border-zinc-800 p-5">
-          <DialogHeader className="flex flex-row items-center justify-between pb-3 border-b border-zinc-800">
-            <DialogTitle className="text-sm font-bold text-zinc-200 flex items-center gap-2">
-              <Eye className="size-4 text-emerald-400" />
+        <DialogContent className="sm:max-w-4xl bg-background text-foreground border-border p-5">
+          <DialogHeader className="flex flex-row items-center justify-between pb-3 border-b border-border">
+            <DialogTitle className="text-sm font-bold text-foreground flex items-center gap-2">
+              <Eye className="size-4 text-primary" />
               <span>{lightboxImage?.title || "Document & Photo Preview"}</span>
             </DialogTitle>
           </DialogHeader>
 
-          <div className="flex items-center justify-center p-3 bg-black/50 rounded-xl overflow-hidden min-h-[300px] max-h-[75vh]">
+          <div className="flex items-center justify-center p-3 bg-muted rounded-xl overflow-hidden min-h-[300px] max-h-[75vh]">
             {lightboxImage?.src ? (
               <img
                 src={lightboxImage.src}
@@ -4924,7 +4933,7 @@ function PartnersPage() {
         <DialogContent className="max-w-4xl rounded-3xl bg-white text-zinc-950 border border-zinc-200 p-0 overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
           <DialogHeader className="p-5 border-b border-zinc-200 bg-zinc-50/80 flex flex-row items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="size-10 rounded-2xl bg-zinc-950 text-white flex items-center justify-center font-black">
+              <div className="size-10 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center font-black">
                 QP
               </div>
               <div>
@@ -4953,9 +4962,9 @@ function PartnersPage() {
               <Button
                 size="sm"
                 onClick={handleExportPartnerDossier}
-                className="h-8 rounded-xl bg-zinc-950 text-white hover:bg-zinc-800 text-xs font-bold shadow-2xs"
+                className="h-8 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold shadow-2xs"
               >
-                <Download className="size-3.5 mr-1 text-emerald-400" />
+                <Download className="size-3.5 mr-1" />
                 <span>Download .TXT</span>
               </Button>
             </div>
@@ -5216,7 +5225,7 @@ function PartnersPage() {
                 {/* 7. Official Digital Verification Seal & Attestation */}
                 <div className="p-4 rounded-2xl border border-zinc-200 bg-zinc-50 flex flex-col sm:flex-row items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="size-12 rounded-2xl bg-zinc-950 text-white flex items-center justify-center font-black text-xs">
+                    <div className="size-12 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center font-black text-xs">
                       SEAL
                     </div>
                     <div>

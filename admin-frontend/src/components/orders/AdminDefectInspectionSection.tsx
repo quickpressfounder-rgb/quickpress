@@ -9,7 +9,6 @@ import {
   Loader2,
   ShieldAlert,
   Scale,
-  Sparkles,
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -109,7 +108,7 @@ export function AdminDefectInspectionSection({
           return (
             <div
               key={defect.defect_id}
-              className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-3 dark:border-zinc-800 dark:bg-zinc-900/40"
+              className="rounded-xl border border-border bg-muted/40 p-4 space-y-3"
             >
               <div className="flex items-start gap-3.5">
                 {/* Photo Thumbnail */}
@@ -118,7 +117,7 @@ export function AdminDefectInspectionSection({
                     src={defect.photo_url}
                     alt={defect.item_name}
                     onClick={() => setViewingPhotoUrl(defect.photo_url)}
-                    className="size-18 rounded-xl object-cover border border-zinc-300 dark:border-zinc-700 cursor-pointer shadow-2xs hover:opacity-90 transition-opacity"
+                    className="size-18 rounded-xl object-cover border border-border cursor-pointer shadow-2xs hover:opacity-90 transition-opacity"
                   />
                   <button
                     type="button"
@@ -132,16 +131,16 @@ export function AdminDefectInspectionSection({
                 {/* Details */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <p className="text-xs font-black text-zinc-900 dark:text-white truncate">
+                    <p className="text-xs font-black text-foreground truncate">
                       {defect.item_name}
                     </p>
-                    <span className="rounded-md bg-zinc-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
+                    <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-foreground">
                       {defect.defect_type.replace(/_/g, " ")}
                     </span>
                   </div>
 
-                  <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
-                    <span className="font-semibold text-zinc-700 dark:text-zinc-300">Store Note:</span>{" "}
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    <span className="font-semibold text-foreground">Store Note:</span>{" "}
                     {defect.description || "No notes provided by store."}
                   </p>
 
@@ -158,7 +157,7 @@ export function AdminDefectInspectionSection({
               </div>
 
               {/* Status & Overrides Strip */}
-              <div className="pt-2.5 border-t border-zinc-200/80 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="pt-2.5 border-t border-border/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-wrap">
                   {/* Customer Status */}
                   <span className="text-[11px] font-semibold text-zinc-500">Customer Consent:</span>
@@ -188,7 +187,7 @@ export function AdminDefectInspectionSection({
                   variant="outline"
                   size="sm"
                   onClick={() => handleOpenOverride(defect)}
-                  className="h-7 px-2.5 rounded-lg text-[11px] font-bold gap-1 border-zinc-300 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200"
+                  className="h-7 px-2.5 rounded-lg text-[11px] font-bold gap-1 border-border text-foreground hover:bg-accent"
                 >
                   <Scale className="size-3 text-indigo-600" />
                   <span>{isOverridden ? "Edit QC Override" : "QC Dispute Override"}</span>
@@ -291,7 +290,7 @@ export function AdminDefectInspectionSection({
               size="sm"
               disabled={submittingOverride}
               onClick={handleSubmitOverride}
-              className="rounded-xl text-xs font-bold bg-zinc-950 text-white hover:bg-zinc-800"
+              className="rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90"
             >
               {submittingOverride ? (
                 <Loader2 className="size-3.5 animate-spin mr-1" />

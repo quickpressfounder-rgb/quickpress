@@ -707,7 +707,7 @@ export function PromotionsPage() {
                       </span>
                     </div>
                   ) : (
-                    <div className="md:col-span-4 h-36 rounded-xl bg-gradient-to-br from-emerald-50 to-teal-50 p-4 flex flex-col justify-between border border-emerald-200 shrink-0">
+                    <div className="md:col-span-4 h-36 rounded-xl bg-emerald-50/70 p-4 flex flex-col justify-between border border-emerald-200 shrink-0">
                       <span className="px-2 py-0.5 rounded-md bg-[#05AC5F] text-[10px] font-black uppercase text-white self-start">
                         {currentSlide.badge}
                       </span>

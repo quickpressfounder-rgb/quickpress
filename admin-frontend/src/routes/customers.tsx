@@ -34,7 +34,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Smartphone,
-  Sparkles,
+  Star,
   Store,
   Table,
   Tag,
@@ -243,7 +243,7 @@ function CustomerAvatar({
   return (
     <div
       className={cn(
-        "relative flex items-center justify-center bg-gradient-to-br from-emerald-50 to-teal-100 text-emerald-900 font-black border border-emerald-200/80 shadow-2xs shrink-0",
+        "relative flex items-center justify-center bg-accent text-accent-foreground font-black border border-border shadow-2xs shrink-0",
         sizeClass,
       )}
     >
@@ -659,9 +659,9 @@ export function CustomersPage() {
               <Button
                 size="sm"
                 onClick={() => setDossierCustomer(selected)}
-                className="h-8 gap-1.5 rounded-xl bg-zinc-950 text-xs font-bold text-white hover:bg-zinc-800 shadow-2xs"
+                className="h-8 gap-1.5 rounded-xl bg-primary text-xs font-bold text-primary-foreground hover:bg-primary/90 shadow-2xs"
               >
-                <Printer className="size-3.5 text-emerald-400" />
+                <Printer className="size-3.5" />
                 <span>Export Dossier</span>
               </Button>
             </>
@@ -697,9 +697,9 @@ export function CustomersPage() {
               <Button
                 size="sm"
                 onClick={handleExportCSV}
-                className="h-8 gap-1.5 rounded-xl bg-zinc-950 text-xs font-bold text-white hover:bg-zinc-800 shadow-2xs"
+                className="h-8 gap-1.5 rounded-xl bg-primary text-xs font-bold text-primary-foreground hover:bg-primary/90 shadow-2xs"
               >
-                <Download className="size-3.5 text-emerald-400" />
+                <Download className="size-3.5" />
                 <span>Export CSV</span>
               </Button>
             </>
@@ -719,10 +719,10 @@ export function CustomersPage() {
         <div className="space-y-5">
           {/* Expandable Cohort & Area Reports Panel */}
           {showReportsEngine ? (
-            <div className="space-y-4 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/50 via-white to-teal-50/30 p-5 shadow-xs animate-in fade-in duration-150">
+            <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/30 p-5 shadow-xs animate-in fade-in duration-150">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-100 pb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-2xs">
+                  <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-2xs">
                     <BarChart3 className="size-4.5" />
                   </div>
                   <div>
@@ -910,15 +910,15 @@ export function CustomersPage() {
                     className={cn(
                       "px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5",
                       segment === pill.id
-                        ? "bg-zinc-950 text-white shadow-2xs"
-                        : "bg-white text-zinc-600 hover:text-zinc-950 hover:bg-zinc-50 border border-zinc-200",
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "bg-card text-muted-foreground hover:text-foreground hover:bg-accent border border-border",
                     )}
                   >
                     <span>{pill.label}</span>
                     <span
                       className={cn(
                         "px-1.5 py-0.5 rounded-md text-[10px] leading-none tabular-nums",
-                        segment === pill.id ? "bg-zinc-800 text-zinc-100" : "bg-zinc-100 text-zinc-600",
+                        segment === pill.id ? "bg-white/20 text-primary-foreground" : "bg-muted text-muted-foreground",
                       )}
                     >
                       {pill.count}
@@ -1371,7 +1371,7 @@ export function CustomersPage() {
                 <Button
                   size="sm"
                   onClick={() => window.print()}
-                  className="h-8 gap-1.5 rounded-xl bg-zinc-950 text-white text-xs font-bold hover:bg-zinc-800"
+                  className="h-8 gap-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90"
                 >
                   <Printer className="size-3.5" />
                   <span>Print Dossier</span>
@@ -1762,7 +1762,7 @@ function Customer360FullPageView({
         <div className="bg-white rounded-2xl border border-zinc-200/90 p-4 shadow-2xs space-y-3">
           <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
             <h3 className="text-xs font-black uppercase tracking-wider text-zinc-600 flex items-center gap-1.5">
-              <Sparkles className="size-3.5 text-amber-500" />
+              <Star className="size-3.5 text-amber-500" />
               Preferences &amp; Referrals
             </h3>
             {data.overview.referralCode !== "—" ? (
@@ -1843,7 +1843,7 @@ function Customer360FullPageView({
               size="sm"
               disabled={!newTag.trim() || tagsMutation.isPending}
               onClick={handleAddTag}
-              className="h-8 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold"
+              className="h-8 px-3 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold"
             >
               Add
             </Button>
@@ -2252,7 +2252,7 @@ function Customer360FullPageView({
                       size="sm"
                       disabled={!newNote.trim() || noteMutation.isPending}
                       onClick={() => noteMutation.mutate(newNote.trim())}
-                      className="h-9 px-3.5 text-xs font-bold bg-zinc-950 hover:bg-zinc-800 text-white rounded-xl"
+                      className="h-9 px-3.5 text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl"
                     >
                       Save
                     </Button>

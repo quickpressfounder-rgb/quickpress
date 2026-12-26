@@ -10,52 +10,30 @@ import {
   Users,
   ArrowRight,
   Clock,
-  CheckCircle2,
   AlertTriangle,
   Wallet,
   ShoppingBag,
   BellRing,
-  ChevronRight,
-  ExternalLink,
-  PlusCircle,
-  TicketPercent,
-  CheckCircle,
-  XCircle,
-  Server,
-  Database,
-  Radio,
   Zap,
-  KeyRound,
   Coins,
-  Flame,
-  ShieldAlert,
-  Cpu,
-  CheckCheck,
   Check,
   RotateCcw,
-  Bike,
   MapPin,
-  Eye,
   SlidersHorizontal,
-  ChevronDown,
   Navigation,
   Layers,
-  Sparkles,
-  HelpCircle,
-  Headphones,
-  CheckSquare,
-  Award,
-  Briefcase,
-  Crown,
-  Footprints,
-  Package,
-  Shirt,
+  TicketPercent,
   Star,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "../components/AdminShell";
 import { RevenueAreaChart } from "../components/AdminCharts";
+import {
+  PanelCard,
+  ScopedFilterBar,
+  TappableKpiTile,
+} from "../components/layout/PagePrimitives";
 import {
   fetchDashboardSummary,
   fetchLatestOrders,
@@ -301,6 +279,32 @@ export function DashboardPage() {
     toast.info("Dashboard filters reset to Today & All Operating Hubs");
   };
 
+  const handleExportDashboardCsv = () => {
+    const lines = [
+      ["Section", "Metric / City", "Orders / Count", "Revenue / Amount", "Extra"].join(","),
+      ["Summary", `GMV (${dateFilter})`, String(periodOrders), String(periodRevenue), `Avg Order ₹${averageOrderValue}`].join(","),
+      ["Summary", "Platform Commission", "", String(periodCommission), `Lifetime ₹${lifetimeCommission}`].join(","),
+      ["Summary", "Online Riders", `${onlineRiders}/${totalRiders}`, "", `${fleetReadinessPercentage}% Ready`].join(","),
+      ...(data?.cityBreakdown || []).map((c) =>
+        [
+          "City",
+          `"${String(c.city || "").replace(/"/g, '""')}"`,
+          String(c.orders || 0),
+          String(c.revenue || 0),
+          `"Riders:${c.activeRiders} Stores:${c.activePartners} Delayed:${c.delayedOrders}"`,
+        ].join(",")
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `QuickPress_Dashboard_${dateFilter}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Downloaded dashboard operational snapshot CSV.");
+  };
+
   return (
     <AdminShell
       title="Platform Executive Command Center"
@@ -311,17 +315,17 @@ export function DashboardPage() {
           <button
             type="button"
             onClick={handleRefresh}
-            className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-black text-zinc-950 transition-colors hover:bg-zinc-50 active:scale-95 shadow-xs"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-1.5 text-xs font-black text-foreground transition-colors hover:bg-accent active:scale-95 shadow-2xs cursor-pointer"
           >
-            <RefreshCw className={`size-3.5 text-zinc-950 ${summary.isFetching || isRefreshing ? "animate-spin text-emerald-600" : ""}`} />
+            <RefreshCw className={`size-3.5 ${summary.isFetching || isRefreshing ? "animate-spin text-primary" : "text-foreground"}`} />
             <span>Sync</span>
           </button>
 
           {/* Export CSV */}
           <button
             type="button"
-            onClick={() => toast.success("Exporting platform operational snapshot as CSV...")}
-            className="flex items-center gap-1.5 rounded-xl bg-zinc-950 px-3.5 py-1.5 text-xs font-black text-white shadow-xs transition-all hover:bg-zinc-800 active:scale-95"
+            onClick={handleExportDashboardCsv}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-black text-primary-foreground shadow-2xs transition-all hover:bg-primary/90 active:scale-95 cursor-pointer"
           >
             <Download className="size-3.5" />
             <span>Export CSV</span>
@@ -334,11 +338,15 @@ export function DashboardPage() {
         {/* =========================================================================
             SECTION 0: UNIVERSAL MULTI-DIMENSIONAL FILTER BAR
         ========================================================================= */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-xs">
+        <ScopedFilterBar
+          showReset={isFiltered}
+          onReset={resetFilters}
+          resetLabel="Reset Filters"
+        >
           {/* Timeframe Switcher */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500 mr-2 flex items-center gap-1">
-              <Clock className="size-3 text-zinc-400" />
+            <span className="text-[11px] font-black uppercase tracking-wider text-muted-foreground mr-1.5 flex items-center gap-1">
+              <Clock className="size-3 text-muted-foreground" />
               <span>TIMEFRAME:</span>
             </span>
             {[
@@ -355,10 +363,10 @@ export function DashboardPage() {
                   key={d.id}
                   type="button"
                   onClick={() => setDateFilter(d.id as any)}
-                  className={`rounded-xl px-3.5 py-1.5 text-xs font-black transition-all ${
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
                     active
-                      ? "bg-zinc-950 text-white shadow-xs"
-                      : "bg-white text-zinc-900 border border-zinc-200 hover:bg-zinc-100 hover:text-zinc-950"
+                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      : "bg-background text-foreground border border-border hover:bg-accent hover:text-accent-foreground"
                   }`}
                 >
                   {d.label}
@@ -368,13 +376,13 @@ export function DashboardPage() {
           </div>
 
           {/* City & Service Filters */}
-          <div className="flex items-center gap-2.5">
-            <div className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-2.5 py-1 shadow-2xs">
-              <MapPin className="size-3.5 text-purple-700" />
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <div className="flex items-center gap-1.5 rounded-xl border border-border bg-background px-2.5 py-1.5 shadow-2xs">
+              <MapPin className="size-3.5 text-primary" />
               <select
                 value={cityFilter}
                 onChange={(e) => setCityFilter(e.target.value)}
-                className="bg-transparent text-xs font-black text-zinc-950 focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-bold text-foreground focus:outline-none cursor-pointer"
               >
                 <option value="all">All Operating Cities</option>
                 {availableCities.map((city) => (
@@ -385,12 +393,12 @@ export function DashboardPage() {
               </select>
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-2.5 py-1 shadow-2xs">
-              <SlidersHorizontal className="size-3.5 text-sky-700" />
+            <div className="flex items-center gap-1.5 rounded-xl border border-border bg-background px-2.5 py-1.5 shadow-2xs">
+              <SlidersHorizontal className="size-3.5 text-primary" />
               <select
                 value={serviceFilter}
                 onChange={(e) => setServiceFilter(e.target.value)}
-                className="bg-transparent text-xs font-black text-zinc-950 focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-bold text-foreground focus:outline-none cursor-pointer"
               >
                 <option value="all">All Service Verticals</option>
                 <option value="Wash & Fold">Wash &amp; Fold</option>
@@ -403,40 +411,40 @@ export function DashboardPage() {
               </select>
             </div>
           </div>
-        </div>
+        </ScopedFilterBar>
 
         {/* ACTIVE FILTER STATUS BADGE ROW */}
         {isFiltered && (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-zinc-200/90 bg-white px-4 py-2.5 text-zinc-950 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border bg-card px-4 py-2.5 text-foreground shadow-2xs">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-extrabold text-zinc-600 flex items-center gap-1.5">
-                <SlidersHorizontal className="size-3 text-emerald-600" />
-                <span>Active Filters:</span>
+              <span className="font-extrabold text-muted-foreground flex items-center gap-1.5">
+                <SlidersHorizontal className="size-3 text-primary" />
+                <span>Active Scope:</span>
               </span>
-              <span className="rounded-lg bg-zinc-100 px-2.5 py-0.5 text-xs font-black text-zinc-900 border border-zinc-200">
+              <span className="rounded-lg bg-background px-2.5 py-0.5 text-xs font-bold text-foreground border border-border">
                 Period: {dateFilter === "all" ? "All Time" : dateFilter.toUpperCase()}
               </span>
               {cityFilter !== "all" && (
-                <span className="rounded-lg bg-purple-50 text-purple-700 border border-purple-200 px-2.5 py-0.5 text-xs font-black">
+                <span className="rounded-lg bg-accent text-accent-foreground border border-primary/25 px-2.5 py-0.5 text-xs font-bold">
                   City: {cityFilter}
                 </span>
               )}
               {serviceFilter !== "all" && (
-                <span className="rounded-lg bg-sky-50 text-sky-700 border border-sky-200 px-2.5 py-0.5 text-xs font-black">
-                  Service: {serviceFilter.toUpperCase()}
+                <span className="rounded-lg bg-accent text-accent-foreground border border-primary/25 px-2.5 py-0.5 text-xs font-bold">
+                  Service: {serviceFilter}
                 </span>
               )}
-              <span className="text-xs text-emerald-700 font-extrabold ml-1">
-                → {count(periodOrders)} orders found ({currency(periodRevenue)})
+              <span className="text-xs text-primary font-extrabold ml-1">
+                → {count(periodOrders)} orders ({currency(periodRevenue)})
               </span>
             </div>
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 px-3 py-1 text-xs font-black text-zinc-800 transition-all active:scale-95 border border-zinc-200 shadow-2xs"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-background hover:bg-accent px-3 py-1 text-xs font-bold text-foreground transition-all border border-border cursor-pointer"
             >
               <RotateCcw className="size-3" />
-              <span>Reset Filters</span>
+              <span>Reset</span>
             </button>
           </div>
         )}
@@ -523,133 +531,88 @@ export function DashboardPage() {
         )}
 
         {/* =========================================================================
-            SECTION 2: NORTH STAR 4 EXECUTIVE KPI CARDS (CLEAN CORPORATE TYPOGRAPHY)
+            SECTION 2: NORTH STAR 4 EXECUTIVE KPI CARDS (TAPPABLE TO BREAKDOWN)
         ========================================================================= */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-
-          {/* CARD 1: GROSS MERCHANDISE VALUE (GMV) */}
-          <div
-            onClick={() => navigate({ to: adminRoutes.analytics })}
-            className="group bg-white border border-zinc-200/90 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-zinc-300 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between text-zinc-500">
-                <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                  Gross GMV
+          <TappableKpiTile
+            label="Gross GMV"
+            value={currency(periodRevenue)}
+            tone="primary"
+            onClick={() => navigate({ to: "/finance-engine/$kpiKey" as any, params: { kpiKey: "revenue" } as any })}
+            badge={
+              data?.revenueTrend ? (
+                <span className="flex items-center gap-0.5 rounded-full border border-primary/25 bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-foreground">
+                  <TrendingUp className="size-2.5" />
+                  {data.revenueTrend.changePct > 0 ? "+" : ""}{data.revenueTrend.changePct}%
                 </span>
-                <div className="flex items-center gap-1.5">
-                  {data?.revenueTrend && (
-                    <span className="flex items-center gap-0.5 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                      <TrendingUp className="size-2.5" />
-                      {data.revenueTrend.changePct > 0 ? "+" : ""}{data.revenueTrend.changePct}%
-                    </span>
-                  )}
-                  <Coins className="size-4 text-zinc-400 group-hover:text-zinc-600 transition-colors" />
-                </div>
-              </div>
+              ) : null
+            }
+            icon={<Coins className="size-3.5" />}
+            subtext={
+              <>
+                <span>Avg: <strong className="text-foreground">{currency(averageOrderValue)}</strong></span>
+                <span>Lifetime: <strong className="text-foreground">{currency(lifetimeRevenue)}</strong></span>
+              </>
+            }
+          />
 
-              <div className="text-2xl sm:text-3xl font-black text-zinc-950 mt-1.5 tabular-nums tracking-tight">
-                {currency(periodRevenue)}
-              </div>
-            </div>
+          <TappableKpiTile
+            label="Platform Commission"
+            value={currency(periodCommission)}
+            tone="primary"
+            onClick={() => navigate({ to: "/finance-engine/$kpiKey" as any, params: { kpiKey: "profit" } as any })}
+            badge={
+              <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
+                Net Margin
+              </span>
+            }
+            icon={<Wallet className="size-3.5" />}
+            subtext={
+              <>
+                <span>Scope: {dateFilter === "all" ? "All Time" : dateFilter.toUpperCase()}</span>
+                <span>Lifetime: <strong className="text-foreground">{currency(lifetimeCommission)}</strong></span>
+              </>
+            }
+          />
 
-            <div className="text-[11px] text-zinc-500 mt-3 flex flex-wrap items-center justify-between gap-1 font-medium pt-2.5 border-t border-zinc-100">
-              <span>Avg Order: <strong className="text-zinc-950 font-bold">{currency(averageOrderValue)}</strong></span>
-              <span>Lifetime: <strong className="text-zinc-950 font-bold">{currency(lifetimeRevenue)}</strong></span>
-            </div>
-          </div>
-
-          {/* CARD 2: PLATFORM TAKE RATE (18% NET REVENUE) */}
-          <div
-            onClick={() => navigate({ to: adminRoutes.wallet })}
-            className="group bg-white border border-zinc-200/90 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-zinc-300 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between text-zinc-500">
-                <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                  Platform Take (18%)
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <span className="rounded-full border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-700">
-                    18% Margin
-                  </span>
-                  <Wallet className="size-4 text-zinc-400 group-hover:text-zinc-600 transition-colors" />
-                </div>
-              </div>
-
-              <div className="text-2xl sm:text-3xl font-black text-zinc-950 mt-1.5 tabular-nums tracking-tight">
-                {currency(periodCommission)}
-              </div>
-            </div>
-
-            <div className="text-[11px] text-zinc-500 mt-3 flex flex-wrap items-center justify-between gap-1 font-medium pt-2.5 border-t border-zinc-100">
-              <span>Earnings ({dateFilter === "all" ? "All Time" : dateFilter.toUpperCase()})</span>
-              <span>Lifetime: <strong className="text-zinc-950 font-bold">{currency(lifetimeCommission)}</strong></span>
-            </div>
-          </div>
-
-          {/* CARD 3: ORDERS & FULFILLMENT EFFICIENCY */}
-          <div
+          <TappableKpiTile
+            label="Orders Volume"
+            value={count(periodOrders)}
             onClick={() => navigate({ to: adminRoutes.orders })}
-            className="group bg-white border border-zinc-200/90 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-zinc-300 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between text-zinc-500">
-                <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                  Orders Volume
+            badge={
+              data?.ordersTrend ? (
+                <span className="flex items-center gap-0.5 rounded-full border border-primary/25 bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-foreground">
+                  <TrendingUp className="size-2.5" />
+                  {data.ordersTrend.changePct > 0 ? "+" : ""}{data.ordersTrend.changePct}%
                 </span>
-                <div className="flex items-center gap-1.5">
-                  {data?.ordersTrend && (
-                    <span className="flex items-center gap-0.5 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                      <TrendingUp className="size-2.5" />
-                      {data.ordersTrend.changePct > 0 ? "+" : ""}{data.ordersTrend.changePct}%
-                    </span>
-                  )}
-                  <ShoppingBag className="size-4 text-zinc-400 group-hover:text-zinc-600 transition-colors" />
-                </div>
-              </div>
+              ) : null
+            }
+            icon={<ShoppingBag className="size-3.5" />}
+            subtext={
+              <>
+                <span>Fulfilled: <strong className="text-foreground">{fulfillmentPercentage}%</strong></span>
+                <span>Lifetime: <strong className="text-foreground">{count(totalOrders)}</strong></span>
+              </>
+            }
+          />
 
-              <div className="text-2xl sm:text-3xl font-black text-zinc-950 mt-1.5 tabular-nums tracking-tight">
-                {count(periodOrders)}
-              </div>
-            </div>
-
-            <div className="text-[11px] text-zinc-500 mt-3 flex flex-wrap items-center justify-between gap-1 font-medium pt-2.5 border-t border-zinc-100">
-              <span>Fulfilled: <strong className="text-zinc-950 font-bold">{fulfillmentPercentage}%</strong> ({count(dateFilter === "all" ? deliveredOrders : periodDelivered)})</span>
-              <span>Total: <strong className="text-zinc-950 font-bold">{count(totalOrders)}</strong></span>
-            </div>
-          </div>
-
-          {/* CARD 4: FLEET & PARTNER NETWORK CAPACITY */}
-          <div
+          <TappableKpiTile
+            label="Fleet &amp; Stores"
+            value={count(onlineRiders)}
             onClick={() => navigate({ to: adminRoutes.riders })}
-            className="group bg-white border border-zinc-200/90 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-zinc-300 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between text-zinc-500">
-                <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                  Fleet &amp; Stores
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <span className="flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                    <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Live Fleet
-                  </span>
-                  <Truck className="size-4 text-zinc-400 group-hover:text-zinc-600 transition-colors" />
-                </div>
-              </div>
-
-              <div className="text-2xl sm:text-3xl font-black text-zinc-950 mt-1.5 tabular-nums tracking-tight">
-                {count(onlineRiders)}
-              </div>
-            </div>
-
-            <div className="text-[11px] text-zinc-500 mt-3 flex flex-wrap items-center justify-between gap-1 font-medium pt-2.5 border-t border-zinc-100">
-              <span>Online / <strong className="text-zinc-950 font-bold">{count(totalRiders)}</strong> ({fleetReadinessPercentage}% Ready)</span>
-              <span>Stores: <strong className="text-zinc-950 font-bold">{count(data?.activePartners)}</strong></span>
-            </div>
-          </div>
-
+            badge={
+              <span className="flex items-center gap-1 rounded-full border border-primary/25 bg-accent px-2 py-0.5 text-[10px] font-bold text-accent-foreground">
+                Live Fleet
+              </span>
+            }
+            icon={<Truck className="size-3.5" />}
+            subtext={
+              <>
+                <span>Online / <strong className="text-foreground">{count(totalRiders)}</strong> ({fleetReadinessPercentage}% Ready)</span>
+                <span>Stores: <strong className="text-foreground">{count(data?.activePartners)}</strong></span>
+              </>
+            }
+          />
         </div>
 
         {/* =========================================================================
@@ -681,95 +644,95 @@ export function DashboardPage() {
 
           <div className="grid gap-4 md:grid-cols-2">
             {/* RIDE 1: PICKUP LEG */}
-            <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 sm:p-5 shadow-2xs">
-              <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5 mb-3">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-2xs">
+              <div className="flex items-center justify-between border-b border-border/70 pb-2.5 mb-3">
                 <div className="flex items-center gap-2">
-                  <span className="flex size-6 items-center justify-center rounded-lg bg-zinc-900 text-white font-black text-[11px]">
+                  <span className="flex size-6 items-center justify-center rounded-lg bg-primary text-primary-foreground font-black text-[11px]">
                     R1
                   </span>
                   <div>
-                    <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
+                    <h3 className="text-[11px] font-black uppercase tracking-wider text-foreground">
                       RIDE 1 — PICKUP LEG (Customer → Store)
                     </h3>
-                    <p className="text-[10px] font-medium text-zinc-400">Garment intake &amp; bag tagging</p>
+                    <p className="text-[10px] font-medium text-muted-foreground">Garment intake &amp; bag tagging</p>
                   </div>
                 </div>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
+                <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-accent-foreground border border-primary/20">
                   Active Waves
                 </span>
               </div>
 
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">Searching</p>
-                  <p className="text-base font-black text-zinc-950 mt-0.5 tabular-nums">{twoRide.ride1.searching}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">Searching</p>
+                  <p className="text-base font-black text-foreground mt-0.5 tabular-nums">{twoRide.ride1.searching}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">Offers Sent</p>
-                  <p className="text-base font-black text-zinc-950 mt-0.5 tabular-nums">{twoRide.ride1.offerSent}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">Offers Sent</p>
+                  <p className="text-base font-black text-foreground mt-0.5 tabular-nums">{twoRide.ride1.offerSent}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">Assigned</p>
-                  <p className="text-base font-black text-emerald-700 mt-0.5 tabular-nums">{twoRide.ride1.assigned}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">Assigned</p>
+                  <p className="text-base font-black text-primary mt-0.5 tabular-nums">{twoRide.ride1.assigned}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">Timeouts</p>
-                  <p className="text-base font-black text-zinc-950 mt-0.5 tabular-nums">{twoRide.ride1.timeout}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">Timeouts</p>
+                  <p className="text-base font-black text-foreground mt-0.5 tabular-nums">{twoRide.ride1.timeout}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">Rejected</p>
-                  <p className="text-base font-black text-rose-600 mt-0.5 tabular-nums">{twoRide.ride1.rejected}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">Rejected</p>
+                  <p className="text-base font-black text-destructive mt-0.5 tabular-nums">{twoRide.ride1.rejected}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">No Rider</p>
-                  <p className="text-base font-black text-rose-600 mt-0.5 tabular-nums">{twoRide.ride1.noRider}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">No Rider</p>
+                  <p className="text-base font-black text-destructive mt-0.5 tabular-nums">{twoRide.ride1.noRider}</p>
                 </div>
               </div>
             </div>
 
             {/* RIDE 2: DELIVERY LEG */}
-            <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 sm:p-5 shadow-2xs">
-              <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5 mb-3">
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-2xs">
+              <div className="flex items-center justify-between border-b border-border/70 pb-2.5 mb-3">
                 <div className="flex items-center gap-2">
-                  <span className="flex size-6 items-center justify-center rounded-lg bg-zinc-900 text-white font-black text-[11px]">
+                  <span className="flex size-6 items-center justify-center rounded-lg bg-primary text-primary-foreground font-black text-[11px]">
                     R2
                   </span>
                   <div>
-                    <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
+                    <h3 className="text-[11px] font-black uppercase tracking-wider text-foreground">
                       RIDE 2 — DELIVERY LEG (Store → Customer)
                     </h3>
-                    <p className="text-[10px] font-medium text-zinc-400">Finished fresh garment delivery</p>
+                    <p className="text-[10px] font-medium text-muted-foreground">Finished fresh garment delivery</p>
                   </div>
                 </div>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
+                <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-accent-foreground border border-primary/20">
                   Active Waves
                 </span>
               </div>
 
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">Searching</p>
-                  <p className="text-base font-black text-zinc-950 mt-0.5 tabular-nums">{twoRide.ride2.searching}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">Searching</p>
+                  <p className="text-base font-black text-foreground mt-0.5 tabular-nums">{twoRide.ride2.searching}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">Offers Sent</p>
-                  <p className="text-base font-black text-zinc-950 mt-0.5 tabular-nums">{twoRide.ride2.offerSent}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">Offers Sent</p>
+                  <p className="text-base font-black text-foreground mt-0.5 tabular-nums">{twoRide.ride2.offerSent}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">Assigned</p>
-                  <p className="text-base font-black text-emerald-700 mt-0.5 tabular-nums">{twoRide.ride2.assigned}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">Assigned</p>
+                  <p className="text-base font-black text-primary mt-0.5 tabular-nums">{twoRide.ride2.assigned}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">Timeouts</p>
-                  <p className="text-base font-black text-zinc-950 mt-0.5 tabular-nums">{twoRide.ride2.timeout}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">Timeouts</p>
+                  <p className="text-base font-black text-foreground mt-0.5 tabular-nums">{twoRide.ride2.timeout}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">Rejected</p>
-                  <p className="text-base font-black text-rose-600 mt-0.5 tabular-nums">{twoRide.ride2.rejected}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">Rejected</p>
+                  <p className="text-base font-black text-destructive mt-0.5 tabular-nums">{twoRide.ride2.rejected}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50/70 p-2.5 border border-zinc-200/80">
-                  <p className="text-[10px] font-black uppercase text-zinc-500">No Rider</p>
-                  <p className="text-base font-black text-rose-600 mt-0.5 tabular-nums">{twoRide.ride2.noRider}</p>
+                <div className="rounded-xl bg-background p-2.5 border border-border">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground">No Rider</p>
+                  <p className="text-base font-black text-destructive mt-0.5 tabular-nums">{twoRide.ride2.noRider}</p>
                 </div>
               </div>
             </div>
@@ -843,84 +806,81 @@ export function DashboardPage() {
         <div className="grid gap-6 xl:grid-cols-3">
 
           {/* 1. FINANCIAL RECONCILIATION SNAPSHOT */}
-          <div className="rounded-2xl border border-zinc-200/90 bg-white p-5 shadow-xs flex flex-col justify-between">
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-2xs flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between border-b border-zinc-100 pb-3 mb-3">
+              <div className="flex items-center justify-between border-b border-border/70 pb-3 mb-3">
                 <div className="flex items-center gap-2">
-                  <div className="flex size-7 items-center justify-center rounded-lg bg-zinc-100 text-zinc-700 border border-zinc-200">
+                  <div className="flex size-7 items-center justify-center rounded-lg bg-background text-primary border border-border">
                     <Wallet className="size-3.5" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-black text-zinc-950">Financial Reconciliation</h3>
-                    <p className="text-xs font-medium text-zinc-500">Double-entry verified ledger</p>
+                    <h3 className="text-sm font-black text-foreground">Financial Position</h3>
+                    <p className="text-xs font-medium text-muted-foreground">Synced with Finance V2</p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate({ to: adminRoutes.wallet })}
-                  className="text-xs font-black text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer"
+                  onClick={() => navigate({ to: "/finance-engine" as any })}
+                  className="text-xs font-black text-primary hover:underline cursor-pointer"
                 >
-                  Full Wallet →
+                  Open Finance →
                 </button>
               </div>
 
               <div className="space-y-2 text-xs">
                 <div
-                  onClick={() => navigate({ to: adminRoutes.wallet })}
-                  className="flex justify-between items-center rounded-xl bg-zinc-50/80 p-2.5 font-bold cursor-pointer hover:bg-zinc-100/80 transition-all border border-zinc-200/80"
+                  onClick={() => navigate({ to: "/finance-engine/$kpiKey" as any, params: { kpiKey: "revenue" } as any })}
+                  className="flex justify-between items-center rounded-xl bg-background p-2.5 font-bold cursor-pointer hover:bg-accent/50 transition-all border border-border"
                 >
-                  <span className="text-zinc-600 font-semibold">Gross Order Revenue</span>
-                  <span className="text-zinc-950 font-black text-sm tabular-nums">{currency(data?.revenueSnapshot?.grossRevenue)}</span>
+                  <span className="text-muted-foreground font-semibold">Gross Order Revenue</span>
+                  <span className="text-foreground font-black text-sm tabular-nums">{currency(data?.revenueSnapshot?.grossRevenue)}</span>
                 </div>
 
                 <div
-                  onClick={() => navigate({ to: adminRoutes.wallet })}
-                  className="flex justify-between items-center rounded-xl bg-emerald-50/60 p-2.5 font-bold text-emerald-950 cursor-pointer hover:bg-emerald-100/60 transition-all border border-emerald-200/80"
+                  onClick={() => navigate({ to: "/finance-engine/$kpiKey" as any, params: { kpiKey: "profit" } as any })}
+                  className="flex justify-between items-center rounded-xl bg-accent/60 p-2.5 font-bold text-accent-foreground cursor-pointer hover:bg-accent transition-all border border-primary/25"
                 >
-                  <span className="font-semibold text-emerald-800">Platform Take Rate (18%)</span>
+                  <span className="font-semibold">Platform Commission</span>
                   <span className="font-black text-sm tabular-nums">{currency(data?.revenueSnapshot?.platformCommission)}</span>
                 </div>
 
                 <div
-                  onClick={() => navigate({ to: adminRoutes.wallet })}
-                  className="flex justify-between items-center rounded-xl bg-zinc-50/80 p-2.5 font-bold cursor-pointer hover:bg-zinc-100/80 transition-all border border-zinc-200/80"
+                  onClick={() => navigate({ to: "/finance-engine/$kpiKey" as any, params: { kpiKey: "partner_payout" } as any })}
+                  className="flex justify-between items-center rounded-xl bg-background p-2.5 font-bold cursor-pointer hover:bg-accent/50 transition-all border border-border"
                 >
-                  <span className="text-zinc-600 font-semibold">Partner Store Payouts (70%)</span>
-                  <span className="text-zinc-950 font-black text-sm tabular-nums">{currency(data?.revenueSnapshot?.partnerEarnings)}</span>
+                  <span className="text-muted-foreground font-semibold">Partner Store Payouts</span>
+                  <span className="text-foreground font-black text-sm tabular-nums">{currency(data?.revenueSnapshot?.partnerEarnings)}</span>
                 </div>
 
                 <div
-                  onClick={() => navigate({ to: adminRoutes.wallet })}
-                  className="flex justify-between items-center rounded-xl bg-zinc-50/80 p-2.5 font-bold cursor-pointer hover:bg-zinc-100/80 transition-all border border-zinc-200/80"
+                  onClick={() => navigate({ to: "/finance-engine/$kpiKey" as any, params: { kpiKey: "rider_payout" } as any })}
+                  className="flex justify-between items-center rounded-xl bg-background p-2.5 font-bold cursor-pointer hover:bg-accent/50 transition-all border border-border"
                 >
-                  <span className="text-zinc-600 font-semibold">Rider Delivery Earnings (12%)</span>
-                  <span className="text-zinc-950 font-black text-sm tabular-nums">{currency(data?.revenueSnapshot?.riderEarnings)}</span>
+                  <span className="text-muted-foreground font-semibold">Rider Delivery Earnings</span>
+                  <span className="text-foreground font-black text-sm tabular-nums">{currency(data?.revenueSnapshot?.riderEarnings)}</span>
                 </div>
 
                 <div
-                  onClick={() => navigate({ to: adminRoutes.wallet })}
-                  className="flex justify-between items-center rounded-xl bg-rose-50/60 p-2.5 font-bold text-rose-950 cursor-pointer hover:bg-rose-100/60 transition-all border border-rose-200/80"
+                  onClick={() => navigate({ to: "/finance-engine/$kpiKey" as any, params: { kpiKey: "refund" } as any })}
+                  className="flex justify-between items-center rounded-xl bg-rose-50/70 p-2.5 font-bold text-rose-950 cursor-pointer hover:bg-rose-100/70 transition-all border border-rose-200/80"
                 >
-                  <span className="font-semibold text-rose-800">Refunds &amp; Cancellations</span>
+                  <span className="font-semibold text-rose-800">Paid Refunds</span>
                   <span className="font-black text-sm tabular-nums">{currency(data?.revenueSnapshot?.refunds)}</span>
                 </div>
 
                 <div
-                  onClick={() => navigate({ to: adminRoutes.wallet })}
-                  className="flex justify-between items-center rounded-xl bg-amber-50/60 p-2.5 font-bold text-amber-950 cursor-pointer hover:bg-amber-100/60 transition-all border border-amber-200/80"
+                  onClick={() => navigate({ to: "/finance-engine" as any, search: { tab: "settlements" } as any })}
+                  className="flex justify-between items-center rounded-xl bg-amber-50/70 p-2.5 font-bold text-amber-950 cursor-pointer hover:bg-amber-100/70 transition-all border border-amber-200/80"
                 >
-                  <span className="font-semibold text-amber-800">Pending Float Settlement</span>
+                  <span className="font-semibold text-amber-800">Pending Settlement</span>
                   <span className="font-black text-sm tabular-nums">{currency(data?.revenueSnapshot?.pendingSettlement)}</span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-3 pt-3 border-t border-zinc-100 text-[11px] font-medium text-zinc-500 flex items-center justify-between">
+            <div className="mt-3 pt-3 border-t border-border/70 text-[11px] font-medium text-muted-foreground flex items-center justify-between">
               <span>Razorpay &amp; UPI Reconciliation</span>
-              <span className="text-emerald-700 font-black flex items-center gap-1">
-                <span className="size-1.5 rounded-full bg-emerald-500" />
-                100% Balanced
-              </span>
+              <span className="text-primary font-black">Live Audited</span>
             </div>
           </div>
 
@@ -1081,17 +1041,11 @@ export function DashboardPage() {
         {/* =========================================================================
             SECTION 6: ORDERS & GMV TRAJECTORY PERFORMANCE CHART
         ========================================================================= */}
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-3 mb-4">
-            <div>
-              <h2 className="text-base font-black text-zinc-950 flex items-center gap-2">
-                <span>Orders Volume &amp; Platform GMV Trajectory</span>
-              </h2>
-              <p className="text-xs font-bold text-zinc-700 mt-0.5">
-                Delivered customer orders volume vs total gross monetary transacted value
-              </p>
-            </div>
-            <div className="flex gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 p-1">
+        <PanelCard
+          title="Orders Volume &amp; Platform GMV Trajectory"
+          description="Delivered customer orders volume vs total gross monetary transacted value"
+          actions={
+            <div className="flex gap-1 rounded-xl border border-border bg-background p-1">
               {(["today", "7d", "30d", "all"] as const).map((p) => {
                 const active = chartPeriod === p;
                 return (
@@ -1099,10 +1053,10 @@ export function DashboardPage() {
                     key={p}
                     type="button"
                     onClick={() => setChartPeriod(p)}
-                    className={`rounded-lg px-3 py-1 text-xs font-black capitalize transition-all ${
+                    className={`rounded-lg px-3 py-1 text-xs font-bold transition-all cursor-pointer ${
                       active
-                        ? "bg-zinc-950 text-white shadow-xs"
-                        : "text-zinc-800 hover:text-zinc-950 hover:bg-zinc-200"
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground hover:bg-card"
                     }`}
                   >
                     {p === "today" ? "Today" : p === "7d" ? "7 Days" : p === "30d" ? "30 Days" : "All Time"}
@@ -1110,9 +1064,10 @@ export function DashboardPage() {
                 );
               })}
             </div>
-          </div>
+          }
+        >
           <RevenueAreaChart data={revenue.data} loading={revenue.isLoading} />
-        </div>
+        </PanelCard>
 
         {/* =========================================================================
             SECTION 7: TOP PERFORMANCE (TOP 5 PARTNER STORES & TOP 5 RIDERS)
@@ -1417,12 +1372,12 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={() => navigate({ to: adminRoutes.services })}
-              className="flex flex-col items-center justify-center rounded-xl border border-zinc-200/90 bg-white p-3.5 text-center hover:bg-zinc-50 hover:border-zinc-300 active:scale-95 transition-all shadow-2xs cursor-pointer"
+              className="flex flex-col items-center justify-center rounded-xl border border-border bg-card p-3.5 text-center hover:bg-accent hover:border-primary/35 active:scale-95 transition-all shadow-2xs cursor-pointer"
             >
-              <div className="flex size-8 items-center justify-center rounded-xl bg-zinc-100 text-zinc-700 border border-zinc-200 mb-1.5">
-                <Sparkles className="size-4" />
+              <div className="flex size-8 items-center justify-center rounded-xl bg-background text-primary border border-border mb-1.5">
+                <Layers className="size-4" />
               </div>
-              <span className="text-xs font-black text-zinc-950">Services Catalog</span>
+              <span className="text-xs font-black text-foreground">Services Catalog</span>
             </button>
 
             <button

@@ -10,7 +10,7 @@ import {
   MapPin,
   Settings2,
   ShieldCheck,
-  Sparkles,
+  Megaphone,
   TicketPercent,
   Truck,
   Users,
@@ -58,9 +58,9 @@ export const adminRoutes = {
 
 export const adminNavItems = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, to: adminRoutes.dashboard },
-  { id: "crm", label: "Enterprise CRM & Geo", icon: Compass, to: adminRoutes.crm },
-  { id: "leads", label: "Leads", icon: Inbox, to: adminRoutes.leads },
-  { id: "promotions", label: "Promotions & Stories", icon: Sparkles, to: adminRoutes.promotions },
+  { id: "crm", label: "Geo & CRM Map", icon: Compass, to: adminRoutes.crm },
+  { id: "leads", label: "Inbound Leads", icon: Inbox, to: adminRoutes.leads },
+  { id: "promotions", label: "Promotions & Banners", icon: Megaphone, to: adminRoutes.promotions },
   { id: "orders", label: "Orders", icon: ClipboardList, to: adminRoutes.orders },
   { id: "reviews", label: "360° Reviews", icon: Star, to: adminRoutes.reviews },
   { id: "customers", label: "Customers", icon: Users, to: adminRoutes.customers },

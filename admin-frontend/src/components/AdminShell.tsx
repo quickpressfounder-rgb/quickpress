@@ -10,7 +10,6 @@ import {
   Shield,
   Sun,
   UserCog,
-  Sparkles,
   Zap,
   CheckCircle2,
   HelpCircle,
@@ -50,24 +49,42 @@ import { joinRoom, onRealtimeEvent } from "../api/core/socket-client";
 import { fetchOrders, fetchOrder, type AdminOrder, type OrderDetail } from "../api/orders";
 import type { Account, AuthSession } from "@/shared/types";
 
-const NAV_GROUPS = [
+import { CommandPalette } from "./CommandPalette";
+
+const NAV_GROUPS: Array<{ id: string; title: string; items: readonly string[] }> = [
   {
-    title: "OPERATIONS",
-    items: ["dashboard", "crm", "leads", "promotions", "orders", "reviews", "customers", "partners", "riders", "delivery-kits", "b2b"],
+    id: "dispatch",
+    title: "Dispatch & Network Ops",
+    items: ["dashboard", "orders", "crm", "cities"],
   },
   {
-    title: "CATALOG & NETWORK",
-    items: ["services", "cities"],
+    id: "stores",
+    title: "Stores & Catalog",
+    items: ["partners", "services", "b2b"],
   },
   {
-    title: "FINANCE & GROWTH",
-    items: ["finance-engine", "wallet", "coupons", "referrals", "memberships", "analytics"],
+    id: "fleet",
+    title: "Fleet & Logistics",
+    items: ["riders", "delivery-kits"],
   },
   {
-    title: "SYSTEM & GOVERNANCE",
-    items: ["notifications", "emails", "support", "staff", "settings"],
+    id: "customer",
+    title: "Customer, CX & Sales",
+    items: ["customers", "support", "reviews", "leads"],
+  },
+  {
+    id: "finance",
+    title: "Finance & Growth",
+    items: ["finance-engine", "wallet", "memberships", "coupons", "referrals", "analytics"],
+  },
+  {
+    id: "governance",
+    title: "Marketing & Governance",
+    items: ["promotions", "notifications", "emails", "staff", "settings"],
   },
 ];
+
+const DEPT_STORAGE_KEY = "quickpress-admin-open-depts";
 
 export function isSuperAdminAccount(account?: Account | null): boolean {
   if (!account) return true;
@@ -105,7 +122,11 @@ export function canAccessModule(moduleId: string, account?: Account | null): boo
   const perms = account.permissions || [];
   if (perms.length === 0) return true;
   if (perms.includes("all") || perms.includes("*")) return true;
-  if (perms.includes(moduleId)) return true;
+
+  const hasPermToken = (token: string) =>
+    perms.some((p) => p === token || p.startsWith(`${token}:`));
+
+  if (hasPermToken(moduleId)) return true;
 
   // Semantic permission alias mappings
   const moduleAliases: Record<string, string[]> = {
@@ -129,10 +150,13 @@ export function canAccessModule(moduleId: string, account?: Account | null): boo
     partners: ["partners", "stores", "merchants"],
     riders: ["riders", "fleet", "captains"],
     notifications: ["notifications", "broadcasts"],
+    b2b: ["b2b", "partners", "stores", "merchants"],
+    "delivery-kits": ["delivery-kits", "riders", "fleet", "captains"],
+    emails: ["emails", "notifications", "promotions", "support"],
   };
 
   const aliases = moduleAliases[moduleId] || [];
-  return aliases.some((alias) => perms.includes(alias));
+  return aliases.some((alias) => hasPermToken(alias));
 }
 
 function getAvatarInitials(name?: string, email?: string): string {
@@ -195,6 +219,63 @@ function SidebarNav({
     pathname === "/finance-engine" || pathname.startsWith("/finance-engine/");
   const [isFinanceOpen, setIsFinanceOpen] = useState(isFinanceRoute);
 
+  // Collapsible Department state (multiple departments open allowed, persisted in localStorage)
+  const activeDeptId =
+    NAV_GROUPS.find((g) =>
+      g.items.some((id) => {
+        const entry = adminNavItems.find((i) => i.id === id);
+        if (!entry) return false;
+        return pathname === entry.to || (entry.to !== "/dashboard" && pathname.startsWith(`${entry.to}/`));
+      })
+    )?.id || "dispatch";
+
+  const [openDepts, setOpenDepts] = useState<Record<string, boolean>>(() => {
+    const defaults: Record<string, boolean> = {
+      dispatch: true,
+      stores: true,
+      fleet: true,
+      customer: true,
+      finance: true,
+      governance: false,
+    };
+    if (typeof window === "undefined") return defaults;
+    try {
+      const saved = window.localStorage.getItem(DEPT_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return { ...defaults, ...parsed, [activeDeptId]: true };
+      }
+    } catch {
+      /* ignore */
+    }
+    return { ...defaults, [activeDeptId]: true };
+  });
+
+  useEffect(() => {
+    setOpenDepts((prev) => {
+      if (prev[activeDeptId]) return prev;
+      const next = { ...prev, [activeDeptId]: true };
+      try {
+        window.localStorage.setItem(DEPT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, [activeDeptId]);
+
+  const toggleDept = (deptId: string) => {
+    setOpenDepts((prev) => {
+      const next = { ...prev, [deptId]: !prev[deptId] };
+      try {
+        window.localStorage.setItem(DEPT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+
   useEffect(() => {
     if (isFinanceRoute) {
       setIsFinanceOpen(true);
@@ -209,22 +290,34 @@ function SidebarNav({
     (isFinanceRoute ? "overview" : "");
 
   return (
-    <nav className="flex-1 space-y-6 overflow-y-auto px-3.5 py-4 scrollbar-thin scrollbar-thumb-zinc-200">
+    <nav className="flex-1 space-y-3 overflow-y-auto px-3 py-3.5 scrollbar-thin scrollbar-thumb-zinc-200">
       {NAV_GROUPS.map((group) => {
         // Filter items strictly by user's assigned permissions
         const groupItems = adminNavItems.filter(
           (i) => group.items.includes(i.id) && canAccessModule(i.id, account)
         );
 
-        // If the entire group has 0 assigned permissions for this staff member, hide the group completely
+        // If the entire department has 0 assigned permissions for this staff member, hide it completely
         if (groupItems.length === 0) return null;
 
+        const isDeptOpen = Boolean(openDepts[group.id]);
+
         return (
-          <div key={group.title} className="space-y-1.5">
-            <p className="px-3 text-[10px] font-black uppercase tracking-wider text-zinc-400">
-              {group.title}
-            </p>
-            <div className="space-y-1">
+          <div key={group.id} className="space-y-1">
+            <button
+              type="button"
+              onClick={() => toggleDept(group.id)}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/70 transition-colors cursor-pointer"
+            >
+              <span className="truncate">{group.title}</span>
+              <ChevronDown
+                className={`size-3 text-muted-foreground transition-transform duration-150 shrink-0 ${
+                  isDeptOpen ? "rotate-180 text-foreground" : ""
+                }`}
+              />
+            </button>
+            {isDeptOpen && (
+            <div className="space-y-0.5 pl-0.5">
               {groupItems.map((item) => {
                 // If this is the Finance module, render the expandable sub-tree
                 if (item.id === "finance-engine") {
@@ -344,6 +437,7 @@ function SidebarNav({
                 );
               })}
             </div>
+            )}
           </div>
         );
       })}
@@ -435,9 +529,10 @@ export function AdminShell({
       : pathname.replace(/^\//, "").split("/")[0] || "dashboard");
   const isModuleAllowed = canAccessModule(currentModuleId, account);
 
-  // Global Search State
+  // Global Search State & Command Palette (⌘K)
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<any | null>(null);
 
@@ -663,8 +758,21 @@ export function AdminShell({
               ) : null}
             </div>
 
-            {/* Search Bar + Active Orders & Alerts Header Tab */}
+            {/* Search Bar + ⌘K Launcher + Active Orders Header Tab */}
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                title="Quick Command Search (⌘K)"
+                className="hidden sm:inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-card px-2.5 text-xs font-bold text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors shadow-2xs cursor-pointer"
+              >
+                <Zap className="size-3.5 text-primary" />
+                <span className="hidden lg:inline">Quick Jump</span>
+                <kbd className="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-mono text-foreground">
+                  ⌘K
+                </kbd>
+              </button>
+
               <div className="relative hidden md:block">
                 <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
@@ -734,7 +842,7 @@ export function AdminShell({
                                 key={cust.id}
                                 onClick={() => {
                                   setSearchOpen(false);
-                                  navigate({ to: adminRoutes.customers });
+                                  navigate({ to: adminRoutes.customers, search: { id: cust.id } as any });
                                 }}
                                 className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
                               >
@@ -756,7 +864,7 @@ export function AdminShell({
                                 key={prt.id}
                                 onClick={() => {
                                   setSearchOpen(false);
-                                  navigate({ to: adminRoutes.partners });
+                                  navigate({ to: adminRoutes.partners, search: { id: prt.id } as any });
                                 }}
                                 className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
                               >
@@ -778,7 +886,7 @@ export function AdminShell({
                                 key={rdr.id}
                                 onClick={() => {
                                   setSearchOpen(false);
-                                  navigate({ to: adminRoutes.riders });
+                                  navigate({ to: adminRoutes.riders, search: { id: rdr.id } as any });
                                 }}
                                 className="flex items-center justify-between rounded-lg p-1.5 hover:bg-zinc-50 cursor-pointer text-xs"
                               >
@@ -1151,6 +1259,13 @@ export function AdminShell({
           )}
         </main>
       </div>
+
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        canAccessModule={canAccessModule}
+        account={account}
+      />
     </div>
   );
 }

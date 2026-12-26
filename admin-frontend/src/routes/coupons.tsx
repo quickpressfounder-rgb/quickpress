@@ -9,7 +9,6 @@ import {
   Search,
   Download,
   Calendar,
-  Sparkles,
   Users,
   CheckCircle2,
   XCircle,
@@ -520,7 +519,7 @@ export function CouponsPage() {
           <Button
             size="sm"
             onClick={activeTab === "redemptions_ledger" ? handleExportLedgerCSV : handleExportCSV}
-            className="h-8 rounded-xl bg-zinc-900 px-3 text-xs font-bold text-white hover:bg-zinc-800 shadow-xs"
+            className="h-8 rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-primary/90 shadow-xs"
           >
             <Download className="size-3.5 mr-1.5" />
             <span>{activeTab === "redemptions_ledger" ? "Export Redemptions CSV" : "Export Coupons CSV"}</span>
@@ -632,7 +631,7 @@ export function CouponsPage() {
             </Tabs>
 
             <div className="flex items-center gap-2 text-xs font-bold text-zinc-500">
-              <Sparkles className="size-4 text-emerald-600" />
+              <MapPin className="size-4 text-primary" />
               <span>Smart Territory & Pincode Targeting Active</span>
             </div>
           </div>
@@ -994,7 +993,7 @@ export function CouponsPage() {
               <Button
                 size="sm"
                 onClick={handleExportLedgerCSV}
-                className="h-8 rounded-xl bg-zinc-900 px-3 text-xs font-bold text-white hover:bg-zinc-800 shadow-xs"
+                className="h-8 rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-primary/90 shadow-xs"
               >
                 <Download className="size-3.5 mr-1.5" />
                 <span>Export Ledger CSV</span>
@@ -1550,7 +1549,7 @@ function CreateCouponDialog({
       <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto bg-white text-zinc-900 border-zinc-200">
         <DialogHeader>
           <DialogTitle className="text-base font-black flex items-center gap-2">
-            <Sparkles className="size-4 text-emerald-600" />
+            <Tag className="size-4 text-primary" />
             <span>Launch New Promo Discount Campaign</span>
           </DialogTitle>
           <DialogDescription className="text-xs text-zinc-500">
@@ -2179,7 +2178,7 @@ function RedemptionsAuditModal({
         </div>
 
         <DialogFooter className="pt-2">
-          <Button size="sm" onClick={onClose} className="rounded-xl text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-white">
+          <Button size="sm" onClick={onClose} className="rounded-xl text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground">
             Close Audit Log
           </Button>
         </DialogFooter>

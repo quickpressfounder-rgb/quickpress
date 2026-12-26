@@ -20,7 +20,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Sparkles,
+  Tag,
   Trash2,
   TrendingUp,
   Truck,
@@ -568,7 +568,7 @@ function MembershipsScreen() {
 
                         {plan.yearlySavings > 0 && (
                           <div className="mt-2 flex items-center gap-1 rounded-md bg-emerald-100/70 px-2 py-0.5 text-[10px] font-black text-emerald-900 border border-emerald-200">
-                            <Sparkles className="size-2.5 text-emerald-700" />
+                            <Tag className="size-2.5 text-emerald-700" />
                             <span>Save ₹{plan.yearlySavings} on Annual Billing</span>
                           </div>
                         )}

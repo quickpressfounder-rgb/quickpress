@@ -34,7 +34,6 @@ import {
   Copy,
   Printer,
   Briefcase,
-  Sparkles,
   BadgeCheck,
   User,
   Hash,
@@ -200,7 +199,7 @@ function B2BEnterprisePage() {
           <Button
             size="sm"
             onClick={() => setIsNewClientOpen(true)}
-            className="h-9 gap-1.5 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white"
+            className="h-9 gap-1.5 text-xs font-semibold bg-secondary hover:bg-secondary/90 text-secondary-foreground"
           >
             <Plus className="size-3.5" />
             Onboard Corporate Client
@@ -302,8 +301,8 @@ function B2BEnterprisePage() {
                       onClick={() => setCategoryFilter(cat)}
                       className={`text-xs px-2.5 py-1 rounded-lg font-medium transition ${
                         categoryFilter === cat
-                          ? "bg-zinc-900 text-white font-bold"
-                          : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
+                          ? "bg-primary text-primary-foreground font-bold"
+                          : "bg-card text-muted-foreground border border-border hover:bg-accent"
                       }`}
                     >
                       {cat === "all" ? "All Verticals" : cat}
@@ -323,7 +322,7 @@ function B2BEnterprisePage() {
                   </p>
                   <Button
                     onClick={() => setIsNewClientOpen(true)}
-                    className="mt-4 text-xs font-semibold bg-zinc-900 text-white"
+                    className="mt-4 text-xs font-semibold bg-primary text-primary-foreground"
                   >
                     Onboard First Client
                   </Button>
@@ -477,8 +476,8 @@ function B2BEnterprisePage() {
                       onClick={() => setStatusFilter(st)}
                       className={`text-xs px-2.5 py-1 rounded-lg font-medium transition ${
                         statusFilter === st
-                          ? "bg-zinc-900 text-white font-bold"
-                          : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
+                          ? "bg-primary text-primary-foreground font-bold"
+                          : "bg-card text-muted-foreground border border-border hover:bg-accent"
                       }`}
                     >
                       {st === "all" ? "All Orders" : st.replace(/_/g, " ")}
@@ -771,7 +770,7 @@ function B2BEnterprisePage() {
                                     <Button
                                       size="sm"
                                       onClick={() => setSelectedInvoiceForPayment(inv)}
-                                      className="h-7 px-2 text-[11px] font-semibold bg-zinc-900 hover:bg-zinc-800 text-white"
+                                      className="h-7 px-2 text-[11px] font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
                                     >
                                       Record UTR
                                     </Button>
@@ -1106,11 +1105,11 @@ function B2BClientDossierModal({
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-white rounded-2xl border border-zinc-200 shadow-2xl">
         {/* Header */}
-        <DialogHeader className="p-5 pb-4 border-b border-zinc-200 bg-gradient-to-r from-zinc-50 via-white to-zinc-50 shrink-0">
+        <DialogHeader className="p-5 pb-4 border-b border-border bg-card shrink-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-zinc-900 text-white tracking-wider">
+                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-secondary text-secondary-foreground tracking-wider">
                   {client.category || "Commercial Entity"}
                 </span>
                 <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200">
@@ -1384,8 +1383,8 @@ function B2BClientDossierModal({
           {/* Grid Row 4: Free Commercial Pilot Trial & Operational Notes */}
           <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-xs space-y-3">
             <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-500">
-                <Sparkles className="size-4 text-emerald-600" />
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                <Layers className="size-4 text-primary" />
                 <span>Commercial Pilot Trial & Operational Handling</span>
               </div>
               <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${
@@ -1868,7 +1867,7 @@ function NewClientModal({ onClose, onSuccess }: { onClose: () => void; onSuccess
               size="sm"
               type="submit"
               disabled={saving}
-              className="h-8 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white"
+              className="h-8 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {saving ? "Creating..." : "Create Commercial Contract"}
             </Button>
@@ -2350,7 +2349,7 @@ function RecordPaymentModal({
               size="sm"
               type="submit"
               disabled={saving}
-              className="h-8 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white"
+              className="h-8 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {saving ? "Recording..." : "Confirm Bank Credit"}
             </Button>

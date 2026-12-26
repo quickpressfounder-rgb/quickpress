@@ -223,22 +223,22 @@ export function RiderRequestsBox({ onSelectRider }: RiderRequestsBoxProps) {
           onClick={() => setStatusFilter("pending")}
           className={`p-4 rounded-2xl border transition-all cursor-pointer ${
             statusFilter === "pending"
-              ? "bg-zinc-950 text-white border-zinc-950 shadow-sm"
-              : "bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-300 shadow-2xs"
+              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+              : "bg-card text-foreground border-border hover:border-primary/40 shadow-2xs"
           }`}
         >
           <div className="flex items-center justify-between">
             <span
               className={`text-[11px] font-black uppercase tracking-wider ${
-                statusFilter === "pending" ? "text-zinc-300" : "text-zinc-500"
+                statusFilter === "pending" ? "text-primary-foreground/80" : "text-muted-foreground"
               }`}
             >
               Pending Review
             </span>
-            <Clock className={`size-4 ${statusFilter === "pending" ? "text-amber-400" : "text-amber-500"}`} />
+            <Clock className={`size-4 ${statusFilter === "pending" ? "text-primary-foreground" : "text-amber-500"}`} />
           </div>
           <div className="text-2xl sm:text-3xl font-black mt-1 tabular-nums">{metrics.pending}</div>
-          <p className={`text-[11px] font-bold mt-0.5 ${statusFilter === "pending" ? "text-zinc-300" : "text-zinc-500"}`}>
+          <p className={`text-[11px] font-bold mt-0.5 ${statusFilter === "pending" ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
             Awaiting verification
           </p>
         </div>
@@ -247,22 +247,22 @@ export function RiderRequestsBox({ onSelectRider }: RiderRequestsBoxProps) {
           onClick={() => setStatusFilter("resubmitted")}
           className={`p-4 rounded-2xl border transition-all cursor-pointer ${
             statusFilter === "resubmitted"
-              ? "bg-zinc-950 text-white border-zinc-950 shadow-sm"
-              : "bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-300 shadow-2xs"
+              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+              : "bg-card text-foreground border-border hover:border-primary/40 shadow-2xs"
           }`}
         >
           <div className="flex items-center justify-between">
             <span
               className={`text-[11px] font-black uppercase tracking-wider ${
-                statusFilter === "resubmitted" ? "text-zinc-300" : "text-zinc-500"
+                statusFilter === "resubmitted" ? "text-primary-foreground/80" : "text-muted-foreground"
               }`}
             >
               Re-Submitted
             </span>
-            <RotateCcw className={`size-4 ${statusFilter === "resubmitted" ? "text-indigo-400 animate-spin" : "text-indigo-600"}`} />
+            <RotateCcw className={`size-4 ${statusFilter === "resubmitted" ? "text-primary-foreground animate-spin" : "text-primary"}`} />
           </div>
           <div className="text-2xl sm:text-3xl font-black mt-1 tabular-nums">{metrics.resubmitted}</div>
-          <p className={`text-[11px] font-bold mt-0.5 ${statusFilter === "resubmitted" ? "text-zinc-300" : "text-zinc-500"}`}>
+          <p className={`text-[11px] font-bold mt-0.5 ${statusFilter === "resubmitted" ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
             Updated revised documents
           </p>
         </div>
@@ -271,22 +271,22 @@ export function RiderRequestsBox({ onSelectRider }: RiderRequestsBoxProps) {
           onClick={() => setStatusFilter("flagged")}
           className={`p-4 rounded-2xl border transition-all cursor-pointer ${
             statusFilter === "flagged"
-              ? "bg-zinc-950 text-white border-zinc-950 shadow-sm"
-              : "bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-300 shadow-2xs"
+              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+              : "bg-card text-foreground border-border hover:border-primary/40 shadow-2xs"
           }`}
         >
           <div className="flex items-center justify-between">
             <span
               className={`text-[11px] font-black uppercase tracking-wider ${
-                statusFilter === "flagged" ? "text-zinc-300" : "text-zinc-500"
+                statusFilter === "flagged" ? "text-primary-foreground/80" : "text-muted-foreground"
               }`}
             >
               KYC Flagged
             </span>
-            <AlertCircle className={`size-4 ${statusFilter === "flagged" ? "text-rose-400" : "text-rose-500"}`} />
+            <AlertCircle className={`size-4 ${statusFilter === "flagged" ? "text-primary-foreground" : "text-rose-500"}`} />
           </div>
           <div className="text-2xl sm:text-3xl font-black mt-1 tabular-nums">{metrics.flagged}</div>
-          <p className={`text-[11px] font-bold mt-0.5 ${statusFilter === "flagged" ? "text-zinc-300" : "text-zinc-500"}`}>
+          <p className={`text-[11px] font-bold mt-0.5 ${statusFilter === "flagged" ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
             Rejected or suspended
           </p>
         </div>
@@ -295,14 +295,14 @@ export function RiderRequestsBox({ onSelectRider }: RiderRequestsBoxProps) {
           onClick={() => setStatusFilter("all")}
           className={`p-4 rounded-2xl border transition-all cursor-pointer ${
             statusFilter === "all"
-              ? "bg-zinc-950 text-white border-zinc-950 shadow-sm"
-              : "bg-white text-zinc-900 border-zinc-200/90 hover:border-zinc-300 shadow-2xs"
+              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+              : "bg-card text-foreground border-border hover:border-primary/40 shadow-2xs"
           }`}
         >
           <div className="flex items-center justify-between">
             <span
               className={`text-[11px] font-black uppercase tracking-wider ${
-                statusFilter === "all" ? "text-zinc-300" : "text-zinc-500"
+                statusFilter === "all" ? "text-primary-foreground/80" : "text-muted-foreground"
               }`}
             >
               Total In Queue
@@ -380,10 +380,10 @@ export function RiderRequestsBox({ onSelectRider }: RiderRequestsBoxProps) {
               <button
                 key={t.id}
                 onClick={() => setStatusFilter(t.id as any)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all shrink-0 ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all shrink-0 cursor-pointer ${
                   isActive
-                    ? "bg-zinc-950 text-white shadow-sm ring-1 ring-zinc-900"
-                    : "bg-white text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 border border-zinc-200/90"
+                    ? "bg-primary text-primary-foreground shadow-2xs"
+                    : "bg-card text-foreground hover:bg-accent border border-border"
                 }`}
               >
                 <span>{t.label}</span>
@@ -655,7 +655,7 @@ export function RiderRequestsBox({ onSelectRider }: RiderRequestsBoxProps) {
                           <Button
                             size="sm"
                             onClick={() => onSelectRider(r.id)}
-                            className="h-7 text-xs font-bold rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white gap-1 shadow-2xs"
+                            className="h-7 text-xs font-bold rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground gap-1 shadow-2xs"
                           >
                             <span>Inspect All Documents in 360° View</span>
                             <ArrowRight className="size-3" />

@@ -41,7 +41,6 @@ import {
   RefreshCw,
   ExternalLink,
   Layers,
-  Sparkles,
   Phone,
   ShieldCheck,
   CheckCircle2,
@@ -543,8 +542,8 @@ export function AdminLiveMap({
             onClick={() => setFilterType("all")}
             className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
               filterType === "all"
-                ? "bg-zinc-900 text-white shadow-xs"
-                : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "bg-muted text-muted-foreground hover:bg-accent"
             }`}
           >
             All Units ({telemetryUnits.length})
@@ -691,7 +690,7 @@ export function AdminLiveMap({
             {selectedUnit.type === "rider" && onSelectRider && selectedUnit.riderId && (
               <Button
                 size="sm"
-                className="mt-3 w-full rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold h-8"
+                className="mt-3 w-full rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold h-8"
                 onClick={() => onSelectRider(selectedUnit.riderId!)}
               >
                 <ExternalLink className="size-3 mr-1.5" />
