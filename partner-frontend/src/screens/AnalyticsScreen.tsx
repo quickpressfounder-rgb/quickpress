@@ -12,7 +12,6 @@ import {
   Shirt,
   TrendingUp,
   Users,
-  Wallet,
   X,
   Zap,
 } from "lucide-react";
@@ -50,7 +49,7 @@ export function AnalyticsScreen() {
   const { t } = useLanguage();
   const { orders: liveContextOrders } = usePartnerOrders();
 
-  const [period, setPeriod] = useState<string>("7d");
+  const [period, setPeriod] = useState<string>("today");
   const [customStartDate, setCustomStartDate] = useState<string>("");
   const [customEndDate, setCustomEndDate] = useState<string>("");
   const [showCustomPicker, setShowCustomPicker] = useState<boolean>(false);
@@ -82,7 +81,7 @@ export function AnalyticsScreen() {
     setSpeedFilter("all");
     setCategoryFilter("all");
     setStatusFilter("completed_only");
-    setPeriod("7d");
+    setPeriod("today");
     setShowCustomPicker(false);
     setCustomStartDate("");
     setCustomEndDate("");
@@ -351,7 +350,6 @@ export function AnalyticsScreen() {
   const totalRevenue = useBackendAuth ? backendData!.totalRevenue : clientAggregated.totalRevenue;
   const completedOrders = useBackendAuth ? backendData!.completedOrders : clientAggregated.completedOrders;
   const activeOrdersCount = useBackendAuth ? backendData!.activeOrders : clientAggregated.activeOrders;
-  const totalEarnings = useBackendAuth ? backendData!.totalEarnings : clientAggregated.totalEarnings;
   const avgOrderValue = useBackendAuth ? backendData!.avgOrderValue : clientAggregated.avgOrderValue;
   const totalGarments = useBackendAuth ? backendData!.totalGarments : clientAggregated.totalGarments;
   const totalCustomers = useBackendAuth ? backendData!.totalCustomers : clientAggregated.totalCustomers;
@@ -381,7 +379,6 @@ export function AnalyticsScreen() {
 
   const animatedCompleted = useCountUp(completedOrders, 400);
   const animatedRevenue = useCountUp(totalRevenue, 400);
-  const animatedEarnings = useCountUp(totalEarnings, 400);
   const animatedAOV = useCountUp(avgOrderValue, 400);
   const animatedGarments = useCountUp(totalGarments, 400);
   const animatedCustomers = useCountUp(totalCustomers, 400);
@@ -535,7 +532,7 @@ export function AnalyticsScreen() {
 
   const handleShareReport = () => {
     const periodLabel = PERIOD_OPTIONS.find((p) => p.id === period)?.label || period;
-    const text = `*QuickPress Store Analytics (${periodLabel})*\nGross Sales: ${inr(totalRevenue)}\nNet Payout: ${inr(totalEarnings)}\nOrders: ${completedOrders}\nGarments: ${totalGarments} pcs\nAOV: ${inr(avgOrderValue)} · Repeat: ${repeatRate}%`;
+    const text = `*QuickPress Store Analytics (${periodLabel})*\nGross Sales: ${inr(totalRevenue)}\nOrders: ${completedOrders}\nGarments: ${totalGarments} pcs\nAOV: ${inr(avgOrderValue)} · Repeat: ${repeatRate}%`;
     void navigator.clipboard?.writeText(text);
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     toast.success("Analytics report copied and opened in WhatsApp");
@@ -719,27 +716,9 @@ export function AnalyticsScreen() {
             ) : null}
           </div>
 
-          {/* 2. Architectural Hero Bento KPI Grid (8 Live KPIs) */}
+          {/* 2. Architectural Hero Bento KPI Grid (Live Store KPIs) */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-            {/* KPI 1: Net Settlement */}
-            <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Net Settlement
-                </span>
-                <span className="flex size-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700">
-                  <Wallet className="size-3.5" />
-                </span>
-              </div>
-              <p className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 tabular-nums">
-                {inr(animatedEarnings)}
-              </p>
-              <p className="mt-1 text-[11px] font-medium text-zinc-500 tabular-nums">
-                Gross {inr(animatedRevenue)}
-              </p>
-            </div>
-
-            {/* KPI 2: Gross Sales */}
+            {/* KPI 1: Gross Sales */}
             <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">

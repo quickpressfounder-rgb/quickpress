@@ -1268,6 +1268,13 @@ async def disburse_payout(
     }
     await database.insert_one("financial_payout_disbursals", record)
 
+    if entity_type == "partner":
+        try:
+            from app.services.settlement_engine import mark_partner_payout_disbursed
+            await mark_partner_payout_disbursed(entity_id, utr, now_iso)
+        except Exception as e:
+            logger.warning("Partner settlement sync warning on disbursal: %s", e)
+
     # Post double-entry general ledger voucher
     try:
         if entity_type == "partner":
@@ -1375,6 +1382,12 @@ async def bulk_disburse_payouts(
             "createdAt": now_iso,
         }
         await database.insert_one("financial_payout_disbursals", rec)
+        if entity_type == "partner" and entity_id:
+            try:
+                from app.services.settlement_engine import mark_partner_payout_disbursed
+                await mark_partner_payout_disbursed(entity_id, utr, now_iso)
+            except Exception as e:
+                logger.warning("Partner bulk settlement sync warning: %s", e)
         disbursed_count += 1
         total_disbursed += amt
 

@@ -223,6 +223,14 @@ export function SettlementSummaryModal({ cycleId, onClose }: SettlementSummaryMo
                   {inr(data.netOrderValueA?.totalGstCollected)}
                 </span>
               </div>
+              {(data.netOrderValueA?.ownFleetDeliveryPayout || 0) > 0 ? (
+                <div className="flex justify-between px-4 py-2.5 text-zinc-600">
+                  <span>{t("Own-Fleet Delivery Fee Pass-Through", "Own-Fleet Delivery Fee Pass-Through")}</span>
+                  <span className="font-semibold text-emerald-700 tabular-nums">
+                    +{inr(data.netOrderValueA?.ownFleetDeliveryPayout || 0)}
+                  </span>
+                </div>
+              ) : null}
               {(data.netOrderValueA?.restaurantDiscountPromos || 0) +
                 (data.netOrderValueA?.restaurantDiscountFlat || 0) >
               0 ? (
@@ -298,6 +306,14 @@ export function SettlementSummaryModal({ cycleId, onClose }: SettlementSummaryMo
                   -{inr((data.taxDeductionsD?.tds194o || 0) + (data.taxDeductionsD?.tcsGst || 0))}
                 </span>
               </div>
+              {(data.orderLevelDeductionsC?.codCashWithPartner || 0) > 0 ? (
+                <div className="flex justify-between px-4 py-2.5 text-zinc-600">
+                  <span>{t("COD Cash Collected by Store Rider", "COD Cash Collected by Store Rider")}</span>
+                  <span className="font-semibold text-rose-600 tabular-nums">
+                    -{inr(data.orderLevelDeductionsC?.codCashWithPartner || 0)}
+                  </span>
+                </div>
+              ) : null}
             </div>
           </section>
 

@@ -157,6 +157,7 @@ export type SettlementBreakdown = {
     total: number;
     itemSubtotal: number;
     totalGstCollected: number;
+    ownFleetDeliveryPayout?: number;
     restaurantDiscountPromos: number;
     restaurantDiscountFlat: number;
   };
@@ -173,6 +174,7 @@ export type SettlementBreakdown = {
     commissionRatePct: number;
     damagePenalty: number;
     cancellationFee: number;
+    codCashWithPartner?: number;
   };
   taxDeductionsD: {
     total: number;
@@ -221,7 +223,7 @@ const _cycleBreakdownsCache = new Map<string, SettlementBreakdown>();
 export function getCachedFinanceOverview(): FinanceOverviewResponse | null {
   if (_cachedOverview) return _cachedOverview;
   try {
-    const raw = typeof window !== "undefined" ? sessionStorage.getItem("qp_finance_overview_cache") : null;
+    const raw = typeof window !== "undefined" ? sessionStorage.getItem("qp_finance_overview_v2") : null;
     if (raw) {
       _cachedOverview = JSON.parse(raw);
       return _cachedOverview;
@@ -253,6 +255,7 @@ export function invalidateFinanceCaches(): void {
   try {
     if (typeof window !== "undefined") {
       sessionStorage.removeItem("qp_finance_overview_cache");
+      sessionStorage.removeItem("qp_finance_overview_v2");
       sessionStorage.removeItem("qp_finance_invoices_cache");
     }
   } catch {
@@ -266,7 +269,7 @@ export async function fetchFinanceOverview(): Promise<FinanceOverviewResponse> {
     _cachedOverview = data;
     try {
       if (typeof window !== "undefined") {
-        sessionStorage.setItem("qp_finance_overview_cache", JSON.stringify(data));
+        sessionStorage.setItem("qp_finance_overview_v2", JSON.stringify(data));
       }
     } catch {
       // ignore

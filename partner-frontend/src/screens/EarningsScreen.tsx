@@ -315,7 +315,9 @@ export function EarningsScreen() {
         if (
           statusFilter === "processing" &&
           normStatus !== "ACCRUING" &&
-          normStatus !== "PROCESSING"
+          normStatus !== "PROCESSING" &&
+          normStatus !== "PENDING" &&
+          normStatus !== "UNPAID"
         ) {
           return false;
         }
@@ -771,8 +773,10 @@ export function EarningsScreen() {
                         </div>
                       ) : (
                         filteredCycles.map((cycle) => {
+                          const normCycleStatus = (cycle.status || "").toUpperCase();
                           const isSettled =
-                            cycle.status === "SETTLED" || cycle.status === "PAID";
+                            normCycleStatus === "SETTLED" || normCycleStatus === "PAID";
+                          const isPendingAdmin = normCycleStatus === "PENDING" || normCycleStatus === "UNPAID";
                           return (
                             <div
                               key={cycle.id}
@@ -788,7 +792,7 @@ export function EarningsScreen() {
                                         : "border-amber-200 bg-amber-50 text-amber-800"
                                     }`}
                                   >
-                                    {isSettled ? "Settled" : "Accruing"}
+                                    {isSettled ? "Settled" : isPendingAdmin ? "Pending Admin" : "Accruing"}
                                   </span>
                                   <span className="font-bold text-zinc-950 tabular-nums truncate">
                                     {formatDateMonthOnly(cycle.period)}
@@ -870,9 +874,10 @@ export function EarningsScreen() {
                       ) : (
                         filteredOrders.map((ord) => {
                           const settled =
-                            ord.isSettled ||
+                            Boolean(ord.isSettled) ||
                             ord.settlementStatus === "PAID" ||
                             ord.settlementStatus === "SETTLED";
+                          const pendingAdmin = !settled && ord.settlementStatus === "PENDING";
                           return (
                             <div
                               key={ord.orderId}
@@ -891,7 +896,7 @@ export function EarningsScreen() {
                                         : "border-amber-200 bg-amber-50 text-amber-800"
                                     }`}
                                   >
-                                    {settled ? "Settled" : "Accruing"}
+                                    {settled ? "Settled" : pendingAdmin ? "Pending Admin" : "Accruing"}
                                   </span>
                                 </div>
                                 <div className="mt-1 text-[11px] font-medium text-zinc-500 truncate tabular-nums">

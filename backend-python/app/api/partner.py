@@ -2270,12 +2270,35 @@ async def list_partner_own_riders(partner_id: str = Depends(_partner_id)) -> dic
     return {"ok": True, "ownRiders": items}
 
 
+async def _is_partner_own_fleet_registered(partner_id: str) -> bool:
+    p_cands = [partner_id]
+    if partner_id.upper().startswith("PRT-"):
+        p_cands.append(partner_id[4:])
+    elif partner_id.isalnum():
+        p_cands.append(f"PRT-{partner_id}")
+    prof, ops_doc, settings_doc, admin_doc = await asyncio.gather(
+        database.find_one("partner_profiles", {"$or": [{"_id": {"$in": p_cands}}, {"partnerId": {"$in": p_cands}}]}),
+        database.find_one("partner_operations", {"partnerId": {"$in": p_cands}}),
+        database.find_one("partner_settings", {"$or": [{"_id": {"$in": p_cands}}, {"partnerId": {"$in": p_cands}}]}),
+        database.find_one("admin_partners", {"$or": [{"_id": {"$in": p_cands}}, {"partnerId": {"$in": p_cands}}]}),
+    )
+    return any(
+        isinstance(d, dict) and (d.get("deliveryFleetMode") == "partner_own_fleet" or d.get("usesOwnRiders") is True)
+        for d in (prof, ops_doc, settings_doc, admin_doc)
+    )
+
+
 @router.post("/own-riders")
 async def create_partner_own_rider(
     payload: PartnerOwnRiderCreatePayload,
     partner_id: str = Depends(_partner_id),
 ) -> dict:
-    """Register a Store Staff delivery rider under this Partner (no self-signup KYC required)."""
+    """Register a Store Staff delivery rider under this Partner (Own-Fleet registered partners only)."""
+    if not await _is_partner_own_fleet_registered(partner_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Staff rider registration is available only for partners registered with Own Store Riders.",
+        )
     norm_phone = _normalize_rider_phone(payload.phone)
     digits10 = clean_digits(norm_phone)[-10:]
     if len(digits10) != 10:
@@ -3259,7 +3282,7 @@ async def get_customers(partner_id: str = Depends(_partner_id)) -> List[dict]:
 
 @router.get("/analytics")
 async def get_analytics(
-    period: str = Query("7d"),
+    period: str = Query("today"),
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     partner_id: str = Depends(_partner_id),
@@ -4466,11 +4489,18 @@ async def update_operations(payload: dict, partner_id: str = Depends(_partner_id
         "deliveryFleetMode", "usesOwnRiders",
     }
     updates = {k: v for k, v in payload.items() if k in allowed}
+    currently_own_fleet = await _is_partner_own_fleet_registered(partner_id)
     if "deliveryFleetMode" in updates or "usesOwnRiders" in updates:
-        own_flag = bool(
+        requested_own = bool(
             updates.get("deliveryFleetMode") == "partner_own_fleet"
             or (updates.get("usesOwnRiders") is True and updates.get("deliveryFleetMode") != "quickpress_fleet")
         )
+        if requested_own and not currently_own_fleet:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Own Store Riders can only be enabled during registration or from the Admin panel.",
+            )
+        own_flag = bool(requested_own and currently_own_fleet)
         updates["deliveryFleetMode"] = "partner_own_fleet" if own_flag else "quickpress_fleet"
         updates["usesOwnRiders"] = own_flag
         await partner_repository.update_settings(
@@ -4495,6 +4525,11 @@ async def get_staff(partner_id: str = Depends(_partner_id)) -> dict:
 
 @router.post("/staff")
 async def add_staff(payload: dict, partner_id: str = Depends(_partner_id)) -> dict:
+    if not await _is_partner_own_fleet_registered(partner_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Staff management is available only for partners registered with Own Store Riders.",
+        )
     name = str(payload.get("name", "")).strip()
     phone = str(payload.get("phone", "")).strip()
     role = str(payload.get("role", "Staff")).strip()

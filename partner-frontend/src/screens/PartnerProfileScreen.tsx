@@ -208,6 +208,13 @@ export function PartnerProfileScreen() {
     ""
   );
 
+  const isOwnFleetRegistered = Boolean(
+    opsConfig.deliveryFleetMode === "partner_own_fleet" ||
+    opsConfig.usesOwnRiders ||
+    (effectiveProfile as any)?.deliveryFleetMode === "partner_own_fleet" ||
+    (effectiveProfile as any)?.usesOwnRiders
+  );
+
   const customerBaseUrl = (() => {
     if (typeof window !== "undefined") {
       const hostname = window.location.hostname;
@@ -782,28 +789,28 @@ export function PartnerProfileScreen() {
                 </div>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setShowOwnRidersModal(true)}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                    <Users className="size-4" />
-                  </span>
-                  <span className="truncate text-[13px] font-bold text-zinc-950">
-                    {t("Store Delivery Staff (Own Riders)", "Store Delivery Staff (Own Riders)")}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[11px] font-bold text-emerald-700">
-                    {opsConfig.deliveryFleetMode === "partner_own_fleet" || opsConfig.usesOwnRiders
-                      ? t("Active", "Active")
-                      : t("Setup", "Setup")}
-                  </span>
-                  <ChevronRight className="size-4 text-zinc-400" />
-                </div>
-              </button>
+              {isOwnFleetRegistered && (
+                <button
+                  type="button"
+                  onClick={() => setShowOwnRidersModal(true)}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                      <Users className="size-4" />
+                    </span>
+                    <span className="truncate text-[13px] font-bold text-zinc-950">
+                      {t("Store Delivery Staff (Own Riders)", "Store Delivery Staff (Own Riders)")}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-bold text-emerald-700">
+                      {t("Manage", "Manage")}
+                    </span>
+                    <ChevronRight className="size-4 text-zinc-400" />
+                  </div>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1186,9 +1193,13 @@ export function PartnerProfileScreen() {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <p className="font-black text-zinc-900">Delivery Fleet Mode</p>
-                    <p className="text-[10px] text-zinc-500">Choose whether QuickPress Captains or your store riders fulfill orders</p>
+                    <p className="text-[10px] text-zinc-500">
+                      {isOwnFleetRegistered
+                        ? "Registered with Own Store Riders — add & manage delivery staff below"
+                        : "QuickPress Captains fulfill pickup & delivery (set during registration)"}
+                    </p>
                   </div>
-                  {(opsConfig.deliveryFleetMode === "partner_own_fleet" || opsConfig.usesOwnRiders) && (
+                  {isOwnFleetRegistered && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1201,43 +1212,18 @@ export function PartnerProfileScreen() {
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpsConfig({
-                        ...opsConfig,
-                        deliveryFleetMode: "quickpress_fleet",
-                        usesOwnRiders: false,
-                      })
-                    }
-                    className={`rounded-xl py-2 px-2.5 text-[11px] font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      opsConfig.deliveryFleetMode !== "partner_own_fleet" && !opsConfig.usesOwnRiders
-                        ? "bg-zinc-950 text-white border-zinc-950"
-                        : "bg-white text-zinc-700 border-zinc-200"
-                    }`}
-                  >
-                    <Bike className="size-3.5" />
-                    QuickPress Riders
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpsConfig({
-                        ...opsConfig,
-                        deliveryFleetMode: "partner_own_fleet",
-                        usesOwnRiders: true,
-                      })
-                    }
-                    className={`rounded-xl py-2 px-2.5 text-[11px] font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      opsConfig.deliveryFleetMode === "partner_own_fleet" || opsConfig.usesOwnRiders
-                        ? "bg-emerald-600 text-white border-emerald-600"
-                        : "bg-white text-zinc-700 border-zinc-200"
-                    }`}
-                  >
-                    <Building2 className="size-3.5" />
-                    Own Store Riders
-                  </button>
+                <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-[11px] font-bold text-zinc-900">
+                  {isOwnFleetRegistered ? (
+                    <>
+                      <Building2 className="size-3.5 text-emerald-600" />
+                      <span>Own Store Riders (Enabled)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bike className="size-3.5 text-zinc-700" />
+                      <span>QuickPress Captains Fleet</span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -1257,9 +1243,9 @@ export function PartnerProfileScreen() {
         </div>
       )}
 
-      {/* MODAL 2B: Store Delivery Staff / Own Riders Login Manager */}
+      {/* MODAL 2B: Store Delivery Staff / Own Riders Login Manager (Own-Fleet Partners only) */}
       <StoreOwnRidersModal
-        isOpen={showOwnRidersModal}
+        isOpen={isOwnFleetRegistered && showOwnRidersModal}
         onClose={() => setShowOwnRidersModal(false)}
       />
 

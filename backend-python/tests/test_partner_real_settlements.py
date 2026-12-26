@@ -243,3 +243,146 @@ async def test_partner_commission_month_data_no_cross_month_bleed():
         await database.collection("customer_orders").delete_one({"_id": "ord-comm-bleed-1"})
         await database.collection("partner_profiles").delete_one({"_id": test_pid})
 
+
+@pytest.mark.asyncio
+async def test_partner_stays_unsettled_until_admin_disburses():
+    """Verify delivered order never self-marks bank settled or emits fake NPCI UTR until Admin disburses."""
+    from datetime import timedelta
+    from app.services.settlement_engine import invalidate_partner_finance_cache, mark_partner_payout_disbursed
+
+    test_pid = "PRT-ADMIN-SETTLE-401"
+    invalidate_partner_finance_cache(test_pid)
+    past_dt = (datetime.now(timezone.utc) - timedelta(days=9)).replace(microsecond=0).isoformat()
+
+    await database.collection("partner_profiles").insert_one({
+        "_id": test_pid,
+        "partnerId": test_pid,
+        "businessName": "Kasganj Real Payout Hub",
+        "commissionRate": 0.18,
+        "pan": "ABCDE1234F",
+        "rating": 4.9,
+        "reviewsCount": 25,
+        "createdAt": "2026-12-01T08:00:00Z",
+    })
+    await database.collection("customer_orders").insert_one({
+        "_id": "ord-admin-gate-1",
+        "orderNumber": "QP-AG-401",
+        "partnerId": test_pid,
+        "customer": {"name": "Verified Buyer"},
+        "items": [{"name": "Wash & Iron", "qty": 1, "price": 225.0}],
+        "totals": {"itemsTotal": 225.0, "grandTotal": 225.0},
+        "total": 225.0,
+        "status": "delivered",
+        "createdAt": past_dt,
+        "deliveredAt": past_dt,
+    })
+
+    try:
+        # Step 1: Order delivers -> accrue ledger record without fake NPCI UTR
+        stl = await settlement_engine.settle_order_on_completion("ord-admin-gate-1")
+        assert stl["adminSettled"] is False
+        assert stl["utr"] is None
+
+        # Zero phantom +5 rating bonus even though rating=4.9, commission matches 18%
+        ov_before = await settlement_engine.get_overview(test_pid)
+        assert ov_before["settledLifetime"] == 0.0
+        assert len(ov_before["pastCycles"]) == 1
+        past_row = ov_before["pastCycles"][0]
+        assert past_row["status"] == "PENDING"
+        assert past_row["utr"] is None
+        assert past_row["commissionAmount"] == 40.5
+
+        brk_before = await settlement_engine.compute_cycle_breakdown(test_pid, past_row["cycleId"])
+        assert brk_before["additionsB"]["qualityRatingBonus"] == 0.0
+        assert brk_before["bankDetails"]["utr"] is None
+
+        # Step 2: Admin disburses with real Bank UTR -> immediately becomes SETTLED
+        admin_utr = "AXIS2026REAL889900"
+        paid_iso = datetime.now(timezone.utc).isoformat()
+        await database.collection("financial_payout_disbursals").insert_one({
+            "_id": "disb-test-401",
+            "entityId": test_pid,
+            "entityType": "partner",
+            "amount": past_row["netPayout"],
+            "utr": admin_utr,
+            "status": "PAID",
+            "paidAt": paid_iso,
+        })
+        await mark_partner_payout_disbursed(test_pid, admin_utr, paid_iso)
+
+        ov_after = await settlement_engine.get_overview(test_pid)
+        assert ov_after["pastCycles"][0]["status"] == "PAID"
+        assert ov_after["pastCycles"][0]["utr"] == admin_utr
+        assert ov_after["settledLifetime"] > 0.0
+    finally:
+        await database.collection("financial_payout_disbursals").delete_many({"entityId": test_pid})
+        await database.collection("order_settlements").delete_many({"partnerId": test_pid})
+        await database.collection("settlements").delete_many({"accountId": test_pid})
+        await database.collection("customer_orders").delete_many({"partnerId": test_pid})
+        await database.collection("partner_profiles").delete_many({"_id": test_pid})
+        invalidate_partner_finance_cache(test_pid)
+
+
+def test_staff_api_restricted_to_own_fleet_registration():
+    """QuickPress-fleet partners cannot add staff/own-riders unless Own Fleet was chosen at registration."""
+    import anyio
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.core.security import create_access_token
+    from app.db.repositories import users as user_repository
+    from app.models.user import Role, User, UserStatus
+
+    pid_qp = "PRT-QP-NOSTAFF-1"
+    uid_qp = "usr-qp-nostaff-1"
+
+    async def _seed():
+        await user_repository.create(
+            User(
+                id=uid_qp,
+                firebase_uid="fb-qp-nostaff-1",
+                role=Role.partner,
+                phone="+919000004401",
+                email="qp-nostaff@quickpress.in",
+                display_name="QuickPress Fleet Only",
+                status=UserStatus.active,
+                is_verified=True,
+                is_onboarded=True,
+                linked_id=pid_qp,
+            )
+        )
+        await database.collection("partner_profiles").insert_one({
+            "_id": pid_qp,
+            "partnerId": pid_qp,
+            "userId": uid_qp,
+            "businessName": "QuickPress Fleet Only Store",
+            "deliveryFleetMode": "quickpress_fleet",
+            "usesOwnRiders": False,
+        })
+
+    async def _cleanup():
+        await database.collection("partner_profiles").delete_many({"_id": pid_qp})
+        await database.collection("users").delete_many({"_id": uid_qp})
+
+    anyio.run(_seed)
+    try:
+        tok, _ = create_access_token(uid_qp, Role.partner.value)
+        client = TestClient(app)
+        hdrs = {"Authorization": f"Bearer {tok}"}
+
+        res_own = client.post(
+            "/api/partner/own-riders",
+            headers=hdrs,
+            json={"name": "Unauthorized Boy", "phone": "9888877777"},
+        )
+        assert res_own.status_code == 403
+
+        res_switch = client.patch(
+            "/api/partner/operations",
+            headers=hdrs,
+            json={"deliveryFleetMode": "partner_own_fleet", "usesOwnRiders": True},
+        )
+        assert res_switch.status_code == 403
+    finally:
+        anyio.run(_cleanup)
+
+

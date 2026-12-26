@@ -40,6 +40,37 @@ def invalidate_partner_finance_cache(partner_id: str) -> None:
         _FINANCE_OVERVIEW_CACHE.pop(cand, None)
 
 
+async def mark_partner_payout_disbursed(
+    partner_id: str,
+    utr: str,
+    paid_at: str,
+) -> None:
+    """Mark partner order_settlements, settlements, and orders as SETTLED strictly when Admin disburses."""
+    if not partner_id or not utr:
+        return
+    p_cands = _partner_cands(partner_id)
+    await database.collection("order_settlements").update_many(
+        {"partnerId": {"$in": p_cands}, "adminSettled": {"$ne": True}},
+        {"$set": {"adminSettled": True, "bankDisbursed": True, "utr": utr, "settledAt": paid_at}},
+    )
+    await database.collection("settlements").update_many(
+        {"accountId": {"$in": p_cands}, "role": "partner", "status": {"$ne": "settled"}},
+        {"$set": {"status": "settled", "utr": utr, "settledAt": paid_at}},
+    )
+    await database.collection("customer_orders").update_many(
+        {
+            "$or": [
+                {"partner.id": {"$in": p_cands}},
+                {"partnerId": {"$in": p_cands}},
+                {"partner_id": {"$in": p_cands}},
+            ],
+            "status": {"$in": ["delivered", "completed", "settled", "DELIVERED", "COMPLETED", "SETTLED"]},
+        },
+        {"$set": {"settlementStatus": "SETTLED", "bankSettledAt": paid_at, "utr": utr}},
+    )
+    invalidate_partner_finance_cache(partner_id)
+
+
 def _to_ist_date_str(ts_raw: Any) -> str:
     if not ts_raw:
         return ""
@@ -140,7 +171,7 @@ class SettlementEngine:
                 "startDate": cycle_start.strftime("%Y-%m-%d"),
                 "endDate": cycle_end.strftime("%Y-%m-%d"),
                 "payoutDate": f"{payout_dt.strftime('%d %b')}'{payout_dt.strftime('%y')}",
-                "status": "PAID",
+                "status": "PENDING",
                 "isCurrent": False,
             })
 
@@ -307,9 +338,9 @@ class SettlementEngine:
 
         def _is_order_in_cycle(o: Dict[str, Any]) -> bool:
             dt = str(
-                o.get("settledAt")
-                or o.get("deliveredAt")
+                o.get("deliveredAt")
                 or o.get("completedAt")
+                or o.get("settledAt")
                 or o.get("createdAt")
                 or o.get("placedAt")
                 or ""
@@ -334,16 +365,32 @@ class SettlementEngine:
             from app.services.unified_finance_service import unified_finance_service
             fin_rules = await unified_finance_service.get_active_rules()
         from app.services.marketplace_tax_service import (
+            compute_option_a_tax_and_settlement,
             compute_partner_fy_gmv_status,
+            resolve_delivery_subsidy_owner,
             resolve_new_store_reserve_hold,
+            resolve_own_fleet_delivery_payout,
             resolve_partner_tax_profile,
         )
+        from app.services.commission_engine import commission_engine
 
-        enable_5l_exempt = bool(fin_rules.get("gst", {}).get("enableIndividual5LakhExemption", False))
+        gst_cfg = (fin_rules.get("gst") or {}) if isinstance(fin_rules, dict) else {}
+        stl_cfg = (fin_rules.get("partnerSettlement") or {}) if isinstance(fin_rules, dict) else {}
+        reg_stl = (stl_cfg.get("registered") or {}) if isinstance(stl_cfg, dict) else {}
+        unreg_stl = (stl_cfg.get("unregistered") or {}) if isinstance(stl_cfg, dict) else {}
+
+        reg_item_gst_rate = float(reg_stl.get("itemGstRate", gst_cfg.get("registeredLaundryGstRate", 0.18)))
+        unreg_item_gst_rate = float(unreg_stl.get("itemGstRate", gst_cfg.get("unregisteredLaundryGstRate", gst_cfg.get("laundryGstRate", 0.0))))
+        reg_tcs_rate = float(reg_stl.get("tcsRate", gst_cfg.get("registeredTcsRate", gst_cfg.get("tcsRate", 0.005))))
+        unreg_tcs_rate = float(unreg_stl.get("tcsRate", gst_cfg.get("unregisteredTcsRate", 0.0)))
+        valid_pan_tds_rate = float(gst_cfg.get("tdsRateWithPan", gst_cfg.get("tdsRate", 0.001)))
+        no_pan_tds_rate = float(gst_cfg.get("tdsRateWithoutPan", 0.05))
+
+        enable_5l_exempt = bool(gst_cfg.get("enableIndividual5LakhExemption", False))
         fy_cum_gmv = 0.0
         if enable_5l_exempt:
             try:
-                gmv_stat = await compute_partner_fy_gmv_status(partner_id, profile, preloaded_orders=orders)
+                gmv_stat = await compute_partner_fy_gmv_status(partner_id, profile, preloaded_orders=partner_orders)
                 fy_cum_gmv = float(gmv_stat.get("fyGmv") or 0.0)
             except Exception:
                 fy_cum_gmv = float(profile.get("fyCumulativeGmv") or 0.0)
@@ -351,7 +398,15 @@ class SettlementEngine:
             profile,
             fy_cumulative_gmv=fy_cum_gmv,
             enable_individual_5l_exemption=enable_5l_exempt,
+            registered_item_gst_rate=reg_item_gst_rate,
+            unregistered_item_gst_rate=unreg_item_gst_rate,
+            registered_tcs_rate=reg_tcs_rate,
+            unregistered_tcs_rate=unreg_tcs_rate,
+            valid_pan_tds_rate=valid_pan_tds_rate,
+            no_pan_tds_rate=no_pan_tds_rate,
         )
+        is_registered = bool(p_tax["canCollectItemGst"])
+        active_stl_rule = reg_stl if is_registered else unreg_stl
         has_explicit_partner_tax = bool(
             profile.get("gstRegistrationType")
             or profile.get("is_gst_registered") is not None
@@ -361,25 +416,20 @@ class SettlementEngine:
         laundry_gst_rate = (
             float(p_tax["itemGstRate"])
             if has_explicit_partner_tax
-            else float(fin_rules.get("gst", {}).get("laundryGstRate", p_tax["itemGstRate"]))
+            else float(gst_cfg.get("laundryGstRate", p_tax["itemGstRate"]))
         )
-        platform_gst_rate = float(fin_rules.get("gst", {}).get("commissionGstRate", fin_rules.get("gst", {}).get("platformGstRate", 0.18)))
+        platform_gst_rate = float(active_stl_rule.get("commissionGstRate", gst_cfg.get("commissionGstRate", gst_cfg.get("platformGstRate", 0.18))))
+        del_gst_rate_cfg = float(gst_cfg.get("deliveryGstRate", gst_cfg.get("platformGstRate", 0.18)))
         tds_rate = float(p_tax["tdsRate"])
         tcs_rate = float(p_tax["tcsRate"])
 
-        # Standard QuickPress laundry partner commission from fin_rules (default 25.0%)
-        standard_rate = float(fin_rules.get("commission", {}).get("standardRate", 0.25))
-        partner_comm = profile.get("commissionRate") or profile.get("commission_rate")
-        if partner_comm is not None:
-            try:
-                p_rate = float(partner_comm)
-                comm_rate = (p_rate / 100.0) if p_rate > 1.0 else p_rate
-                if comm_rate > 0.50 or comm_rate <= 0:
-                    comm_rate = standard_rate
-            except Exception:
-                comm_rate = standard_rate
-        else:
-            comm_rate = standard_rate
+        # Resolve Partner Commission Rate using shared Commission Engine (custom overrides, collab & tiers)
+        resolved_comm = await commission_engine.resolve_partner_commission_rate(
+            partner_id=partner_id,
+            partner_doc=profile,
+            rules=fin_rules,
+        )
+        comm_rate = float(resolved_comm["commissionRate"])
 
         # Query real additions (referral bonuses & admin-granted incentives) scoped to this partner & cycle
         referral_additions, fin_bonuses = await asyncio.gather(
@@ -414,17 +464,56 @@ class SettlementEngine:
             )
         )
 
+        # Query Admin disbursals & settlement ledger before per-order aggregation
+        if preloaded_settlements is not None:
+            order_settlements = preloaded_settlements
+        else:
+            order_settlements = await database.find_many("order_settlements", {"partnerId": {"$in": p_cands}})
+        settlements_by_order = {
+            str(s["orderId"]): s for s in (order_settlements or []) if s.get("orderId")
+        }
+
+        disbursals = preloaded_disbursals
+        if disbursals is None:
+            disbursals = await database.find_many(
+                "financial_payout_disbursals",
+                {"entityId": {"$in": p_cands}},
+            )
+
+        cycle_utr: Optional[str] = None
+        for d in (disbursals or []):
+            if str(d.get("status") or "").upper() == "PAID" and d.get("utr"):
+                paid_dt = str(d.get("paidAt") or "")[:10]
+                if d.get("cycleId") == matched_cycle_id or (
+                    cycle_start and paid_dt and (
+                        (cycle_start <= paid_dt <= (cycle_end or "9999-12-31"))
+                        or (not matched_cycle.get("isCurrent") and paid_dt >= cycle_end)
+                    )
+                ):
+                    cycle_utr = str(d["utr"])
+                    break
+
+        is_own_fleet_store = bool(
+            profile.get("deliveryFleetMode") == "partner_own_fleet"
+            or profile.get("usesOwnRiders") is True
+        )
+        subsidy_owner_store = resolve_delivery_subsidy_owner(profile, commission_rate=comm_rate)
+        own_fleet_rules = (fin_rules.get("ownFleet") or {}) if isinstance(fin_rules, dict) else {}
+        auto_deduct_own_cod = bool(own_fleet_rules.get("autoDeductCodCollectedByOwnRider", True))
+
         if order_count == 0:
             gross_items = 0.0
             customer_gst = 0.0
             partner_promos = 0.0
             flat_discounts = 0.0
+            own_fleet_payout_total = 0.0
+            cod_cash_offset_total = 0.0
             net_order_value = 0.0
-            target_incentive = 0.0
+            target_incentive = round(extra_incentive_bonus, 2)
             quality_bonus = 0.0
             tds_194h_credit = 0.0
             tds_194c_credit = 0.0
-            additions_total = round(referral_bonus, 2)
+            additions_total = round(target_incentive + referral_bonus, 2)
             platform_commission = 0.0
             damage_penalty = 0.0
             cancellation_fee = 0.0
@@ -437,26 +526,15 @@ class SettlementEngine:
             growth_investments_total = 0.0
             packaging_supplies_spend = 0.0
             supplies_spend_total = 0.0
-            est_net_payout = round(referral_bonus, 2)
+            est_net_payout = round(additions_total, 2)
             rolling_reserve_info = resolve_new_store_reserve_hold(
                 completed_orders_count=0,
                 gross_net_payout=est_net_payout,
                 reserve_rules=(fin_rules.get("partnerSettlement") or {}).get("newStoreReserve"),
             )
             rolling_reserve_hold = float(rolling_reserve_info.get("rollingReserveHold") or 0.0)
+            mapped_orders = []
         else:
-            gross_items = sum(
-                float(
-                    (o.get("financialSnapshot") or {}).get("itemsSubtotal")
-                    or (o.get("totals") or {}).get("itemsTotal")
-                    or o.get("total")
-                    or o.get("totalAmount")
-                    or o.get("amount")
-                    or 0.0
-                )
-                for o in cycle_orders
-            )
-            customer_gst = round(gross_items * laundry_gst_rate, 2)
             discount_cfg = (fin_rules.get("discount") or {}) if isinstance(fin_rules, dict) else {}
             default_funding_src = str(discount_cfg.get("couponFundingSource") or "QUICKPRESS_FUNDED").strip().upper()
             default_plat_share = max(0.0, min(100.0, float(discount_cfg.get("platformCouponSharePercent", 100.0))))
@@ -493,26 +571,201 @@ class SettlementEngine:
                     return round(raw_disc * ((100.0 - plat_pct) / 100.0), 2)
                 return 0.0
 
-            partner_promos = round(sum(_order_partner_promo(o) for o in cycle_orders), 2)
+            gross_items = 0.0
+            customer_gst = 0.0
+            partner_promos = 0.0
             flat_discounts = 0.0
+            own_fleet_payout_total = 0.0
+            cod_cash_offset_total = 0.0
+            platform_commission = 0.0
+            gst_on_service_fee = 0.0
+            tds_194o = 0.0
+            gst_tcs = 0.0
+            est_orders_net = 0.0
+            mapped_orders = []
+
+            for i, o in enumerate(cycle_orders):
+                ord_id = str(o.get("_id") or o.get("id") or f"ORD-QP-{1000 + i}")
+                code = str(o.get("orderNumber") or o.get("code") or ord_id.replace("ord-", "").upper())
+                items_list = o.get("items") or []
+                if items_list:
+                    items_desc = ", ".join([f"{it.get('qty', 1)}x {it.get('name') or 'Item'}" for it in items_list[:3]])
+                    if len(items_list) > 3:
+                        items_desc += f" +{len(items_list) - 3} more"
+                else:
+                    items_desc = o.get("serviceLabel") or "Standard Wash & Iron"
+
+                cust = o.get("customer") or {}
+                cust_name = str(cust.get("name") or o.get("customerName") or cust.get("phone") or o.get("customerPhone") or "Customer")
+
+                settle = settlements_by_order.get(ord_id)
+                snap = o.get("financialSnapshot") or {}
+                totals = o.get("totals") or {}
+
+                val = float(
+                    (settle and settle.get("itemsSubtotal"))
+                    or snap.get("itemsSubtotal")
+                    or totals.get("itemsTotal")
+                    or o.get("subtotal")
+                    or o.get("total")
+                    or o.get("totalAmount")
+                    or o.get("amount")
+                    or 0.0
+                )
+                o_promo = _order_partner_promo(o)
+                o_taxable = max(0.0, round(val - o_promo, 2))
+                del_val = float(snap["deliveryFee"] if snap.get("deliveryFee") is not None else (totals.get("delivery") or 0.0))
+                plat_val = float(snap["platformFee"] if snap.get("platformFee") is not None else (totals.get("handling") or gst_cfg.get("platformFee", 15.0)))
+                o_own_fleet = bool(
+                    o.get("deliveryFleetMode") == "partner_own_fleet"
+                    or o.get("usesOwnRiders") is True
+                    or is_own_fleet_store
+                )
+                o_sub_owner = str(snap.get("deliverySubsidyOwner") or subsidy_owner_store)
+                pay_mode = str(o.get("paymentMode") or (o.get("payment") or {}).get("mode") or "online").lower().strip()
+                o_cod_by_partner = bool(
+                    auto_deduct_own_cod
+                    and o_own_fleet
+                    and (pay_mode in ("cod", "cash", "cash_on_delivery") or o.get("codCollectedByPartner"))
+                )
+                grand_val = float(snap.get("grandTotal") or totals.get("grandTotal") or o.get("total") or val)
+
+                if settle and settle.get("platformCommission") is not None:
+                    o_comm = float(settle["platformCommission"])
+                    o_comm_gst = float(settle["commissionGst"] if settle.get("commissionGst") is not None else round(o_comm * platform_gst_rate, 2))
+                    o_tds = float(settle["tdsDeduction"] if settle.get("tdsDeduction") is not None else (round(o_taxable * tds_rate, 2) if o_taxable > 0 else 0.0))
+                    o_tcs = float(settle["tcsDeduction"] if settle.get("tcsDeduction") is not None else (round(o_taxable * tcs_rate, 2) if o_taxable > 0 else 0.0))
+                    o_lgst = float(settle["laundryGst"] if settle.get("laundryGst") is not None else round(o_taxable * laundry_gst_rate, 2))
+                    o_own_del = float(settle.get("partnerSelfDeliveryPayout") or 0.0) if o_own_fleet else 0.0
+                    o_cod_off = float(settle.get("codCashWithPartner") or 0.0) if o_cod_by_partner else 0.0
+                    net_earn = float(
+                        settle.get("partnerWalletDelta")
+                        if settle.get("partnerWalletDelta") is not None
+                        else (
+                            settle.get("partnerNetEarning")
+                            if settle.get("partnerNetEarning") is not None
+                            else max(0.0, round(val + o_lgst + o_own_del - o_promo - o_comm - o_comm_gst - o_tds - o_tcs - o_cod_off, 2))
+                        )
+                    )
+                elif snap.get("platformEstimatedCommission") is not None and snap.get("partnerEstimatedEarnings") is not None:
+                    o_comm = float(snap["platformEstimatedCommission"])
+                    o_comm_gst = float(snap["commissionGst"] if snap.get("commissionGst") is not None else round(o_comm * platform_gst_rate, 2))
+                    o_tds = float(snap["tdsDeduction"] if snap.get("tdsDeduction") is not None else (round(o_taxable * tds_rate, 2) if o_taxable > 0 else 0.0))
+                    o_tcs = float(snap["tcsDeduction"] if snap.get("tcsDeduction") is not None else (round(o_taxable * tcs_rate, 2) if o_taxable > 0 else 0.0))
+                    o_lgst = float(snap["laundryGst"] if snap.get("laundryGst") is not None else round(o_taxable * laundry_gst_rate, 2))
+                    o_own_del = float(snap.get("partnerSelfDeliveryPayout") or 0.0) if o_own_fleet else 0.0
+                    o_cod_off = round(grand_val, 2) if o_cod_by_partner else 0.0
+                    net_earn = float(snap["partnerEstimatedEarnings"])
+                else:
+                    exp_own_del = (
+                        float(snap["partnerSelfDeliveryPayout"])
+                        if snap.get("partnerSelfDeliveryPayout") is not None
+                        else resolve_own_fleet_delivery_payout(
+                            partner_self_delivery=o_own_fleet,
+                            customer_delivery_fee=del_val,
+                            round_trip_fare=float(snap.get("estimatedRiderPayout") or 40.0),
+                            delivery_subsidy_owner=o_sub_owner,
+                            own_fleet_rules=own_fleet_rules,
+                        )
+                    )
+                    opt_a = compute_option_a_tax_and_settlement(
+                        items_subtotal=val,
+                        discount_amount=float(snap.get("discount") or totals.get("discount") or 0.0),
+                        customer_delivery_fee=del_val,
+                        customer_platform_fee=plat_val,
+                        commission_rate=comm_rate,
+                        partner_doc=profile,
+                        partner_self_delivery=o_own_fleet,
+                        own_fleet_delivery_payout=exp_own_del,
+                        commission_gst_rate=platform_gst_rate,
+                        service_gst_rate=float(gst_cfg.get("platformGstRate", 0.18)),
+                        delivery_gst_rate=del_gst_rate_cfg,
+                        delivery_subsidy_owner=o_sub_owner,
+                        fy_cumulative_gmv=fy_cum_gmv,
+                        enable_individual_5l_exemption=enable_5l_exempt,
+                        registered_item_gst_rate=reg_item_gst_rate,
+                        unregistered_item_gst_rate=unreg_item_gst_rate if has_explicit_partner_tax else laundry_gst_rate,
+                        registered_tcs_rate=reg_tcs_rate,
+                        unregistered_tcs_rate=unreg_tcs_rate,
+                        valid_pan_tds_rate=valid_pan_tds_rate,
+                        no_pan_tds_rate=no_pan_tds_rate,
+                        coupon_funding_source=str(snap.get("couponFundingSource") or default_funding_src),
+                        platform_coupon_share_percent=float(
+                            snap.get("platformCouponSharePercent")
+                            if snap.get("platformCouponSharePercent") is not None
+                            else default_plat_share
+                        ),
+                        commission_applies_on_delivery_fee=bool(own_fleet_rules.get("commissionAppliesOnDeliveryFee", False)),
+                    )
+                    o_comm = float(opt_a["platformCommission"])
+                    o_comm_gst = float(opt_a["commissionGst"])
+                    o_tds = float(opt_a["tdsDeduction"])
+                    o_tcs = float(opt_a["tcsDeduction"])
+                    o_lgst = float(opt_a["laundryGst"]) if has_explicit_partner_tax else round(o_taxable * laundry_gst_rate, 2)
+                    o_own_del = float(opt_a["partnerSelfDeliveryPayout"])
+                    o_cod_off = round(float(opt_a["customerPayable"]) if grand_val <= 0 else grand_val, 2) if o_cod_by_partner else 0.0
+                    net_earn = max(0.0, round(val + o_lgst + o_own_del - o_promo - o_comm - o_comm_gst - o_tds - o_tcs - o_cod_off, 2))
+
+                gross_items += val
+                customer_gst += o_lgst
+                partner_promos += o_promo
+                own_fleet_payout_total += o_own_del
+                cod_cash_offset_total += o_cod_off
+                platform_commission += o_comm
+                gst_on_service_fee += o_comm_gst
+                tds_194o += o_tds
+                gst_tcs += o_tcs
+                est_orders_net += net_earn
+
+                is_order_admin_settled = bool(
+                    cycle_utr
+                    or (settle and settle.get("adminSettled") is True and settle.get("utr"))
+                )
+                order_real_utr = (
+                    (settle.get("utr") if (settle and settle.get("adminSettled") is True) else None)
+                    or cycle_utr
+                )
+                dt_str = str(o.get("createdAt") or o.get("placedAt") or o.get("deliveredAt") or datetime.now(timezone.utc).isoformat())[:16].replace("T", " ")
+
+                mapped_orders.append({
+                    "orderId": ord_id,
+                    "orderCode": code,
+                    "date": dt_str,
+                    "itemsSummary": items_desc,
+                    "customerName": cust_name,
+                    "grossValue": round(val, 2),
+                    "commission": round(o_comm, 2),
+                    "commissionRatePct": round(comm_rate * 100, 1),
+                    "gstOnCommission": round(o_comm_gst, 2),
+                    "tcsGst": round(o_tcs, 2),
+                    "netEarning": round(net_earn, 2),
+                    "status": str(o.get("status") or "delivered").upper(),
+                    "utr": order_real_utr,
+                    "payoutDate": matched_cycle.get("payoutDate"),
+                    "isSettled": is_order_admin_settled,
+                })
+
+            gross_items = round(gross_items, 2)
+            customer_gst = round(customer_gst, 2)
+            partner_promos = round(partner_promos, 2)
+            own_fleet_payout_total = round(own_fleet_payout_total, 2)
+            cod_cash_offset_total = round(cod_cash_offset_total, 2)
+            platform_commission = round(platform_commission, 2)
+            gst_on_service_fee = round(gst_on_service_fee, 2)
+            tds_194o = round(tds_194o, 2)
+            gst_tcs = round(gst_tcs, 2)
 
             # --- (A) Net Order Value ---
-            net_order_value = max(0.0, round(gross_items + customer_gst - partner_promos - flat_discounts, 2))
+            net_order_value = max(0.0, round(gross_items + customer_gst + own_fleet_payout_total - partner_promos - flat_discounts, 2))
 
-            # --- (B) Additions (real incentives + rating quality bonus from rating_metrics_engine) ---
+            # --- (B) Real Admin Additions (zero fabricated rating bonuses) ---
             target_incentive = round(extra_incentive_bonus, 2)
-            from app.services.rating_metrics_engine import rating_metrics_engine
-            p_rating = float(profile.get("rating") or 0.0)
-            p_reviews_count = int(profile.get("reviewsCount") or 0)
-            p_rating_mod = rating_metrics_engine.compute_partner_rating_modifier(p_rating, p_reviews_count)
-            quality_bonus = round(order_count * float(p_rating_mod.get("qualityBonusPerOrder") or 0.0), 2)
+            quality_bonus = 0.0
             tds_194h_credit = 0.0
             tds_194c_credit = 0.0
-            additions_total = round(target_incentive + quality_bonus + tds_194h_credit + tds_194c_credit + referral_bonus, 2)
+            additions_total = round(target_incentive + tds_194h_credit + tds_194c_credit + referral_bonus, 2)
 
-            # --- (C) Order Level Deductions (Commission strictly on pre-GST taxable item subtotal + SLA penalties) ---
-            taxable_items = max(0.0, round(gross_items - partner_promos - flat_discounts, 2))
-            platform_commission = round(taxable_items * comm_rate, 2)
+            # --- (C) Order Level Deductions (Platform Commission + SLA penalties + Partner-collected COD cash offset) ---
             sla_cfg = (fin_rules.get("slaEscalation") or {}) if isinstance(fin_rules, dict) else {}
             damage_penalty = 0.0
             if bool(sla_cfg.get("autoDeductLatePenaltyInSettlement", True)):
@@ -539,27 +792,18 @@ class SettlementEngine:
                 except Exception as pen_err:
                     logger.warning("Failed to query financial_penalties for %s: %s", partner_id, pen_err)
             cancellation_fee = 0.0
-            order_level_deductions = round(platform_commission + damage_penalty + cancellation_fee, 2)
+            order_level_deductions = round(platform_commission + damage_penalty + cancellation_fee + cod_cash_offset_total, 2)
 
-            # --- (D) Option A Tax Deductions (18% Commission GST + Sec 194-O TDS + Sec 52 TCS) ---
-            gst_on_service_fee = round(platform_commission * platform_gst_rate, 2)
-            tds_194o = round(taxable_items * tds_rate, 2) if taxable_items > 0 else 0.0
-            gst_tcs = round(taxable_items * tcs_rate, 2) if taxable_items > 0 else 0.0
+            # --- (D) Option A Tax Deductions ---
             tax_deductions_total = round(gst_on_service_fee + tds_194o + gst_tcs, 2)
 
-            # --- (E) Investments in Growth ---
+            # --- (E) Investments in Growth & (F) Supplies ---
             online_ads_spend = 0.0
-            growth_investments_total = round(online_ads_spend, 2)
-
-            # --- (F) Supplies & Packaging Spend ---
+            growth_investments_total = 0.0
             packaging_supplies_spend = 0.0
-            supplies_spend_total = round(packaging_supplies_spend, 2)
+            supplies_spend_total = 0.0
 
-            # --- Final Estimated Net Payout & New-Store Rolling Reserve Hold ---
-            gross_est_net = max(0.0, round(
-                net_order_value + additions_total - order_level_deductions - tax_deductions_total - growth_investments_total - supplies_spend_total,
-                2
-            ))
+            gross_est_net = max(0.0, round(est_orders_net + additions_total - damage_penalty, 2))
             reserve_rules = ((fin_rules.get("partnerSettlement") or {}).get("newStoreReserve") or {}) if isinstance(fin_rules, dict) else {}
             completed_orders_total = order_count
             if bool(reserve_rules.get("enabled", False)):
@@ -582,107 +826,15 @@ class SettlementEngine:
             rolling_reserve_hold = float(rolling_reserve_info.get("rollingReserveHold") or 0.0)
             est_net_payout = float(rolling_reserve_info.get("netDisbursableAfterReserve") if reserve_rules.get("enabled", False) else gross_est_net)
 
-        # Build itemized order rows for Orders tab
-        mapped_orders = []
-        settlements_by_order = {}
-        if preloaded_settlements is not None:
-            order_settlements = preloaded_settlements
-        else:
-            order_settlements = await database.find_many("order_settlements", {"partnerId": {"$in": p_cands}})
-        for s in order_settlements:
-            if s.get("orderId"):
-                settlements_by_order[str(s["orderId"])] = s
-
-        for i, o in enumerate(cycle_orders):
-            ord_id = str(o.get("_id") or o.get("id") or f"ORD-QP-{1000 + i}")
-            code = str(o.get("orderNumber") or o.get("code") or ord_id.replace("ord-", "").upper())
-            items_list = o.get("items") or []
-            if items_list:
-                items_desc = ", ".join([f"{it.get('qty', 1)}x {it.get('name') or 'Item'}" for it in items_list[:3]])
-                if len(items_list) > 3:
-                    items_desc += f" +{len(items_list) - 3} more"
-            else:
-                items_desc = o.get("serviceLabel") or "Standard Wash & Iron"
-
-            cust = o.get("customer") or {}
-            cust_name = str(cust.get("name") or o.get("customerName") or cust.get("phone") or o.get("customerPhone") or "Customer")
-
-            settle = settlements_by_order.get(ord_id)
-            snap = o.get("financialSnapshot") or {}
-            totals = o.get("totals") or {}
-
-            val = float((settle and settle.get("itemsSubtotal")) or snap.get("itemsSubtotal") or totals.get("itemsTotal") or o.get("total") or o.get("totalAmount") or 0.0)
-            comm = float((settle and settle.get("platformCommission")) if settle and settle.get("platformCommission") is not None else (snap.get("platformEstimatedCommission") if snap.get("platformEstimatedCommission") is not None else (snap.get("commission") if snap.get("commission") is not None else round(val * comm_rate, 2))))
-            gst_on_comm = float((settle and settle.get("commissionGst")) if settle and settle.get("commissionGst") is not None else (snap.get("commissionGst") if snap.get("commissionGst") is not None else round(comm * platform_gst_rate, 2)))
-            tds_deduct = float((settle and settle.get("tdsDeduction")) if settle and settle.get("tdsDeduction") is not None else (snap.get("tdsDeduction") if snap.get("tdsDeduction") is not None else (round(val * tds_rate, 2) if val > 0 else 0.0)))
-            tcs_deduct = float((settle and settle.get("tcsDeduction")) if settle and settle.get("tcsDeduction") is not None else (snap.get("tcsDeduction") if snap.get("tcsDeduction") is not None else (round(val * tcs_rate, 2) if val > 0 else 0.0)))
-            own_del_val = float((settle and settle.get("partnerSelfDeliveryPayout")) if settle and settle.get("partnerSelfDeliveryPayout") is not None else (snap.get("partnerSelfDeliveryPayout") or 0.0))
-            cod_offset_val = float((settle and settle.get("codCashWithPartner")) if settle and settle.get("codCashWithPartner") is not None else 0.0)
-            item_gst_val = float((settle and settle.get("laundryGst")) if settle and settle.get("laundryGst") is not None else (snap.get("laundryGst") if snap.get("laundryGst") is not None else round(val * laundry_gst_rate, 2)))
-            net_earn = float(
-                (settle and settle.get("partnerWalletDelta"))
-                if settle and settle.get("partnerWalletDelta") is not None
-                else (
-                    (settle and settle.get("partnerNetEarning"))
-                    if settle and settle.get("partnerNetEarning") is not None
-                    else (
-                        snap.get("partnerEstimatedEarnings")
-                        if snap.get("partnerEstimatedEarnings") is not None
-                        else max(0.0, round(val + item_gst_val + own_del_val - comm - gst_on_comm - tds_deduct - tcs_deduct - cod_offset_val, 2))
-                    )
-                )
-            )
-
-            dt_str = str(o.get("createdAt") or o.get("placedAt") or o.get("deliveredAt") or datetime.now(timezone.utc).isoformat())[:16].replace("T", " ")
-
-            mapped_orders.append({
-                "orderId": ord_id,
-                "orderCode": code,
-                "date": dt_str,
-                "itemsSummary": items_desc,
-                "customerName": cust_name,
-                "grossValue": round(val, 2),
-                "commission": round(comm, 2),
-                "commissionRatePct": round(comm_rate * 100, 1),
-                "gstOnCommission": gst_on_comm,
-                "tcsGst": tcs_deduct,
-                "netEarning": round(net_earn, 2),
-                "status": str(o.get("status") or "delivered").upper(),
-                "utr": (settle and settle.get("utr")) or None,
-                "payoutDate": matched_cycle.get("payoutDate"),
-                "isSettled": bool(matched_cycle.get("status") == "PAID" or (settle and settle.get("status") == "SETTLED")),
-            })
-
-        # Real Bank & UTR metadata (no hardcoded fake bank or random NPCI UTR)
-        cycle_utr: Optional[str] = None
-        for mo in mapped_orders:
-            st = settlements_by_order.get(mo["orderId"])
-            if st and st.get("utr"):
-                cycle_utr = str(st["utr"])
-                break
-
-        disbursals = preloaded_disbursals
-        if disbursals is None:
-            disbursals = await database.find_many(
-                "financial_payout_disbursals",
-                {"entityId": {"$in": p_cands}},
-            )
-        for d in (disbursals or []):
-            if d.get("utr") and (
-                d.get("cycleId") == matched_cycle_id
-                or (
-                    cycle_start
-                    and d.get("paidAt")
-                    and cycle_start <= str(d.get("paidAt"))[:10] <= (cycle_end or "9999-12-31")
-                )
-            ):
-                cycle_utr = str(d["utr"])
-                break
-
         is_actually_settled = bool(
             cycle_utr
             or any(mo.get("isSettled") for mo in mapped_orders)
         )
+        if not cycle_utr:
+            for mo in mapped_orders:
+                if mo.get("isSettled") and mo.get("utr"):
+                    cycle_utr = str(mo["utr"])
+                    break
         if not matched_cycle.get("isCurrent"):
             matched_cycle = {
                 **matched_cycle,
@@ -712,6 +864,7 @@ class SettlementEngine:
                 "total": net_order_value,
                 "itemSubtotal": gross_items,
                 "totalGstCollected": customer_gst,
+                "ownFleetDeliveryPayout": own_fleet_payout_total,
                 "restaurantDiscountPromos": partner_promos,
                 "restaurantDiscountFlat": flat_discounts,
             },
@@ -729,6 +882,7 @@ class SettlementEngine:
                 "commissionRatePct": round(comm_rate * 100, 1),
                 "damagePenalty": damage_penalty,
                 "cancellationFee": cancellation_fee,
+                "codCashWithPartner": cod_cash_offset_total,
             },
             "taxDeductionsD": {
                 "total": tax_deductions_total,
@@ -811,9 +965,9 @@ class SettlementEngine:
         # Collect distinct delivered order dates for instantaneous cycle filtering
         delivered_order_dates = [
             str(
-                o.get("settledAt")
-                or o.get("deliveredAt")
+                o.get("deliveredAt")
                 or o.get("completedAt")
+                or o.get("settledAt")
                 or o.get("createdAt")
                 or o.get("placedAt")
                 or ""
@@ -991,7 +1145,7 @@ class SettlementEngine:
                 continue
             oid = str(raw_o.get("_id") or raw_o.get("id") or "")
             day_ist = _to_ist_date_str(
-                raw_o.get("settledAt") or raw_o.get("deliveredAt") or raw_o.get("completedAt") or raw_o.get("createdAt") or raw_o.get("placedAt")
+                raw_o.get("deliveredAt") or raw_o.get("completedAt") or raw_o.get("settledAt") or raw_o.get("createdAt") or raw_o.get("placedAt")
             )
             if not day_ist:
                 continue
@@ -1342,11 +1496,11 @@ class SettlementEngine:
         # For online orders Partner receives full partner_net (minus any active rolling reserve hold); for Partner-collected COD cash, offset collected cash so commission is settled cleanly
         partner_wallet_delta = round(net_disbursable_after_reserve - cod_cash_with_partner, 2)
 
-        # 4. Platform Net Margin
+        # 4. Platform Net Margin (no fake NPCI UTR generated until Admin explicitly disburses)
         platform_net_margin = round(grand_total - partner_net - total_rider_payout, 2)
-        utr_ref = f"NPCI{random.randint(100000000000, 999999999999)}"
+        utr_ref: Optional[str] = None
 
-        # 5. Build Master Settlement Record
+        # 5. Build Master Settlement Record (accrued on order delivery; bank transfer happens only via Admin Panel)
         settlement_doc = {
             "_id": f"stl-{canonical_id}",
             "settlementId": f"stl-{canonical_id}",
@@ -1386,8 +1540,10 @@ class SettlementEngine:
             "grandTotal": grand_total,
             "itemsSubtotal": items_subtotal,
             "status": "SETTLED",
+            "adminSettled": False,
+            "bankDisbursed": False,
             "utr": utr_ref,
-            "settledAt": now_iso,
+            "settledAt": None,
             "createdAt": now_iso,
         }
 
@@ -1511,7 +1667,7 @@ class SettlementEngine:
                 reference_id=ref_id,
             )
 
-        # 9. Also record in unified SETTLEMENTS collection for partner and rider
+        # 9. Also record in unified SETTLEMENTS collection (partner stays pending until Admin settles in Admin Panel)
         await database.collection("settlements").insert_one({
             "_id": f"stl_prt_{canonical_id}",
             "accountId": partner_id,
@@ -1528,9 +1684,9 @@ class SettlementEngine:
             "netAmount": partner_wallet_delta,
             "grossPartnerEntitlement": partner_net,
             "codCollectedByPartner": is_cod_collected_by_partner,
-            "status": "settled",
-            "utr": utr_ref,
-            "settledAt": now_iso,
+            "status": "pending",
+            "utr": None,
+            "settledAt": None,
             "createdAt": now_iso,
         })
 
@@ -1549,25 +1705,24 @@ class SettlementEngine:
                 "taxDeducted": 0.0,
                 "incentives": 0.0,
                 "netAmount": rp["fare"],
-                "status": "settled",
-                "utr": utr_ref,
-                "settledAt": now_iso,
+                "status": "pending",
+                "utr": None,
+                "settledAt": None,
                 "createdAt": now_iso,
             })
 
-        # 10. Mark order as settled in customer_orders
+        # 10. Mark order accruing until Admin disburses bank payout
         await database.collection("customer_orders").update_one(
             {"_id": canonical_id},
             {
                 "$set": {
-                    "settlementStatus": "SETTLED",
-                    "settledAt": now_iso,
+                    "settlementStatus": "ACCRUING",
                     "settlementSummary": {
                         "partnerNetEarning": partner_net,
                         "riderTotalPayout": total_rider_payout,
                         "platformCommission": platform_commission,
                         "platformNetMargin": platform_net_margin,
-                        "utr": utr_ref,
+                        "utr": None,
                     }
                 }
             }
