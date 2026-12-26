@@ -940,8 +940,8 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
               : evtName === "order.ready_for_delivery" || evtName === "order.ready"
                 ? "ready_for_delivery"
                 : evtName === "order.handover_confirmed" || evtName === "order.processing_started"
-                  ? "processing"
-                  : evtName === "order.at_partner" || evtName === "order.at_store"
+                  ? "processing_started"
+                  : evtName === "order.at_partner" || evtName === "order.at_store" || evtName === "at_store"
                     ? "at_partner"
                     : status;
         const newStage = STATUS_TO_STAGE[resolvedStatus];
@@ -992,6 +992,15 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
             const next = [...prev];
             const existingOrder = next[idx];
             if (!existingOrder) return prev;
+            if (
+              newStage === "at_partner" &&
+              existingOrder.stage !== "at_partner" &&
+              !Boolean(data?.partnerHandoverConfirmed)
+            ) {
+              toast.info(
+                `Captain arrived at store for Order #${code || existingOrder.code || orderId.slice(-6)} — Please confirm handover.`,
+              );
+            }
             next[idx] = {
               ...existingOrder,
               stage: newStage,

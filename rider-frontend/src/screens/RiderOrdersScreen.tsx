@@ -133,9 +133,6 @@ interface WaitingOrderItem {
 }
 
 const WAITING_STATUSES = new Set([
-  "at_partner",
-  "at-partner",
-  "at_store",
   "store_drop_confirmed",
   "store_received",
   "store_processing",
@@ -546,7 +543,16 @@ export function RiderOrdersScreen() {
       if (Array.isArray(localList)) {
         for (const item of localList) {
           const id = String(item.orderId || item.id || "");
-          if (id) mergedMap.set(id, { ...item, orderId: id });
+          const cachedSt = String(item.status || item?.rawOrder?.status || "").toLowerCase();
+          const cachedConfirmed = Boolean(
+            item?.partnerHandoverConfirmed ||
+            item?.rawOrder?.partnerHandoverConfirmed ||
+            WAITING_STATUSES.has(cachedSt) ||
+            ACTIVE_DELIVERY_STATUSES.has(cachedSt)
+          );
+          if (id && (cachedConfirmed || !["at_partner", "at-partner", "at_store"].includes(cachedSt))) {
+            mergedMap.set(id, { ...item, orderId: id });
+          }
         }
       }
     } catch { }
@@ -599,10 +605,58 @@ export function RiderOrdersScreen() {
           curActiveConfirmedAlive = true;
         }
 
+        const partnerConfirmedHandover = Boolean(
+          (ord as any).partnerHandoverConfirmed ||
+          (ord as any).partner_handover_confirmed ||
+          [
+            "store_drop_confirmed",
+            "store_received",
+            "store_processing",
+            "processing",
+            "processing_started",
+            "sorting",
+            "washing",
+            "drying",
+            "dry_cleaning",
+            "ironing",
+            "quality_check",
+            "packed",
+          ].includes(st)
+        );
+        const isAwaitingStoreHandover =
+          ["at_partner", "at-partner", "at_store"].includes(st) && !partnerConfirmedHandover;
+
+        if (isAwaitingStoreHandover) {
+          mergedMap.delete(id);
+          if (curActiveId && curActiveId === id) {
+            curActiveConfirmedAlive = true;
+            const prevActive: any = activeOrderRef.current || {};
+            if (!prevActive.isWaitingPartnerHandoverConfirm || prevActive.stage !== "arrived_store") {
+              const awaitingObj = {
+                ...prevActive,
+                ...buildActiveOrderFromPayload(ord, id, false),
+                status: "at_partner",
+                canonicalStatus: "at_store",
+                stage: "arrived_store",
+                isWaitingPartnerHandoverConfirm: true,
+                riderHandoverInitiated: true,
+                partnerHandoverConfirmed: false,
+              };
+              try {
+                localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(awaitingObj));
+                localStorage.setItem("qp_active_delivery_order", JSON.stringify(awaitingObj));
+              } catch { }
+              activeOrderRef.current = awaitingObj;
+              setActiveOrder(awaitingObj);
+            }
+          }
+          return;
+        }
+
         const isWaitingOrOngoingPhase =
-          WAITING_STATUSES.has(st) ||
+          (WAITING_STATUSES.has(st) && partnerConfirmedHandover) ||
           ACTIVE_DELIVERY_STATUSES.has(st) ||
-          Boolean(ord.riderHandoverInitiated || ord.droppedAtPartnerAt || ord.droppedAtStoreAt);
+          (Boolean(ord.riderHandoverInitiated || ord.droppedAtPartnerAt || ord.droppedAtStoreAt) && partnerConfirmedHandover);
 
         if (isWaitingOrOngoingPhase) {
           mergedMap.set(id, {
@@ -1756,29 +1810,7 @@ export function RiderOrdersScreen() {
                 <p className="text-xs text-slate-600 truncate">{activeOrder.dropTitle || activeOrder.dropAddress}</p>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleTripEnd();
-                  toast.info(t("Trip #{code} dismissed.", { code: activeOrder.orderCode || "" }));
-                }}
-                className="px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-rose-50 text-slate-600 text-xs font-semibold rounded-full cursor-pointer"
-              >
-                {t("Clear")}
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleResumeActiveOrder();
-                }}
-                className="px-3.5 py-1.5 bg-[#16A34A] hover:bg-emerald-700 text-white font-bold text-xs rounded-full cursor-pointer"
-              >
-                {t("Resume")}
-              </button>
-            </div>
+            <ChevronRight className="size-4 text-emerald-700 shrink-0" />
           </div>
         </div>
       )}

@@ -209,21 +209,18 @@ async def test_geofence_zero_bypass_excludes_ride_count_and_alerts_admin_with_ri
         assert is_ride_excluded_from_stats(flagged_ord) is True
         assert flagged_ord["geofenceBypassRiderName"] == rider_full_name
 
-        # 6. Admin Alert exists naming the exact Rider (`Ramesh Captain Bypass`)
+        # 6. Geofence Admin Alerts are disabled by default (geofencing admin alerts OFF)
         geo_alerts = client.get("/api/finance-anomalies/geofence-alerts", headers=_auth(admin_user))
         assert geo_alerts.status_code == 200, geo_alerts.text
         alerts_list = geo_alerts.json()["alerts"]
         matching = [a for a in alerts_list if a.get("riderId") == rider_id]
-        assert len(matching) >= 1
-        assert matching[0]["riderName"] == rider_full_name
-        assert rider_full_name in matching[0]["title"]
-        assert order_code in matching[0]["description"]
+        assert len(matching) == 0
 
-        # Dashboard attentionAlerts also surfaces the named rider alert
+        # Dashboard attentionAlerts also suppresses geofence bypass alerts when disabled
         dash_res = client.get("/api/admin/dashboard", headers=_auth(admin_user))
         assert dash_res.status_code == 200
         dash_alerts = dash_res.json().get("attentionAlerts", [])
-        assert any(rider_full_name in str(a.get("title", "")) for a in dash_alerts)
+        assert not any(rider_full_name in str(a.get("title", "")) for a in dash_alerts)
 
         # 7. Even if order later reaches DELIVERED status, excluded ride NEVER increments counts!
         await lifecycle.transition(order_id, lifecycle.DELIVERED, actor_id=rider_id, actor_role="rider", force=True)
@@ -244,14 +241,6 @@ async def test_geofence_zero_bypass_excludes_ride_count_and_alerts_admin_with_ri
         assert hist_api.status_code == 200
         hist_item = [h for h in hist_api.json() if h.get("id") == order_id]
         assert hist_item and hist_item[0]["outcome"] == "excluded"
-
-        # 8. Admin resolves alert cleanly
-        resolve_res = client.post(
-            f"/api/finance-anomalies/{matching[0]['id']}/resolve",
-            headers=_auth(admin_user),
-        )
-        assert resolve_res.status_code == 200
-        assert resolve_res.json()["status"] == "RESOLVED"
     finally:
         await database.collection("customer_orders").delete_many({"_id": order_id})
         await database.collection(RIDES_COLLECTION).delete_many({"orderId": order_id})

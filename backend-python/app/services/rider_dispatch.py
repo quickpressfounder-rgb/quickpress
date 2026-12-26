@@ -913,13 +913,13 @@ class RiderDispatchEngine:
                 },
             )
 
-        # Mark pickup ride as completed
+        # Mark pickup ride awaiting partner handover confirmation (completed only after Partner confirms handover)
         from app.services.smart_2ride_engine import RIDES_COLLECTION
         await database.collection(RIDES_COLLECTION).update_many(
             {"orderId": lifecycle.order_id_of(order), "rideType": "pickup"},
             {
                 "$set": {
-                    "status": "COMPLETED",
+                    "status": "AWAITING_PARTNER_HANDOVER",
                     "droppedAtStoreAt": now,
                     "updatedAt": now,
                 }

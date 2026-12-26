@@ -2418,11 +2418,10 @@ class AdminPartnerRepository:
                         await sio.emit("partner.status_changed", approval_payload, room=f"phone:{clean_ph[-10:]}")
                         await sio.emit("partner:approved", approval_payload, room=f"phone:{clean_ph[-10:]}")
 
-            # General channels
-            await sio.emit("partner.status_changed", approval_payload, room="partners")
-            await sio.emit("partner:approved", approval_payload, room="partners")
-            await sio.emit("partner.status_changed", approval_payload)
-            await sio.emit("partner:approved", approval_payload)
+            # Public storefront channel for customer app only (never cross-contaminate other partners)
+            await sio.emit("partner.status_changed", approval_payload, room="customers")
+            await sio.emit("catalog.updated", approval_payload, room="customers")
+            await sio.emit("partner:approved", approval_payload, room="admins")
         except Exception as exc:
             logger.warning("Could not emit partner approval socket event: %s", exc)
 
@@ -4237,10 +4236,18 @@ class AdminDashboardRepository:
         
         attention_alerts = []
         try:
-            open_geo_bypasses = await database.find_many(
-                "financial_anomalies",
-                {"type": "RIDER_GEOFENCE_BYPASS", "status": "OPEN"},
-            ) or []
+            global_cfg = await database.find_one("admin_settings", {"_id": "global_settings"})
+            geo_admin_alerts_enabled = bool(
+                isinstance(global_cfg, dict)
+                and isinstance(global_cfg.get("dispatch"), dict)
+                and global_cfg["dispatch"].get("geofenceAdminAlertsEnabled", False)
+            )
+            open_geo_bypasses = (
+                await database.find_many(
+                    "financial_anomalies",
+                    {"type": "RIDER_GEOFENCE_BYPASS", "status": "OPEN"},
+                ) or []
+            ) if geo_admin_alerts_enabled else []
             for gb in open_geo_bypasses[:5]:
                 r_name = str(gb.get("riderName") or gb.get("riderId") or "Captain").strip()
                 o_code = str(gb.get("orderCode") or gb.get("orderId") or "").strip()
@@ -5479,6 +5486,7 @@ class AdminSettingsRepository:
             "autoDispatchEnabled": True,
             "geofenceRadiusMeters": 250,
             "geofenceStrictEnforcement": True,
+            "geofenceAdminAlertsEnabled": False,
             "searchRadiusKm": 5.0,
             "captainTimeoutSeconds": 30,
             "maxActiveRidesPerCaptain": 1,

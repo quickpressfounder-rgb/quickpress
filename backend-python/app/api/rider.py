@@ -5297,11 +5297,16 @@ async def arrived_at_store(order_id: str, body: dict | None = None, user: User =
             {"_id": ride["_id"]},
             {"$set": {"arrivedStoreAt": now_iso, "status": "ARRIVED_AT_STORE"}}
         )
+    existing_ho = bool(order_doc.get("partnerHandoverConfirmed")) if order_doc else False
     patch = {
         "riderArrivedAtStore": True,
         "riderArrivedAtStoreAt": now_iso,
         "riderHandoverInitiated": True,
-        "status": lifecycle.AT_STORE,
+        "partnerHandoverConfirmed": existing_ho,
+        "droppedAtPartnerAt": (order_doc or {}).get("droppedAtPartnerAt") or now_iso,
+        "droppedAtStoreAt": (order_doc or {}).get("droppedAtStoreAt") or now_iso,
+        "custody": "partner",
+        "status": lifecycle.AT_PARTNER if not existing_ho else lifecycle.order_status(order_doc),
         "updatedAt": now_iso,
     }
     await database.update("orders", {"id": target_order_id}, patch, upsert=False)
@@ -5309,11 +5314,20 @@ async def arrived_at_store(order_id: str, body: dict | None = None, user: User =
     await database.update("customer_orders", {"_id": target_order_id}, patch, upsert=False)
 
     try:
-        from app.services.socket_service import broadcast_order_event
-        order_doc = order_doc or await lifecycle.find_order(target_order_id)
-        if order_doc:
-            await broadcast_order_event("order.rider_arrived_store", order_doc, extra_data={"riderArrivedAtStore": True})
-            await broadcast_order_event(lifecycle.AT_STORE, order_doc)
+        from app.services.socket_service import broadcast_order_event, EVENT_ORDER_AT_PARTNER
+        fresh_order_doc = await lifecycle.find_order(target_order_id) or order_doc
+        if fresh_order_doc:
+            extra_ho = {
+                "riderArrivedAtStore": True,
+                "riderHandoverInitiated": True,
+                "partnerHandoverConfirmed": bool(fresh_order_doc.get("partnerHandoverConfirmed")),
+                "droppedAtPartnerAt": fresh_order_doc.get("droppedAtPartnerAt") or now_iso,
+                "droppedAtStoreAt": fresh_order_doc.get("droppedAtStoreAt") or now_iso,
+                "custody": "partner",
+            }
+            await broadcast_order_event("order.rider_arrived_store", fresh_order_doc, extra_data=extra_ho)
+            await broadcast_order_event(EVENT_ORDER_AT_PARTNER, fresh_order_doc, extra_data=extra_ho)
+            await broadcast_order_event("order.status_changed", fresh_order_doc, extra_data=extra_ho)
     except Exception:
         pass
     return {"ok": True, "status": "ARRIVED_AT_STORE", "orderId": target_order_id, "arrivedAtStoreAt": now_iso}

@@ -246,3 +246,53 @@ async def test_continuous_ready_emits_dispatch_otp_and_fcm_and_verify_assigns_ri
     assert order_doc["deliveryRiderId"] == "rdr-cont-1"
 
 
+def test_partner_order_response_preserves_handover_fields():
+    """Ensure PartnerOrderResponse never strips custody/handover timestamps needed by Handover UI."""
+    from app.api.partner import _order_response
+
+    dto = _order_response({
+        "_id": "ord-dto-1",
+        "code": "QP-DTO1",
+        "status": "at_partner",
+        "canonicalStatus": "at_partner",
+        "riderHandoverInitiated": True,
+        "partnerHandoverConfirmed": False,
+        "droppedAtPartnerAt": "2026-12-26T08:00:00Z",
+        "droppedAtStoreAt": "2026-12-26T08:00:00Z",
+        "receivedAtStoreAt": "2026-12-26T08:05:00Z",
+        "estimatedReadyAt": "2026-12-26T10:05:00Z",
+        "custody": "partner",
+    })
+    dumped = dto.model_dump()
+    assert dumped["riderHandoverInitiated"] is True
+    assert dumped["partnerHandoverConfirmed"] is False
+    assert dumped["droppedAtPartnerAt"] == "2026-12-26T08:00:00Z"
+    assert dumped["droppedAtStoreAt"] == "2026-12-26T08:00:00Z"
+    assert dumped["receivedAtStoreAt"] == "2026-12-26T08:05:00Z"
+    assert dumped["estimatedReadyAt"] == "2026-12-26T10:05:00Z"
+    assert dumped["custody"] == "partner"
+
+
+@pytest.mark.asyncio
+async def test_partner_status_socket_never_broadcasts_to_other_partners(monkeypatch):
+    """Store online/offline socket events must NEVER leak to shared 'partners' room or global sockets."""
+    from app.services import socket_service
+
+    emits = []
+
+    async def fake_emit(event, payload, room=None, **kwargs):
+        emits.append({"event": event, "room": room, "partnerId": payload.get("partnerId")})
+
+    monkeypatch.setattr(socket_service.sio, "emit", fake_emit)
+
+    await socket_service.broadcast_partner_status("PRT-999", False, is_store_open=False, accepting_orders=False)
+
+    status_emits = [e for e in emits if e["event"] in ("partner.status_changed", "partner.online_status")]
+    assert len(status_emits) >= 3
+    for em in status_emits:
+        assert em["room"] is not None, f"Global broadcast leaked partner status: {em}"
+        assert em["room"] != "partners", f"Shared 'partners' room leaked partner status: {em}"
+        assert em["room"] in ("admins", "customers", "partner:PRT-999", "partner:999")
+
+
+

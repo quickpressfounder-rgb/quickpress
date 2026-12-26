@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Clock,
@@ -9,42 +9,34 @@ import {
   RotateCcw,
   Receipt,
   Scale,
-  MapPinOff,
-  Check,
 } from "lucide-react";
-import { fetchAttentionRequiredAnomalies, resolveAnomalyAlert, type AnomalyItem } from "@/api/finance-api";
+import { fetchAttentionRequiredAnomalies, type AnomalyItem } from "@/api/finance-api";
 import { Badge } from "@/shared/ui/badge";
-import { toast } from "sonner";
 
 interface AnomalyAlertBannerProps {
   onSelectAnomaly?: (type: string, item: AnomalyItem) => void;
 }
 
 export function AnomalyAlertBanner({ onSelectAnomaly }: AnomalyAlertBannerProps) {
-  const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ["finance", "anomalies", "attention-required"],
     queryFn: fetchAttentionRequiredAnomalies,
     refetchInterval: 20000, // 20s auto-refresh for realtime exception detection
   });
 
-  const resolveMut = useMutation({
-    mutationFn: (id: string) => resolveAnomalyAlert(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["finance", "anomalies", "attention-required"] });
-      queryClient.invalidateQueries({ queryKey: ["admin", "geofence-alerts"] });
-      toast.success("Alert marked resolved.");
-    },
-  });
+  const visibleAnomalies = (data?.anomalies || []).filter(
+    (anom) => anom.type !== "RIDER_GEOFENCE_BYPASS"
+  );
+  const visibleCriticalCount = visibleAnomalies.filter(
+    (anom) => anom.severity === "CRITICAL_RED"
+  ).length;
 
-  if (isLoading || !data || data.totalActiveExceptions === 0) {
+  if (isLoading || !data || visibleAnomalies.length === 0) {
     return null;
   }
 
   const getIconForType = (type: string) => {
     switch (type) {
-      case "RIDER_GEOFENCE_BYPASS":
-        return <MapPinOff className="size-4 text-rose-600" />;
       case "COD_OVERDUE":
         return <Clock className="size-4 text-rose-600" />;
       case "PAYMENT_MISMATCH":
@@ -75,11 +67,11 @@ export function AnomalyAlertBanner({ onSelectAnomaly }: AnomalyAlertBannerProps)
                 Attention Required
               </span>
               <Badge className="bg-rose-100 text-rose-800 border-rose-300 font-extrabold text-[10px] px-2">
-                {data.totalActiveExceptions} Exception(s)
+                {visibleAnomalies.length} Exception(s)
               </Badge>
-              {data.criticalCount > 0 && (
+              {visibleCriticalCount > 0 && (
                 <Badge className="bg-red-600 text-white font-extrabold text-[10px] px-2 animate-pulse">
-                  {data.criticalCount} Critical
+                  {visibleCriticalCount} Critical
                 </Badge>
               )}
             </div>
@@ -96,9 +88,8 @@ export function AnomalyAlertBanner({ onSelectAnomaly }: AnomalyAlertBannerProps)
 
       {/* Grid of Exception Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
-        {(data.anomalies || []).map((anom) => {
+        {visibleAnomalies.map((anom) => {
           const isCritical = anom.severity === "CRITICAL_RED";
-          const isGeofence = anom.type === "RIDER_GEOFENCE_BYPASS";
           return (
             <div
               key={anom.id}
@@ -118,30 +109,11 @@ export function AnomalyAlertBanner({ onSelectAnomaly }: AnomalyAlertBannerProps)
                     <h4 className="text-xs font-bold text-zinc-900 leading-snug truncate">
                       {anom.title}
                     </h4>
-                    {isGeofence ? (
-                      <span className="text-[10px] text-rose-700 font-bold block truncate">
-                        {anom.riderName || anom.riderId} · #{anom.orderCode} · Ride Not Counted
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-zinc-500 font-semibold">
-                        ₹{anom.total_impact_amount.toLocaleString("en-IN")}
-                      </span>
-                    )}
+                    <span className="text-[10px] text-zinc-500 font-semibold">
+                      ₹{anom.total_impact_amount.toLocaleString("en-IN")}
+                    </span>
                   </div>
                 </div>
-                {isGeofence && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      resolveMut.mutate(anom.id);
-                    }}
-                    title="Resolve geofence alert"
-                    className="p-1 rounded-md bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 shrink-0"
-                  >
-                    <Check className="size-3" />
-                  </button>
-                )}
               </div>
 
               <div className="mt-2.5 pt-2 border-t border-zinc-200/60 flex items-center justify-between">

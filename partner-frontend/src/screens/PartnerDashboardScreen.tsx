@@ -1215,6 +1215,30 @@ export function PartnerDashboardScreen() {
                                       >
                                         Delivered ✓
                                       </button>
+                                    ) : order.stage === "at_partner" && !Boolean((order as any).partnerHandoverConfirmed) ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAction(order, "confirm_handover")}
+                                        className="rounded-lg bg-[#05AC5F] px-3 py-1 text-xs font-bold text-white shadow-xs hover:bg-[#048A4C] active:scale-95 transition-all cursor-pointer"
+                                      >
+                                        Confirm Handover
+                                      </button>
+                                    ) : order.stage === "at_partner" ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAction(order, "start_washing")}
+                                        className="rounded-lg bg-zinc-900 px-3 py-1 text-xs font-bold text-white shadow-xs hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer"
+                                      >
+                                        Start Cleaning
+                                      </button>
+                                    ) : ["washing", "dry_cleaning", "ironing", "processing"].includes(order.stage) ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAction(order, "mark_ready")}
+                                        className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
+                                      >
+                                        Mark Ready
+                                      </button>
                                     ) : (
                                       <button
                                         type="button"

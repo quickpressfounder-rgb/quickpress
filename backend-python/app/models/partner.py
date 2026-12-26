@@ -81,10 +81,19 @@ class PartnerOrderResponse(BaseModel):
     expressFee: Optional[float] = 0.0
     partnerExpressBonus: Optional[float] = 0.0
     expectedReadyAt: Optional[str] = None
+    estimatedReadyAt: Optional[str] = None
     processingStartedAt: Optional[str] = None
     processingEstimateMinutes: Optional[int] = 120
     riderHandoverInitiated: Optional[bool] = False
     partnerAccepted: Optional[bool] = False
+    partnerHandoverConfirmed: Optional[bool] = False
+    partnerHandoverConfirmedAt: Optional[str] = None
+    droppedAtPartnerAt: Optional[str] = None
+    droppedAtStoreAt: Optional[str] = None
+    receivedAtStoreAt: Optional[str] = None
+    pickupCompletedAt: Optional[str] = None
+    custody: Optional[str] = None
+    processingTimeline: Optional[Dict[str, Any]] = None
 
 
 class PartnerBagIntakePayload(BaseModel):

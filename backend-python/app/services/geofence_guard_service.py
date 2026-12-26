@@ -351,7 +351,26 @@ async def record_geofence_bypass_incident(
             upsert=False,
         )
 
-    # 3. Persist CRITICAL Alert in `financial_anomalies` for Admin Panel Dashboard / Topbar / Anomaly Banner
+    # 3. Check whether Geofence Admin Alerts are enabled (OFF by default per operational preference)
+    admin_alerts_enabled = False
+    try:
+        global_cfg = await database.find_one("admin_settings", {"_id": "global_settings"})
+        admin_alerts_enabled = bool(
+            isinstance(global_cfg, dict)
+            and isinstance(global_cfg.get("dispatch"), dict)
+            and global_cfg["dispatch"].get("geofenceAdminAlertsEnabled", False)
+        )
+    except Exception:
+        admin_alerts_enabled = False
+
+    if not admin_alerts_enabled:
+        logger.info(
+            "[GEOFENCE LOG ONLY] %s | Order=#%s | Rider=%s (%s) | AdminAlertsDisabled=True",
+            bypass_type, order_code, rider_name, rider_id,
+        )
+        return incident_record
+
+    # 4. Persist CRITICAL Alert in `financial_anomalies` only when explicitly enabled
     alert_id = f"GEO_BYPASS_{canonical_id}_{rider_id}_{stage}"
     dist_str = (
         f"{distance_meters:.0f}m away (allowed {allowed_radius_meters:.0f}m)"
@@ -395,7 +414,7 @@ async def record_geofence_bypass_incident(
         upsert=True,
     )
 
-    # 4. Log automation event
+    # 5. Log automation event
     try:
         from app.db.automation_repositories import automation_repository
         await automation_repository.log_event(
@@ -411,7 +430,7 @@ async def record_geofence_bypass_incident(
     except Exception:
         pass
 
-    # 5. Real-time Socket.IO notification to Admin Console
+    # 6. Real-time Socket.IO notification to Admin Console
     try:
         from app.services.socket_service import sio
         socket_payload = {
@@ -443,7 +462,7 @@ async def record_geofence_bypass_incident(
     except Exception:
         pass
 
-    # 6. Email notification (best-effort)
+    # 7. Email notification (best-effort)
     if distance_meters and distance_meters > 0:
         try:
             from app.core.email_service import send_geofence_fraud_alert_email

@@ -20,6 +20,7 @@ import {
   toggleStoreStatus,
   fetchBusinessSettings,
   fetchPartnerProfile,
+  getCachedPartnerProfile,
   type ToggleStoreStatusOptions,
 } from "@/api/partner/partner-profile-api";
 import { initPartnerSocket, subscribePartnerStatus } from "@/lib/partner-socket";
@@ -195,10 +196,12 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         if (!prof && !settings) return;
         const profileOnline = prof ? (prof.isOnline ?? prof.isStoreOpen) : undefined;
         const settingsOpen = settings ? settings.isStoreOpen : undefined;
+        // Skip overwriting an explicit local toggle within the last 4 seconds
+        if (Date.now() - lastLocalToggleAtRef.current < 4000) return;
         const online =
-          profileOnline !== undefined && settingsOpen !== undefined
-            ? Boolean(profileOnline && settingsOpen)
-            : Boolean(profileOnline ?? settingsOpen ?? false);
+          profileOnline !== undefined
+            ? Boolean(profileOnline)
+            : Boolean(settingsOpen ?? false);
         const nextPauseMode = online ? null : (prof?.pauseMode ?? "manual");
         const nextAutoResume = !online && nextPauseMode === "timed" ? (prof?.autoResumeAt ?? null) : null;
         setIsOnlineState(online);
@@ -221,6 +224,23 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     if (typeof window === "undefined" || !isOperationalRoute() || (!session && !activeToken) || !activeToken) return;
     initPartnerSocket();
     const unsub = subscribePartnerStatus((data) => {
+      const incomingPid = String(data?.partnerId || data?.id || "").trim().replace(/^prt-/i, "").toUpperCase();
+      const cached = getCachedPartnerProfile();
+      const knownIds = [
+        session?.partnerId,
+        (session as any)?.account?.linkedId,
+        (session as any)?.account?.partnerId,
+        cached?.partnerId,
+        typeof window !== "undefined" ? window.localStorage.getItem("qp_partner_id") : "",
+      ]
+        .map((v) => String(v || "").trim().replace(/^prt-/i, "").toUpperCase())
+        .filter(Boolean);
+
+      // Strictly ignore status events belonging to any other Partner store
+      if (!incomingPid || (knownIds.length > 0 && !knownIds.includes(incomingPid))) {
+        return;
+      }
+
       if (data && typeof data.isOnline === "boolean") {
         const online = data.isOnline;
         const nextPauseMode = online ? null : (data.pauseMode ?? "manual");
@@ -258,8 +278,10 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const activeToggleAbortRef = useRef<AbortController | null>(null);
+  const lastLocalToggleAtRef = useRef<number>(0);
 
   const setOnline = useCallback(async (next: boolean, options?: ToggleStoreStatusOptions) => {
+    lastLocalToggleAtRef.current = Date.now();
     const mins = !next && options?.durationMinutes && options.durationMinutes > 0 ? options.durationMinutes : undefined;
     const effPauseMode = next ? null : (mins ? "timed" : (options?.pauseMode ?? "manual"));
     const effReason = next ? null : (options?.reason ?? (effPauseMode === "closing_today" ? "Closing for Today" : "Manual Hold"));

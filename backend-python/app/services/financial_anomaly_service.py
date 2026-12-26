@@ -191,11 +191,19 @@ class FinancialAnomalyService:
                 "action_label": "Inspect Orders",
             })
 
-        # 9. Rider Geofence / Location Bypass Incidents (Named per Rider for Admin Action)
-        geofence_bypasses = await database.find_many(
-            "financial_anomalies",
-            {"type": "RIDER_GEOFENCE_BYPASS", "status": "OPEN"},
-        ) or []
+        # 9. Rider Geofence / Location Bypass Incidents (Disabled by default; opt-in via dispatch.geofenceAdminAlertsEnabled)
+        global_cfg = await database.find_one("admin_settings", {"_id": "global_settings"})
+        geo_alerts_enabled = bool(
+            isinstance(global_cfg, dict)
+            and isinstance(global_cfg.get("dispatch"), dict)
+            and global_cfg["dispatch"].get("geofenceAdminAlertsEnabled", False)
+        )
+        geofence_bypasses = (
+            await database.find_many(
+                "financial_anomalies",
+                {"type": "RIDER_GEOFENCE_BYPASS", "status": "OPEN"},
+            ) or []
+        ) if geo_alerts_enabled else []
         geofence_bypasses.sort(key=lambda x: str(x.get("updatedAt") or x.get("createdAt") or ""), reverse=True)
         for gb in geofence_bypasses[:10]:
             r_name = str(gb.get("riderName") or gb.get("riderId") or "Captain")

@@ -90,7 +90,6 @@ export const OrderCard = React.memo(function OrderCard({
   const menuRef = useRef<HTMLDivElement>(null);
   const {
     extendOrderTime,
-    confirmHandover,
     confirmedHandoverIds,
     ownFleetPickup,
     ownFleetOutForDelivery,
@@ -224,7 +223,7 @@ export const OrderCard = React.memo(function OrderCard({
           : t("Captain is picking up clothes. Awaiting handover.", "Captain is picking up clothes. Awaiting handover.")
       );
     } else if (isReadyToConfirmHandover) {
-      void confirmHandover(order.id);
+      onAction(order, "confirm_handover");
     } else if (isReadyToStartProcessing || isAccepted) {
       onAction(order, "start_washing");
     } else if (isProcessing) {

@@ -106,6 +106,10 @@ async def connect(sid: str, environ: dict, auth: Optional[dict] = None) -> None:
                 await sio.enter_room(sid, "partners")
             elif role == "rider":
                 await sio.enter_room(sid, "riders")
+            elif role == "customer":
+                await sio.enter_room(sid, "customers")
+        else:
+            await sio.enter_room(sid, "customers")
         if partner_id:
             for r in _get_partner_room_variants(partner_id):
                 await sio.enter_room(sid, r)
@@ -447,14 +451,15 @@ async def broadcast_partner_status(
         await sio.emit(EVENT_PARTNER_STATUS_CHANGED, payload, room="admins")
         await sio.emit(EVENT_PARTNER_ONLINE_STATUS, payload, room="admins")
 
-        # 2. Emit to Partner's room and Partners channel
-        await sio.emit(EVENT_PARTNER_STATUS_CHANGED, payload, room=f"partner:{partner_id}")
-        await sio.emit(EVENT_PARTNER_ONLINE_STATUS, payload, room=f"partner:{partner_id}")
-        await sio.emit(EVENT_PARTNER_STATUS_CHANGED, payload, room="partners")
+        # 2. Emit strictly to Partner's own room variants (never broadcast to other partners)
+        for p_room in _get_partner_room_variants(partner_id):
+            await sio.emit(EVENT_PARTNER_STATUS_CHANGED, payload, room=p_room)
+            await sio.emit(EVENT_PARTNER_ONLINE_STATUS, payload, room=p_room)
 
-        # 3. Emit publicly so customer app store views update live
-        await sio.emit(EVENT_PARTNER_STATUS_CHANGED, payload)
-        await sio.emit("catalog.updated", payload)
+        # 3. Emit to Customers room only so customer storefront updates without affecting other partners
+        await sio.emit(EVENT_PARTNER_STATUS_CHANGED, payload, room="customers")
+        await sio.emit("catalog.updated", payload, room="customers")
+        await sio.emit("catalog.updated", payload, room="admins")
 
         logger.info("Broadcasted partner %s online status: %s (store_open=%s)", partner_id, is_online, store_open)
     except Exception as exc:

@@ -381,19 +381,26 @@ class PartnerRepository:
         elif isinstance(settings_doc, dict) and settings_doc.get("isStoreOpen") is not None:
             s_open = bool(settings_doc.get("isStoreOpen"))
             p_online = prof.get("isOnline")
+            manual_online = (
+                bool(settings_doc.get("manualOverride"))
+                and str(settings_doc.get("manualOverrideAction") or "").strip().lower() == "online"
+            )
             if p_online is not None and bool(p_online) != s_open:
-                # Split-brain between profile & settings -> resolve via auto-schedule when enabled
-                from app.services.partner_auto_schedule_engine import calculate_schedule_window
-
-                if bool(settings_doc.get("autoScheduleEnabled", True)):
-                    is_sched_open, _, _ = calculate_schedule_window(
-                        str(settings_doc.get("openingTime") or "08:00"),
-                        str(settings_doc.get("closingTime") or "21:00"),
-                        str(settings_doc.get("weeklyOff") or "None"),
-                    )
-                    authoritative = bool(is_sched_open)
+                if manual_online and (bool(p_online) or s_open):
+                    authoritative = True
                 else:
-                    authoritative = s_open
+                    # Split-brain between profile & settings -> resolve via auto-schedule when enabled
+                    from app.services.partner_auto_schedule_engine import calculate_schedule_window
+
+                    if bool(settings_doc.get("autoScheduleEnabled", True)):
+                        is_sched_open, _, _ = calculate_schedule_window(
+                            str(settings_doc.get("openingTime") or "08:00"),
+                            str(settings_doc.get("closingTime") or "21:00"),
+                            str(settings_doc.get("weeklyOff") or "None"),
+                        )
+                        authoritative = bool(is_sched_open)
+                    else:
+                        authoritative = s_open
             else:
                 authoritative = s_open
         else:
@@ -1648,6 +1655,21 @@ class PartnerOrderRepository:
                 changes=handover_changes,
             )
 
+        try:
+            from app.services.smart_2ride_engine import RIDES_COLLECTION
+            await database.collection(RIDES_COLLECTION).update_many(
+                {"orderId": canonical_id, "rideType": "pickup"},
+                {
+                    "$set": {
+                        "status": "COMPLETED",
+                        "partnerHandoverConfirmedAt": handover_changes["partnerHandoverConfirmedAt"],
+                        "updatedAt": now,
+                    }
+                },
+            )
+        except Exception:
+            pass
+
         await self._credit_captain_pickup_payout_once(updated)
 
         if not updated.get("whatsappInspectionSentAt"):
@@ -1667,7 +1689,7 @@ class PartnerOrderRepository:
         try:
             from app.services.socket_service import broadcast_order_event
             event_payload = {
-                "status": "processing",
+                "status": "processing_started",
                 "partnerHandoverConfirmed": True,
                 "processingStartedAt": proc_started_at,
                 "expectedReadyAt": expected_ready_at,
@@ -1677,6 +1699,7 @@ class PartnerOrderRepository:
             }
             await broadcast_order_event("order.handover_confirmed", updated, extra_data=event_payload)
             await broadcast_order_event("order.processing_started", updated, extra_data=event_payload)
+            await broadcast_order_event("order.status_changed", updated, extra_data=event_payload)
         except Exception:
             pass
 

@@ -2772,6 +2772,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   // 6-Step Upgraded QuickPress Lifecycle Stepper
   const isEnRoute = stage === "en_route_pickup";
   const isAtPickup = stage === "arrived_pickup" && !isStorePickupForDelivery;
+  const isWaitingStoreConfirm = stage === "arrived_store";
   const isDroppedAtStoreOrProcessing =
     stage === "store_processing" || (stage === "in_trip" && currentLeg === "pickup_to_store");
   const isAtStoreHandover =
@@ -2800,16 +2801,21 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       id: "pickup",
       label: isStorePickupForDelivery ? t("Collect") : t("Pickup"),
       hindi: isStorePickupForDelivery ? t("Collect") : t("Picked Up"),
-      isDone: stage === "in_trip" || stage === "store_processing" || stage === "ready_pickup_store" || isTripCompleted,
+      isDone:
+        stage === "in_trip" ||
+        isWaitingStoreConfirm ||
+        stage === "store_processing" ||
+        stage === "ready_pickup_store" ||
+        isTripCompleted,
       isActive: isAtPickup,
       icon: KeyRound,
     },
     {
       id: "wash",
-      label: t("Wash/SLA"),
-      hindi: t("Washing"),
+      label: isWaitingStoreConfirm ? t("Handover") : t("Wash/SLA"),
+      hindi: isWaitingStoreConfirm ? t("Store Confirm") : t("Washing"),
       isDone: isAtStoreHandover || isOutForDelivery || isTripCompleted,
-      isActive: isDroppedAtStoreOrProcessing,
+      isActive: isDroppedAtStoreOrProcessing || isWaitingStoreConfirm,
       icon: Sparkles,
     },
     {
@@ -2836,7 +2842,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       ? 6
       : isAtStoreHandover
         ? 5
-        : isDroppedAtStoreOrProcessing
+        : isDroppedAtStoreOrProcessing || isWaitingStoreConfirm
           ? 4
           : isAtPickup
             ? 3
@@ -2850,8 +2856,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       ? t("En Route to Customer Delivery")
       : isAtStoreHandover
         ? t("At Store · Give 4-Digit Dispatch Code")
-        : isDroppedAtStoreOrProcessing
-          ? t("Store Washing & Steam Ironing (SLA)")
+        : isWaitingStoreConfirm
+          ? t("At Store · Waiting for Partner Confirmation")
+          : isDroppedAtStoreOrProcessing
+            ? t("Store Washing & Steam Ironing (SLA)")
           : isAtPickup
             ? t("At Pickup · Verify Customer OTP")
             : isEnRoute

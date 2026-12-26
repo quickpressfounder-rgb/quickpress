@@ -90,10 +90,10 @@ function getStageTimelineIndex(stage: string): number {
     case "picked":
     case "picked_up":
     case "in_transit_to_store":
-    case "at_partner":
     case "pickup_rider_assigned":
     case "pickup_rider_accepted":
       return 2; // Pickup
+    case "at_partner":
     case "washing":
     case "dry_cleaning":
     case "ironing":
@@ -132,7 +132,7 @@ function getCustomerInitials(name?: string): string {
   return (cleanName[0] || "C").toUpperCase();
 }
 
-type ZomatoKitchenStageTab = "preparing" | "ready" | "out_for_delivery" | "scheduled" | "completed" | "cancelled";
+type ZomatoKitchenStageTab = "preparing" | "handover" | "ready" | "out_for_delivery" | "scheduled" | "completed" | "cancelled";
 
 export function ZomatoHubView() {
   const { t } = useLanguage();
@@ -399,6 +399,7 @@ export function ZomatoHubView() {
   // Stage categorization matching Zomato Restaurant Partner App
   const stageCounts = useMemo(() => {
     let preparing = 0;
+    let handover = 0;
     let ready = 0;
     let outForDelivery = 0;
     let scheduled = 0;
@@ -416,6 +417,9 @@ export function ZomatoHubView() {
         scheduled++;
       } else if (zStage === "preparing") {
         preparing++;
+        if (o.stage === "at_partner" && !Boolean((o as any).partnerHandoverConfirmed)) {
+          handover++;
+        }
       } else if (zStage === "ready") {
         ready++;
       } else if (zStage === "out_for_delivery" || ["delivery_assigned", "dispatch"].includes(s)) {
@@ -425,7 +429,7 @@ export function ZomatoHubView() {
       }
     }
 
-    return { preparing, ready, outForDelivery, scheduled, completed, cancelled };
+    return { preparing, handover, ready, outForDelivery, scheduled, completed, cancelled };
   }, [orders]);
 
   const activeOrdersCount = useMemo(() => {
@@ -444,6 +448,13 @@ export function ZomatoHubView() {
       if (activeStageTab === "scheduled") return isSched;
       if (isSched) return false;
 
+      if (activeStageTab === "handover") {
+        return (
+          o.stage === "at_partner" &&
+          !Boolean((o as any).partnerHandoverConfirmed) &&
+          !Boolean(o.cancelReason)
+        );
+      }
       if (activeStageTab === "preparing") {
         return zStage === "preparing" && !Boolean(o.cancelReason);
       }
@@ -729,6 +740,7 @@ export function ZomatoHubView() {
           <div className="no-scrollbar mt-2.5 flex items-center gap-2 overflow-x-auto pb-0.5">
             {[
               { id: "preparing" as const, label: t("Preparing", "Preparing"), count: stageCounts.preparing },
+              { id: "handover" as const, label: t("Handover", "Handover"), count: stageCounts.handover },
               { id: "ready" as const, label: t("Ready", "Ready"), count: stageCounts.ready },
               {
                 id: "out_for_delivery" as const,
@@ -1120,7 +1132,13 @@ export function ZomatoHubView() {
                           { key: "placed", label: t("Placed", "Placed") },
                           { key: "accepted", label: t("Accepted", "Accepted") },
                           { key: "pickup", label: t("Pickup", "Pickup") },
-                          { key: "cleaning", label: t("Cleaning", "Cleaning") },
+                          {
+                            key: "cleaning",
+                            label:
+                              order.stage === "at_partner" && !Boolean((order as any).partnerHandoverConfirmed)
+                                ? t("Handover", "Handover")
+                                : t("Cleaning", "Cleaning"),
+                          },
                           { key: "ready", label: t("Ready", "Ready") },
                         ].map((step, idx) => {
                           const isDone = idx < stepIdx;
@@ -1247,14 +1265,26 @@ export function ZomatoHubView() {
                           </div>
                         )
                       ) : order.stage === "at_partner" ? (
-                        <button
-                          type="button"
-                          onClick={() => handleAction(order, "start_washing")}
-                          className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-black hover:bg-zinc-800 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
-                        >
-                          <span>{t("Start Cleaning", "Start Cleaning")}</span>
-                          <ArrowRight className="size-3.5" />
-                        </button>
+                        !Boolean((order as any).partnerHandoverConfirmed) ? (
+                          <button
+                            type="button"
+                            onClick={() => handleAction(order, "confirm_handover")}
+                            className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-[#05AC5F] hover:bg-[#048A4C] py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
+                          >
+                            <ShieldCheck className="size-3.5" />
+                            <span>{t("Confirm Handover", "Confirm Handover")}</span>
+                            <ArrowRight className="size-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleAction(order, "start_washing")}
+                            className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-black hover:bg-zinc-800 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
+                          >
+                            <span>{t("Start Cleaning", "Start Cleaning")}</span>
+                            <ArrowRight className="size-3.5" />
+                          </button>
+                        )
                       ) : order.stage === "washing" || order.stage === "dry_cleaning" || order.stage === "ironing" ? (
                         <button
                           type="button"

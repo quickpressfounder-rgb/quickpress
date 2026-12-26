@@ -47,7 +47,6 @@ import { useTheme } from "../hooks/use-theme";
 import { adminLogout } from "../api/auth";
 import { clearSession, readSession, subscribeSession } from "../api/core/session-store";
 import { joinRoom, onRealtimeEvent } from "../api/core/socket-client";
-import { fetchGeofenceAlerts, resolveAnomalyAlert, type AnomalyItem } from "../api/finance-api";
 import { fetchOrders, fetchOrder, type AdminOrder, type OrderDetail } from "../api/orders";
 import type { Account, AuthSession } from "@/shared/types";
 
@@ -447,26 +446,14 @@ export function AdminShell({
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<any | null>(null);
 
-  // Live Rider Location Bypass Alerts & Active Orders Drawer across the entire Admin Console
-  const [geofenceAlerts, setGeofenceAlerts] = useState<AnomalyItem[]>([]);
+  // Live Active Orders Drawer across the entire Admin Console (Geofence Admin Alerts disabled)
   const [activeOrders, setActiveOrders] = useState<AdminOrder[]>([]);
   const [monitorOpen, setMonitorOpen] = useState(false);
-  const [monitorTab, setMonitorTab] = useState<"orders" | "alerts">("orders");
   const [inspectedOrder, setInspectedOrder] = useState<OrderDetail | null>(null);
   const [inspectLoading, setInspectLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
-    const loadAlerts = async () => {
-      try {
-        const res = await fetchGeofenceAlerts();
-        if (active && Array.isArray(res?.alerts)) {
-          setGeofenceAlerts(res.alerts);
-        }
-      } catch {
-        /* ignore background poll failure */
-      }
-    };
     const loadActiveOrders = async () => {
       if (!canAccessModule("orders", account)) return;
       try {
@@ -480,22 +467,11 @@ export function AdminShell({
         /* ignore background poll failure */
       }
     };
-    void loadAlerts();
     void loadActiveOrders();
     const timer = setInterval(() => {
-      void loadAlerts();
       void loadActiveOrders();
     }, 20000);
     const leaveRoom = joinRoom("admins");
-    const unsubAlert = onRealtimeEvent("admin:geofence_alert", (payload: any) => {
-      const rName = String(payload?.riderName || payload?.riderId || "Captain");
-      const oCode = String(payload?.orderCode || payload?.orderId || "");
-      toast.error(`Location Bypass Alert: ${rName}`, {
-        description: `${rName} flagged on #${oCode} — ride excluded from rider count.`,
-        duration: 8000,
-      });
-      void loadAlerts();
-    });
     const unsubOrderCreated = onRealtimeEvent("order.created", () => {
       void loadActiveOrders();
     });
@@ -506,7 +482,6 @@ export function AdminShell({
       active = false;
       clearInterval(timer);
       leaveRoom();
-      unsubAlert();
       unsubOrderCreated();
       unsubOrderStatus();
     };
@@ -825,16 +800,11 @@ export function AdminShell({
                     onClick={() => {
                       setSearchOpen(false);
                       setMonitorOpen((prev) => !prev);
-                      if (!monitorOpen && geofenceAlerts.length > 0 && activeOrders.length === 0) {
-                        setMonitorTab("alerts");
-                      }
                     }}
                     className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition shadow-xs cursor-pointer ${
                       monitorOpen
                         ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                        : geofenceAlerts.length > 0
-                          ? "border-rose-200 bg-rose-50/70 text-rose-900 hover:bg-rose-50"
-                          : "border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50"
+                        : "border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50"
                     }`}
                   >
                     <ClipboardList className="size-3.5 text-emerald-600 shrink-0" />
@@ -842,57 +812,15 @@ export function AdminShell({
                     <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white tabular-nums">
                       {activeOrders.length}
                     </span>
-                    {geofenceAlerts.length > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-black text-white tabular-nums">
-                        <ShieldAlert className="size-2.5" />
-                        {geofenceAlerts.length}
-                      </span>
-                    )}
                   </button>
 
                   {monitorOpen && (
                     <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-11 z-50 w-[calc(100vw-1.5rem)] sm:w-[460px] rounded-2xl border border-zinc-200 bg-white shadow-2xl overflow-hidden">
                       <div className="flex items-center justify-between border-b border-zinc-100 bg-zinc-50/80 px-4 py-2.5">
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setInspectedOrder(null);
-                              setMonitorTab("orders");
-                            }}
-                            className={`rounded-lg px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
-                              monitorTab === "orders"
-                                ? "bg-emerald-600 text-white shadow-2xs"
-                                : "text-zinc-600 hover:bg-zinc-200/60"
-                            }`}
-                          >
+                          <span className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white shadow-2xs">
                             Active Orders ({activeOrders.length})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setInspectedOrder(null);
-                              setMonitorTab("alerts");
-                            }}
-                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
-                              monitorTab === "alerts"
-                                ? "bg-rose-600 text-white shadow-2xs"
-                                : "text-zinc-600 hover:bg-zinc-200/60"
-                            }`}
-                          >
-                            <span>Alerts</span>
-                            {geofenceAlerts.length > 0 && (
-                              <span
-                                className={`rounded-full px-1.5 text-[10px] font-black ${
-                                  monitorTab === "alerts"
-                                    ? "bg-white/25 text-white"
-                                    : "bg-rose-100 text-rose-700"
-                                }`}
-                              >
-                                {geofenceAlerts.length}
-                              </span>
-                            )}
-                          </button>
+                          </span>
                         </div>
                         <button
                           type="button"
@@ -1009,8 +937,7 @@ export function AdminShell({
                               )}
                             </div>
                           </div>
-                        ) : monitorTab === "orders" ? (
-                          activeOrders.length === 0 ? (
+                        ) : activeOrders.length === 0 ? (
                             <div className="py-8 text-center space-y-1.5">
                               <Package className="size-7 text-zinc-300 mx-auto" />
                               <p className="text-xs font-bold text-zinc-700">No active live orders right now</p>
@@ -1059,73 +986,6 @@ export function AdminShell({
                                 </div>
                               </div>
                             ))
-                          )
-                        ) : geofenceAlerts.length === 0 ? (
-                          <div className="py-8 text-center space-y-1.5">
-                            <CheckCircle2 className="size-7 text-emerald-500 mx-auto" />
-                            <p className="text-xs font-bold text-zinc-800">All order &amp; geofence alerts clear</p>
-                            <p className="text-[11px] text-zinc-500">Any rider location bypass or order exceptions appear here.</p>
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            {geofenceAlerts.map((alert) => (
-                              <div
-                                key={alert.id}
-                                className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2"
-                              >
-                                <div className="min-w-0">
-                                  <p className="text-xs font-black text-zinc-900 truncate">
-                                    {alert.riderName || alert.riderId || "Unknown Rider"}
-                                    {alert.orderCode ? ` · #${alert.orderCode}` : ""}
-                                  </p>
-                                  <p className="text-[11px] font-semibold text-rose-700 truncate">
-                                    {alert.stage || alert.bypassType || "Location Bypass"}
-                                    {alert.distanceMeters && alert.distanceMeters > 0
-                                      ? ` · ${Math.round(alert.distanceMeters)}m away`
-                                      : ""}{" "}
-                                    · Ride Excluded
-                                  </p>
-                                </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {alert.orderCode && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleOpenOrderPage(String(alert.orderCode))}
-                                      className="rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 px-2 py-1 text-[10px] font-bold text-zinc-800 cursor-pointer"
-                                    >
-                                      Inspect
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      try {
-                                        await resolveAnomalyAlert(alert.id);
-                                        setGeofenceAlerts((prev) => prev.filter((item) => item.id !== alert.id));
-                                        toast.success(`Resolved alert for ${alert.riderName || alert.riderId}`);
-                                      } catch {
-                                        toast.error("Could not resolve alert");
-                                      }
-                                    }}
-                                    className="rounded-lg bg-rose-600 hover:bg-rose-700 px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
-                                  >
-                                    Dismiss
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMonitorOpen(false);
-                                navigate({ to: adminRoutes.riders });
-                              }}
-                              className="w-full inline-flex items-center justify-center gap-1 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 py-2 text-xs font-bold text-rose-700 cursor-pointer"
-                            >
-                              <span>Open Riders Desk</span>
-                              <ArrowRight className="size-3.5" />
-                            </button>
-                          </div>
                         )}
                       </div>
                     </div>
@@ -1138,20 +998,12 @@ export function AdminShell({
             {canAccessModule("notifications", account) && (
               <button
                 type="button"
-                onClick={() => navigate({ to: geofenceAlerts.length > 0 ? adminRoutes.riders : adminRoutes.notifications })}
-                title={
-                  geofenceAlerts.length > 0
-                    ? `${geofenceAlerts.length} Rider Location Bypass Alert(s)`
-                    : "Notifications"
-                }
+                onClick={() => navigate({ to: adminRoutes.notifications })}
+                title="Notifications"
                 className="relative flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 shadow-sm"
               >
                 <Bell className="size-4" />
-                <span
-                  className={`absolute top-1.5 right-1.5 size-2 rounded-full ${
-                    geofenceAlerts.length > 0 ? "bg-rose-600" : "bg-emerald-600"
-                  }`}
-                />
+                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-emerald-600" />
               </button>
             )}
 
