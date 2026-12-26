@@ -2309,6 +2309,51 @@ async def push_location(body: dict, user: User = Depends(current_user)) -> dict:
 # --------------------------------------------------------------------------
 
 
+def _extract_rider_photo(
+    user: Optional[User],
+    profile: Optional[dict],
+    admin_rider: Optional[dict] = None,
+    rider_row: Optional[dict] = None,
+) -> str:
+    """Resolve the Captain's real uploaded photo across profile/admin/rider/docs records."""
+    placeholders = {"", "null", "undefined", "none", "/captain_profile_real.jpg", "captain_profile_real.jpg"}
+    sources = [profile or {}, admin_rider or {}, rider_row or {}]
+    keys = (
+        "selfieUrl",
+        "selfie_url",
+        "photoUrl",
+        "photo_url",
+        "profilePhoto",
+        "profile_photo",
+        "avatarUrl",
+        "avatar",
+        "photo",
+        "selfie",
+    )
+    for src in sources:
+        for k in keys:
+            val = src.get(k)
+            if isinstance(val, str):
+                cleaned = val.strip()
+                if cleaned and cleaned.lower() not in placeholders:
+                    return cleaned
+        docs = src.get("documents") or src.get("kycDocuments") or []
+        if isinstance(docs, list):
+            for doc in docs:
+                if not isinstance(doc, dict):
+                    continue
+                doc_id = str(doc.get("id") or doc.get("type") or "").lower()
+                if any(tok in doc_id for tok in ("selfie", "profile_photo", "live_selfie")):
+                    d_url = str(doc.get("documentUrl") or doc.get("url") or "").strip()
+                    if d_url and d_url.lower() not in placeholders:
+                        return d_url
+
+    u_photo = str(getattr(user, "photo_url", "") or "").strip() if user else ""
+    if u_photo and u_photo.lower() not in placeholders:
+        return u_photo
+    return ""
+
+
 @router.get("/profile")
 async def get_profile(user: User = Depends(current_user)) -> dict:
     rider_id = await _rider_id(user)
@@ -2409,17 +2454,17 @@ async def get_profile(user: User = Depends(current_user)) -> dict:
         except Exception:
             real_total_trips = 0
 
-    # Real Photo / Avatar from registration selfie
-    user_photo = getattr(user, "photo_url", "") or ""
-    reg_photo = (
-        profile.get("selfieUrl")
-        or profile.get("photoUrl")
-        or admin_rider.get("selfieUrl")
-        or admin_rider.get("photoUrl")
-        or profile.get("avatar")
-        or user_photo
-        or ""
-    )
+    # Real Photo / Avatar from registration selfie or uploaded profile photo
+    reg_photo = _extract_rider_photo(user, profile, admin_rider, rider_row)
+    if reg_photo and profile.get("_id") and not (profile.get("selfieUrl") and profile.get("photoUrl")):
+        try:
+            await database.update(
+                "rider_profiles",
+                {"_id": profile["_id"]},
+                {"selfieUrl": reg_photo, "photoUrl": reg_photo, "profilePhoto": reg_photo, "avatar": reg_photo},
+            )
+        except Exception:
+            pass
 
     pub = _public(profile)
     raw_rid = str(profile.get("riderId") or profile.get("_id") or profile.get("id") or rider_id or user.id or "")
@@ -2470,6 +2515,7 @@ async def get_profile(user: User = Depends(current_user)) -> dict:
     pub["totalTrips"] = real_total_trips
     pub["photoUrl"] = reg_photo
     pub["selfieUrl"] = reg_photo
+    pub["profilePhoto"] = reg_photo
     pub["avatar"] = reg_photo
     pub.setdefault("joinedOn", pub.get("joinedOn") or "August 2026")
     pub.setdefault("vehicleType", profile.get("vehicleType") or admin_rider.get("vehicleType") or rider_row.get("vehicle_type") or "Bike")
@@ -3348,6 +3394,22 @@ async def update_profile(body: dict, user: User = Depends(current_user)) -> dict
     for f in critical_fields:
         if f in body and body[f] and str(body[f]).strip() != str(existing.get(f) or "").strip():
             requested_critical_changes[f] = body[f]
+
+    photo_override = str(
+        body.get("photoUrl") or body.get("selfieUrl") or body.get("profilePhoto") or body.get("avatar") or ""
+    ).strip()
+    if photo_override:
+        body["photoUrl"] = photo_override
+        body["selfieUrl"] = photo_override
+        body["profilePhoto"] = photo_override
+        body["avatar"] = photo_override
+        try:
+            from app.db.repositories import users as user_repo
+            await user_repo.update(user.id, {"photo_url": photo_override})
+            await database.update("riders", {"user_id": user.id}, {"photo_url": photo_override, "photoUrl": photo_override, "selfieUrl": photo_override}, upsert=True)
+            await database.update("admin_riders", {"_id": rider_id}, {"photoUrl": photo_override, "selfieUrl": photo_override, "profilePhoto": photo_override})
+        except Exception:
+            pass
 
     if requested_critical_changes and is_locked:
         change_req = {
@@ -7086,9 +7148,14 @@ async def analytics_summary(
         "period": period,
         "totalEarnings": 0.0,
         "tripsCompleted": 0,
+        "inProcessTrips": 0,
         "tripsCancelled": 0,
+        "tripsMissed": 0,
+        "offersAccepted": 0,
+        "offersTotal": 0,
         "completionRate": 0.0,
         "acceptanceRate": 0.0,
+        "onTimeRate": 0.0,
         "totalDistanceKm": 0.0,
         "avgDeliveryMinutes": 0,
         "customerRating": 0.0,
@@ -7098,6 +7165,7 @@ async def analytics_summary(
             "distancePay": 0.0,
             "surgeBonus": 0.0,
             "questBonus": 0.0,
+            "qualityBonus": 0.0,
             "tipAmount": 0.0,
         },
         "trends": [],

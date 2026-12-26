@@ -96,6 +96,46 @@ STATUS_LABEL = {
 }
 
 
+def _rider_id_variants(rider_id: str) -> set[str]:
+    clean = str(rider_id or "").strip()
+    if not clean:
+        return set()
+    target_ids = {clean, clean.lower(), clean.upper()}
+    if clean.upper().startswith("CAP-"):
+        suffix = clean[4:]
+        target_ids.add(f"rdr-{suffix.lower()}")
+        target_ids.add(f"rdr-{suffix}")
+    elif clean.lower().startswith("rdr-"):
+        suffix = clean[4:]
+        target_ids.add(f"CAP-{suffix.upper()}")
+        target_ids.add(f"cap-{suffix.lower()}")
+    return target_ids
+
+
+def _duration_minutes_from_order(document: Dict[str, Any], task: Dict[str, Any]) -> int:
+    explicit = _as_int(task.get("durationMinutes") or document.get("durationMinutes"), 0)
+    if explicit > 0:
+        return explicit
+    start_ts = document.get("acceptedAt") or document.get("pickedUpAt") or document.get("assignedAt") or document.get("createdAt")
+    end_ts = (
+        task.get("deliveredAt")
+        or document.get("deliveredAt")
+        or document.get("completedAt")
+        or document.get("droppedAtPartnerAt")
+        or document.get("droppedAtStoreAt")
+    )
+    if start_ts and end_ts:
+        try:
+            dt_s = datetime.fromisoformat(str(start_ts).replace("Z", "+00:00"))
+            dt_e = datetime.fromisoformat(str(end_ts).replace("Z", "+00:00"))
+            mins = round((dt_e - dt_s).total_seconds() / 60.0)
+            if mins > 0:
+                return min(mins, 480)
+        except Exception:
+            pass
+    return 0
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
@@ -144,7 +184,12 @@ class RiderProfileRepository:
         await database.update("riders", {"user_id": user_id}, {"rider_id": rider_id}, upsert=True)
 
     async def update(self, rider_id: str, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        return await database.update(PROFILES, {"_id": rider_id}, changes)
+        variants = list(_rider_id_variants(rider_id)) or [rider_id]
+        return await database.update(
+            PROFILES,
+            {"$or": [{"_id": {"$in": variants}}, {"riderId": {"$in": variants}}, {"userId": rider_id}]},
+            changes,
+        )
 
     async def set_online(self, rider_id: str, is_online: Optional[bool]) -> Dict[str, Any]:
         from datetime import datetime, timezone
@@ -277,13 +322,7 @@ class RiderDeliveryRepository:
     """
 
     async def _orders_for(self, rider_id: str) -> List[Dict[str, Any]]:
-        target_ids = {rider_id, rider_id.lower(), rider_id.upper()}
-        if rider_id.upper().startswith("CAP-"):
-            target_ids.add(f"rdr-{rider_id[4:].lower()}")
-            target_ids.add(f"rdr-{rider_id[4:]}")
-        elif rider_id.lower().startswith("rdr-"):
-            target_ids.add(f"CAP-{rider_id[4:].upper()}")
-            target_ids.add(f"cap-{rider_id[4:].lower()}")
+        target_ids = _rider_id_variants(rider_id)
 
         def _is_my_rider(val: Any) -> bool:
             return bool(val and str(val) in target_ids)
@@ -583,6 +622,8 @@ class RiderDeliveryRepository:
     async def history(self, rider_id: str) -> List[Dict[str, Any]]:
         rows: List[Dict[str, Any]] = []
         seen_order_ids = set()
+        target_ids = _rider_id_variants(rider_id)
+        target_list = list(target_ids) or [rider_id]
 
         orders_docs = await self._orders_for(rider_id)
         candidate_ids = [
@@ -590,16 +631,40 @@ class RiderDeliveryRepository:
             for d in orders_docs
             if d.get("id") or d.get("_id") or d.get("orderId")
         ]
+
+        # Real wallet credits for this rider grouped by orderId / orderCode
+        credits_by_order: Dict[str, List[Dict[str, Any]]] = {}
+        try:
+            all_txns = await database.find_sorted(
+                WALLET_TXNS,
+                {"$or": [{"riderId": {"$in": target_list}}, {"rider_id": {"$in": target_list}}]},
+                sort=[("date", -1)],
+            ) or []
+            for tx in all_txns:
+                if tx.get("direction") != "credit":
+                    continue
+                k_id = str(tx.get("orderId") or "").strip()
+                k_code = str(tx.get("orderCode") or "").strip()
+                if k_id:
+                    credits_by_order.setdefault(k_id, []).append(tx)
+                if k_code and k_code != k_id:
+                    credits_by_order.setdefault(k_code, []).append(tx)
+        except Exception:
+            pass
+
         reviews_by_oid: Dict[str, Dict[str, Any]] = {}
         if candidate_ids:
             try:
                 rev_docs = await database.find_many(
                     "order_reviews",
-                    {"orderId": {"$in": candidate_ids}, "sourceRole": "rider"},
+                    {"orderId": {"$in": candidate_ids}},
                 ) or []
                 for rev in rev_docs:
                     oid_key = str(rev.get("orderId") or "")
-                    if oid_key and oid_key not in reviews_by_oid:
+                    if not oid_key:
+                        continue
+                    # Prefer rider-submitted review record when multiple exist, else store customer review too
+                    if rev.get("sourceRole") == "rider" or oid_key not in reviews_by_oid:
                         reviews_by_oid[oid_key] = rev
             except Exception:
                 pass
@@ -609,9 +674,13 @@ class RiderDeliveryRepository:
                 status = str(lifecycle.order_status(document)).lower()
                 task = lifecycle.to_rider_delivery(document)
                 order_id = str(task.get("id") or document.get("id") or document.get("_id") or "")
+                order_code = str(task.get("code") or document.get("code") or (order_id[-6:].upper() if len(order_id) >= 6 else order_id))
                 if not order_id:
                     continue
                 seen_order_ids.add(order_id)
+
+                matched_txns = credits_by_order.get(order_id) or credits_by_order.get(order_code) or []
+                wallet_earned = round(sum(float(t.get("amount") or 0) for t in matched_txns), 2)
 
                 fin = _as_dict(document.get("financialSnapshot") or task.get("financialSnapshot"))
                 actual_payout = _as_float(
@@ -627,35 +696,70 @@ class RiderDeliveryRepository:
                 from app.services.geofence_guard_service import is_ride_excluded_from_stats
                 ride_excluded = is_ride_excluded_from_stats(document)
 
+                # Determine whether this Captain completed their leg (full delivery OR settled pickup handover with opt-out/reassignment)
+                pickup_rider_id = str(
+                    document.get("pickupRiderId")
+                    or (document.get("pickupRider") or {}).get("id")
+                    or document.get("originalRiderId")
+                    or ""
+                ).strip()
+                delivery_rider_id = str(
+                    document.get("deliveryRiderId")
+                    or (document.get("reassignment") or {}).get("assignedTransferRiderId")
+                    or ""
+                ).strip()
+                is_pickup_rider = (not pickup_rider_id) or (pickup_rider_id in target_ids)
+                is_delivery_rider = bool(delivery_rider_id and delivery_rider_id in target_ids)
+                handed_over_at_store = bool(
+                    document.get("pickupLegSettled")
+                    or document.get("partnerHandoverConfirmed")
+                    or document.get("droppedAtPartnerAt")
+                    or document.get("droppedAtStoreAt")
+                    or status in ("at_partner", "at_store", "store_drop_confirmed", "store_received", "processing", "washing", "ironing", "ready", "ready_for_delivery")
+                )
+                opted_out_or_transferred = bool(
+                    document.get("riderDeliveryOptOut")
+                    or (delivery_rider_id and delivery_rider_id not in target_ids)
+                )
+
                 if ride_excluded:
                     outcome = "excluded"
                     payout = 0.0
                 elif status in (lifecycle.DELIVERED, "completed", "delivery_otp_verified"):
                     outcome = "completed"
-                    payout = actual_payout or 45.0
+                    if wallet_earned > 0:
+                        payout = wallet_earned
+                    elif opted_out_or_transferred and is_pickup_rider and not is_delivery_rider:
+                        payout = _as_float(document.get("pickupLegPayout"), actual_payout)
+                    else:
+                        payout = actual_payout
                 elif status in (lifecycle.CANCELLED, "cancelled"):
                     outcome = "cancelled"
-                    payout = 0.0
+                    payout = wallet_earned if wallet_earned > 0 else 0.0
                 elif status in ("missed", "rejected", "declined", "expired", "claimed_by_other"):
                     outcome = "missed"
                     payout = 0.0
+                elif handed_over_at_store and opted_out_or_transferred and is_pickup_rider and not is_delivery_rider:
+                    outcome = "completed"
+                    payout = wallet_earned if wallet_earned > 0 else _as_float(document.get("pickupLegPayout"), actual_payout)
                 else:
                     outcome = "processing"
-                    payout = actual_payout or 45.0
+                    payout = wallet_earned if wallet_earned > 0 else actual_payout
 
                 existing_rev = reviews_by_oid.get(order_id)
 
-                dist = _as_float(task.get("distanceKm") or document.get("distanceKm"), 2.5)
-                dur = _as_int(task.get("durationMinutes") or document.get("durationMinutes"), max(15, round(dist * 5) + 8))
+                dist = _as_float(task.get("distanceKm") or document.get("distanceKm") or document.get("pickupDistanceKm"), 0.0)
+                dur = _duration_minutes_from_order(document, task)
 
-                p_transit = max(4, round(dist * 1.5))
-                s_proc = max(8, round(dur * 0.35))
-                d_transit = max(6, dur - p_transit - s_proc)
+                p_transit = max(4, round(dist * 1.5)) if dur > 0 else 0
+                s_proc = max(8, round(dur * 0.35)) if dur > 0 else 0
+                d_transit = max(4, dur - p_transit - s_proc) if dur > 0 else 0
 
                 delivered_ts = (
                     task.get("deliveredAt")
                     or document.get("deliveredAt")
                     or document.get("completedAt")
+                    or (document.get("droppedAtPartnerAt") if outcome == "completed" and opted_out_or_transferred else None)
                     or task.get("updatedAt")
                     or task.get("placedAt")
                     or _now()
@@ -671,22 +775,41 @@ class RiderDeliveryRepository:
                 addr_dict = _as_dict(raw_addr)
                 addr_fallback = raw_addr if isinstance(raw_addr, str) else ""
 
-                base_fare_val = _as_float(document.get("baseFare") or document.get("pickupLegPayout") or payout, 0.0)
-                dist_bonus_val = _as_float(document.get("distanceBonus"), 0.0)
-                surge_bonus_val = _as_float(document.get("surgeBonus") or document.get("riderExpressBonus"), 0.0)
+                txn_surge = round(sum(float(t.get("amount") or 0) for t in matched_txns if "surge" in (t.get("title") or "").lower() or t.get("kind") in ("surge", "express_bonus")), 2)
+                txn_tip = round(sum(float(t.get("amount") or 0) for t in matched_txns if t.get("kind") == "tip"), 2)
+                txn_dist = round(sum(float(t.get("amount") or 0) for t in matched_txns if t.get("kind") == "distance_bonus"), 2)
+
+                dist_bonus_val = txn_dist if txn_dist > 0 else _as_float(document.get("distanceBonus"), 0.0)
+                surge_bonus_val = txn_surge if txn_surge > 0 else _as_float(document.get("surgeBonus") or document.get("riderExpressBonus"), 0.0)
                 bag_surcharge_val = _as_float(document.get("bagSurcharge"), 0.0)
-                tip_val = _as_float(
+                tip_val = txn_tip if txn_tip > 0 else _as_float(
                     document.get("tipAmount") or (existing_rev.get("tipAmount") if existing_rev else 0.0),
                     0.0,
                 )
-                rating_raw = (existing_rev.get("customerRating") if existing_rev else None) or document.get("rating")
+                base_fare_val = max(
+                    0.0,
+                    round(payout - dist_bonus_val - surge_bonus_val - bag_surcharge_val - tip_val, 2),
+                ) if payout > 0 else 0.0
+
+                rating_raw = (
+                    document.get("riderRating")
+                    or document.get("customerRatingToRider")
+                    or (existing_rev.get("customerRating") if existing_rev else None)
+                    or document.get("rating")
+                )
                 if isinstance(rating_raw, dict):
                     rating_raw = rating_raw.get("stars") or rating_raw.get("rating") or rating_raw.get("score")
+
+                resolved_ride_type = (
+                    "Pickup Leg"
+                    if opted_out_or_transferred and is_pickup_rider and not is_delivery_rider
+                    else ("Delivery Leg" if is_delivery_rider and not is_pickup_rider else str(task.get("rideType") or document.get("type") or "Round Trip"))
+                )
 
                 rows.append(
                     {
                         "id": order_id,
-                        "code": task.get("code") or (order_id[-6:].upper() if len(order_id) >= 6 else order_id),
+                        "code": order_code,
                         "customerName": task.get("customerName") or "Customer",
                         "customerPhone": mask_phone(task.get("customerPhone") or "") if task.get("customerPhone") else "",
                         "customerPhoneMasked": mask_phone(task.get("customerPhone") or "") if task.get("customerPhone") else "",
@@ -716,6 +839,7 @@ class RiderDeliveryRepository:
                         "placedAt": p_date,
                         "createdAt": p_date,
                         "amount": payout,
+                        "pickupLegSettled": bool(document.get("pickupLegSettled") or handed_over_at_store),
                         "orderTotal": _as_float(task.get("amount") or totals.get("grandTotal") or document.get("total_amount"), 0.0),
                         "distanceKm": dist,
                         "durationMinutes": dur,
@@ -726,8 +850,8 @@ class RiderDeliveryRepository:
                         "status": status,
                         "paymentType": task.get("paymentMode") or document.get("paymentMethod") or "Prepaid UPI",
                         "paymentStatus": "PAID" if task.get("paymentMode") != "cod" else ("COD COLLECTED" if outcome == "completed" else "COD PENDING"),
-                        "rideType": task.get("rideType") or document.get("type") or "delivery",
-                        "rating": _as_float(rating_raw, 5.0),
+                        "rideType": resolved_ride_type,
+                        "rating": _as_float(rating_raw, 0.0),
                         "feedback": (existing_rev.get("customerFeedback") if existing_rev else None) or document.get("feedback") or "",
                         "baseFare": base_fare_val,
                         "distanceBonus": dist_bonus_val,
@@ -753,42 +877,53 @@ class RiderDeliveryRepository:
                 import logging
                 logging.getLogger(__name__).warning("Skipping malformed order in rider history (%s): %s", document.get("id") or document.get("_id"), exc)
 
-        # Include missed/declined/expired offers for this rider so the Missed filter reflects real activity
+        # Include missed/declined/expired offers for this rider from ride_assignments and rider_offers
+        missed_candidates: List[Dict[str, Any]] = []
         try:
-            missed_docs = await database.find_many(
+            missed_assigns = await database.find_many(
                 "ride_assignments",
-                {"riderId": rider_id, "status": {"$in": ["rejected", "declined", "expired", "claimed_by_other", "missed"]}},
+                {"riderId": {"$in": target_list}, "status": {"$in": ["rejected", "declined", "expired", "claimed_by_other", "missed"]}},
             ) or []
-            for mdoc in missed_docs:
-                m_oid = str(mdoc.get("orderId") or mdoc.get("rideId") or "")
-                if not m_oid or m_oid in seen_order_ids:
-                    continue
-                seen_order_ids.add(m_oid)
-                m_ts = mdoc.get("updatedAt") or mdoc.get("createdAt") or _now()
-                rows.append(
-                    {
-                        "id": m_oid,
-                        "code": mdoc.get("orderCode") or (m_oid[-6:].upper() if len(m_oid) >= 6 else m_oid),
-                        "customerName": mdoc.get("customerName") or "Customer",
-                        "customerPhone": "",
-                        "partnerName": mdoc.get("partnerName") or "Partner Store",
-                        "pickupAddress": mdoc.get("pickupAddress") or "",
-                        "dropAddress": mdoc.get("dropAddress") or "",
-                        "date": m_ts,
-                        "placedAt": mdoc.get("placedAt") or m_ts,
-                        "createdAt": m_ts,
-                        "amount": _as_float(mdoc.get("fare") or mdoc.get("estimatedEarning"), 0.0),
-                        "orderTotal": _as_float(mdoc.get("amount"), 0.0),
-                        "distanceKm": _as_float(mdoc.get("distanceKm") or mdoc.get("pickupDistanceKm"), 2.0),
-                        "durationMinutes": 0,
-                        "outcome": "missed",
-                        "status": str(mdoc.get("status") or "missed"),
-                        "paymentType": mdoc.get("paymentMode") or "cod",
-                        "rideType": mdoc.get("rideType") or "pickup",
-                    }
-                )
+            missed_candidates.extend(missed_assigns)
         except Exception:
             pass
+        try:
+            missed_offers = await database.find_many(
+                "rider_offers",
+                {"riderId": {"$in": target_list}, "status": {"$in": ["rejected", "declined", "expired", "missed"]}},
+            ) or []
+            missed_candidates.extend(missed_offers)
+        except Exception:
+            pass
+
+        for mdoc in missed_candidates:
+            m_oid = str(mdoc.get("orderId") or mdoc.get("rideId") or "")
+            if not m_oid or m_oid in seen_order_ids:
+                continue
+            seen_order_ids.add(m_oid)
+            m_ts = mdoc.get("updatedAt") or mdoc.get("createdAt") or _now()
+            rows.append(
+                {
+                    "id": m_oid,
+                    "code": mdoc.get("orderCode") or (m_oid[-6:].upper() if len(m_oid) >= 6 else m_oid),
+                    "customerName": mdoc.get("customerName") or "Customer",
+                    "customerPhone": "",
+                    "partnerName": mdoc.get("partnerName") or "Partner Store",
+                    "pickupAddress": mdoc.get("pickupAddress") or "",
+                    "dropAddress": mdoc.get("dropAddress") or "",
+                    "date": m_ts,
+                    "placedAt": mdoc.get("placedAt") or m_ts,
+                    "createdAt": m_ts,
+                    "amount": _as_float(mdoc.get("fare") or mdoc.get("estimatedEarning"), 0.0),
+                    "orderTotal": _as_float(mdoc.get("amount"), 0.0),
+                    "distanceKm": _as_float(mdoc.get("distanceKm") or mdoc.get("pickupDistanceKm"), 0.0),
+                    "durationMinutes": 0,
+                    "outcome": "missed",
+                    "status": str(mdoc.get("status") or "missed"),
+                    "paymentType": mdoc.get("paymentMode") or "cod",
+                    "rideType": mdoc.get("rideType") or "Pickup",
+                }
+            )
 
         rows.sort(key=lambda x: str(x.get("date") or ""), reverse=True)
         return rows
@@ -1455,7 +1590,9 @@ class RiderAnalyticsRepository:
         return [_public(d) for d in docs]
 
     async def summary(self, rider_id: str, period: str = "today") -> Dict[str, Any]:
-        """Aggregate real-time metrics across customer_orders, rides, reviews, and wallet txns in IST."""
+        """Aggregate real-time metrics across customer_orders, rider_offers, reviews, and wallet txns in IST."""
+        target_ids = _rider_id_variants(rider_id)
+        target_list = list(target_ids) or [rider_id]
         all_orders = await rider_delivery_repository._orders_for(rider_id)
 
         now = _ist_now()
@@ -1475,24 +1612,49 @@ class RiderAnalyticsRepository:
             trend_days = 7
 
         def _order_ist_date(o: Dict[str, Any]) -> str:
-            return _ist_date(o.get("deliveredAt") or o.get("completedAt") or o.get("updatedAt") or o.get("createdAt"))
+            return _ist_date(o.get("deliveredAt") or o.get("completedAt") or o.get("droppedAtPartnerAt") or o.get("updatedAt") or o.get("createdAt"))
+
+        from app.services.geofence_guard_service import is_ride_excluded_from_stats
 
         period_orders = [
             o for o in all_orders
-            if (_order_ist_date(o) or "") >= start_date
+            if (_order_ist_date(o) or "") >= start_date and not is_ride_excluded_from_stats(o)
         ]
-        completed_orders = [
-            o for o in period_orders
-            if str(lifecycle.order_status(o) or "").lower() in ("delivered", "completed", "delivery_otp_verified")
-            or str(o.get("status") or "").lower() in ("delivered", "completed")
-        ]
+
+        def _is_rider_leg_completed(o: Dict[str, Any]) -> bool:
+            st = str(lifecycle.order_status(o) or o.get("status") or "").lower()
+            if st in ("delivered", "completed", "delivery_otp_verified"):
+                return True
+            if o.get("riderDeliveryOptOut") and (
+                o.get("pickupLegSettled")
+                or o.get("partnerHandoverConfirmed")
+                or o.get("droppedAtPartnerAt")
+                or st in ("at_partner", "at_store", "store_drop_confirmed", "store_received", "processing", "washing", "ironing", "ready", "ready_for_delivery")
+            ):
+                return True
+            delivery_rid = str(o.get("deliveryRiderId") or "").strip()
+            if delivery_rid and delivery_rid not in target_ids and (o.get("pickupLegSettled") or o.get("droppedAtPartnerAt")):
+                return True
+            return False
+
+        completed_orders = [o for o in period_orders if _is_rider_leg_completed(o)]
         cancelled_orders = [
             o for o in period_orders
             if str(lifecycle.order_status(o) or o.get("status") or "").lower() in ("cancelled", "rejected")
         ]
+        completed_ids = {str(o.get("id") or o.get("_id") or "") for o in completed_orders}
+        cancelled_ids = {str(o.get("id") or o.get("_id") or "") for o in cancelled_orders}
+        in_process_orders = [
+            o for o in period_orders
+            if str(o.get("id") or o.get("_id") or "") not in completed_ids
+            and str(o.get("id") or o.get("_id") or "") not in cancelled_ids
+            and str(lifecycle.order_status(o) or o.get("status") or "").lower() not in ("missed", "rejected", "declined", "expired")
+        ]
 
         txns = await database.find_sorted(
-            WALLET_TXNS, {"$or": [{"riderId": rider_id}, {"rider_id": rider_id}]}, sort=[("date", -1)]
+            WALLET_TXNS,
+            {"$or": [{"riderId": {"$in": target_list}}, {"rider_id": {"$in": target_list}}]},
+            sort=[("date", -1)],
         ) or []
         period_txns = [
             t for t in txns
@@ -1500,71 +1662,157 @@ class RiderAnalyticsRepository:
         ]
         credits = [t for t in period_txns if t.get("direction") == "credit"]
 
+        # Real earnings strictly from wallet credits (or fallback only if wallet credits not logged for historical orders)
         total_earnings = sum(float(t.get("amount") or 0) for t in credits)
         if total_earnings == 0.0 and completed_orders:
             total_earnings = sum(float(o.get("deliverySettlement") or o.get("estimatedEarning") or o.get("fare") or 0.0) for o in completed_orders)
 
-        total_distance_km = sum(float(o.get("distanceKm") or 0.0) for o in completed_orders)
+        total_distance_km = sum(float(o.get("distanceKm") or o.get("pickupDistanceKm") or 0.0) for o in completed_orders)
 
-        durations = [float(o.get("durationMinutes") or 0.0) for o in completed_orders if o.get("durationMinutes")]
+        durations = []
+        on_time_count = 0
+        for o in completed_orders:
+            d_min = _duration_minutes_from_order(o, o)
+            if d_min > 0:
+                durations.append(float(d_min))
+                if d_min <= 45:
+                    on_time_count += 1
         avg_delivery_minutes = round(sum(durations) / len(durations), 1) if durations else 0.0
+        on_time_rate = round((on_time_count / len(durations)) * 100, 1) if durations else 0.0
 
         total_attempted = len(completed_orders) + len(cancelled_orders)
         completion_rate = round((len(completed_orders) / total_attempted) * 100, 1) if total_attempted > 0 else 0.0
 
-        rejected_offers = [
-            o for o in all_orders
-            if str(o.get("status") or "").lower() in ("rejected", "declined", "missed")
-        ]
-        offers_total = total_attempted + len(rejected_offers)
-        acceptance_rate = round((total_attempted / offers_total) * 100, 1) if offers_total > 0 else 0.0
+        # Real offer acceptance rate across rider_offers + ride_assignments
+        missed_offer_ids = set()
+        for coll_name in ("rider_offers", "ride_assignments"):
+            try:
+                docs = await database.find_many(
+                    coll_name,
+                    {"riderId": {"$in": target_list}, "status": {"$in": ["rejected", "declined", "expired", "missed"]}},
+                ) or []
+                for doc in docs:
+                    if (_ist_date(doc.get("updatedAt") or doc.get("createdAt")) or "") >= start_date:
+                        oid = str(doc.get("orderId") or doc.get("_id") or doc.get("id") or "")
+                        if oid and oid not in completed_ids:
+                            missed_offer_ids.add(oid)
+            except Exception:
+                pass
+        trips_missed = len(missed_offer_ids)
+        offers_accepted = total_attempted + len(in_process_orders)
+        offers_total = offers_accepted + trips_missed
+        acceptance_rate = round((offers_accepted / offers_total) * 100, 1) if offers_total > 0 else 0.0
 
-        revs = await database.find_many("order_reviews", {"$or": [{"riderId": rider_id}, {"assignedRiderId": rider_id}]}) or []
-        ratings = [float(r.get("customerRating") or r.get("rating") or 0.0) for r in revs if (r.get("customerRating") or r.get("rating"))]
-        prof = await database.find_one(PROFILES, {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}) or {}
-        if ratings:
-            avg_rating = round(sum(ratings) / len(ratings), 1)
-        elif total_attempted > 0 and prof.get("rating") is not None:
-            avg_rating = round(float(prof.get("rating") or 0.0), 1)
+        # Real customer ratings from order_reviews + embedded ratings on completed orders
+        revs = await database.find_many(
+            "order_reviews",
+            {"$or": [{"riderId": {"$in": target_list}}, {"assignedRiderId": {"$in": target_list}}]},
+        ) or []
+        ratings: List[float] = []
+        rated_order_ids = set()
+        for r in revs:
+            if r.get("sourceRole") == "rider":
+                continue
+            val = r.get("riderRating") or r.get("customerRating") or r.get("rating")
+            if val is not None and float(val) > 0:
+                ratings.append(float(val))
+                if r.get("orderId"):
+                    rated_order_ids.add(str(r.get("orderId")))
+        for o in all_orders:
+            oid = str(o.get("id") or o.get("_id") or "")
+            if oid in rated_order_ids:
+                continue
+            val = o.get("riderRating") or o.get("customerRatingToRider")
+            if isinstance(val, dict):
+                val = val.get("stars") or val.get("rating")
+            if val is not None and float(val) > 0:
+                ratings.append(float(val))
+        avg_rating = round(sum(ratings) / len(ratings), 1) if ratings else 0.0
+
+        # Reconciled breakdown from wallet transactions (fallback to order-level split when txns empty)
+        if credits:
+            surge_bonus = sum(float(t.get("amount") or 0) for t in credits if "surge" in (t.get("title") or "").lower() or t.get("kind") in ("surge", "express_bonus"))
+            quest_bonus = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "incentive" and "surge" not in (t.get("title") or "").lower())
+            quality_bonus = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "quality_bonus")
+            tips = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "tip")
+            distance_pay = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "distance_bonus")
+            non_base = surge_bonus + quest_bonus + quality_bonus + tips + distance_pay
+            base_fares = max(0.0, round(total_earnings - non_base, 2))
         else:
-            avg_rating = 0.0
-
-        base_fares = sum(float(o.get("baseFare") or o.get("estimatedEarning") or o.get("fare") or 0.0) for o in completed_orders)
-        distance_pay = sum(float(o.get("distanceBonus") or 0.0) for o in completed_orders)
-        surge_bonus = sum(float(t.get("amount") or 0) for t in credits if "surge" in (t.get("title") or "").lower() or t.get("kind") == "surge")
-        quest_bonus = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "incentive")
-        quality_bonus = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "quality_bonus")
-        tips = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "tip")
+            distance_pay = sum(float(o.get("distanceBonus") or 0.0) for o in completed_orders)
+            surge_bonus = sum(float(o.get("surgeBonus") or o.get("riderExpressBonus") or 0.0) for o in completed_orders)
+            tips = sum(float(o.get("tipAmount") or 0.0) for o in completed_orders)
+            quest_bonus = 0.0
+            quality_bonus = 0.0
+            base_fares = max(0.0, round(total_earnings - distance_pay - surge_bonus - tips, 2))
 
         trends = []
-        for i in range(trend_days - 1, -1, -1):
-            dt = now - timedelta(days=i)
-            d_str = dt.strftime("%Y-%m-%d")
-            d_label = dt.strftime("%a") if trend_days <= 7 else dt.strftime("%d %b")
-            d_credits = [t for t in txns if t.get("direction") == "credit" and _ist_date(t.get("date")) == d_str]
-            d_amt = sum(float(t.get("amount") or 0) for t in d_credits)
-            d_orders = [
-                o for o in all_orders
-                if (str(lifecycle.order_status(o) or "").lower() in ("delivered", "completed", "delivery_otp_verified") or o.get("status") in ("delivered", "completed"))
-                and _order_ist_date(o) == d_str
+        if period == "today":
+            slots = [
+                ("00", "11", "Morning"),
+                ("12", "16", "Afternoon"),
+                ("17", "20", "Evening"),
+                ("21", "23", "Night"),
             ]
-            if d_amt == 0 and d_orders:
-                d_amt = sum(float(o.get("deliverySettlement") or o.get("estimatedEarning") or o.get("fare") or 0.0) for o in d_orders)
-            trends.append({
-                "date": d_str,
-                "label": d_label,
-                "earnings": round(d_amt, 2),
-                "orders": len(d_orders),
-                "distanceKm": round(sum(float(o.get("distanceKm") or 0.0) for o in d_orders), 1),
-            })
+            def _ist_hour_str(ts_val: Any) -> int:
+                try:
+                    dt = datetime.fromisoformat(str(ts_val).replace("Z", "+00:00"))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    return dt.astimezone(IST_TZ).hour
+                except Exception:
+                    return 12
+
+            for h_start, h_end, label in slots:
+                lo, hi = int(h_start), int(h_end)
+                slot_credits = [t for t in credits if lo <= _ist_hour_str(t.get("date")) <= hi]
+                slot_orders = [
+                    o for o in completed_orders
+                    if lo <= _ist_hour_str(o.get("deliveredAt") or o.get("completedAt") or o.get("droppedAtPartnerAt") or o.get("updatedAt") or o.get("createdAt")) <= hi
+                ]
+                s_amt = sum(float(t.get("amount") or 0) for t in slot_credits)
+                if s_amt == 0 and slot_orders and not credits:
+                    s_amt = sum(float(o.get("deliverySettlement") or o.get("estimatedEarning") or o.get("fare") or 0.0) for o in slot_orders)
+                trends.append({
+                    "date": f"{today_str} {h_start}:00",
+                    "label": label,
+                    "earnings": round(s_amt, 2),
+                    "orders": len(slot_orders),
+                    "distanceKm": round(sum(float(o.get("distanceKm") or o.get("pickupDistanceKm") or 0.0) for o in slot_orders), 1),
+                })
+        else:
+            for i in range(trend_days - 1, -1, -1):
+                dt = now - timedelta(days=i)
+                d_str = dt.strftime("%Y-%m-%d")
+                d_label = dt.strftime("%a") if trend_days <= 7 else dt.strftime("%d %b")
+                d_credits = [t for t in txns if t.get("direction") == "credit" and _ist_date(t.get("date")) == d_str]
+                d_amt = sum(float(t.get("amount") or 0) for t in d_credits)
+                d_orders = [
+                    o for o in all_orders
+                    if _is_rider_leg_completed(o) and _order_ist_date(o) == d_str and not is_ride_excluded_from_stats(o)
+                ]
+                if d_amt == 0 and d_orders and not d_credits:
+                    d_amt = sum(float(o.get("deliverySettlement") or o.get("estimatedEarning") or o.get("fare") or 0.0) for o in d_orders)
+                trends.append({
+                    "date": d_str,
+                    "label": d_label,
+                    "earnings": round(d_amt, 2),
+                    "orders": len(d_orders),
+                    "distanceKm": round(sum(float(o.get("distanceKm") or o.get("pickupDistanceKm") or 0.0) for o in d_orders), 1),
+                })
 
         return {
             "period": period,
             "totalEarnings": round(total_earnings, 2),
             "tripsCompleted": len(completed_orders),
+            "inProcessTrips": len(in_process_orders),
             "tripsCancelled": len(cancelled_orders),
+            "tripsMissed": trips_missed,
+            "offersAccepted": offers_accepted,
+            "offersTotal": offers_total,
             "completionRate": completion_rate,
             "acceptanceRate": acceptance_rate,
+            "onTimeRate": on_time_rate,
             "totalDistanceKm": round(total_distance_km, 1),
             "avgDeliveryMinutes": avg_delivery_minutes,
             "customerRating": avg_rating,

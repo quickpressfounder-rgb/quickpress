@@ -1,22 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  ArrowLeft,
-  Bike,
-  CheckCircle2,
-  ChevronRight,
-  Clock,
-  Headphones,
-  MessageSquare,
-  PhoneCall,
-  RotateCw,
-  X,
-  XCircle,
-} from "lucide-react";
+import { ArrowLeft, Bike, CheckCircle2, Clock, Headphones, RefreshCw, RotateCw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { fetchRiderHistory } from "../api/rider/rider-orders-api";
 import type { RiderHistoryEntry } from "../shared/types/rider";
 import { triggerHaptic } from "../lib/captain-audio";
+import { subscribeRiderOrders, subscribeRiderWallet } from "../lib/rider-socket";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 import { CaptainTripDetailView } from "../components/history/CaptainTripDetailView";
 import { CaptainSupportModal } from "../components/support/CaptainSupportModal";
@@ -65,7 +54,14 @@ export function RiderHistoryScreen() {
   };
 
   useEffect(() => {
-    loadHistory();
+    void loadHistory(false);
+    const onRefresh = () => void loadHistory(false);
+    const unsubOrders = subscribeRiderOrders(onRefresh);
+    const unsubWallet = subscribeRiderWallet(onRefresh);
+    return () => {
+      unsubOrders();
+      unsubWallet();
+    };
   }, []);
 
   const carouselDates = useMemo(() => {
@@ -111,8 +107,13 @@ export function RiderHistoryScreen() {
   }, [orders, period, selectedDate]);
 
   const statusCounts = useMemo(() => {
-    const counts = { all: periodOrders.length, completed: 0, processing: 0, cancelled: 0, missed: 0 };
+    const counts = { all: 0, completed: 0, processing: 0, cancelled: 0, missed: 0, excluded: 0 };
     for (const o of periodOrders) {
+      if (o.outcome === "excluded") {
+        counts.excluded += 1;
+        continue;
+      }
+      counts.all += 1;
       if (o.outcome === "completed") counts.completed += 1;
       else if (o.outcome === "processing") counts.processing += 1;
       else if (o.outcome === "cancelled") counts.cancelled += 1;
@@ -122,7 +123,7 @@ export function RiderHistoryScreen() {
   }, [periodOrders]);
 
   const filteredOrders = useMemo(() => {
-    if (statusFilter === "all") return periodOrders;
+    if (statusFilter === "all") return periodOrders.filter((o) => o.outcome !== "excluded");
     return periodOrders.filter((o) => o.outcome === statusFilter);
   }, [periodOrders, statusFilter]);
 
@@ -132,7 +133,7 @@ export function RiderHistoryScreen() {
 
   const orderEarnings = useMemo(() => {
     return periodOrders
-      .filter((o) => o.outcome === "completed")
+      .filter((o) => o.outcome === "completed" || (o.outcome === "processing" && Number(o.amount) > 0))
       .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
   }, [periodOrders]);
 
@@ -199,6 +200,16 @@ export function RiderHistoryScreen() {
             <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full tabular-nums">
               {completedOrdersCount} {t("Trips")} · ₹{orderEarnings.toFixed(0)}
             </span>
+
+            <button
+              type="button"
+              onClick={() => void loadHistory(true)}
+              disabled={refreshing}
+              className="inline-flex items-center justify-center size-8 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 cursor-pointer"
+              aria-label={t("Refresh")}
+            >
+              <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin text-emerald-600" : ""}`} />
+            </button>
 
             <button
               type="button"
@@ -381,18 +392,29 @@ export function RiderHistoryScreen() {
                       )}
                       <span>
                         {order.outcome === "completed"
-                          ? t("Completed")
+                          ? order.rideType === "Pickup Leg"
+                            ? t("Pickup Done")
+                            : t("Completed")
                           : order.outcome === "processing"
-                            ? t("In Process")
+                            ? order.pickupLegSettled
+                              ? t("At Store · Washing")
+                              : t("In Process")
                             : order.outcome === "missed"
                               ? t("Missed")
                               : t("Cancelled")}
                       </span>
                     </span>
+                    {order.rideType && (
+                      <span className="text-[10px] font-semibold text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-full truncate">
+                        {t(order.rideType)}
+                      </span>
+                    )}
                   </div>
 
                   <span className="font-mono tabular-nums text-sm font-extrabold text-zinc-950 shrink-0">
-                    +₹{Number(order.amount || 0).toFixed(0)}
+                    {Number(order.amount || 0) > 0
+                      ? `+₹${Number(order.amount || 0).toFixed(0)}`
+                      : "₹0"}
                   </span>
                 </div>
 
@@ -403,8 +425,10 @@ export function RiderHistoryScreen() {
 
                 <div className="flex items-center justify-between text-[11px] text-zinc-400 font-semibold pt-2 border-t border-zinc-100">
                   <span className="tabular-nums truncate pr-2">
-                    {formatDate(order.date)} · {order.distanceKm || 0} {t("km")} ·{" "}
-                    {order.paymentType ? t(order.paymentType) : t("Online")}
+                    {formatDate(order.date)}
+                    {Number(order.distanceKm || 0) > 0 ? ` · ${order.distanceKm} ${t("km")}` : ""}
+                    {order.rating && Number(order.rating) > 0 ? ` · ★ ${Number(order.rating).toFixed(1)}` : ""}
+                    {order.paymentType ? ` · ${t(order.paymentType)}` : ""}
                   </span>
                   <span className="text-blue-700 font-extrabold shrink-0">{t("Full Detail →")}</span>
                 </div>

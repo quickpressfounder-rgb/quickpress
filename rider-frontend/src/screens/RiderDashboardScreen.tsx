@@ -8,7 +8,7 @@ import { fetchRiderOffers, fetchRiderOrder } from "../api/rider/rider-orders-api
 import {
   fetchRiderDashboard,
 } from "../api/rider/rider-dashboard-api";
-import { fetchRiderProfile } from "../api/rider/rider-profile-api";
+import { fetchRiderProfile, resolveRiderPhotoUrl } from "../api/rider/rider-profile-api";
 import { fetchRiderWallet } from "../api/rider/rider-wallet-api";
 
 import { CaptainTopBar } from "../components/layout/CaptainTopBar";
@@ -76,6 +76,20 @@ export function RiderDashboardScreen() {
     const rid = session?.riderId;
     return rid && rid !== "CAP-100101" && rid !== "CP-9821" && rid !== "RDR-8821" ? formatCaptainId(rid) : "";
   });
+  const [captainPhoto, setCaptainPhoto] = useState(() =>
+    typeof window !== "undefined"
+      ? resolveRiderPhotoUrl(window.localStorage.getItem("qp_rider_profile_photo"))
+      : ""
+  );
+
+  useEffect(() => {
+    const onPhotoUpdated = (e: Event) => {
+      const next = resolveRiderPhotoUrl((e as CustomEvent)?.detail?.url);
+      if (next) setCaptainPhoto(next);
+    };
+    window.addEventListener("qp:rider_photo_updated", onPhotoUpdated);
+    return () => window.removeEventListener("qp:rider_photo_updated", onPhotoUpdated);
+  }, []);
   const [currentCoords, setCurrentCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [savedActiveOrder, setSavedActiveOrder] = useState<any>(null);
@@ -206,6 +220,12 @@ export function RiderDashboardScreen() {
         const pId = profileRes.riderId || profileRes.id || session?.riderId;
         if (pId && pId !== "CAP-100101" && pId !== "CP-9821") {
           setCaptainId(formatCaptainId(pId));
+        }
+        const pPhoto = resolveRiderPhotoUrl(
+          profileRes.profilePhoto || profileRes.photoUrl || profileRes.selfieUrl || profileRes.avatar
+        );
+        if (pPhoto) {
+          setCaptainPhoto(pPhoto);
         }
         if (profileRes.isOnline !== undefined) {
           syncOnlineState(Boolean(profileRes.isOnline), reqEpoch);
@@ -433,6 +453,7 @@ export function RiderDashboardScreen() {
         onClose={() => setIsDrawerOpen(false)}
         captainName={captainName}
         captainId={captainId}
+        captainPhoto={captainPhoto}
         onLogout={() => {
           setIsDrawerOpen(false);
           signOut();
@@ -457,6 +478,7 @@ export function RiderDashboardScreen() {
             triggerHaptic(20);
             navigate({ to: "/menu" });
           }}
+          captainPhoto={captainPhoto}
           onOpenNotifications={() => navigate({ to: "/notifications" })}
           onOpenEarnings={() => navigate({ to: "/wallet" })}
           onOpenRateCard={() => setIsRateCardOpen(true)}
@@ -500,6 +522,7 @@ export function RiderDashboardScreen() {
           isOwnFleetStaff={isOwnFleetStaff}
           employerPartnerName={employerPartnerName}
           shopCashCollected={shopCashCollected}
+          captainPhoto={captainPhoto}
           onOpenDrawer={() => {
             triggerHaptic(20);
             navigate({ to: "/menu" });

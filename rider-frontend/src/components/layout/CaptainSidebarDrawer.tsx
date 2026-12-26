@@ -27,6 +27,7 @@ import { CaptainGuidelinesModal } from "../support/CaptainGuidelinesModal";
 import { CaptainReferralModal } from "./CaptainReferralModal";
 
 import { formatCaptainId } from "../../lib/format-ids";
+import { resolveRiderPhotoUrl } from "../../api/rider/rider-profile-api";
 
 interface CaptainSidebarDrawerProps {
   isOpen: boolean;
@@ -57,10 +58,26 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
 
   const [showGuidelinesModal, setShowGuidelinesModal] = useState(false);
   const [showReferralModal, setShowReferralModal] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
+  const [photoOverride, setPhotoOverride] = useState("");
 
-  const effectivePhoto =
-    captainPhoto ||
-    (typeof window !== "undefined" ? window.localStorage.getItem("qp_rider_profile_photo") : null);
+  useEffect(() => {
+    const onPhotoUpdated = (e: Event) => {
+      const next = resolveRiderPhotoUrl((e as CustomEvent)?.detail?.url);
+      if (next) {
+        setPhotoOverride(next);
+        setImgFailed(false);
+      }
+    };
+    window.addEventListener("qp:rider_photo_updated", onPhotoUpdated);
+    return () => window.removeEventListener("qp:rider_photo_updated", onPhotoUpdated);
+  }, []);
+
+  const effectivePhoto = resolveRiderPhotoUrl(
+    photoOverride ||
+      captainPhoto ||
+      (typeof window !== "undefined" ? window.localStorage.getItem("qp_rider_profile_photo") : "")
+  );
 
   if (!isOpen) return null;
 
@@ -135,14 +152,15 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
               className="w-full flex items-center justify-between p-3.5 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-2xl text-left active:scale-98 transition-all shadow-2xs cursor-pointer"
             >
               <div className="flex items-center gap-3">
-                {effectivePhoto ? (
+                {effectivePhoto && !imgFailed ? (
                   <img
                     src={effectivePhoto}
                     alt={captainName}
-                    className="w-12 h-12 rounded-full object-cover border-2 border-amber-400 shadow-xs shrink-0"
+                    onError={() => setImgFailed(true)}
+                    className="w-12 h-12 rounded-full object-cover border-2 border-[#05AC5F] shadow-xs shrink-0"
                   />
                 ) : (
-                  <div className="flex items-center justify-center w-12 h-12 rounded-full bg-amber-400 text-slate-950 font-black text-lg shadow-xs shrink-0">
+                  <div className="flex items-center justify-center w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-black text-lg shadow-xs shrink-0">
                     {captainName.slice(0, 1).toUpperCase()}
                   </div>
                 )}

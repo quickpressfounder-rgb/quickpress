@@ -15,6 +15,7 @@ import { CaptainTripDetailView } from "../history/CaptainTripDetailView";
 import type { RiderHistoryEntry } from "../../shared/types/rider";
 import { useLanguage } from "../../lib/i18n";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { resolveRiderPhotoUrl } from "../../api/rider/rider-profile-api";
 import { CaptainStoryModal } from "../home/CaptainStoryModal";
 import { CaptainStoryStrip } from "../home/CaptainStoryStrip";
 import {
@@ -43,6 +44,7 @@ interface CaptainOnlineMapViewProps {
   isOwnFleetStaff?: boolean;
   employerPartnerName?: string;
   shopCashCollected?: number;
+  captainPhoto?: string;
 }
 
 export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
@@ -64,11 +66,17 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
   isOwnFleetStaff = false,
   employerPartnerName = "",
   shopCashCollected = 0,
+  captainPhoto,
 }) => {
   const navigate = useNavigate();
   const { t } = useLanguage();
   const [mapLayer, setMapLayer] = useState<GoogleMapLayerType>("roadmap");
   const [isDrawerExpanded, setIsDrawerExpanded] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const resolvedPhoto = resolveRiderPhotoUrl(
+    captainPhoto ||
+      (typeof window !== "undefined" ? window.localStorage.getItem("qp_rider_profile_photo") : "")
+  );
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
   const [storyModalIndex, setStoryModalIndex] = useState(0);
   const [showRewardModal, setShowRewardModal] = useState(false);
@@ -224,9 +232,23 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
               onOpenDrawer?.();
             }}
             aria-label={t("Open Navigation Menu")}
-            className="pointer-events-auto flex items-center justify-center size-10 rounded-full bg-white/95 shadow-sm border border-slate-200/80 text-slate-900 active:scale-95 transition-all cursor-pointer"
+            className="pointer-events-auto relative flex items-center justify-center size-10 rounded-full bg-white/95 shadow-sm border border-slate-200/80 text-slate-900 active:scale-95 transition-all cursor-pointer"
           >
-            <Menu className="size-5 stroke-[2.2]" />
+            {resolvedPhoto && !avatarFailed ? (
+              <>
+                <img
+                  src={resolvedPhoto}
+                  alt={captainName}
+                  onError={() => setAvatarFailed(true)}
+                  className="size-full rounded-full object-cover"
+                />
+                <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-white border border-slate-200 shadow-2xs">
+                  <Menu className="size-2.5 text-slate-800 stroke-[2.5]" />
+                </span>
+              </>
+            ) : (
+              <Menu className="size-5 stroke-[2.2]" />
+            )}
           </button>
 
           <button

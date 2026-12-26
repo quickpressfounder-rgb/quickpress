@@ -1,5 +1,27 @@
 // Rider profile data layer — backed by the shared FastAPI backend.
-import { apiGetJson, apiPatchJson, apiPostJson, apiPutJson } from "../core/transport";
+import { apiGetJson, apiPatchJson, apiPostJson } from "../core/transport";
+import { apiBaseUrl } from "../customer/api/config";
+
+const PLACEHOLDER_PHOTOS = new Set([
+  "",
+  "null",
+  "undefined",
+  "none",
+  "/captain_profile_real.jpg",
+  "captain_profile_real.jpg",
+]);
+
+export function resolveRiderPhotoUrl(raw?: string | null): string {
+  const val = String(raw || "").trim();
+  if (!val || PLACEHOLDER_PHOTOS.has(val.toLowerCase())) return "";
+  if (val.startsWith("data:image/")) return val;
+  if (/^https?:\/\//i.test(val)) {
+    return val.replace(/^http:\/\/api\.withquickpress\.com/i, "https://api.withquickpress.com");
+  }
+  const base = apiBaseUrl().replace(/\/+$/, "");
+  if (val.startsWith("/")) return `${base}${val}`;
+  return `${base}/${val}`;
+}
 export interface RiderProfile {
   id: string;
   riderId: string;
@@ -72,10 +94,21 @@ export async function fetchRiderProfile(): Promise<RiderProfile> {
       ? localStorage.getItem("qp_rider_government_name") || ""
       : "";
   const effectiveName = cleanName || localGovtName;
-  const photo = res.selfieUrl || res.photoUrl || res.avatar || "";
+  const rawPhoto =
+    res.selfieUrl ||
+    res.photoUrl ||
+    res.profilePhoto ||
+    res.avatar ||
+    res.photo ||
+    "";
+  const photo = resolveRiderPhotoUrl(rawPhoto);
 
-  if (photo && typeof window !== "undefined") {
-    window.localStorage.setItem("qp_rider_profile_photo", photo);
+  if (typeof window !== "undefined") {
+    if (photo) {
+      window.localStorage.setItem("qp_rider_profile_photo", photo);
+    } else {
+      window.localStorage.removeItem("qp_rider_profile_photo");
+    }
   }
 
   const profileData: RiderProfile = {
@@ -183,6 +216,51 @@ export async function updateWorkSettings(settings: Record<string, any>) {
 }
 
 export async function deleteRiderAccount(dob: string): Promise<{ ok: boolean; message?: string }> {
-  return apiPostJson<{ ok: boolean; message?: string }>("/api/rider/delete-account", { dob });
+  const res = await apiPostJson<{ ok: boolean; message?: string }>("/api/rider/delete-account", { dob });
+  return res;
+}
+
+export async function uploadRiderProfilePhoto(imageDataUrl: string): Promise<string> {
+  let uploadedUrl = "";
+  try {
+    const res = await apiPostJson<{ url?: string }>("/api/uploads/rider/photo", {
+      image: imageDataUrl,
+    });
+    uploadedUrl = resolveRiderPhotoUrl(res?.url);
+  } catch {
+    const docRes = await apiPostJson<{ url?: string }>("/api/uploads/rider/document", {
+      image: imageDataUrl,
+      documentType: "profile_photo",
+    });
+    uploadedUrl = resolveRiderPhotoUrl(docRes?.url);
+  }
+
+  const finalUrl = uploadedUrl || imageDataUrl;
+  await updateRiderProfile({
+    photoUrl: finalUrl,
+    selfieUrl: finalUrl,
+    profilePhoto: finalUrl,
+  });
+
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem("qp_rider_profile_photo", finalUrl);
+      const prev = localStorage.getItem("qp_rider_profile_cache");
+      const obj = prev ? JSON.parse(prev) : {};
+      localStorage.setItem(
+        "qp_rider_profile_cache",
+        JSON.stringify({
+          ...obj,
+          photoUrl: finalUrl,
+          selfieUrl: finalUrl,
+          profilePhoto: finalUrl,
+          avatar: finalUrl,
+        })
+      );
+      window.dispatchEvent(new CustomEvent("qp:rider_photo_updated", { detail: { url: finalUrl } }));
+    } catch {}
+  }
+
+  return finalUrl;
 }
 

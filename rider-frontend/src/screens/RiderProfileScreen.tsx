@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
+  Camera,
   Check,
   ChevronRight,
   Copy,
@@ -12,6 +13,7 @@ import {
   Globe,
   Headphones,
   Hourglass,
+  Loader2,
   LogOut,
   QrCode,
   RefreshCw,
@@ -29,6 +31,8 @@ import {
   fetchRiderBank,
   updateRiderBank,
   deleteRiderAccount,
+  resolveRiderPhotoUrl,
+  uploadRiderProfilePhoto,
   type RiderProfileDetail,
 } from "../api/rider/rider-profile-api";
 import {
@@ -123,10 +127,18 @@ export function RiderProfileScreen() {
   const [totalTrips, setTotalTrips] = useState(() =>
     typeof initialCache?.totalTrips === "number" ? initialCache.totalTrips : 0
   );
-  const [profilePhoto, setProfilePhoto] = useState<string>(
-    () => initialCache?.photoUrl || initialCache?.selfieUrl || initialSavedPhoto || ""
+  const [profilePhoto, setProfilePhoto] = useState<string>(() =>
+    resolveRiderPhotoUrl(
+      initialCache?.profilePhoto ||
+        initialCache?.photoUrl ||
+        initialCache?.selfieUrl ||
+        initialCache?.avatar ||
+        initialSavedPhoto
+    )
   );
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Vehicle Details
   const [vehicleType, setVehicleType] = useState(() => initialCache?.vehicleType || "Bike");
@@ -236,11 +248,15 @@ export function RiderProfileScreen() {
         if (data.pan) setPanNumber(data.pan);
         if (data.dob) setDob(data.dob);
 
-        const realPhoto = data.photoUrl || data.selfieUrl || "";
+        const realPhoto = resolveRiderPhotoUrl(
+          data.profilePhoto || data.photoUrl || data.selfieUrl || data.avatar || data.photo
+        );
         if (realPhoto) {
           setProfilePhoto(realPhoto);
           setAvatarFailed(false);
           merged.photoUrl = realPhoto;
+          merged.selfieUrl = realPhoto;
+          merged.profilePhoto = realPhoto;
           try {
             localStorage.setItem("qp_rider_profile_photo", realPhoto);
           } catch { }
@@ -434,12 +450,63 @@ export function RiderProfileScreen() {
     setShowIdCardModal(false);
   };
 
-  const displayPhoto =
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const compressedDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            const maxDim = 640;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const scale = maxDim / Math.max(w, h);
+              w = Math.round(w * scale);
+              h = Math.round(h * scale);
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+              resolve(String(ev.target?.result || ""));
+              return;
+            }
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL("image/jpeg", 0.85));
+          };
+          img.src = String(ev.target?.result || "");
+        };
+        reader.readAsDataURL(file);
+      });
+
+      const savedUrl = await uploadRiderProfilePhoto(compressedDataUrl);
+      setProfilePhoto(savedUrl);
+      setAvatarFailed(false);
+      triggerHaptic(30);
+      toast.success(t("Profile photo updated!"));
+    } catch {
+      toast.error(t("Could not update profile photo. Please try again."));
+    } finally {
+      setUploadingPhoto(false);
+      if (e.target) e.target.value = "";
+    }
+  };
+
+  const displayPhoto = resolveRiderPhotoUrl(
     profilePhoto ||
-    profile?.photoUrl ||
-    profile?.selfieUrl ||
-    (typeof window !== "undefined" ? localStorage.getItem("qp_rider_profile_photo") : null) ||
-    "/captain_profile_real.jpg";
+      profile?.profilePhoto ||
+      profile?.photoUrl ||
+      profile?.selfieUrl ||
+      profile?.avatar ||
+      (typeof window !== "undefined" ? localStorage.getItem("qp_rider_profile_photo") : "")
+  );
 
   const avatarInitials = useMemo(() => {
     const clean = (fullName || "").trim();
@@ -569,6 +636,14 @@ export function RiderProfileScreen() {
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="relative shrink-0">
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="user"
+                  className="hidden"
+                  onChange={handleAvatarFileChange}
+                />
                 <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-zinc-50 text-zinc-950 font-extrabold text-xl overflow-hidden border border-emerald-200">
                   {!avatarFailed && displayPhoto ? (
                     <img
@@ -581,11 +656,20 @@ export function RiderProfileScreen() {
                     <span>{avatarInitials}</span>
                   )}
                 </div>
-                {isVerifiedAccount && (
-                  <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-[#0c831f] text-white border-2 border-white">
-                    <Check className="size-2.5 stroke-[3]" />
-                  </span>
-                )}
+                <button
+                  type="button"
+                  disabled={uploadingPhoto}
+                  onClick={() => photoInputRef.current?.click()}
+                  aria-label={t("Update Captain Photo")}
+                  title={t("Update Captain Photo")}
+                  className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full bg-[#0C0C0C] text-white border-2 border-white shadow-xs cursor-pointer active:scale-95 transition"
+                >
+                  {uploadingPhoto ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Camera className="size-3" />
+                  )}
+                </button>
               </div>
 
               <div className="min-w-0">

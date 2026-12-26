@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Bell, ChevronDown, ChevronUp, MapPin, Menu, Wallet, History, ArrowUpRight } from "lucide-react";
 import { useLanguage } from "../../lib/i18n";
 import { isAudioMuted, toggleAudioMuted, triggerHaptic } from "../../lib/captain-audio";
+import { resolveRiderPhotoUrl } from "../../api/rider/rider-profile-api";
 import { toast } from "sonner";
 
 interface CaptainTopBarProps {
@@ -21,6 +22,7 @@ interface CaptainTopBarProps {
   isOwnFleetStaff?: boolean;
   employerPartnerName?: string;
   shopCashCollected?: number;
+  captainPhoto?: string;
 }
 
 export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
@@ -40,10 +42,16 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
   isOwnFleetStaff = false,
   employerPartnerName = "",
   shopCashCollected = 0,
+  captainPhoto,
 }) => {
   const { t } = useLanguage();
   const [isEarningsExpanded, setIsEarningsExpanded] = useState(false);
   const [muted, setMuted] = useState(() => isAudioMuted());
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const resolvedPhoto = resolveRiderPhotoUrl(
+    captainPhoto ||
+      (typeof window !== "undefined" ? window.localStorage.getItem("qp_rider_profile_photo") : "")
+  );
 
   const handleToggleSound = () => {
     triggerHaptic(30);
@@ -63,7 +71,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
         className="flex items-center justify-between px-4 pb-2.5 bg-white"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 52px)" }}
       >
-        {/* Left: Circular Menu Button */}
+        {/* Left: Circular Menu / Captain Avatar Button */}
         <button
           type="button"
           onClick={() => {
@@ -71,9 +79,23 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
             onOpenDrawer();
           }}
           aria-label={t("Open Navigation Menu")}
-          className="flex items-center justify-center size-10 rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-900 active:scale-95 transition-all cursor-pointer"
+          className="relative flex items-center justify-center size-10 rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-900 active:scale-95 transition-all cursor-pointer border border-slate-200/80"
         >
-          <Menu className="size-5 stroke-[2.2]" />
+          {resolvedPhoto && !avatarFailed ? (
+            <>
+              <img
+                src={resolvedPhoto}
+                alt={t("Captain")}
+                onError={() => setAvatarFailed(true)}
+                className="size-full rounded-full object-cover"
+              />
+              <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-white border border-slate-200 shadow-2xs">
+                <Menu className="size-2.5 text-slate-800 stroke-[2.5]" />
+              </span>
+            </>
+          ) : (
+            <Menu className="size-5 stroke-[2.2]" />
+          )}
         </button>
 
         {/* Right: Circular Notifications Button */}

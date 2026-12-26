@@ -1,4 +1,4 @@
-// Rider Analytics API — Aggregated from live database and Supabase
+// Rider Analytics API — Aggregated from live database
 import { apiGetJson } from "../core/transport";
 
 export interface RiderAnalyticsBreakdown {
@@ -6,6 +6,7 @@ export interface RiderAnalyticsBreakdown {
   distancePay: number;
   surgeBonus: number;
   questBonus: number;
+  qualityBonus: number;
   tipAmount: number;
 }
 
@@ -21,9 +22,14 @@ export interface RiderAnalyticsSummary {
   period: "today" | "week" | "month" | "all";
   totalEarnings: number;
   tripsCompleted: number;
+  inProcessTrips: number;
   tripsCancelled: number;
+  tripsMissed: number;
+  offersAccepted: number;
+  offersTotal: number;
   completionRate: number;
   acceptanceRate: number;
+  onTimeRate: number;
   totalDistanceKm: number;
   avgDeliveryMinutes: number;
   customerRating: number;
@@ -38,8 +44,7 @@ export interface RiderAnalyticsSummary {
 export async function fetchRiderAnalyticsSummary(
   period: "today" | "week" | "month" | "all" = "today"
 ): Promise<RiderAnalyticsSummary> {
-  const data = await apiGetJson<RiderAnalyticsSummary>(
+  return apiGetJson<RiderAnalyticsSummary>(
     `/api/rider/analytics/summary?period=${period}`
   );
-  return data;
 }

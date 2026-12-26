@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useRiderContext } from "../context/RiderContext";
-import { fetchRiderProfile, type RiderProfileDetail } from "../api/rider/rider-profile-api";
+import { fetchRiderProfile, resolveRiderPhotoUrl, type RiderProfileDetail } from "../api/rider/rider-profile-api";
 import { fetchRiderWallet, type RiderWalletDetail } from "../api/rider/rider-wallet-api";
 import { fetchRiderOffers, fetchRiderOrders } from "../api/rider/rider-orders-api";
 import { fetchRiderAnalyticsSummary, type RiderAnalyticsSummary } from "../api/rider/rider-analytics-api";
@@ -55,6 +55,8 @@ export function RiderMenuScreen() {
   const [referralReward, setReferralReward] = useState<number | null>(null);
   const [isTestingSound, setIsTestingSound] = useState(false);
   const [permissionsGranted, setPermissionsGranted] = useState(true);
+  const [menuAvatarFailed, setMenuAvatarFailed] = useState(false);
+  const [livePhotoOverride, setLivePhotoOverride] = useState<string>("");
 
   // Modals
   const [isRateCardOpen, setIsRateCardOpen] = useState(false);
@@ -167,10 +169,19 @@ export function RiderMenuScreen() {
         void loadData(false);
       }
     };
+    const onPhotoUpdated = (e: Event) => {
+      const nextUrl = resolveRiderPhotoUrl((e as CustomEvent)?.detail?.url);
+      if (nextUrl) {
+        setLivePhotoOverride(nextUrl);
+        setMenuAvatarFailed(false);
+      }
+    };
     window.addEventListener("focus", onFocus);
+    window.addEventListener("qp:rider_photo_updated", onPhotoUpdated);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("qp:rider_photo_updated", onPhotoUpdated);
       document.removeEventListener("visibilitychange", onFocus);
     };
   }, []);
@@ -223,11 +234,15 @@ export function RiderMenuScreen() {
     (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : null) ||
     "";
   const captainPhone = profile?.phone || session?.phone || "";
-  const photoUrl =
-    profile?.profilePhoto ||
-    profile?.photoUrl ||
-    profile?.selfieUrl ||
-    (typeof window !== "undefined" ? localStorage.getItem("qp_rider_profile_photo") : null);
+  const photoUrl = resolveRiderPhotoUrl(
+    livePhotoOverride ||
+      profile?.profilePhoto ||
+      profile?.photoUrl ||
+      profile?.selfieUrl ||
+      profile?.photo ||
+      profile?.avatar ||
+      (typeof window !== "undefined" ? localStorage.getItem("qp_rider_profile_photo") : "")
+  );
 
   const todayEarnedNum = Math.max(Number(wallet?.todayEarned ?? 0), Number(analytics?.totalEarnings ?? 0));
   const todayEarned = todayEarnedNum.toFixed(0);
@@ -307,14 +322,15 @@ export function RiderMenuScreen() {
           className="w-full flex items-center justify-between p-3.5 bg-white rounded-2xl border border-slate-200/90 hover:bg-slate-50 active:scale-[0.99] transition-all cursor-pointer text-left"
         >
           <div className="flex items-center gap-3 min-w-0">
-            {photoUrl ? (
+            {photoUrl && !menuAvatarFailed ? (
               <img
                 src={photoUrl}
                 alt={captainName}
-                className="size-11 rounded-full object-cover border border-emerald-200 shrink-0"
+                onError={() => setMenuAvatarFailed(true)}
+                className="size-12 rounded-full object-cover border border-emerald-200 shrink-0 bg-slate-100"
               />
             ) : (
-              <div className="flex size-11 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-sm shrink-0">
+              <div className="flex size-12 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-sm shrink-0">
                 {captainName.slice(0, 2).toUpperCase()}
               </div>
             )}
@@ -448,7 +464,11 @@ export function RiderMenuScreen() {
               {completionRatePct}%
             </p>
             <p className="text-[10px] font-semibold text-slate-600 mt-0.5 tabular-nums">
-              ★ {(Number(analytics?.customerRating || profile?.rating || 5.0)).toFixed(1)}
+              {analytics && analytics.totalReviews > 0
+                ? `★ ${Number(analytics.customerRating).toFixed(1)}`
+                : profile?.rating && Number(profile.rating) > 0 && Number(analytics?.tripsCompleted ?? profile?.totalTrips ?? 0) > 0
+                  ? `★ ${Number(profile.rating).toFixed(1)}`
+                  : t("New Captain")}
             </p>
           </button>
 

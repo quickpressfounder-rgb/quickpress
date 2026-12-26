@@ -564,12 +564,13 @@ export async function fetchRiderHistory(): Promise<RiderHistoryEntry[]> {
     const orders = Array.isArray(res) ? res : res && Array.isArray((res as any).items) ? (res as any).items : [];
 
     return orders.map((order: any) => {
-        const dist = Number(order.distanceKm ?? 2.5);
-        const dur = Number(order.durationMinutes || Math.round(dist * 5) + 8);
-        const pTransit = Number(order.pickupTransitMinutes || Math.max(4, Math.round(dist * 1.5)));
-        const sProc = Number(order.storeProcessingMinutes || Math.max(8, Math.round(dur * 0.35)));
-        const dTransit = Number(order.deliveryTransitMinutes || Math.max(6, dur - pTransit - sProc));
+        const dist = Number(order.distanceKm ?? 0);
+        const dur = Number(order.durationMinutes ?? 0);
+        const pTransit = Number(order.pickupTransitMinutes ?? (dur > 0 ? Math.max(4, Math.round(dist * 1.5)) : 0));
+        const sProc = Number(order.storeProcessingMinutes ?? (dur > 0 ? Math.max(8, Math.round(dur * 0.35)) : 0));
+        const dTransit = Number(order.deliveryTransitMinutes ?? (dur > 0 ? Math.max(4, dur - pTransit - sProc) : 0));
         const amount = Number(
+          order.amount ??
           order.deliverySettlement ??
           order.riderAmount ??
           order.financialSnapshot?.actualDeliveryFee ??
@@ -577,15 +578,15 @@ export async function fetchRiderHistory(): Promise<RiderHistoryEntry[]> {
           order.estimatedEarning ??
           order.riderPayout ??
           order.fare ??
-          order.amount ??
           0
         );
 
-        const outcome = ((): "completed" | "processing" | "cancelled" | "missed" => {
+        const outcome = ((): "completed" | "processing" | "cancelled" | "missed" | "excluded" => {
           const raw = String(order.outcome || order.status || "").toLowerCase();
-          if (raw === "completed" || raw === "delivered") return "completed";
+          if (raw === "excluded") return "excluded";
+          if (raw === "completed" || raw === "delivered" || raw === "delivery_otp_verified") return "completed";
           if (raw === "cancelled") return "cancelled";
-          if (raw === "missed" || raw === "rejected" || raw === "declined" || raw === "expired") return "missed";
+          if (raw === "missed" || raw === "rejected" || raw === "declined" || raw === "expired" || raw === "claimed_by_other") return "missed";
           return "processing";
         })();
 
@@ -617,6 +618,7 @@ export async function fetchRiderHistory(): Promise<RiderHistoryEntry[]> {
           deliveryOtp: order.deliveryOtp || (typeof order.otp?.delivery === "object" ? order.otp?.delivery?.code : order.otp?.delivery) || "",
           date: order.date || order.placedAt || order.deliveredAt || order.createdAt || new Date().toISOString(),
           amount: amount,
+          pickupLegSettled: Boolean(order.pickupLegSettled),
           orderTotal: Number(order.orderTotal || order.total_amount || order.amount || 0),
           distanceKm: dist,
           durationMinutes: dur,
@@ -626,13 +628,13 @@ export async function fetchRiderHistory(): Promise<RiderHistoryEntry[]> {
           outcome,
           paymentType: order.paymentType || (order.paymentMode === "cod" ? "Cash on Delivery" : "Prepaid UPI"),
           paymentStatus: order.paymentStatus || (order.paymentMode === "cod" ? "COD COLLECTED" : "PAID ONLINE"),
-          rideType: order.rideType || (order.type === "delivery" ? "Delivery" : "Pickup"),
+          rideType: order.rideType || (order.type === "delivery" ? "Delivery Leg" : "Pickup Leg"),
           rating: Number(order.rating || 0),
           feedback: order.feedback || "",
           baseFare: Number(
+            order.baseFare ??
             order.financialSnapshot?.actualDeliveryFee ??
             order.deliverySettlement ??
-            order.baseFare ??
             amount ??
             0
           ),

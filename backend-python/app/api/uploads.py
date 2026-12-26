@@ -87,6 +87,48 @@ async def _store_on_role_profile(user: User, field: str, url: str) -> None:
             await sio.emit("catalog.updated", {"partnerId": str(partner_id or user.id), "field": field})
         except Exception:
             pass
+    elif user.role == Role.rider:
+        rider_id = getattr(user, "linked_id", None)
+        if not rider_id:
+            r_doc = await database.find_one("riders", {"user_id": user.id}) or {}
+            rider_id = r_doc.get("rider_id") or r_doc.get("riderId")
+        if not rider_id:
+            rp_doc = await database.find_one("rider_profiles", {"userId": user.id}) or {}
+            rider_id = rp_doc.get("_id") or rp_doc.get("riderId")
+
+        now_iso = utcnow().isoformat()
+        updates: dict = {
+            field: url,
+            "updated_at": now_iso,
+            "updatedAt": now_iso,
+        }
+        if field in ("photo_url", "photoUrl", "selfieUrl"):
+            updates["photo_url"] = url
+            updates["photoUrl"] = url
+            updates["selfieUrl"] = url
+            updates["profilePhoto"] = url
+            updates["avatar"] = url
+
+        id_candidates = list({str(x) for x in (user.id, rider_id) if x})
+        filter_query = {
+            "$or": [
+                {"user_id": user.id},
+                {"userId": user.id},
+                *([{"_id": {"$in": id_candidates}}] if id_candidates else []),
+                *([{"riderId": {"$in": id_candidates}}] if id_candidates else []),
+                *([{"rider_id": {"$in": id_candidates}}] if id_candidates else []),
+            ]
+        }
+        await collection.update_one(
+            {"user_id": user.id},
+            {"$set": updates},
+            upsert=True,
+        )
+        for coll_name in ("rider_profiles", "admin_riders"):
+            try:
+                await database.collection(coll_name).update_many(filter_query, {"$set": updates})
+            except Exception:
+                pass
     else:
         await collection.update_one(
             {"user_id": user.id},

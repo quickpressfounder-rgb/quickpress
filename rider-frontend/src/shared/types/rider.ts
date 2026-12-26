@@ -198,7 +198,8 @@ export type RiderHistoryEntry = {
   pickupTransitMinutes?: number;
   storeProcessingMinutes?: number;
   deliveryTransitMinutes?: number;
-  outcome: "completed" | "processing" | "cancelled" | "missed" | "failed";
+  outcome: "completed" | "processing" | "cancelled" | "missed" | "failed" | "excluded";
+  pickupLegSettled?: boolean;
   paymentType?: string;
   paymentStatus?: string;
   rideType?: string;
