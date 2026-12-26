@@ -114,9 +114,17 @@ async def dashboard(
     date: str = Query("today"),
     city: Optional[str] = Query(None),
     service: Optional[str] = Query(None),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
     user: User = Depends(current_user),
 ):
-    return await admin_dashboard_repository.summary(date_filter=date, city=city, service=service)
+    return await admin_dashboard_repository.summary(
+        date_filter=date,
+        city=city,
+        service=service,
+        date_from=date_from,
+        date_to=date_to,
+    )
 
 
 @router.get("/dashboard/activity")

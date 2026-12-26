@@ -225,7 +225,7 @@ function SidebarNav({
       g.items.some((id) => {
         const entry = adminNavItems.find((i) => i.id === id);
         if (!entry) return false;
-        return pathname === entry.to || (entry.to !== "/dashboard" && pathname.startsWith(`${entry.to}/`));
+        return pathname === entry.to || pathname.startsWith(`${entry.to}/`);
       })
     )?.id || "dispatch";
 
@@ -402,7 +402,7 @@ function SidebarNav({
 
                 const active =
                   pathname === item.to ||
-                  (item.to !== "/dashboard" && pathname.startsWith(`${item.to}/`));
+                  pathname.startsWith(`${item.to}/`);
                 const Icon = item.icon;
 
                 return (

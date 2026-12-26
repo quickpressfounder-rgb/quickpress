@@ -5,10 +5,13 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ComposedChart,
   Legend,
   Line,
   LineChart,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -34,6 +37,14 @@ const customTooltipStyle: React.CSSProperties = {
   boxShadow: "0 8px 24px -4px rgba(15, 23, 42, 0.12)",
   padding: "10px 12px",
 };
+
+const BLUE_PALETTE = [
+  "var(--chart-3)",
+  "var(--chart-2)",
+  "var(--chart-4)",
+  "var(--chart-1)",
+  "var(--chart-5)",
+];
 
 function formatCompactInr(v: number): string {
   const abs = Math.abs(v);
@@ -86,20 +97,21 @@ export type FinancialDayPoint = {
 export function FinancialPerformanceChart({
   data,
   loading,
-  mode = "revenue_profit",
+  mode = "rev_profit",
 }: {
   data: FinancialDayPoint[] | undefined;
   loading: boolean;
-  mode?: "revenue_profit" | "payout_split";
+  mode?: "rev_profit" | "collections" | "payout_split";
 }) {
   const chartData = (data ?? []).map((d) => ({
     ...d,
+    received: Number(d.received ?? d.revenue ?? 0),
     shortDate: formatAxisDate(d.date),
   }));
 
   if (!loading && chartData.length === 0) {
     return (
-      <div className="h-64 w-full rounded-2xl border border-dashed border-border bg-muted/20 flex items-center justify-center text-xs font-medium text-muted-foreground">
+      <div className="h-68 w-full rounded-2xl border border-dashed border-border bg-muted/20 flex items-center justify-center text-xs font-medium text-muted-foreground">
         No financial records in selected date window.
       </div>
     );
@@ -117,15 +129,52 @@ export function FinancialPerformanceChart({
             formatter={(v: number, name: string) => [`₹${Number(v || 0).toLocaleString("en-IN")}`, name]}
           />
           <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "8px" }} />
-          <Bar dataKey="partnerPayout" name="Partner Payout" fill="var(--chart-3)" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="riderPayout" name="Captain Payout" fill="var(--chart-1)" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="profit" name="Net Profit" fill="var(--chart-5)" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="partnerPayout" name="Partner Payout" fill="var(--chart-3)" radius={[5, 5, 0, 0]} />
+          <Bar dataKey="riderPayout" name="Captain Payout" fill="var(--chart-1)" radius={[5, 5, 0, 0]} />
+          <Bar dataKey="profit" name="Net Profit" fill="var(--chart-5)" radius={[5, 5, 0, 0]} />
         </BarChart>
+      ) : mode === "collections" ? (
+        <AreaChart data={chartData} margin={{ left: 2, right: 8, top: 8, bottom: 0 }}>
+          <defs>
+            <linearGradient id="revCollFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--chart-3)" stopOpacity={0.22} />
+              <stop offset="100%" stopColor="var(--chart-3)" stopOpacity={0.01} />
+            </linearGradient>
+            <linearGradient id="recCollFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.26} />
+              <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <XAxis dataKey="shortDate" {...axis} />
+          <YAxis {...axis} width={56} tickFormatter={formatCompactInr} />
+          <Tooltip
+            contentStyle={customTooltipStyle}
+            formatter={(v: number, name: string) => [`₹${Number(v || 0).toLocaleString("en-IN")}`, name]}
+          />
+          <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "8px" }} />
+          <Area
+            type="monotone"
+            dataKey="revenue"
+            name="Billed Revenue"
+            stroke="var(--chart-3)"
+            strokeWidth={2.5}
+            fill="url(#revCollFill)"
+          />
+          <Area
+            type="monotone"
+            dataKey="received"
+            name="Cash & UPI Collected"
+            stroke="var(--chart-5)"
+            strokeWidth={2}
+            fill="url(#recCollFill)"
+          />
+        </AreaChart>
       ) : (
         <ComposedChart data={chartData} margin={{ left: 2, right: 8, top: 8, bottom: 0 }}>
           <defs>
             <linearGradient id="finRevFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.22} />
+              <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.24} />
               <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0.01} />
             </linearGradient>
           </defs>
@@ -156,6 +205,114 @@ export function FinancialPerformanceChart({
           />
         </ComposedChart>
       )}
+    </Frame>
+  );
+}
+
+export type DistributionDatum = {
+  label: string;
+  value: number;
+  count?: number;
+};
+
+export function AdaptiveDistributionChart({
+  data,
+  loading,
+  mode = "bar",
+  centerLabel = "Total",
+  valueFormat = "inr",
+}: {
+  data: DistributionDatum[] | undefined;
+  loading: boolean;
+  mode?: "ring" | "bar";
+  centerLabel?: string;
+  valueFormat?: "inr" | "number";
+}) {
+  const clean = (data ?? []).filter((d) => Number(d.value || 0) > 0).slice(0, 6);
+  const totalSum = clean.reduce((acc, item) => acc + Number(item.value || 0), 0);
+
+  if (!loading && clean.length === 0) {
+    return (
+      <div className="h-60 w-full rounded-2xl border border-dashed border-border bg-muted/20 flex items-center justify-center text-xs font-medium text-muted-foreground">
+        No distribution records in current scope.
+      </div>
+    );
+  }
+
+  if (mode === "ring") {
+    return (
+      <div className="relative">
+        <Frame loading={loading} heightClass="h-60">
+          <PieChart>
+            <Pie
+              data={clean}
+              dataKey="value"
+              nameKey="label"
+              cx="50%"
+              cy="46%"
+              innerRadius={56}
+              outerRadius={82}
+              paddingAngle={3}
+              strokeWidth={1.5}
+              stroke="var(--background)"
+            >
+              {clean.map((_, idx) => (
+                <Cell key={idx} fill={BLUE_PALETTE[idx % BLUE_PALETTE.length]} />
+              ))}
+            </Pie>
+            <Tooltip
+              contentStyle={customTooltipStyle}
+              formatter={(v: number, name: string) => [
+                valueFormat === "inr"
+                  ? `₹${Number(v || 0).toLocaleString("en-IN")}`
+                  : Number(v || 0).toLocaleString("en-IN"),
+                name,
+              ]}
+            />
+            <Legend wrapperStyle={{ fontSize: "11px" }} />
+          </PieChart>
+        </Frame>
+        {!loading && (
+          <div className="pointer-events-none absolute inset-x-0 top-[41%] -translate-y-1/2 flex flex-col items-center justify-center text-center">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              {centerLabel}
+            </span>
+            <span className="text-sm font-black text-foreground tabular-nums">
+              {valueFormat === "inr"
+                ? formatCompactInr(totalSum)
+                : totalSum.toLocaleString("en-IN")}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <Frame loading={loading} heightClass="h-60">
+      <BarChart data={clean} layout="vertical" margin={{ left: 6, right: 16, top: 4, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
+        <XAxis
+          type="number"
+          {...axis}
+          tickFormatter={valueFormat === "inr" ? formatCompactInr : (v: number) => String(v)}
+        />
+        <YAxis type="category" dataKey="label" {...axis} width={96} />
+        <Tooltip
+          contentStyle={customTooltipStyle}
+          formatter={(v: number) => [
+            valueFormat === "inr"
+              ? `₹${Number(v || 0).toLocaleString("en-IN")}`
+              : Number(v || 0).toLocaleString("en-IN"),
+            centerLabel,
+          ]}
+        />
+        <Bar dataKey="value" radius={[0, 6, 6, 0]}>
+          {clean.map((_, idx) => (
+            <Cell key={idx} fill={BLUE_PALETTE[idx % BLUE_PALETTE.length]} />
+          ))}
+        </Bar>
+      </BarChart>
     </Frame>
   );
 }
@@ -232,7 +389,7 @@ export function GrowthLineChart({ data, loading }: { data: SeriesPoint[] | undef
         <XAxis dataKey="label" {...axis} />
         <YAxis {...axis} width={56} />
         <Tooltip contentStyle={customTooltipStyle} />
-        <Line type="monotone" dataKey="value" name="Orders" stroke="var(--chart-1)" strokeWidth={2.5} dot={false} />
+        <Line type="monotone" dataKey="value" name="Orders" stroke="var(--chart-3)" strokeWidth={2.5} dot={false} />
         <Line type="monotone" dataKey="secondary" name="New customers" stroke="var(--chart-2)" strokeWidth={2.5} dot={false} />
       </LineChart>
     </Frame>

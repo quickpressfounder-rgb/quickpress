@@ -4147,19 +4147,185 @@ def _match_service(order: Dict[str, Any], query_service: Optional[str]) -> bool:
 
 
 
+_DASH_IST = timezone(timedelta(hours=5, minutes=30))
+
+PIPELINE_STAGE_META = (
+    (1, "created", "Order Created", "pending_partner_acceptance"),
+    (2, "accepted", "Partner Accepted", "partner_accepted"),
+    (3, "ride1", "Ride 1 (Pickup)", "pickup_rider_assigning"),
+    (4, "picked_up", "Picked Up", "picked_up"),
+    (5, "processing", "Processing (Wash)", "processing"),
+    (6, "ready", "Order Ready", "ready_for_delivery"),
+    (7, "ride2", "Ride 2 (Delivery)", "delivery_rider_assigning"),
+    (8, "out_for_delivery", "Out for Delivery", "out_for_delivery"),
+    (9, "delivered", "Delivered", "delivered"),
+    (10, "cancelled", "Cancelled", "cancelled"),
+    (11, "refunded", "Refunded", "refunded"),
+)
+
+
+def _to_ist_ymd(ts: Any) -> Optional[str]:
+    if not ts:
+        return None
+    if isinstance(ts, datetime):
+        dt = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+        return dt.astimezone(_DASH_IST).strftime("%Y-%m-%d")
+    raw = str(ts).strip()
+    if not raw:
+        return None
+    if len(raw) == 10 and raw[4] == "-" and raw[7] == "-":
+        return raw
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(_DASH_IST).strftime("%Y-%m-%d")
+    except Exception:
+        return raw[:10] if len(raw) >= 10 and raw[4] == "-" else None
+
+
+def classify_order_stage(
+    order: Dict[str, Any],
+    *,
+    fin_doc: Optional[Dict[str, Any]] = None,
+) -> int:
+    """Mutually-exclusive 11-stage order classification matching orders.tsx getOrderStageId."""
+    from app.services.order_finance_guards import is_order_refunded_paid
+
+    payment = order.get("payment") or {}
+    ref_st = str(payment.get("refundStatus") or order.get("refundStatus") or "").strip().lower()
+    raw_st = str(order.get("status") or "").strip().lower()
+    pay_status = str(order.get("paymentStatus") or payment.get("status") or "").strip().lower()
+    ref_amt = float(order.get("refundAmount") or 0.0)
+
+    if (
+        is_order_refunded_paid(order, fin_doc=fin_doc)
+        or raw_st == "refunded"
+        or "refund" in ref_st
+        or "refund" in pay_status
+        or ref_amt > 0
+    ):
+        return 11
+
+    if (
+        raw_st in ("cancelled", "canceled", "rejected", "no_rider_found")
+        or "cancel" in raw_st
+    ):
+        return 10
+
+    if raw_st in ("delivered", "delivery_otp_verified"):
+        return 9
+
+    if raw_st in (
+        "out_for_delivery",
+        "out for delivery",
+        "delivering",
+        "dispatch_otp_verified",
+        "arrived_at_customer",
+        "delivery_otp_pending",
+    ):
+        return 8
+
+    if raw_st in (
+        "delivery_rider_assigning",
+        "delivery_rider_assigned",
+        "delivery_rider_accepted",
+        "delivery_rider_reassigning",
+        "delivery_reassignment_required",
+        "delivery_failed",
+        "delivery_rider_2_assigned",
+        "delivery_searching",
+        "delivery_assigned",
+        "handover_rider_assigned",
+        "handover_otp_pending",
+        "dispatch_otp_pending",
+        "delivery assigned",
+    ) or ("delivery" in raw_st and any(k in raw_st for k in ("assign", "accept", "reassign", "fail"))):
+        return 7
+
+    if raw_st in (
+        "ready_for_delivery",
+        "ready-for-delivery",
+        "ready for delivery",
+        "ready",
+        "processing_completed",
+        "completed",
+    ):
+        return 6
+
+    if raw_st in (
+        "processing",
+        "processing_started",
+        "in_wash",
+        "washing",
+        "dry_cleaning",
+        "ironing",
+        "sorting",
+        "drying",
+        "quality_check",
+        "packed",
+        "store_processing",
+    ) or any(k in raw_st for k in ("processing", "wash", "iron", "cleaning")):
+        return 5
+
+    if raw_st in (
+        "picked_up",
+        "picked up",
+        "pickup_in_progress",
+        "pickup_otp_verified",
+        "pickup_confirmed",
+        "in_transit_to_store",
+        "at_partner",
+        "at_store",
+        "dropped_at_partner",
+        "arrived_store",
+        "store_drop_confirmed",
+        "partner_intake_verified",
+        "intake_verified",
+    ):
+        return 4
+
+    if raw_st in (
+        "pickup_rider_assigning",
+        "rider_pickup_assigning",
+        "pickup_assigning",
+        "pickup_searching",
+        "searching_rider",
+        "pickup_rider_assigned",
+        "pickup_rider_accepted",
+        "pickup_otp_pending",
+        "rider_assigned",
+        "assigned",
+        "rider_accepted",
+        "arrived_pickup",
+        "pickup_en_route",
+        "arrived_at_customer_pickup",
+        "pickup assigned",
+    ) or ("pickup" in raw_st and any(k in raw_st for k in ("assign", "search", "accept"))):
+        return 3
+
+    if raw_st in ("partner_accepted", "accepted", "store_accepted", "rider_searching"):
+        return 2
+
+    return 1
+
+
 class AdminDashboardRepository:
     async def summary(
         self,
         date_filter: str = "today",
         city: Optional[str] = None,
         service: Optional[str] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
     ) -> Dict[str, Any]:
-        now = datetime.now(timezone.utc)
+        now_utc = datetime.now(timezone.utc)
+        now = now_utc.astimezone(_DASH_IST)
         today_str = now.strftime("%Y-%m-%d")
         yesterday_str = (now - timedelta(days=1)).strftime("%Y-%m-%d")
-        seven_days_ago_str = (now - timedelta(days=7)).strftime("%Y-%m-%d")
-        fourteen_days_ago_str = (now - timedelta(days=14)).strftime("%Y-%m-%d")
-        thirty_days_ago_str = (now - timedelta(days=30)).strftime("%Y-%m-%d")
+        seven_days_ago_str = (now - timedelta(days=6)).strftime("%Y-%m-%d")
+        fourteen_days_ago_str = (now - timedelta(days=13)).strftime("%Y-%m-%d")
+        thirty_days_ago_str = (now - timedelta(days=29)).strftime("%Y-%m-%d")
         month_start_str = now.strftime("%Y-%m-01")
 
         # Parallel asynchronous fetch of all operational tables from Supabase
@@ -4187,42 +4353,48 @@ class AdminDashboardRepository:
             if _match_city(o, city) and _match_service(o, service)
         ]
 
-        # Time-window partitions
-        def in_window(created_at: str, start: str, end: Optional[str] = None) -> bool:
-            if not created_at:
+        # IST Date-window partitions
+        def in_ymd_window(order: Dict[str, Any], start: Optional[str], end: Optional[str] = None) -> bool:
+            ymd = _to_ist_ymd(order.get("createdAt") or order.get("created_at"))
+            if not ymd:
                 return False
-            if end:
-                return start <= created_at < end
-            return created_at >= start
+            if start and ymd < start:
+                return False
+            if end and ymd > end:
+                return False
+            return True
 
         # Current period orders vs Previous period orders
-        if date_filter == "all":
+        if date_from or date_to:
+            curr_orders = [o for o in filtered_orders if in_ymd_window(o, date_from, date_to)]
+            prev_orders = []
+        elif date_filter == "all":
             curr_orders = filtered_orders
             prev_orders = []
         elif date_filter == "yesterday":
-            curr_orders = [o for o in filtered_orders if (o.get("createdAt") or "").startswith(yesterday_str)]
-            prev_orders = [o for o in filtered_orders if (o.get("createdAt") or "").startswith((now - timedelta(days=2)).strftime("%Y-%m-%d"))]
+            curr_orders = [o for o in filtered_orders if _to_ist_ymd(o.get("createdAt") or o.get("created_at")) == yesterday_str]
+            prev_orders = [o for o in filtered_orders if _to_ist_ymd(o.get("createdAt") or o.get("created_at")) == (now - timedelta(days=2)).strftime("%Y-%m-%d")]
         elif date_filter == "7d":
-            curr_orders = [o for o in filtered_orders if in_window(o.get("createdAt") or "", seven_days_ago_str)]
-            prev_orders = [o for o in filtered_orders if in_window(o.get("createdAt") or "", fourteen_days_ago_str, seven_days_ago_str)]
+            curr_orders = [o for o in filtered_orders if in_ymd_window(o, seven_days_ago_str, today_str)]
+            prev_orders = [o for o in filtered_orders if in_ymd_window(o, fourteen_days_ago_str, (now - timedelta(days=7)).strftime("%Y-%m-%d"))]
         elif date_filter == "30d":
-            curr_orders = [o for o in filtered_orders if in_window(o.get("createdAt") or "", thirty_days_ago_str)]
-            prev_orders = [o for o in filtered_orders if in_window(o.get("createdAt") or "", (now - timedelta(days=60)).strftime("%Y-%m-%d"), thirty_days_ago_str)]
+            curr_orders = [o for o in filtered_orders if in_ymd_window(o, thirty_days_ago_str, today_str)]
+            prev_orders = [o for o in filtered_orders if in_ymd_window(o, (now - timedelta(days=59)).strftime("%Y-%m-%d"), (now - timedelta(days=30)).strftime("%Y-%m-%d"))]
         elif date_filter == "this_month":
-            curr_orders = [o for o in filtered_orders if in_window(o.get("createdAt") or "", month_start_str)]
-            prev_orders = [o for o in filtered_orders if in_window(o.get("createdAt") or "", (now - timedelta(days=60)).strftime("%Y-%m-01"), month_start_str)]
+            curr_orders = [o for o in filtered_orders if in_ymd_window(o, month_start_str, today_str)]
+            prev_orders = [o for o in filtered_orders if in_ymd_window(o, (now - timedelta(days=60)).strftime("%Y-%m-01"), (datetime.strptime(month_start_str, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d"))]
         else:  # "today" default
-            curr_orders = [o for o in filtered_orders if (o.get("createdAt") or "").startswith(today_str)]
-            prev_orders = [o for o in filtered_orders if (o.get("createdAt") or "").startswith(yesterday_str)]
+            curr_orders = [o for o in filtered_orders if _to_ist_ymd(o.get("createdAt") or o.get("created_at")) == today_str]
+            prev_orders = [o for o in filtered_orders if _to_ist_ymd(o.get("createdAt") or o.get("created_at")) == yesterday_str]
 
         # Orders metrics
         total_orders_cnt = len(filtered_orders)
-        active_orders = [o for o in filtered_orders if o.get("status") not in ("delivered", "cancelled")]
+        active_orders = [o for o in filtered_orders if o.get("status") not in ("delivered", "cancelled", "refunded")]
         delivered_orders = [o for o in filtered_orders if o.get("status") == "delivered"]
         cancelled_orders = [o for o in filtered_orders if o.get("status") == "cancelled"]
 
         # SLA Delay Calculation (> 30 mins unassigned or > 45 mins in transit)
-        now_ts = now.timestamp()
+        now_ts = now_utc.timestamp()
         delayed_orders = []
         for o in active_orders:
             st = o.get("status")
@@ -4468,31 +4640,40 @@ class AdminDashboardRepository:
             })
 
         # ---------------------------------------------------------------------
-        # LIVE OPERATIONS BREAKDOWN & 9-STAGE PIPELINE (Real Supabase Statuses)
+        # 11-STAGE ORDER LIFECYCLE PIPELINE (Mutually-exclusive matching orders.tsx)
+        # Every order in curr_orders is classified into strictly one stage 1..11
         # ---------------------------------------------------------------------
+        stage_counts: Dict[int, int] = {i: 0 for i in range(1, 12)}
+        for o in curr_orders:
+            oid = str(o.get("_id") or o.get("id") or "")
+            sid = classify_order_stage(o, fin_doc=dash_fin_map.get(oid))
+            stage_counts[sid] = stage_counts.get(sid, 0) + 1
+
         live_ops = {
-            "newOrders": sum(1 for o in filtered_orders if o.get("status") in ("placed", "pending_partner_acceptance")),
-            "partnerAccepted": sum(1 for o in filtered_orders if o.get("status") in ("partner_accepted", "accepted")),
-            "searchingRider": sum(1 for o in filtered_orders if o.get("status") in ("rider_searching", "searching_rider", "pickup_rider_accepted")),
-            "riderAssigned": sum(1 for o in filtered_orders if o.get("status") in ("rider_assigned", "assigned")),
-            "pickupInProgress": sum(1 for o in filtered_orders if o.get("status") in ("pickup_in_progress", "picked_up")),
-            "processing": sum(1 for o in filtered_orders if o.get("status") in ("processing", "in_wash")),
-            "ready": sum(1 for o in filtered_orders if o.get("status") in ("ready", "completed")),
-            "outForDelivery": sum(1 for o in filtered_orders if o.get("status") in ("out_for_delivery", "delivering")),
-            "delivered": len(delivered_orders),
+            "newOrders": stage_counts[1],
+            "partnerAccepted": stage_counts[2],
+            "searchingRider": stage_counts[3],
+            "riderAssigned": stage_counts[3],
+            "pickupInProgress": stage_counts[4],
+            "processing": stage_counts[5],
+            "ready": stage_counts[6],
+            "ride2Delivery": stage_counts[7],
+            "outForDelivery": stage_counts[8],
+            "delivered": stage_counts[9],
+            "cancelled": stage_counts[10],
+            "refunded": stage_counts[11],
             "delayed": len(delayed_orders),
         }
 
         pipeline = [
-            {"id": "created", "label": "Order Created", "count": live_ops["newOrders"], "status": "pending_partner_acceptance"},
-            {"id": "accepted", "label": "Partner Accepted", "count": live_ops["partnerAccepted"], "status": "partner_accepted"},
-            {"id": "ride1", "label": "Ride 1 (Pickup)", "count": live_ops["searchingRider"] + live_ops["riderAssigned"], "status": "rider_searching"},
-            {"id": "picked_up", "label": "Picked Up", "count": live_ops["pickupInProgress"], "status": "picked_up"},
-            {"id": "processing", "label": "Processing (Wash)", "count": live_ops["processing"], "status": "processing"},
-            {"id": "ready", "label": "Order Ready", "count": live_ops["ready"], "status": "ready"},
-            {"id": "ride2", "label": "Ride 2 (Delivery)", "count": two_ride_status["ride2"]["searching"] + two_ride_status["ride2"]["assigned"], "status": "ready"},
-            {"id": "out_for_delivery", "label": "Out for Delivery", "count": live_ops["outForDelivery"], "status": "out_for_delivery"},
-            {"id": "delivered", "label": "Delivered", "count": live_ops["delivered"], "status": "delivered"},
+            {
+                "stageId": sid,
+                "id": slug,
+                "label": label,
+                "count": stage_counts[sid],
+                "status": status_slug,
+            }
+            for sid, slug, label, status_slug in PIPELINE_STAGE_META
         ]
 
         # ---------------------------------------------------------------------
@@ -4702,10 +4883,10 @@ class AdminDashboardRepository:
         category_breakdown_list.sort(key=lambda x: x["revenue"], reverse=True)
 
         sorted_top_services = sorted(overall_service_revs.values(), key=lambda x: x["revenue"], reverse=True)
-        top_grossing_service = sorted_top_services[0]["name"] if sorted_top_services else "Steam Iron & Press"
-        top_grossing_rev = sorted_top_services[0]["revenue"] if sorted_top_services else 52400
-        top_order_service = sorted(overall_service_revs.values(), key=lambda x: x["orders"], reverse=True)[0]["name"] if sorted_top_services else "Wash & Fold Standard"
-        top_order_cnt = sorted(overall_service_revs.values(), key=lambda x: x["orders"], reverse=True)[0]["orders"] if sorted_top_services else len(delivered_orders)
+        top_grossing_service = sorted_top_services[0]["name"] if sorted_top_services else "—"
+        top_grossing_rev = sorted_top_services[0]["revenue"] if sorted_top_services else 0
+        top_order_service = sorted(overall_service_revs.values(), key=lambda x: x["orders"], reverse=True)[0]["name"] if sorted_top_services else "—"
+        top_order_cnt = sorted(overall_service_revs.values(), key=lambda x: x["orders"], reverse=True)[0]["orders"] if sorted_top_services else 0
 
         return {
             # 1. Orders Category

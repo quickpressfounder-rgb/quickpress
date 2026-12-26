@@ -43,24 +43,38 @@ export function PageHeaderBar({
 export function ScopedFilterBar({
   children,
   onReset,
-  resetLabel = "Reset Filters",
+  resetLabel = "Reset",
   showReset = false,
+  singleLine = false,
 }: {
   children: ReactNode;
   onReset?: () => void;
   resetLabel?: string;
   showReset?: boolean;
+  singleLine?: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+    <div
+      className={cn(
+        "rounded-2xl border border-border bg-card px-3.5 py-2.5 shadow-2xs",
+        singleLine
+          ? "flex items-center justify-between gap-2 overflow-x-auto no-scrollbar"
+          : "flex flex-wrap items-center justify-between gap-3"
+      )}
+    >
+      <div
+        className={cn(
+          "flex items-center gap-2 min-w-0",
+          singleLine ? "flex-nowrap flex-1" : "flex-wrap flex-1"
+        )}
+      >
         {children}
       </div>
       {showReset && onReset ? (
         <button
           type="button"
           onClick={onReset}
-          className="inline-flex items-center gap-1.5 h-8 rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1 h-8 rounded-xl border border-border bg-background px-2.5 text-xs font-bold text-foreground hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer shrink-0"
         >
           <RotateCcw className="size-3.5" />
           <span>{resetLabel}</span>
@@ -81,7 +95,7 @@ export function TappableKpiTile({
   onClick,
 }: {
   label: string;
-  value: string | number;
+  value: ReactNode;
   subtext?: ReactNode;
   icon?: ReactNode;
   badge?: ReactNode;

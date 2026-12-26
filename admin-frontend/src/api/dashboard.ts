@@ -44,6 +44,7 @@ export type TwoRideStatus = {
 };
 
 export type PipelineStage = {
+  stageId?: number;
   id: string;
   label: string;
   count: number;
@@ -210,11 +211,15 @@ export async function fetchDashboardSummary(filters?: {
   date?: string;
   city?: string;
   service?: string;
+  dateFrom?: string;
+  dateTo?: string;
 }): Promise<BackendDashboardSummary> {
   const params = new URLSearchParams();
   if (filters?.date) params.set("date", filters.date);
   if (filters?.city && filters.city !== "all") params.set("city", filters.city);
   if (filters?.service && filters.service !== "all") params.set("service", filters.service);
+  if (filters?.dateFrom) params.set("date_from", filters.dateFrom);
+  if (filters?.dateTo) params.set("date_to", filters.dateTo);
   const qs = params.toString();
   return apiGetJson<BackendDashboardSummary>(`/api/admin/dashboard${qs ? `?${qs}` : ""}`);
 }

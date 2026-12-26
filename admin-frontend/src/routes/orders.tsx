@@ -574,9 +574,33 @@ export function OrdersPage() {
   };
 
   const allOrders = orders.data ?? [];
-  const routerInspect = useRouterState({
-    select: (s) => (s.location.search as Record<string, any>)?.["inspect"] as string | undefined,
+  const routerSearch = useRouterState({
+    select: (s) => (s.location.search || {}) as Record<string, any>,
   });
+  const routerInspect = routerSearch?.["inspect"] as string | undefined;
+  const routerStage = routerSearch?.["stage"];
+  const routerDate = routerSearch?.["date"] as string | undefined;
+  const routerCity = routerSearch?.["city"] as string | undefined;
+
+  useEffect(() => {
+    if (routerStage !== undefined && routerStage !== null && routerStage !== "") {
+      const parsed = Number(routerStage);
+      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 11) {
+        setSelectedPipelineStage(parsed);
+        setActiveTab("all");
+        setActionQueue("all");
+      }
+    }
+    if (
+      routerDate &&
+      (["today", "yesterday", "7d", "30d", "this_month", "all"] as const).includes(routerDate as any)
+    ) {
+      setDateRange(routerDate as any);
+    }
+    if (routerCity) {
+      setCity(routerCity);
+    }
+  }, [routerStage, routerDate, routerCity]);
 
   // Support deep-linking or header quick-inspect via ?inspect=<orderIdOrCode> or custom event
   useEffect(() => {

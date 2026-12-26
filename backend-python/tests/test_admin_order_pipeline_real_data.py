@@ -157,3 +157,53 @@ async def test_admin_get_order_360_returns_real_financials_and_otps():
         assert body["settlement"] is None
         assert body["rider1"]["payout"] == 25.0
 
+
+@pytest.mark.asyncio
+async def test_dashboard_pipeline_11_stages_mutually_exclusive():
+    from app.db.admin_repositories import admin_dashboard_repository, classify_order_stage
+
+    headers = await _make_admin_headers()
+    base_date = "2026-12-26T10:00:00Z"
+    sample_statuses = [
+        ("pending_partner_acceptance", 1),
+        ("partner_accepted", 2),
+        ("pickup_rider_assigning", 3),
+        ("picked_up", 4),
+        ("processing", 5),
+        ("ready_for_delivery", 6),
+        ("delivery_rider_assigning", 7),
+        ("out_for_delivery", 8),
+        ("delivered", 9),
+        ("cancelled", 10),
+        ("refunded", 11),
+    ]
+    for status_slug, expected_stage in sample_statuses:
+        oid = f"ord-pipe-{expected_stage}-{uuid.uuid4().hex[:6]}"
+        doc = {
+            "_id": oid,
+            "code": f"QP{expected_stage:02d}",
+            "status": status_slug,
+            "customerName": "Test User",
+            "partner": {"id": "prt-t1", "name": "Test Hub", "city": "Kasganj"},
+            "city": "Kasganj",
+            "totals": {"grandTotal": 300.0},
+            "payment": {"mode": "online", "status": "refunded" if expected_stage == 11 else "paid"},
+            "createdAt": base_date,
+        }
+        assert classify_order_stage(doc) == expected_stage
+        await database.insert("customer_orders", doc)
+
+    summary = await admin_dashboard_repository.summary(date_filter="all", city="Kasganj")
+    pipeline = summary["pipeline"]
+    assert len(pipeline) == 11
+    assert [p["stageId"] for p in pipeline] == list(range(1, 12))
+    assert sum(p["count"] for p in pipeline) == summary["periodOrders"]
+
+    app = create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get("/api/admin/dashboard?date=all&city=Kasganj", headers=headers)
+        assert resp.status_code == 200
+        body = resp.json()
+        assert len(body["pipeline"]) == 11
+        assert sum(p["count"] for p in body["pipeline"]) == body["periodOrders"]
+
