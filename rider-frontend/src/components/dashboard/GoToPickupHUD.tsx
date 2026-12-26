@@ -51,7 +51,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
-import { initRiderSocket, subscribeRiderOrders, emitRiderLocation } from "../../lib/rider-socket";
+import {
+  initRiderSocket,
+  joinRiderOrderRoom,
+  subscribeOrderPayment,
+  subscribeRiderOrders,
+  emitRiderLocation,
+} from "../../lib/rider-socket";
 import { riderLocationEngine } from "../../lib/rider-location-service";
 import { stopBackgroundOrderRing } from "../../lib/captain-device-opt";
 import {
@@ -439,6 +445,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     isPrepaidOrQrSettled ? "razorpay_upi" : "cash"
   );
   const [isCollectingCash, setIsCollectingCash] = useState<boolean>(false);
+  const [isCheckingArrival, setIsCheckingArrival] = useState<boolean>(false);
+  const [hasArrivedAtCustomer, setHasArrivedAtCustomer] = useState<boolean>(() =>
+    Boolean((safeOrder as any).riderArrivedAtCustomer || (safeOrder as any).arrivedAtCustomerAt)
+  );
   const [isSheetCollapsed, setIsSheetCollapsed] = useState<boolean>(false);
   const [isNetworkOffline, setIsNetworkOffline] = useState<boolean>(
     () => typeof navigator !== "undefined" && !navigator.onLine
@@ -698,7 +708,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [showCompleteRideConfirmation, setShowCompleteRideConfirmation] = useState(false);
   const [showPaymentScreen, setShowPaymentScreen] = useState(false);
   const [isPaymentSuccessStep, setIsPaymentSuccessStep] = useState(false);
-  const [isCashCollected, setIsCashCollected] = useState(false);
+  const [isCashCollected, setIsCashCollected] = useState<boolean>(() =>
+    Boolean(
+      (safeOrder as any).cashCollectedByRider ||
+      (isPrepaidOrQrSettled && String(safeOrder.paymentMode || "").toLowerCase() === "cash")
+    )
+  );
   const [showOrderCompleteRatingScreen, setShowOrderCompleteRatingScreen] = useState(false);
   const [currentSpeed, setCurrentSpeed] = useState<number>(0);
   const [customerRating, setCustomerRating] = useState<number>(5);
@@ -982,7 +997,37 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         }
         const s = String((liveOrder as any)?.canonicalStatus || liveOrder?.status || "").toLowerCase();
         const partnerConfirmed = Boolean((liveOrder as any)?.partnerHandoverConfirmed);
+        const livePayBlock = ((liveOrder as any)?.payment || {}) as any;
+        const livePayMode = String((liveOrder as any)?.paymentMode || livePayBlock?.mode || "").toLowerCase();
+        const liveIsPaid = Boolean(
+          (liveOrder as any)?.isPaid ||
+          String((liveOrder as any)?.paymentStatus || "").toLowerCase() === "paid" ||
+          livePayBlock?.paid ||
+          (liveOrder as any)?.cashCollectedByRider
+        );
+        if (liveIsPaid) {
+          const paidMethod = livePayMode === "cash" || livePayMode === "cod" || (liveOrder as any)?.cashCollectedByRider
+            ? "cash"
+            : "razorpay_upi";
+          setIsPaymentConfirmed(true);
+          setPaymentMethodUsed(paidMethod);
+          if (paidMethod === "cash") setIsCashCollected(true);
+        }
+        if ((liveOrder as any)?.riderArrivedAtCustomer || (liveOrder as any)?.arrivedCustomerAt || s === "arrived_at_customer") {
+          setHasArrivedAtCustomer(true);
+        }
+        const isDeliveryPhase = [
+          "ready_for_delivery",
+          "ready",
+          "ready-for-delivery",
+          "dispatch_otp_pending",
+          "out_for_delivery",
+          "dispatch_otp_verified",
+          "arrived_at_customer",
+          "delivery_otp_pending",
+        ].includes(s);
         const isPickupHandedOff =
+          !isDeliveryPhase &&
           currentLegRef.current === "pickup_to_store" &&
           order.rideType !== "delivery" &&
           order.rideType !== "handover_delivery" &&
@@ -994,7 +1039,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             setIsWaitingPartnerHandoverConfirm(false);
             setCurrentLeg("store_to_customer");
             setStage("ready_pickup_store", "store_to_customer");
-          } else if (s === "out_for_delivery" || s === "dispatch_otp_verified" || s === "delivery_otp_pending") {
+          } else if (s === "out_for_delivery" || s === "dispatch_otp_verified" || s === "delivery_otp_pending" || s === "arrived_at_customer") {
             setIsWaitingPartnerHandoverConfirm(false);
             setCurrentLeg("store_to_customer");
             setStage("in_trip", "store_to_customer");
@@ -1077,6 +1122,53 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       isMounted = false;
     };
   }, [order.orderId, order.id, order.orderCode]);
+
+  const persistPaymentToStorage = useCallback(
+    (mode: "razorpay_qr" | "cash", cashCollected: boolean) => {
+      try {
+        const raw = localStorage.getItem("qp_active_rider_order");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const pid = String(parsed?.orderId || parsed?.id || "");
+          if (!pid || pid === (order.orderId || order.id)) {
+            parsed.isPaid = true;
+            parsed.paymentStatus = "paid";
+            parsed.paymentMode = mode;
+            parsed.cashCollectedByRider = cashCollected;
+            localStorage.setItem("qp_active_rider_order", JSON.stringify(parsed));
+            localStorage.setItem("qp_active_delivery_order", JSON.stringify(parsed));
+            window.dispatchEvent(new CustomEvent("qp:active_order_sync", { detail: parsed }));
+          }
+        }
+      } catch { }
+    },
+    [order.orderId, order.id]
+  );
+
+  // Realtime payment webhook receiver synced at HUD level (prevents stale payment UI)
+  useEffect(() => {
+    const targetId = order.orderId || order.id;
+    if (!targetId || String(targetId).startsWith("TEST-")) return;
+    const leaveRoom = joinRiderOrderRoom(targetId);
+    const unsubPayment = subscribeOrderPayment((evt: any) => {
+      if (!evt || !evt.paid) return;
+      const evtId = String(evt.orderId || evt.id || "");
+      const evtCode = String(evt.orderCode || evt.code || "");
+      const matches =
+        (evtId && evtId === targetId) ||
+        (order.orderCode && evtCode && evtCode.toLowerCase() === order.orderCode.toLowerCase());
+      if (!matches) return;
+      const isCash = String(evt.method || evt.paymentMode || "").toLowerCase() === "cash";
+      setIsPaymentConfirmed(true);
+      setPaymentMethodUsed(isCash ? "cash" : "razorpay_upi");
+      if (isCash) setIsCashCollected(true);
+      persistPaymentToStorage(isCash ? "cash" : "razorpay_qr", isCash);
+    });
+    return () => {
+      leaveRoom();
+      unsubPayment();
+    };
+  }, [order.orderId, order.id, order.orderCode, persistPaymentToStorage]);
 
   // Fallback heartbeat poll while at partner store for partner verification
   useEffect(() => {
@@ -2335,33 +2427,49 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     );
 
   const handleReachedAtCustomer = async () => {
-    if (order.orderId && !order.orderId.startsWith("TEST-")) {
-      try {
-        await confirmArrivalAtCustomer(order.orderId);
-      } catch (err: any) {
-        if (err?.status === 400 || err?.status === 403 || /geofence|gps|location|mock/i.test(String(err?.message || ""))) {
-          toast.error(err?.message || t("Reach customer doorstep with GPS enabled before delivery OTP."));
-          return;
+    if (isCheckingArrival) return;
+    setIsCheckingArrival(true);
+    try {
+      if (order.orderId && !order.orderId.startsWith("TEST-")) {
+        try {
+          await confirmArrivalAtCustomer(order.orderId);
+          setHasArrivedAtCustomer(true);
+          try {
+            const raw = localStorage.getItem("qp_active_rider_order");
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              parsed.riderArrivedAtCustomer = true;
+              localStorage.setItem("qp_active_rider_order", JSON.stringify(parsed));
+              localStorage.setItem("qp_active_delivery_order", JSON.stringify(parsed));
+            }
+          } catch { }
+        } catch (err: any) {
+          if (err?.status === 400 || err?.status === 403 || /geofence|gps|location|mock/i.test(String(err?.message || ""))) {
+            toast.error(err?.message || t("Reach customer doorstep with GPS enabled before delivery OTP."));
+            return;
+          }
         }
       }
-    }
-    unlockAudioContext();
-    triggerHaptic(30);
-    playArrivalChime();
+      unlockAudioContext();
+      triggerHaptic(30);
+      playArrivalChime();
 
-    // Payment-First Gate: Agar payment baki hai (COD/Unpaid) toh pehle Payment screen khole
-    if (!isOrderPaymentSettled()) {
-      setIsPaymentSuccessStep(false);
-      setShowPaymentScreen(true);
-      toast.info(t("Arrived! Collect pending payment before entering Delivery OTP."));
-      return;
-    }
+      // Payment-First Gate: Agar payment baki hai (COD/Unpaid) toh pehle Payment screen khole
+      if (!isOrderPaymentSettled()) {
+        setIsPaymentSuccessStep(false);
+        setShowPaymentScreen(true);
+        toast.info(t("Arrived! Collect pending payment before entering Delivery OTP."));
+        return;
+      }
 
-    // Paid / Prepaid -> Seedha 4-Digit Delivery OTP verify karo
-    speakCustomerDeliveryOtpPrompt();
-    setDedicatedOtpMode("delivery");
-    setDedicatedOtpDigits(["", "", "", ""]);
-    setShowDedicatedOtpScreen(true);
+      // Paid / Prepaid -> Seedha 4-Digit Delivery OTP verify karo
+      speakCustomerDeliveryOtpPrompt();
+      setDedicatedOtpMode("delivery");
+      setDedicatedOtpDigits(["", "", "", ""]);
+      setShowDedicatedOtpScreen(true);
+    } finally {
+      setIsCheckingArrival(false);
+    }
   };
 
   const handleCompleteTrip = async (directOtp?: string) => {
@@ -2438,8 +2546,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           return;
         }
         const enteredOtp = (directOtp || customerDeliveryOtpDigits.join("") || otpDigits.join("")).trim();
-        const otpToVerify = enteredOtp || order.deliveryOtp;
-        if (!otpToVerify || otpToVerify.length < 4) {
+        if (!enteredOtp || enteredOtp.length < 4) {
           toast.error(t("Please enter the 4-digit delivery code from the customer"));
           return;
         }
@@ -2788,7 +2895,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
       {/* Full-Bleed Free-Size Map (Can be closed/hidden by rider who knows the route) */}
       {stage !== "store_processing" && stage !== "completed" && !isMapDismissed && (
-        <div className="relative flex-1 w-full min-h-[380px] overflow-hidden bg-[#eef5f0] flex flex-col">
+        <div
+          className={`relative flex-1 w-full overflow-hidden bg-[#eef5f0] flex flex-col ${
+            stage === "in_trip" && currentLeg === "store_to_customer" && isCodOrder && !isPaymentConfirmed
+              ? "min-h-[180px]"
+              : "min-h-[260px]"
+          }`}
+        >
           <div className="relative w-full h-full overflow-hidden">
             <div ref={mapContainerRef} className="w-full h-full z-0" style={{ touchAction: "none" }} />
 
@@ -2922,7 +3035,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             </div>
 
             {(stage === "en_route_pickup" || stage === "in_trip") && (
-              <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+              <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
                 <button
                   type="button"
                   onClick={() => {
@@ -2937,7 +3050,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               </div>
             )}
 
-            <div className="absolute right-3.5 bottom-5 z-20 flex flex-col gap-2 pointer-events-auto">
+            <div className="absolute right-3.5 bottom-3.5 z-20 flex flex-col gap-2 pointer-events-auto">
               <button
                 type="button"
                 onClick={() => {
@@ -3013,23 +3126,27 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
       {/* Sleek Bottom Sheet Card Over Free Map (expands when map dismissed) */}
       <div
-        className={`relative z-30 bg-white transition-all duration-300 ${stage === "store_processing" || stage === "completed" || isMapDismissed
-          ? "flex-1 max-h-none overflow-y-auto"
+        className={`relative z-30 bg-white ${stage === "store_processing" || stage === "completed" || isMapDismissed
+          ? "flex-1 max-h-none flex flex-col overflow-hidden"
           : isSheetCollapsed
-            ? "rounded-t-[26px] -mt-3 shadow-[0_-8px_28px_rgba(15,23,42,0.08)] shrink-0 flex flex-col max-h-20 overflow-hidden"
-            : "rounded-t-[26px] -mt-3 shadow-[0_-8px_28px_rgba(15,23,42,0.08)] shrink-0 flex flex-col max-h-[54vh] overflow-y-auto"
+            ? "rounded-t-[24px] mt-0 border-t border-slate-100 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] shrink-0 flex flex-col max-h-20 overflow-hidden"
+            : stage === "in_trip" && currentLeg === "store_to_customer" && isCodOrder && !isPaymentConfirmed
+              ? "rounded-t-[24px] mt-0 border-t border-slate-100 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] shrink-0 flex flex-col max-h-[68dvh] overflow-hidden"
+              : "rounded-t-[24px] mt-0 border-t border-slate-100 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] shrink-0 flex flex-col max-h-[56dvh] overflow-hidden"
           }`}
       >
         {stage !== "store_processing" && stage !== "completed" && (
           <button
             type="button"
             onClick={() => setIsSheetCollapsed((prev) => !prev)}
-            className="w-full pt-2.5 pb-1 flex items-center justify-center cursor-pointer"
+            className="shrink-0 w-full pt-2.5 pb-1 flex items-center justify-center cursor-pointer bg-white"
             aria-label={isSheetCollapsed ? t("Expand sheet") : t("Peek map")}
           >
             <span className="w-9 h-1 rounded-full bg-slate-200 block" />
           </button>
         )}
+
+        <div className="flex-1 min-h-0 overflow-y-auto">
 
         {/* Clean Blinkit ETA Strip & Destination Header Row */}
         {stage !== "store_processing" && stage !== "completed" && !(stage === "in_trip" && currentLeg === "store_to_customer" && isCodOrder && !isPaymentConfirmed) && (
@@ -3340,13 +3457,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     onPaymentConfirmed={({ paymentId }) => {
                       setPaymentMethodUsed("razorpay_upi");
                       setIsPaymentConfirmed(true);
+                      persistPaymentToStorage("razorpay_qr", false);
                       toast.success(
                         t("Payment Verified: ₹{amount} via Razorpay UPI ({id})", {
                           amount: codPayableAmount.toFixed(2),
                           id: paymentId,
                         })
                       );
-                      handleReachedAtCustomer();
+                      void handleReachedAtCustomer();
                     }}
                     t={t}
                   />
@@ -3365,8 +3483,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           if (order.orderId && !order.orderId.startsWith("TEST-")) {
                             await collectCashPayment(order.orderId);
                           }
+                          setIsCashCollected(true);
                           setIsPaymentConfirmed(true);
                           setPaymentMethodUsed("cash");
+                          persistPaymentToStorage("cash", true);
                           unlockAudioContext();
                           playSuccessChime();
                           toast.success(
@@ -3378,9 +3498,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           if (err?.status === 409) {
                             setPaymentMethodUsed("razorpay_upi");
                             setIsPaymentConfirmed(true);
+                            persistPaymentToStorage("razorpay_qr", false);
                             playSuccessChime();
                             toast.success(t("Customer already paid via Razorpay UPI."));
-                            handleReachedAtCustomer();
+                            void handleReachedAtCustomer();
                           } else {
                             toast.error(
                               err?.message ||
@@ -3392,20 +3513,39 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           setIsCollectingCash(false);
                         }
                       }}
-                      className="w-full h-11 rounded-full bg-white border border-zinc-300 hover:bg-slate-50 text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer transition disabled:opacity-60"
+                      className="w-full h-11 rounded-full bg-white border border-zinc-300 hover:bg-slate-50 text-slate-900 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition disabled:opacity-60"
                     >
-                      {t("Collect ₹{amount} in Cash Instead", {
-                        amount: codPayableAmount.toFixed(2),
-                      })}
+                      {isCollectingCash ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin text-slate-700" />
+                          <span>{t("Recording Cash...")}</span>
+                        </>
+                      ) : (
+                        <span>
+                          {t("Collect ₹{amount} in Cash Instead", {
+                            amount: codPayableAmount.toFixed(2),
+                          })}
+                        </span>
+                      )}
                     </button>
 
                     <button
                       type="button"
-                      onClick={handleReachedAtCustomer}
-                      className="w-full h-11 rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                      disabled={isCheckingArrival}
+                      onClick={() => void handleReachedAtCustomer()}
+                      className="w-full h-11 rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                     >
-                      <span>{t("Reached at Customer")}</span>
-                      <ArrowRight className="w-4 h-4 shrink-0" />
+                      {isCheckingArrival ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin text-slate-900" />
+                          <span>{t("Checking Customer Location...")}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{hasArrivedAtCustomer ? t("Reached · Enter OTP / Collect") : t("Reached at Customer")}</span>
+                          <ArrowRight className="w-4 h-4 shrink-0" />
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -4059,6 +4199,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               </div>
             </div>
           )}
+        </div>
         </div>
       </div>
 
@@ -4799,6 +4940,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       setPaymentMethodUsed("cash");
                       setIsPaymentConfirmed(true);
                       setIsPaymentSuccessStep(true);
+                      persistPaymentToStorage("cash", true);
                       playSuccessChime();
                       toast.success(t("Cash collected successfully!"));
                     } catch (err: any) {
@@ -4806,6 +4948,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         setPaymentMethodUsed("razorpay_upi");
                         setIsPaymentConfirmed(true);
                         setIsPaymentSuccessStep(true);
+                        persistPaymentToStorage("razorpay_qr", false);
                         playSuccessChime();
                         toast.success(t("Customer already paid via Razorpay UPI."));
                       } else {

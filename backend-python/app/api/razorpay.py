@@ -236,8 +236,26 @@ async def razorpay_webhook(
         else (float(qr_entity["payments_amount_received"]) / 100.0 if qr_entity.get("payments_amount_received") else None)
     )
 
+    doorstep_match = None
+    if not (rzp_qr_id or notes.get("qrFlow") == "rider_doorstep" or notes.get("flow") == "checkout_qr") and (
+        rzp_order_id or rzp_payment_id
+    ):
+        or_clauses = []
+        if rzp_order_id:
+            or_clauses.append({"gatewayOrderId": rzp_order_id})
+        if rzp_payment_id:
+            or_clauses.append({"_id": rzp_payment_id})
+        if or_clauses:
+            doorstep_match = await database.find_one(repo.DOORSTEP_QRS, {"$or": or_clauses})
+
     if event_type in ("qr_code.credited", "payment_link.paid") or (
-        event_type == "payment.captured" and (rzp_qr_id or notes.get("qrFlow") == "rider_doorstep" or notes.get("flow") == "checkout_qr")
+        event_type == "payment.captured"
+        and (
+            rzp_qr_id
+            or notes.get("qrFlow") == "rider_doorstep"
+            or notes.get("flow") == "checkout_qr"
+            or doorstep_match is not None
+        )
     ):
         if notes.get("flow") == "checkout_qr" or (notes.get("paymentId") and notes.get("qrFlow") != "rider_doorstep"):
             await repo.reconcile_checkout_qr(
@@ -249,14 +267,20 @@ async def razorpay_webhook(
             logger.info("Razorpay webhook confirmed checkout QR paymentId=%s qr=%s", notes.get("paymentId"), rzp_qr_id)
         else:
             await repo.mark_order_qr_paid(
-                notes.get("orderId"),
-                qr_id=rzp_qr_id,
+                notes.get("orderId") or (doorstep_match or {}).get("orderId"),
+                qr_id=rzp_qr_id or (doorstep_match or {}).get("_id"),
+                gateway_order_id=rzp_order_id or (doorstep_match or {}).get("gatewayOrderId"),
                 gateway_payment_id=rzp_payment_id,
                 utr=utr,
                 amount=captured_amount,
-                rider_id=notes.get("riderId"),
+                rider_id=notes.get("riderId") or (doorstep_match or {}).get("riderId"),
             )
-            logger.info("Razorpay webhook confirmed doorstep QR payment for order=%s qr=%s", notes.get("orderId"), rzp_qr_id)
+            logger.info(
+                "Razorpay webhook confirmed doorstep QR payment for order=%s qr=%s rzp_order=%s",
+                notes.get("orderId") or (doorstep_match or {}).get("orderId"),
+                rzp_qr_id or (doorstep_match or {}).get("_id"),
+                rzp_order_id,
+            )
 
     elif event_type in ("payment.captured", "order.paid") and rzp_order_id:
         purpose = str(notes.get("purpose") or "").strip()

@@ -53,8 +53,8 @@ async function collectLiveGpsTelemetry(override?: {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(resolve, reject, {
           enableHighAccuracy: true,
-          timeout: 3500,
-          maximumAge: 10000,
+          timeout: 6000,
+          maximumAge: 15000,
         });
       });
       return {
@@ -68,6 +68,20 @@ async function collectLiveGpsTelemetry(override?: {
         ),
       };
     } catch {
+      const refreshedSnap = riderLocationEngine.getCurrentLocation();
+      if (
+        refreshedSnap &&
+        typeof refreshedSnap.lat === "number" &&
+        typeof refreshedSnap.lng === "number" &&
+        (Math.abs(refreshedSnap.lat) > 0.001 || Math.abs(refreshedSnap.lng) > 0.001)
+      ) {
+        return {
+          latitude: refreshedSnap.lat,
+          longitude: refreshedSnap.lng,
+          ...(typeof refreshedSnap.accuracy === "number" ? { accuracy: refreshedSnap.accuracy } : {}),
+          isMock: Boolean(refreshedSnap.isMock),
+        };
+      }
       // Let backend enforce missing GPS if device location is unavailable
     }
   }

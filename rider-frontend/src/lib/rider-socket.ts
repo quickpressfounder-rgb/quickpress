@@ -14,6 +14,8 @@ const orderListeners = new Set<(order: any) => void>();
 const walletListeners = new Set<(wallet: any) => void>();
 const notificationListeners = new Set<(notif: any) => void>();
 const supportListeners = new Set<(ev: any) => void>();
+const paymentListeners = new Set<(payment: any) => void>();
+const activeOrderRooms = new Set<string>();
 
 const PRODUCTION_SOCKET_URL = "https://api.withquickpress.com";
 
@@ -60,6 +62,26 @@ function joinRiderRooms(s: Socket) {
     s.emit("join", `customer:${userId}`);
   }
   s.emit("join", "riders");
+  activeOrderRooms.forEach((oid) => {
+    if (oid) {
+      s.emit("join", `order:${oid}`);
+      s.emit("room.join", `order:${oid}`);
+    }
+  });
+}
+
+export function joinRiderOrderRoom(orderId?: string | null): () => void {
+  const cleanId = String(orderId || "").trim();
+  if (!cleanId) return () => {};
+  activeOrderRooms.add(cleanId);
+  const s = initRiderSocket();
+  if (s && s.connected) {
+    s.emit("join", `order:${cleanId}`);
+    s.emit("room.join", `order:${cleanId}`);
+  }
+  return () => {
+    activeOrderRooms.delete(cleanId);
+  };
 }
 
 export function syncRiderSocketAuth(sessionData?: any): void {
@@ -227,6 +249,16 @@ export function initRiderSocket(): Socket | null {
       socket.on("ride.expired", (data) => handleOrderEvent({ ...data, event: "ride.expired" }));
       socket.on("offer.expired", (data) => handleOrderEvent({ ...data, event: "offer.expired" }));
       socket.on("order.status_changed", handleOrderEvent);
+      socket.on("order.payment_confirmed", (data) => {
+        paymentListeners.forEach((listener) => {
+          try {
+            listener(data);
+          } catch (err) {
+            console.error("[RiderSocket] Error in payment listener:", err);
+          }
+        });
+        handleOrderEvent({ ...(data || {}), event: "order.payment_confirmed" });
+      });
 
       // Wallet events
       socket.on("wallet.updated", handleWalletEvent);
@@ -314,6 +346,15 @@ export function subscribeRiderSupport(callback: (event: any) => void): () => voi
 
   return () => {
     supportListeners.delete(callback);
+  };
+}
+
+export function subscribeOrderPayment(callback: (payment: any) => void): () => void {
+  paymentListeners.add(callback);
+  initRiderSocket();
+
+  return () => {
+    paymentListeners.delete(callback);
   };
 }
 

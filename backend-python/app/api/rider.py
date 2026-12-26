@@ -5148,12 +5148,14 @@ async def create_order_razorpay_qr(
         raise HTTPException(status_code=err.status_code, detail=err.message) from err
 
     qr_id = str(qr_res.get("id") or f"qr_{canonical_id}")
+    gw_order_id = str(qr_res.get("gateway_order_id") or (qr_res.get("notes") or {}).get("gatewayOrderId") or "").strip()
     qr_doc = {
         "_id": qr_id,
         "orderId": canonical_id,
         "orderCode": order_code,
         "riderId": rider_id,
         "entity": qr_res.get("entity") or "qr_code",
+        "gatewayOrderId": gw_order_id,
         "qrString": qr_res.get("qr_string") or "",
         "qrImageUrl": qr_res.get("image_url") or "",
         "amount": due_amount,
@@ -5242,9 +5244,14 @@ async def get_order_razorpay_qr_status(
 
     resolved_qr_id = (qr_doc or {}).get("_id") or qrId or ""
     entity_type = (qr_doc or {}).get("entity") or "qr_code"
+    gw_order_id = (qr_doc or {}).get("gatewayOrderId") or None
 
-    if resolved_qr_id:
-        live = await razorpay_client.fetch_qr_payments(resolved_qr_id, entity_type=entity_type)
+    if resolved_qr_id or gw_order_id:
+        live = await razorpay_client.fetch_qr_payments(
+            resolved_qr_id,
+            entity_type=entity_type,
+            gateway_order_id=gw_order_id,
+        )
         if live.get("paid"):
             pay_entity = live.get("payment") or {}
             acquirer = pay_entity.get("acquirer_data") or {}
@@ -5253,6 +5260,7 @@ async def get_order_razorpay_qr_status(
             confirmed = await payment_repo.mark_order_qr_paid(
                 canonical_id,
                 qr_id=resolved_qr_id,
+                gateway_order_id=gw_order_id,
                 gateway_payment_id=gw_pay_id,
                 utr=utr,
                 amount=due_amount,
@@ -5337,8 +5345,19 @@ async def collect_cash_order(order_id: str, user: User = Depends(current_user)) 
     target_order_id = ride.get("orderId") if ride else order_id
     now_iso = lifecycle.now_iso()
 
-    target_order = await database.find_one("customer_orders", {"_id": target_order_id}) or {}
-    pay_block = target_order.get("payment") or {}
+    target_order = await lifecycle.find_order(target_order_id)
+    if not target_order:
+        target_order = await database.find_one("customer_orders", {"_id": target_order_id})
+    if not target_order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Order {order_id} not found")
+
+    try:
+        lifecycle.assert_rider(target_order, rider_id)
+    except lifecycle.OrderAuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+    canonical_id = lifecycle.order_id_of(target_order)
+    pay_block = dict(target_order.get("payment") or {})
     pay_mode = str(target_order.get("paymentMode") or pay_block.get("mode") or "").lower()
     if (
         str(target_order.get("paymentStatus") or "").lower() == "paid" or pay_block.get("paid")
@@ -5350,7 +5369,7 @@ async def collect_cash_order(order_id: str, user: User = Depends(current_user)) 
 
     # Close any open doorstep Razorpay QR before recording physical cash
     active_qrs = await database.find_many(
-        payment_repo.DOORSTEP_QRS, {"orderId": target_order_id, "status": "active"}
+        payment_repo.DOORSTEP_QRS, {"orderId": canonical_id, "status": "active"}
     )
     for qr_doc in active_qrs:
         try:
@@ -5363,30 +5382,40 @@ async def collect_cash_order(order_id: str, user: User = Depends(current_user)) 
             pass
 
     already_collected = bool(target_order.get("cashCollectedByRider"))
-    collected_amount = float(
-        (target_order.get("totals") or {}).get("grandTotal")
-        or (target_order.get("pricing") or {}).get("finalTotal")
-        or target_order.get("total_amount")
-        or target_order.get("amount")
-        or 0.0
+    collected_amount = round(
+        float(
+            (target_order.get("totals") or {}).get("grandTotal")
+            or (target_order.get("pricing") or {}).get("finalTotal")
+            or target_order.get("total_amount")
+            or target_order.get("amount")
+            or 0.0
+        ),
+        2,
     )
 
-    await database.update(
-        "customer_orders",
-        {"_id": target_order_id},
-        {
-            "paymentStatus": "paid",
-            "paymentMode": "cash",
-            "cashCollectedByRider": True,
-            "cashCollectedAt": now_iso,
-            "updatedAt": now_iso,
-        }
-    )
+    updated_payment_block = {
+        **pay_block,
+        "paid": True,
+        "mode": "cash",
+        "method": "cash",
+        "amount": collected_amount,
+        "collectedByRiderId": rider_id,
+        "paidAt": pay_block.get("paidAt") or now_iso,
+    }
+    cash_patch = {
+        "paymentStatus": "paid",
+        "paymentMode": "cash",
+        "cashCollectedByRider": True,
+        "cashCollectedAt": target_order.get("cashCollectedAt") or now_iso,
+        "payment": updated_payment_block,
+        "updatedAt": now_iso,
+    }
+    await database.update("customer_orders", {"_id": canonical_id}, cash_patch, upsert=False)
+    await database.update("orders", {"id": canonical_id}, cash_patch, upsert=False)
 
     # Synchronize with unified financial ledger for accurate Admin P&L / Cashbook
-    await database.update_one(
-        "order_financials",
-        {"_id": target_order_id},
+    await database.collection("order_financials").update_one(
+        {"_id": canonical_id},
         {
             "$set": {
                 "paymentStatus": "PAID",
@@ -5395,17 +5424,50 @@ async def collect_cash_order(order_id: str, user: User = Depends(current_user)) 
                 "cashCollectedBy": rider_id,
                 "updatedAt": now_iso,
             }
-        }
+        },
+        upsert=False,
     )
 
-    # Update rider cash-in-hand custody float
+    # Update rider cash-in-hand custody float cleanly across id variants
     if collected_amount > 0 and rider_id and not already_collected:
         await database.collection(RIDERS_COLLECTION).update_one(
-            {"_id": rider_id},
-            {"$inc": {"floatingCash": collected_amount, "cashInHand": collected_amount}}
+            {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"id": rider_id}]},
+            {"$inc": {"floatingCash": collected_amount, "cashInHand": collected_amount}},
         )
 
-    return {"ok": True, "message": "Cash payment recorded successfully", "orderId": target_order_id}
+    event_payload = {
+        "orderId": canonical_id,
+        "orderCode": target_order.get("code"),
+        "riderId": rider_id,
+        "paid": True,
+        "method": "cash",
+        "paymentMode": "cash",
+        "amount": collected_amount,
+        "paidAt": now_iso,
+    }
+    try:
+        from app.services.socket_service import sio
+
+        await sio.emit("order.payment_confirmed", event_payload, room=f"order:{canonical_id}")
+        if rider_id:
+            await sio.emit("order.payment_confirmed", event_payload, room=f"rider:{rider_id}")
+            await sio.emit("order.payment_confirmed", event_payload, room=f"rider_{rider_id}")
+        customer_id = target_order.get("customerId")
+        if customer_id:
+            await sio.emit("order.payment_confirmed", event_payload, room=f"customer:{customer_id}")
+        await sio.emit("order.payment_confirmed", event_payload, room="admins")
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "paid": True,
+        "method": "cash",
+        "paymentMode": "cash",
+        "amount": collected_amount,
+        "message": "Cash payment recorded successfully",
+        "orderId": canonical_id,
+    }
 
 
 @router.post("/orders/{order_id}/review")

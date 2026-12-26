@@ -333,6 +333,8 @@ export async function createBlinkitMap(
     bearing: opts.bearing ?? 0,
     maxPitch: 65,
     antialias: true,
+    preserveDrawingBuffer: true,
+    fadeDuration: 0,
     attributionControl: false,
     interactive: opts.interactive !== false,
     dragRotate: true,
@@ -583,13 +585,30 @@ export async function createBlinkitMap(
   }
 
   let ro: ResizeObserver | null = null;
+  let resizeRafId: number | null = null;
+  let lastObservedWidth = container.clientWidth;
+  let lastObservedHeight = container.clientHeight;
   if (typeof ResizeObserver !== "undefined") {
     ro = new ResizeObserver(() => {
-      if (!destroyed) {
-        try {
-          map.resize();
-        } catch { }
+      if (destroyed) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (Math.abs(w - lastObservedWidth) < 2 && Math.abs(h - lastObservedHeight) < 2) {
+        return;
       }
+      lastObservedWidth = w;
+      lastObservedHeight = h;
+      if (resizeRafId !== null) {
+        window.cancelAnimationFrame(resizeRafId);
+      }
+      resizeRafId = window.requestAnimationFrame(() => {
+        resizeRafId = null;
+        if (!destroyed) {
+          try {
+            map.resize();
+          } catch { }
+        }
+      });
     });
     ro.observe(container);
   }
@@ -636,6 +655,10 @@ export async function createBlinkitMap(
     destroy() {
       destroyed = true;
       window.clearTimeout(resizeTimer);
+      if (resizeRafId !== null) {
+        window.cancelAnimationFrame(resizeRafId);
+        resizeRafId = null;
+      }
       try {
         ro?.disconnect();
       } catch { }

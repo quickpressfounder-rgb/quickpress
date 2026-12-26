@@ -461,6 +461,19 @@ export function RiderOrdersScreen() {
             fetchRiderOrder(targetId)
               .then((serverOrder: any) => {
                 const s = String(serverOrder?.canonicalStatus || serverOrder?.status || "").toLowerCase();
+                if (ACTIVE_DELIVERY_STATUSES.has(s)) {
+                  const upgraded = {
+                    ...parsed,
+                    ...buildActiveOrderFromPayload(serverOrder, targetId, true),
+                  };
+                  try {
+                    localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(upgraded));
+                    localStorage.setItem("qp_active_delivery_order", JSON.stringify(upgraded));
+                  } catch { }
+                  activeOrderRef.current = upgraded;
+                  setActiveOrder(upgraded);
+                  return;
+                }
                 const isPickupLeg = parsed?.rideType !== "delivery" && parsed?.rideType !== "handover_delivery" && parsed?.currentLeg !== "store_to_customer";
                 const isPickupHandedOffToStore = isPickupLeg && isPickupLegSupersededStatus(s, Boolean(serverOrder?.partnerHandoverConfirmed));
                 const isTerminal = ["delivered", "completed", "cancelled", "failed", "delivery_rider_reassigning", "delivery_reassignment_required"].includes(s);
@@ -623,8 +636,14 @@ export function RiderOrdersScreen() {
               }
             } else if (curActiveId === id) {
               const curRank = String(activeOrderRef.current?.status || "").toLowerCase();
-              if (curRank !== st) {
-                const mergedActive = { ...activeOrderRef.current, ...deliveryOrder };
+              const curPaid = String((activeOrderRef.current as any)?.paymentStatus || "").toLowerCase() === "paid";
+              const srvPaid = String((ord as any)?.paymentStatus || "").toLowerCase() === "paid";
+              if (curRank !== st || (!curPaid && srvPaid)) {
+                const mergedActive = {
+                  ...activeOrderRef.current,
+                  ...deliveryOrder,
+                  ...(curPaid ? { paymentStatus: "paid", isPaid: true } : {}),
+                };
                 try {
                   localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(mergedActive));
                   localStorage.setItem("qp_active_delivery_order", JSON.stringify(mergedActive));
@@ -663,6 +682,19 @@ export function RiderOrdersScreen() {
         try {
           const srvOrd: any = await fetchRiderOrder(curActiveId);
           const st = String(srvOrd?.canonicalStatus || srvOrd?.status || "").toLowerCase();
+          if (ACTIVE_DELIVERY_STATUSES.has(st)) {
+            const upgraded = {
+              ...(curActive || {}),
+              ...buildActiveOrderFromPayload(srvOrd, curActiveId, true),
+            };
+            try {
+              localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(upgraded));
+              localStorage.setItem("qp_active_delivery_order", JSON.stringify(upgraded));
+            } catch { }
+            activeOrderRef.current = upgraded;
+            setActiveOrder(upgraded);
+            return;
+          }
           const isCurPickup =
             curActive?.rideType !== "delivery" &&
             curActive?.rideType !== "handover_delivery" &&

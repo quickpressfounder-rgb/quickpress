@@ -6,7 +6,7 @@ import {
   generateOrderRazorpayQr,
   simulateOrderRazorpayQrPaid,
 } from "../../api/rider/rider-orders-api";
-import { initRiderSocket } from "../../lib/rider-socket";
+import { initRiderSocket, joinRiderOrderRoom } from "../../lib/rider-socket";
 import { playSuccessChime, unlockAudioContext } from "../../lib/captain-audio";
 
 export interface DoorstepRazorpayQrCardProps {
@@ -51,14 +51,19 @@ export function DoorstepRazorpayQrCard({
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onConfirmedLatestRef = useRef(onPaymentConfirmed);
   onConfirmedLatestRef.current = onPaymentConfirmed;
+  const qrIdRef = useRef<string>(qrId);
+  qrIdRef.current = qrId;
+  const amountRef = useRef<number>(amount);
+  amountRef.current = amount;
+  const loadSeqRef = useRef<number>(0);
 
   const triggerConfirmation = useCallback(
     (info: { paymentId?: string | undefined; utr?: string | undefined; amount?: number | undefined }) => {
       if (hasConfirmedRef.current) return;
       hasConfirmedRef.current = true;
 
-      const resolvedPaymentId = info.paymentId || `pay_${qrId || orderId}`;
-      const resolvedAmount = Number(info.amount || amount);
+      const resolvedPaymentId = info.paymentId || `pay_${qrIdRef.current || orderId}`;
+      const resolvedAmount = Number(info.amount || amountRef.current);
 
       try {
         unlockAudioContext();
@@ -89,7 +94,7 @@ export function DoorstepRazorpayQrCard({
         });
       }, 2200);
     },
-    [amount, orderId, qrId]
+    [orderId]
   );
 
   const loadQr = useCallback(async () => {
@@ -97,19 +102,22 @@ export function DoorstepRazorpayQrCard({
       setLoadingQr(false);
       return;
     }
+    const seq = ++loadSeqRef.current;
     setLoadingQr(true);
     setQrError(null);
     try {
       const res = await generateOrderRazorpayQr(orderId);
+      if (seq !== loadSeqRef.current || hasConfirmedRef.current) return;
       if (res.alreadyPaid) {
         triggerConfirmation({
           paymentId: res.paymentId,
           utr: res.utr,
-          amount: res.amount || amount,
+          amount: res.amount || amountRef.current,
         });
         return;
       }
 
+      qrIdRef.current = res.qrId || "";
       setQrId(res.qrId || "");
       setQrMode(res.mode || "live");
       setQrImageUrl(res.qrImageUrl || "");
@@ -125,54 +133,97 @@ export function DoorstepRazorpayQrCard({
           color: { dark: "#0f172a", light: "#ffffff" },
           errorCorrectionLevel: "M",
         });
-        setQrDataUrl(localUrl);
+        if (seq === loadSeqRef.current) {
+          setQrDataUrl(localUrl);
+        }
       }
     } catch (err: unknown) {
-      setQrError(err instanceof Error ? err.message : "Could not generate Razorpay QR");
+      if (seq === loadSeqRef.current) {
+        setQrError(err instanceof Error ? err.message : "Could not generate Razorpay QR");
+      }
     } finally {
-      setLoadingQr(false);
+      if (seq === loadSeqRef.current) {
+        setLoadingQr(false);
+      }
     }
-  }, [orderId, amount, triggerConfirmation]);
+  }, [orderId, triggerConfirmation]);
 
   useEffect(() => {
     hasConfirmedRef.current = false;
+    qrIdRef.current = "";
+    setQrId("");
+    setQrDataUrl("");
+    setQrImageUrl("");
     setConfirmed(null);
     setProgressWidth(0);
     void loadQr();
     return () => {
+      loadSeqRef.current += 1;
       if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
     };
   }, [loadQr]);
 
-  // Real-time Socket.IO listener for Razorpay Webhook confirmation push
+  // Real-time Socket.IO listener for Razorpay Webhook confirmation push + room join
   useEffect(() => {
     if (!orderId || confirmed) return;
+    const leaveOrderRoom = joinRiderOrderRoom(orderId);
     const socket = initRiderSocket();
-    if (!socket) return;
+    if (!socket) {
+      return () => {
+        leaveOrderRoom();
+      };
+    }
 
     const handlePaymentEvent = (evt: any) => {
-      if (!evt || !evt.paid) return;
-      const evtOrderId = String(evt.orderId || "");
-      const evtCode = String(evt.orderCode || "");
+      if (!evt) return;
+      const isPaidEvt =
+        Boolean(evt.paid) ||
+        String(evt.paymentStatus || "").toLowerCase() === "paid";
+      if (!isPaidEvt) return;
+      const evtOrderId = String(evt.orderId || evt.id || "");
+      const evtCode = String(evt.orderCode || evt.code || "");
       const matches =
         (evtOrderId && evtOrderId === orderId) ||
         (orderCode && evtCode && evtCode.toLowerCase() === orderCode.toLowerCase());
       if (matches) {
         triggerConfirmation({
-          paymentId: evt.paymentId,
-          utr: evt.utr,
+          paymentId: evt.paymentId || evt.qrPaymentId,
+          utr: evt.utr || evt.qrUtr,
           amount: evt.amount,
         });
       }
     };
 
+    const handleSocketConnect = () => {
+      socket.emit("join", `order:${orderId}`);
+      socket.emit("room.join", `order:${orderId}`);
+      if (!orderId.startsWith("TEST-") && !hasConfirmedRef.current) {
+        void checkOrderRazorpayQrStatus(orderId, qrIdRef.current || undefined)
+          .then((res) => {
+            if (res.paid) {
+              triggerConfirmation({
+                paymentId: res.paymentId,
+                utr: res.utr,
+                amount: res.amount,
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    };
+
+    socket.on("connect", handleSocketConnect);
     socket.on("order.payment_confirmed", handlePaymentEvent);
+    socket.on("order.status_changed", handlePaymentEvent);
     return () => {
+      leaveOrderRoom();
+      socket.off("connect", handleSocketConnect);
       socket.off("order.payment_confirmed", handlePaymentEvent);
+      socket.off("order.status_changed", handlePaymentEvent);
     };
   }, [orderId, orderCode, confirmed, triggerConfirmation]);
 
-  // Silent 2s auto-poll fallback (no manual check button needed)
+  // Silent 2s auto-poll fallback + immediate foreground resume check
   useEffect(() => {
     if (!orderId || orderId.startsWith("TEST-") || confirmed || loadingQr) return;
 
@@ -180,7 +231,7 @@ export function DoorstepRazorpayQrCard({
     const poll = async () => {
       if (cancelled || hasConfirmedRef.current) return;
       try {
-        const res = await checkOrderRazorpayQrStatus(orderId, qrId || undefined);
+        const res = await checkOrderRazorpayQrStatus(orderId, qrIdRef.current || undefined);
         if (!cancelled && res.paid) {
           triggerConfirmation({
             paymentId: res.paymentId,
@@ -193,6 +244,14 @@ export function DoorstepRazorpayQrCard({
       }
     };
 
+    const handleVisibility = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        void poll();
+      }
+    };
+    window.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleVisibility);
+
     const interval = setInterval(() => {
       void poll();
     }, 2000);
@@ -200,8 +259,10 @@ export function DoorstepRazorpayQrCard({
     return () => {
       cancelled = true;
       clearInterval(interval);
+      window.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleVisibility);
     };
-  }, [orderId, qrId, confirmed, loadingQr, triggerConfirmation]);
+  }, [orderId, confirmed, loadingQr, triggerConfirmation]);
 
   // 1-second expiry countdown
   useEffect(() => {
@@ -288,7 +349,7 @@ export function DoorstepRazorpayQrCard({
 
   // ==================== DESIGNER VIEWFINDER AUTO-QR SCREEN ====================
   return (
-    <div className="rounded-[24px] bg-white border border-zinc-200/90 p-4 flex flex-col items-center gap-3.5 shadow-xs">
+    <div className={`rounded-[24px] bg-white border border-zinc-200/90 flex flex-col items-center shadow-xs ${compact ? "p-3 gap-2.5" : "p-4 gap-3.5"}`}>
       <div className="w-full flex items-center justify-between">
         <span className="text-[13.5px] font-bold text-slate-900">
           {t("Scan to Pay Online")}
@@ -300,8 +361,8 @@ export function DoorstepRazorpayQrCard({
 
       {/* Viewfinder L-Corner Brackets around Razorpay QR */}
       <div
-        className={`relative rounded-[20px] bg-white flex items-center justify-center p-3.5 shadow-inner ${
-          compact ? "size-44" : "size-52"
+        className={`relative rounded-[20px] bg-white flex items-center justify-center shadow-inner ${
+          compact ? "size-36 p-2.5" : "size-52 p-3.5"
         }`}
       >
         <span className="absolute top-0 left-0 size-5 border-t-[3px] border-l-[3px] border-[#0c831f] rounded-tl-2xl" />

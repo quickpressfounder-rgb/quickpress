@@ -174,6 +174,7 @@ async def mark_order_qr_paid(
     order_id: Optional[str],
     *,
     qr_id: Optional[str] = None,
+    gateway_order_id: Optional[str] = None,
     gateway_payment_id: Optional[str] = None,
     utr: Optional[str] = None,
     amount: Optional[float] = None,
@@ -185,14 +186,16 @@ async def mark_order_qr_paid(
     so delivery settlement never adds digital UPI funds into Rider COD Cash-in-Hand.
     Emits real-time Socket.IO 'order.payment_confirmed' to the Rider & Customer rooms.
     """
-    if not order_id and not qr_id:
+    if not order_id and not qr_id and not gateway_order_id:
         return None
 
     qr_doc = None
     if qr_id:
         qr_doc = await database.find_one(DOORSTEP_QRS, {"_id": qr_id})
-        if not order_id and qr_doc:
-            order_id = qr_doc.get("orderId")
+    if not qr_doc and gateway_order_id:
+        qr_doc = await database.find_one(DOORSTEP_QRS, {"gatewayOrderId": gateway_order_id})
+    if not order_id and qr_doc:
+        order_id = qr_doc.get("orderId")
 
     if not order_id:
         return None

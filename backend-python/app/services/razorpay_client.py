@@ -353,6 +353,7 @@ async def create_dynamic_qr_code(
                         return {
                             "id": rzp_pay_id or f"upiqr_{resolved_order_id}",
                             "entity": "upi_intent_qr",
+                            "gateway_order_id": resolved_order_id,
                             "status": "active",
                             "payment_amount": amount_in_paise,
                             "qr_string": intent_url,
@@ -405,27 +406,51 @@ async def create_dynamic_qr_code(
             raise RazorpayError("Could not reach Razorpay servers.", status_code=503)
 
 
-async def fetch_qr_payments(qr_id: str, entity_type: str = "qr_code") -> Dict[str, Any]:
+async def fetch_qr_payments(
+    qr_id: str,
+    entity_type: str = "qr_code",
+    gateway_order_id: Optional[str] = None,
+) -> Dict[str, Any]:
     """Fetch live payment captures for a Razorpay QR code, UPI intent payment, or payment link."""
     cfg = get_pg_config()
-    if not cfg["is_configured"] or not qr_id:
+    if not cfg["is_configured"] or (not qr_id and not gateway_order_id):
         return {"paid": False, "status": "active", "items": []}
 
     headers = _get_auth_header(cfg)
-    if entity_type == "upi_intent_qr" or qr_id.startswith("pay_"):
+    if entity_type == "upi_intent_qr" or qr_id.startswith("pay_") or qr_id.startswith("upiqr_"):
         async with httpx.AsyncClient(timeout=12.0) as client:
             try:
-                resp = await client.get(f"{RAZORPAY_API_BASE}/payments/{qr_id}", headers=headers)
-                if resp.status_code != 200:
-                    return {"paid": False, "status": "active", "items": []}
-                pdata = resp.json() or {}
-                is_paid = str(pdata.get("status") or "").lower() == "captured"
-                return {
-                    "paid": is_paid,
-                    "status": "closed" if is_paid else (pdata.get("status") or "active"),
-                    "items": [pdata] if is_paid else [],
-                    "payment": pdata if is_paid else None,
-                }
+                if gateway_order_id:
+                    ord_pay_resp = await client.get(
+                        f"{RAZORPAY_API_BASE}/orders/{gateway_order_id}/payments",
+                        headers=headers,
+                    )
+                    if ord_pay_resp.status_code == 200:
+                        items = (ord_pay_resp.json() or {}).get("items") or []
+                        captured = next(
+                            (p for p in items if str(p.get("status") or "").lower() == "captured"),
+                            None,
+                        )
+                        if captured:
+                            return {
+                                "paid": True,
+                                "status": "closed",
+                                "items": items,
+                                "payment": captured,
+                            }
+                if qr_id and qr_id.startswith("pay_"):
+                    resp = await client.get(f"{RAZORPAY_API_BASE}/payments/{qr_id}", headers=headers)
+                    if resp.status_code != 200:
+                        return {"paid": False, "status": "active", "items": []}
+                    pdata = resp.json() or {}
+                    is_paid = str(pdata.get("status") or "").lower() == "captured"
+                    return {
+                        "paid": is_paid,
+                        "status": "closed" if is_paid else (pdata.get("status") or "active"),
+                        "items": [pdata] if is_paid else [],
+                        "payment": pdata if is_paid else None,
+                    }
+                return {"paid": False, "status": "active", "items": []}
             except httpx.RequestError:
                 return {"paid": False, "status": "active", "items": []}
 

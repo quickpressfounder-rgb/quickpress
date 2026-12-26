@@ -302,3 +302,121 @@ def test_cash_fallback_closes_open_qr_and_records_float(client: TestClient, qr_e
     assert qr_doc["status"] == "closed_cash"
     assert float(rider_doc.get("floatingCash") or 0.0) == 315.0
 
+    # Arrival at Customer + Delivery OTP must succeed cleanly after collect-cash
+    arr = client.post(
+        f"/api/rider/orders/{ord_cash}/arrived-customer",
+        json={"latitude": 27.8130, "longitude": 78.6470},
+        headers=_auth(rider1),
+    )
+    assert arr.status_code == 200, arr.text
+    assert arr.json()["status"] == "ARRIVED_AT_CUSTOMER"
+
+    deliv = client.post(
+        f"/api/rider/orders/{ord_cash}/verify-delivery-otp",
+        json={
+            "otp": "4829",
+            "latitude": 27.8130,
+            "longitude": 78.6470,
+            "requirePaymentConfirmed": True,
+            "cashCollected": True,
+        },
+        headers=_auth(rider1),
+    )
+    assert deliv.status_code == 200, deliv.text
+    assert deliv.json()["status"] == "DELIVERED"
+
+
+def test_upi_intent_gateway_order_webhook_confirms_without_qr_notes(client: TestClient, qr_env):
+    rider1 = qr_env["rider1"]
+    rider1_id = qr_env["rider1_id"]
+    webhook_secret = qr_env["webhook_secret"]
+    ord_intent = f"ord-intent-{uuid.uuid4().hex[:6]}"
+    gw_order_id = f"order_gw_{uuid.uuid4().hex[:8]}"
+    qr_id = f"upiqr_{gw_order_id}"
+    now = lifecycle.now_iso()
+
+    async def seed_intent_order():
+        await database.collection("customer_orders").update_one(
+            {"_id": ord_intent},
+            {
+                "$set": {
+                    "_id": ord_intent,
+                    "id": ord_intent,
+                    "code": f"QPINT{uuid.uuid4().hex[:4].upper()}",
+                    "customerId": "cust-intent-1",
+                    "riderId": rider1_id,
+                    "deliveryRiderId": rider1_id,
+                    "status": lifecycle.OUT_FOR_DELIVERY,
+                    "paymentMode": "cod",
+                    "paymentStatus": "pending",
+                    "payment": {"paid": False, "mode": "cod"},
+                    "dispatchOtpVerified": True,
+                    "totals": {"grandTotal": 225.0},
+                    "pricing": {"finalTotal": 225.0},
+                    "amount": 225.0,
+                    "address": {"line": "Kasganj Market", "latitude": 27.8130, "longitude": 78.6470},
+                    "otp": {"delivery": {"code": "7319", "verified": False}},
+                    "createdAt": now,
+                    "updatedAt": now,
+                }
+            },
+            upsert=True,
+        )
+        await database.collection("gateway_qr_codes").update_one(
+            {"_id": qr_id},
+            {
+                "$set": {
+                    "_id": qr_id,
+                    "orderId": ord_intent,
+                    "riderId": rider1_id,
+                    "entity": "upi_intent_qr",
+                    "gatewayOrderId": gw_order_id,
+                    "qrString": "upi://pay?pa=quickpress@icici&am=225.00",
+                    "amount": 225.0,
+                    "status": "active",
+                    "createdAt": now,
+                    "updatedAt": now,
+                }
+            },
+            upsert=True,
+        )
+
+    anyio.run(seed_intent_order)
+    try:
+        wh_body = json.dumps({
+            "event_id": f"evt_intent_{uuid.uuid4().hex[:8]}",
+            "event": "payment.captured",
+            "payload": {
+                "payment": {
+                    "entity": {
+                        "id": f"pay_intent_{uuid.uuid4().hex[:8]}",
+                        "order_id": gw_order_id,
+                        "amount": 22500,
+                        "acquirer_data": {"rrn": "511982001234"},
+                    }
+                }
+            },
+        }).encode("utf-8")
+        sig = hmac.new(webhook_secret.encode("utf-8"), wh_body, hashlib.sha256).hexdigest()
+        res = client.post(
+            "/api/payments/razorpay/webhook",
+            content=wh_body,
+            headers={"Content-Type": "application/json", "x-razorpay-signature": sig},
+        )
+        assert res.status_code == 200, res.text
+
+        status_res = client.get(
+            f"/api/rider/orders/{ord_intent}/razorpay-qr/status?qrId={qr_id}",
+            headers=_auth(rider1),
+        )
+        assert status_res.status_code == 200, status_res.text
+        body = status_res.json()
+        assert body["paid"] is True
+        assert body["method"] == "razorpay_upi"
+        assert body["utr"] == "511982001234"
+    finally:
+        async def cleanup():
+            await database.collection("customer_orders").delete_many({"_id": ord_intent})
+            await database.collection("gateway_qr_codes").delete_many({"_id": qr_id})
+        anyio.run(cleanup)
+
