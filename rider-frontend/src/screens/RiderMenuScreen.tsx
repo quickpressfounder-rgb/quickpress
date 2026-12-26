@@ -716,17 +716,40 @@ export function RiderMenuScreen() {
               type="button"
               onClick={() => {
                 triggerHaptic(20);
+                navigate({ to: "/help" });
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-900">
+                  <Headphones className="size-4" />
+                </div>
+                <div>
+                  <span className="text-xs font-extrabold text-slate-950 block">{t("24x7 Captain Support")}</span>
+                  <span className="text-[11px] font-bold text-slate-700 block">{t("Raise tickets & live support chat")}</span>
+                </div>
+              </div>
+              <ChevronRight className="size-4 text-slate-700" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
                 setIsGuidelinesOpen(true);
               }}
               className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
             >
               <div className="flex items-center gap-3">
-                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-900">
                   <BookOpen className="size-4" />
                 </div>
-                <span className="text-xs font-semibold text-slate-950">{t("Safety Guidelines")}</span>
+                <div>
+                  <span className="text-xs font-extrabold text-slate-950 block">{t("Captain Guidelines & SOPs")}</span>
+                  <span className="text-[11px] font-bold text-slate-700 block">{t("Delivery standards & compliance rules")}</span>
+                </div>
               </div>
-              <ChevronRight className="size-4 text-slate-400" />
+              <ChevronRight className="size-4 text-slate-700" />
             </button>
 
             <button
@@ -738,16 +761,16 @@ export function RiderMenuScreen() {
               className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
             >
               <div className="flex items-center gap-3">
-                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-900">
                   <Languages className="size-4" />
                 </div>
-                <span className="text-xs font-semibold text-slate-950">{t("App Language")}</span>
+                <span className="text-xs font-extrabold text-slate-950">{t("App Language")}</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span data-no-i18n className="text-xs text-slate-500 font-medium truncate">
+                <span data-no-i18n className="text-xs text-slate-900 font-extrabold truncate">
                   {selectedLanguageObj ? selectedLanguageObj.nativeName : "English"}
                 </span>
-                <ChevronRight className="size-4 text-slate-400" />
+                <ChevronRight className="size-4 text-slate-700" />
               </div>
             </button>
           </div>

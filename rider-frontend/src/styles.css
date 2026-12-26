@@ -603,8 +603,55 @@ button, a, [role="button"] {
 body {
   font-family: var(--font-sans);
   letter-spacing: -0.012em;
+  color: #09090b;
+  font-weight: 700;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #52525b;
+  font-weight: 600;
+}
+
+/* Global Rider Typography Upgrade: Bold & High-Contrast Text Across App */
+@layer utilities {
+  .font-normal,
+  .font-medium,
+  .font-semibold {
+    font-weight: 700;
+  }
+
+  .font-bold {
+    font-weight: 800;
+  }
+
+  .text-zinc-400,
+  .text-slate-400,
+  .text-neutral-400,
+  .text-gray-400,
+  .text-zinc-500,
+  .text-slate-500,
+  .text-neutral-500,
+  .text-gray-500 {
+    color: #27272a;
+  }
+
+  .text-zinc-600,
+  .text-slate-600,
+  .text-neutral-600,
+  .text-gray-600,
+  .text-zinc-700,
+  .text-slate-700,
+  .text-neutral-700,
+  .text-gray-700 {
+    color: #09090b;
+  }
+
+  :is(.bg-zinc-900, .bg-zinc-950, .bg-neutral-900, .bg-neutral-950, .bg-slate-900, .bg-slate-950, .bg-black, .bg-\[\#0C0C0C\]) :is(.text-zinc-400, .text-slate-400, .text-neutral-400, .text-gray-400, .text-zinc-300, .text-neutral-300) {
+    color: #e4e4e7;
+  }
 }
 
 

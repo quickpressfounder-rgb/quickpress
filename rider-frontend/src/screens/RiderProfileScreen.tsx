@@ -5,14 +5,13 @@ import {
   ArrowLeft,
   Camera,
   Check,
-  ChevronRight,
   Copy,
   Download,
   Edit2,
   Eye,
-  Globe,
-  Headphones,
+  EyeOff,
   Hourglass,
+  Landmark,
   Loader2,
   LogOut,
   QrCode,
@@ -39,11 +38,9 @@ import {
   fetchRiderRatingTier,
   type RiderRatingTierProfile,
 } from "../api/rider/rider-dashboard-api";
-import { SUPPORTED_LANGUAGES, useLanguage } from "../lib/i18n";
+import { useLanguage } from "../lib/i18n";
 import { triggerHaptic } from "../lib/captain-audio";
 import { CaptainKycDocModal, type KycDocType } from "../components/kyc/CaptainKycDocModal";
-import { CaptainGuidelinesScreen } from "./CaptainGuidelinesScreen";
-import { CaptainHelpScreen } from "./CaptainHelpScreen";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 import { formatCaptainId } from "../lib/format-ids";
 import { SegmentedDateSelector } from "../components/common/MobileSelectSheet";
@@ -78,11 +75,10 @@ function escapeXml(value: string): string {
 export function RiderProfileScreen() {
   const navigate = useNavigate();
   const { session, isOnline, signOut } = useRiderContext();
-  const { t, selectedLanguageObj } = useLanguage();
+  const { t } = useLanguage();
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [highlightLang, setHighlightLang] = useState(false);
 
   const initialCache = useMemo(() => getInitialRiderCache(), []);
 
@@ -165,14 +161,13 @@ export function RiderProfileScreen() {
   // Active Segmented Vault Tab ("kyc" | "bank")
   const [activeVaultTab, setActiveVaultTab] = useState<"kyc" | "bank">("kyc");
 
-  // Full-page Sub-Views ("profile" | "guidelines" | "support")
-  const [selectedView, setSelectedView] = useState<"profile" | "guidelines" | "support">("profile");
-
   // Modals
   const [showEditModal, setShowEditModal] = useState(false);
   const [showIdCardModal, setShowIdCardModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [selectedKycDoc, setSelectedKycDoc] = useState<KycDocType | null>(null);
+  const [showBankVaultModal, setShowBankVaultModal] = useState(false);
+  const [revealBankAccount, setRevealBankAccount] = useState(false);
 
   // Delete Account States
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -283,32 +278,6 @@ export function RiderProfileScreen() {
 
   useEffect(() => {
     void loadProfileData();
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    let highlightTimer: number | undefined;
-
-    const focusLanguageSection = () => {
-      if (window.location.hash === "#language") {
-        setHighlightLang(true);
-        requestAnimationFrame(() => {
-          const el = document.getElementById("app-language-settings");
-          el?.scrollIntoView({ behavior: "smooth", block: "center" });
-        });
-        window.clearTimeout(highlightTimer);
-        highlightTimer = window.setTimeout(() => {
-          setHighlightLang(false);
-        }, 2800);
-      }
-    };
-
-    focusLanguageSection();
-    window.addEventListener("hashchange", focusLanguageSection);
-    return () => {
-      window.removeEventListener("hashchange", focusLanguageSection);
-      window.clearTimeout(highlightTimer);
-    };
   }, []);
 
   const handleCopyId = () => {
@@ -528,39 +497,6 @@ export function RiderProfileScreen() {
   }, [aadhaarNumber, panNumber, dlNumber, rcNumber, vehicleNumber, profile]);
 
   const isVerifiedAccount = profile ? Boolean(profile.isVerified) : Boolean(session?.isVerified);
-
-  if (selectedView === "guidelines") {
-    return (
-      <div className="relative flex flex-col w-full min-h-[100dvh] max-w-md mx-auto bg-white shadow-xl overflow-x-hidden text-zinc-900 select-none font-sans">
-        <CaptainGuidelinesScreen
-          onBack={() => {
-            triggerHaptic(20);
-            setSelectedView("profile");
-          }}
-          onOpenSupport={() => {
-            triggerHaptic(20);
-            setSelectedView("support");
-          }}
-        />
-        <RiderBottomNav active="profile" />
-      </div>
-    );
-  }
-
-  if (selectedView === "support") {
-    return (
-      <CaptainHelpScreen
-        onBack={() => {
-          triggerHaptic(20);
-          setSelectedView("profile");
-        }}
-        onOpenGuidelines={() => {
-          triggerHaptic(20);
-          setSelectedView("guidelines");
-        }}
-      />
-    );
-  }
 
   return (
     <div
@@ -835,17 +771,18 @@ export function RiderProfileScreen() {
             onClick={() => {
               triggerHaptic(15);
               setActiveVaultTab("kyc");
+              setSelectedKycDoc("rc");
             }}
             className="rounded-2xl border border-zinc-200 bg-white p-3 text-left hover:border-zinc-300 active:scale-[0.98] transition-all cursor-pointer"
           >
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-700">
               {t("Vehicle Plate")}
             </p>
             <p className="mt-1 text-xs font-mono font-extrabold text-zinc-950 truncate">
               {vehicleNumber || t("Not Registered")}
             </p>
-            <p className="mt-0.5 text-[10.5px] font-bold text-[#0c831f]">
-              {dlNumber || rcNumber ? t("RC & DL Linked") : t("Manage Docs")}
+            <p className="mt-0.5 text-[10.5px] font-extrabold text-[#0c831f]">
+              {dlNumber || rcNumber ? t("Tap to view numbers") : t("Manage Docs")}
             </p>
           </button>
 
@@ -854,10 +791,12 @@ export function RiderProfileScreen() {
             onClick={() => {
               triggerHaptic(15);
               setActiveVaultTab("bank");
+              setRevealBankAccount(false);
+              setShowBankVaultModal(true);
             }}
             className="rounded-2xl border border-zinc-200 bg-white p-3 text-left hover:border-zinc-300 active:scale-[0.98] transition-all cursor-pointer"
           >
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-700">
               {t("Payout Account")}
             </p>
             <p className="mt-1 text-xs font-extrabold text-zinc-950 truncate">
@@ -865,8 +804,8 @@ export function RiderProfileScreen() {
                 ? `${bankName}${accountNumber ? ` ••${accountNumber.slice(-4)}` : ""}`
                 : t("Not Linked")}
             </p>
-            <p className="mt-0.5 text-[10.5px] font-bold text-[#0c831f]">
-              {accountNumber ? t("Settlement Ready") : t("Add Bank Account")}
+            <p className="mt-0.5 text-[10.5px] font-extrabold text-[#0c831f]">
+              {accountNumber ? t("Tap to view numbers") : t("Add Bank Account")}
             </p>
           </button>
         </section>
@@ -1007,135 +946,80 @@ export function RiderProfileScreen() {
           </section>
         ) : (
           <section className="rounded-2xl border border-zinc-200 bg-white p-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-[13px] font-extrabold text-zinc-950">
-                {t("Settlement & Bank Details")}
+                {t("Bank Vault Numbers")}
               </h3>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(15);
+                    setRevealBankAccount(false);
+                    setShowBankVaultModal(true);
+                  }}
+                  className="text-xs font-extrabold text-zinc-950 bg-zinc-100 hover:bg-zinc-200 px-2.5 py-1 rounded-lg cursor-pointer"
+                >
+                  {t("Open Vault")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(20);
+                    setShowEditModal(true);
+                  }}
+                  className="text-xs font-extrabold text-[#0c831f] hover:underline active:scale-95 cursor-pointer"
+                >
+                  {t("Update")}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2">
               <button
                 type="button"
                 onClick={() => {
-                  triggerHaptic(20);
-                  setShowEditModal(true);
+                  triggerHaptic(15);
+                  setRevealBankAccount(false);
+                  setShowBankVaultModal(true);
                 }}
-                className="text-xs font-extrabold text-[#0c831f] hover:underline active:scale-95 cursor-pointer"
+                className="w-full rounded-2xl border border-zinc-200 bg-[#F9FAFC] hover:bg-zinc-50 p-3.5 text-left active:scale-[0.99] transition cursor-pointer space-y-2.5"
               >
-                {t("Update")}
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-100 bg-zinc-50 px-3.5 divide-y divide-zinc-200/70 text-xs">
-              <div className="flex items-center justify-between py-2.5 gap-3">
-                <span className="text-zinc-500 font-semibold">{t("Account Holder")}</span>
-                <span className="font-extrabold text-zinc-950 truncate">
-                  {accountHolder || fullName || "—"}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between py-2.5 gap-3">
-                <span className="text-zinc-500 font-semibold">{t("Bank Name")}</span>
-                <span className="font-extrabold text-zinc-950 truncate">
-                  {bankName || t("Not Linked")}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between py-2.5 gap-3">
-                <span className="text-zinc-500 font-semibold">{t("Account Number")}</span>
-                <span className="font-mono font-extrabold text-zinc-950">
-                  {accountNumber ? `•••• •••• ${accountNumber.slice(-4)}` : t("Not Added")}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between py-2.5 gap-3">
-                <span className="text-zinc-500 font-semibold">{t("IFSC Code")}</span>
-                <span className="font-mono font-extrabold text-zinc-950">
-                  {ifsc || "—"}
-                </span>
-              </div>
-
-              {upiId ? (
-                <div className="flex items-center justify-between py-2.5 gap-3">
-                  <span className="text-zinc-500 font-semibold">{t("UPI ID")}</span>
-                  <span className="font-mono font-bold text-zinc-950 truncate">{upiId}</span>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-zinc-950">
+                    {bankName || t("Linked Settlement Bank")}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#0c831f]">
+                    <Eye className="size-3.5" />
+                    <span>{t("Tap to view numbers")}</span>
+                  </span>
                 </div>
-              ) : null}
+
+                <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-zinc-200/70">
+                  <div>
+                    <p className="text-[10px] font-extrabold uppercase text-zinc-700">{t("Account No.")}</p>
+                    <p className="font-mono font-extrabold text-zinc-950 mt-0.5 truncate">
+                      {accountNumber ? `•••• •••• ${accountNumber.slice(-4)}` : t("Not Added")}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-extrabold uppercase text-zinc-700">{t("IFSC Code")}</p>
+                    <p className="font-mono font-extrabold text-zinc-950 mt-0.5 truncate">
+                      {ifsc || "—"}
+                    </p>
+                  </div>
+                </div>
+
+                {upiId ? (
+                  <div className="pt-1 border-t border-zinc-200/70 flex items-center justify-between text-xs">
+                    <span className="text-zinc-700 font-bold">{t("UPI ID")}</span>
+                    <span className="font-mono font-extrabold text-zinc-950 truncate">{upiId}</span>
+                  </div>
+                ) : null}
+              </button>
             </div>
           </section>
         )}
-
-        {/* Preferences, Support & Guidelines List */}
-        <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100">
-          <button
-            id="app-language-settings"
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              navigate({ to: "/language" });
-            }}
-            className={`w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-zinc-50 active:scale-[0.99] transition-all cursor-pointer ${highlightLang ? "ring-2 ring-emerald-500 bg-emerald-50/40" : ""
-              }`}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="size-9 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-900 flex items-center justify-center shrink-0">
-                <Globe className="size-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold text-zinc-950 truncate">{t("App Language")}</p>
-                <p className="text-[11px] font-semibold text-zinc-500 truncate mt-0.5">
-                  <span data-no-i18n>{selectedLanguageObj.nativeName}</span> · {SUPPORTED_LANGUAGES.length} {t("lang.languagesBadge", "Languages")}
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="size-4 text-zinc-400 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              setSelectedView("support");
-            }}
-            className="w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-zinc-50 active:scale-[0.99] transition-all cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="size-9 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-900 flex items-center justify-center shrink-0">
-                <Headphones className="size-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold text-zinc-950 truncate">
-                  {t("24x7 Captain Support")}
-                </p>
-                <p className="text-[11px] font-semibold text-zinc-500 truncate mt-0.5">
-                  {t("Raise tickets & view live support chat")}
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="size-4 text-zinc-400 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              setSelectedView("guidelines");
-            }}
-            className="w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-zinc-50 active:scale-[0.99] transition-all cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="size-9 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-900 flex items-center justify-center shrink-0">
-                <ShieldCheck className="size-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold text-zinc-950 truncate">
-                  {t("Captain Guidelines & SOPs")}
-                </p>
-                <p className="text-[11px] font-semibold text-zinc-500 truncate mt-0.5">
-                  {t("Delivery standards & compliance rules")}
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="size-4 text-zinc-400 shrink-0" />
-          </button>
-        </section>
 
         {/* Logout & Delete Account Controls */}
         <section className="pt-1 pb-2 space-y-2.5">
@@ -1464,7 +1348,7 @@ export function RiderProfileScreen() {
         </div>
       )}
 
-      {/* MODAL 4: KYC DOCUMENT VIEWER (AADHAAR, PAN, DL, RC) */}
+      {/* MODAL 4: KYC DOCUMENT VIEWER (NUMBERS ONLY — ZERO IMAGES) */}
       <CaptainKycDocModal
         isOpen={Boolean(selectedKycDoc)}
         initialDoc={selectedKycDoc || "aadhaar"}
@@ -1480,6 +1364,156 @@ export function RiderProfileScreen() {
         aadhaarNumber={aadhaarNumber}
         panNumber={panNumber}
       />
+
+      {/* MODAL 4B: BANK VAULT NUMBERS VIEWER (NO IMAGES) */}
+      {showBankVaultModal && (
+        <div
+          onClick={() => setShowBankVaultModal(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl border border-zinc-200"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between bg-white">
+              <div className="flex items-center gap-2.5">
+                <div className="size-9 rounded-xl bg-emerald-50 border border-emerald-200 text-[#048A4C] flex items-center justify-center">
+                  <Landmark className="size-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-zinc-950">{t("Bank Vault Details")}</h3>
+                  <p className="text-[11px] font-bold text-zinc-700">{t("Verified payout account numbers")}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBankVaultModal(false)}
+                className="size-8 rounded-full bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-900 cursor-pointer"
+                aria-label={t("Close")}
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 bg-white">
+              <div className="rounded-2xl border border-[#DDE5ED] bg-[#F9FAFC] p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-800">
+                    {t("Account Number")}
+                  </span>
+                  {accountNumber ? (
+                    <button
+                      type="button"
+                      onClick={() => setRevealBankAccount((prev) => !prev)}
+                      className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#048A4C] cursor-pointer"
+                    >
+                      {revealBankAccount ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                      <span>{revealBankAccount ? t("Hide") : t("Show Full")}</span>
+                    </button>
+                  ) : null}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono text-lg font-extrabold text-zinc-950 tracking-wide">
+                    {accountNumber
+                      ? revealBankAccount
+                        ? accountNumber
+                        : `•••• •••• ${accountNumber.slice(-4)}`
+                      : t("Not Added")}
+                  </p>
+                  {accountNumber ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(accountNumber).catch(() => {});
+                        triggerHaptic(20);
+                        toast.success(t("Account Number copied!"));
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#DDE5ED] text-xs font-extrabold text-zinc-950 cursor-pointer shrink-0"
+                    >
+                      <Copy className="size-3.5" />
+                      <span>{t("Copy")}</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#DDE5ED] bg-white divide-y divide-zinc-100 px-3.5 text-xs">
+                <div className="py-3 flex items-center justify-between gap-3">
+                  <span className="font-bold text-zinc-700">{t("Account Holder")}</span>
+                  <span className="font-extrabold text-zinc-950 truncate">{accountHolder || fullName || "—"}</span>
+                </div>
+                <div className="py-3 flex items-center justify-between gap-3">
+                  <span className="font-bold text-zinc-700">{t("Bank Name")}</span>
+                  <span className="font-extrabold text-zinc-950 truncate">{bankName || t("Not Linked")}</span>
+                </div>
+                <div className="py-3 flex items-center justify-between gap-3">
+                  <span className="font-bold text-zinc-700">{t("IFSC Code")}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-extrabold text-zinc-950">{ifsc || "—"}</span>
+                    {ifsc ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(ifsc).catch(() => {});
+                          triggerHaptic(20);
+                          toast.success(t("IFSC Code copied!"));
+                        }}
+                        className="text-[#048A4C] font-extrabold cursor-pointer"
+                        aria-label={t("Copy IFSC")}
+                      >
+                        <Copy className="size-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                {upiId ? (
+                  <div className="py-3 flex items-center justify-between gap-3">
+                    <span className="font-bold text-zinc-700">{t("UPI ID")}</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-mono font-extrabold text-zinc-950 truncate">{upiId}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(upiId).catch(() => {});
+                          triggerHaptic(20);
+                          toast.success(t("UPI ID copied!"));
+                        }}
+                        className="text-[#048A4C] font-extrabold cursor-pointer shrink-0"
+                        aria-label={t("Copy UPI")}
+                      >
+                        <Copy className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <div
+              className="px-5 py-3.5 bg-[#F9FAFC] border-t border-zinc-200 flex gap-2"
+              style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom, 0px))" }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setShowBankVaultModal(false);
+                  setShowEditModal(true);
+                }}
+                className="flex-1 h-11 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-extrabold text-xs cursor-pointer"
+              >
+                {t("Edit Bank Details")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBankVaultModal(false)}
+                className="h-11 px-5 rounded-xl bg-white border border-[#DDE5ED] text-zinc-950 font-extrabold text-xs cursor-pointer"
+              >
+                {t("Close")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL 5: DELETE RIDER ACCOUNT (DOB VERIFIED) */}
       {showDeleteModal && (
