@@ -20,7 +20,6 @@ import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DeliveryKitsRouteImport } from './routes/delivery-kits'
 import { Route as EmailsRouteImport } from './routes/emails'
-import { Route as FinanceEngineRouteImport } from './routes/finance-engine'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LeadsRouteImport } from './routes/leads'
 import { Route as MembershipsRouteImport } from './routes/memberships'
@@ -36,6 +35,8 @@ import { Route as StaffRouteImport } from './routes/staff'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as UnauthorizedRouteImport } from './routes/unauthorized'
 import { Route as WalletRouteImport } from './routes/wallet'
+import { Route as FinanceEngineIndexRouteImport } from './routes/finance-engine.index'
+import { Route as FinanceEngineKpiKeyRouteImport } from './routes/finance-engine.$kpiKey'
 import { Route as ServicesIndexRouteImport } from './routes/services.index'
 import { Route as ServicesServiceIdRouteImport } from './routes/services.$serviceId'
 
@@ -92,11 +93,6 @@ const DeliveryKitsRoute = DeliveryKitsRouteImport.update({
 const EmailsRoute = EmailsRouteImport.update({
   id: '/emails',
   path: '/emails',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FinanceEngineRoute = FinanceEngineRouteImport.update({
-  id: '/finance-engine',
-  path: '/finance-engine',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
@@ -174,6 +170,16 @@ const WalletRoute = WalletRouteImport.update({
   path: '/wallet',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FinanceEngineIndexRoute = FinanceEngineIndexRouteImport.update({
+  id: '/finance-engine/',
+  path: '/finance-engine/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinanceEngineKpiKeyRoute = FinanceEngineKpiKeyRouteImport.update({
+  id: '/finance-engine/$kpiKey',
+  path: '/finance-engine/$kpiKey',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ServicesIndexRoute = ServicesIndexRouteImport.update({
   id: '/services/',
   path: '/services/',
@@ -197,7 +203,6 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/delivery-kits': typeof DeliveryKitsRoute
   '/emails': typeof EmailsRoute
-  '/finance-engine': typeof FinanceEngineRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/leads': typeof LeadsRoute
   '/memberships': typeof MembershipsRoute
@@ -213,7 +218,9 @@ export interface FileRoutesByFullPath {
   '/support': typeof SupportRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
+  '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
+  '/finance-engine/': typeof FinanceEngineIndexRoute
   '/services/': typeof ServicesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -228,7 +235,6 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/delivery-kits': typeof DeliveryKitsRoute
   '/emails': typeof EmailsRoute
-  '/finance-engine': typeof FinanceEngineRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/leads': typeof LeadsRoute
   '/memberships': typeof MembershipsRoute
@@ -244,7 +250,9 @@ export interface FileRoutesByTo {
   '/support': typeof SupportRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
+  '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
+  '/finance-engine': typeof FinanceEngineIndexRoute
   '/services': typeof ServicesIndexRoute
 }
 export interface FileRoutesById {
@@ -260,7 +268,6 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/delivery-kits': typeof DeliveryKitsRoute
   '/emails': typeof EmailsRoute
-  '/finance-engine': typeof FinanceEngineRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/leads': typeof LeadsRoute
   '/memberships': typeof MembershipsRoute
@@ -276,7 +283,9 @@ export interface FileRoutesById {
   '/support': typeof SupportRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
+  '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
+  '/finance-engine/': typeof FinanceEngineIndexRoute
   '/services/': typeof ServicesIndexRoute
 }
 export interface FileRouteTypes {
@@ -293,7 +302,6 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/delivery-kits'
     | '/emails'
-    | '/finance-engine'
     | '/forgot-password'
     | '/leads'
     | '/memberships'
@@ -309,7 +317,9 @@ export interface FileRouteTypes {
     | '/support'
     | '/unauthorized'
     | '/wallet'
+    | '/finance-engine/$kpiKey'
     | '/services/$serviceId'
+    | '/finance-engine/'
     | '/services/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -324,7 +334,6 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/delivery-kits'
     | '/emails'
-    | '/finance-engine'
     | '/forgot-password'
     | '/leads'
     | '/memberships'
@@ -340,7 +349,9 @@ export interface FileRouteTypes {
     | '/support'
     | '/unauthorized'
     | '/wallet'
+    | '/finance-engine/$kpiKey'
     | '/services/$serviceId'
+    | '/finance-engine'
     | '/services'
   id:
     | '__root__'
@@ -355,7 +366,6 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/delivery-kits'
     | '/emails'
-    | '/finance-engine'
     | '/forgot-password'
     | '/leads'
     | '/memberships'
@@ -371,7 +381,9 @@ export interface FileRouteTypes {
     | '/support'
     | '/unauthorized'
     | '/wallet'
+    | '/finance-engine/$kpiKey'
     | '/services/$serviceId'
+    | '/finance-engine/'
     | '/services/'
   fileRoutesById: FileRoutesById
 }
@@ -387,7 +399,6 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   DeliveryKitsRoute: typeof DeliveryKitsRoute
   EmailsRoute: typeof EmailsRoute
-  FinanceEngineRoute: typeof FinanceEngineRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LeadsRoute: typeof LeadsRoute
   MembershipsRoute: typeof MembershipsRoute
@@ -403,7 +414,9 @@ export interface RootRouteChildren {
   SupportRoute: typeof SupportRoute
   UnauthorizedRoute: typeof UnauthorizedRoute
   WalletRoute: typeof WalletRoute
+  FinanceEngineKpiKeyRoute: typeof FinanceEngineKpiKeyRoute
   ServicesServiceIdRoute: typeof ServicesServiceIdRoute
+  FinanceEngineIndexRoute: typeof FinanceEngineIndexRoute
   ServicesIndexRoute: typeof ServicesIndexRoute
 }
 
@@ -484,13 +497,6 @@ declare module '@tanstack/react-router' {
       path: '/emails'
       fullPath: '/emails'
       preLoaderRoute: typeof EmailsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/finance-engine': {
-      id: '/finance-engine'
-      path: '/finance-engine'
-      fullPath: '/finance-engine'
-      preLoaderRoute: typeof FinanceEngineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forgot-password': {
@@ -598,6 +604,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WalletRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/finance-engine/': {
+      id: '/finance-engine/'
+      path: '/finance-engine'
+      fullPath: '/finance-engine/'
+      preLoaderRoute: typeof FinanceEngineIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/finance-engine/$kpiKey': {
+      id: '/finance-engine/$kpiKey'
+      path: '/finance-engine/$kpiKey'
+      fullPath: '/finance-engine/$kpiKey'
+      preLoaderRoute: typeof FinanceEngineKpiKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/services/': {
       id: '/services/'
       path: '/services'
@@ -627,7 +647,6 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   DeliveryKitsRoute: DeliveryKitsRoute,
   EmailsRoute: EmailsRoute,
-  FinanceEngineRoute: FinanceEngineRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LeadsRoute: LeadsRoute,
   MembershipsRoute: MembershipsRoute,
@@ -643,7 +662,9 @@ const rootRouteChildren: RootRouteChildren = {
   SupportRoute: SupportRoute,
   UnauthorizedRoute: UnauthorizedRoute,
   WalletRoute: WalletRoute,
+  FinanceEngineKpiKeyRoute: FinanceEngineKpiKeyRoute,
   ServicesServiceIdRoute: ServicesServiceIdRoute,
+  FinanceEngineIndexRoute: FinanceEngineIndexRoute,
   ServicesIndexRoute: ServicesIndexRoute,
 }
 export const routeTree = rootRouteImport

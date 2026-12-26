@@ -19,7 +19,7 @@ const FINANCE_TABS: Array<{ id: FinanceTab; label: string; icon: any }> = [
   { id: "tax-center", label: "Expenses & Tax", icon: Receipt },
 ];
 
-export const Route = createFileRoute("/finance-engine")({
+export const Route = createFileRoute("/finance-engine/")({
   ssr: false,
   beforeLoad: () => requireAdminSession(),
   head: () =>
@@ -60,7 +60,7 @@ export function FinanceEnginePage() {
   return (
     <AdminShell
       title="QuickPress Finance Engine"
-      description="Fresh One-View business position, tappable end-to-end KPI tracking, payouts, rules, and tax ledger."
+      description="Fresh One-View business position, full-page KPI end-to-end tracking, payouts, rules, and tax ledger."
     >
       <div className="space-y-5">
         {/* Clean 4-Tab Bar */}
@@ -95,3 +95,4 @@ export function FinanceEnginePage() {
     </AdminShell>
   );
 }
+

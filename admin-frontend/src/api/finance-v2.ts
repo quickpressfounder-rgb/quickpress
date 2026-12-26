@@ -100,6 +100,8 @@ export interface FinanceDrilldownResponse {
     tone: "positive" | "negative" | "neutral";
   }>;
   summaryGroups: FinanceDrilldownGroup[];
+  dayBreakdown: Array<{ date: string; count: number; amount: number }>;
+  cityBreakdown: Array<{ city: string; count: number; amount: number }>;
   columns: Array<{ key: string; label: string }>;
   rows: FinanceDrilldownRow[];
   totalRows: number;

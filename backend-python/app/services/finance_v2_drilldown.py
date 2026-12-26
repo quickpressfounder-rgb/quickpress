@@ -44,6 +44,19 @@ async def get_finance_v2_kpi_drilldown(
     summary_groups: List[Dict[str, Any]] = []
     rows: List[Dict[str, Any]] = []
     columns: List[Dict[str, str]] = []
+    day_map: Dict[str, Dict[str, Any]] = {}
+    city_map: Dict[str, Dict[str, Any]] = {}
+
+    def _add_breakdown(ymd_val: str, city_val: str, amount_val: float, count_val: int = 1) -> None:
+        d_key = str(ymd_val or "Unknown").strip() or "Unknown"
+        d_ent = day_map.setdefault(d_key, {"date": d_key, "count": 0, "amount": 0.0})
+        d_ent["count"] += count_val
+        d_ent["amount"] = round(d_ent["amount"] + float(amount_val or 0.0), 2)
+
+        c_key = str(city_val or "Unknown").strip() or "Unknown"
+        c_ent = city_map.setdefault(c_key, {"city": c_key, "count": 0, "amount": 0.0})
+        c_ent["count"] += count_val
+        c_ent["amount"] = round(c_ent["amount"] + float(amount_val or 0.0), 2)
 
     if key == "revenue":
         formula_text = "Realized Orders GMV + Paid Quick+ Memberships + Retained Cancellation Fees"
@@ -61,7 +74,13 @@ async def get_finance_v2_kpi_drilldown(
             {"key": "mode", "label": "Mode"},
             {"key": "amount", "label": "Amount"},
         ]
+        by_rev: Dict[str, Dict[str, Any]] = {}
         for eo in realized_orders:
+            amt = eo["financials"]["grandTotal"]
+            _add_breakdown(eo["ymd"], eo["city"], amt, 1)
+            g = by_rev.setdefault(eo["partnerId"] or eo["partnerName"], {"name": eo["partnerName"], "city": eo["city"], "orders": 0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] + amt, 2)
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
@@ -72,11 +91,15 @@ async def get_finance_v2_kpi_drilldown(
                 "source": "Laundry Order",
                 "city": eo["city"],
                 "mode": eo["paymentMode"].upper(),
-                "amount": eo["financials"]["grandTotal"],
+                "amount": amt,
                 "status": eo["status"],
             })
         for eo in evaluated_orders:
             if eo["retainedFee"] > 0:
+                _add_breakdown(eo["ymd"], eo["city"], eo["retainedFee"], 1)
+                g = by_rev.setdefault("retained_fees", {"name": "Retained Cancellation Fees", "city": "Platform", "orders": 0, "total": 0.0})
+                g["orders"] += 1
+                g["total"] = round(g["total"] + eo["retainedFee"], 2)
                 rows.append({
                     "id": f"ret-{eo['orderId']}",
                     "orderId": eo["orderId"],
@@ -91,6 +114,10 @@ async def get_finance_v2_kpi_drilldown(
                     "status": "retained",
                 })
         for m in paid_memberships:
+            _add_breakdown(m["ymd"], m["city"], m["amount"], 1)
+            g = by_rev.setdefault("memberships", {"name": "Quick+ Memberships", "city": "Platform", "orders": 0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] + m["amount"], 2)
             rows.append({
                 "id": m["id"],
                 "date": m["ymd"],
@@ -102,6 +129,7 @@ async def get_finance_v2_kpi_drilldown(
                 "amount": m["amount"],
                 "status": "paid",
             })
+        summary_groups = sorted(by_rev.values(), key=lambda x: x["total"], reverse=True)
 
     elif key == "profit":
         formula_text = "Commission + Platform Fees + Memberships + Retained Fees − Subsidies − Promo/Refer − Gateway Fees − Comp − Operating Expenses"
@@ -122,12 +150,18 @@ async def get_finance_v2_kpi_drilldown(
             {"key": "cost", "label": "Subsidy / Burn / Opex"},
             {"key": "amount", "label": "Net Impact"},
         ]
+        by_profit: Dict[str, Dict[str, Any]] = {}
         for eo in evaluated_orders:
             fin = eo["financials"]
             if not fin["isRealizedRevenue"] and eo["retainedFee"] <= 0:
                 continue
             inflow = round(fin["platformCommission"] + fin["platformFee"] + eo["retainedFee"], 2)
             outflow = round(fin["deliverySubsidy"] + eo["platformCouponBurn"] + eo["instantDiscount"] + fin["gatewayFee"], 2)
+            _add_breakdown(eo["ymd"], eo["city"], eo["orderProfit"], 1)
+            g = by_profit.setdefault(eo["partnerId"] or eo["partnerName"], {"name": eo["partnerName"], "city": eo["city"], "orders": 0, "gmv": 0.0, "total": 0.0})
+            g["orders"] += 1
+            g["gmv"] = round(g["gmv"] + fin["grandTotal"], 2)
+            g["total"] = round(g["total"] + eo["orderProfit"], 2)
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
@@ -141,6 +175,11 @@ async def get_finance_v2_kpi_drilldown(
                 "status": "profit" if eo["orderProfit"] >= 0 else "loss",
             })
         for m in paid_memberships:
+            _add_breakdown(m["ymd"], m["city"], m["amount"], 1)
+            g = by_profit.setdefault("memberships", {"name": "Quick+ Memberships", "city": "Platform", "orders": 0, "gmv": 0.0, "total": 0.0})
+            g["orders"] += 1
+            g["gmv"] = round(g["gmv"] + m["amount"], 2)
+            g["total"] = round(g["total"] + m["amount"], 2)
             rows.append({
                 "id": m["id"],
                 "date": m["ymd"],
@@ -153,6 +192,10 @@ async def get_finance_v2_kpi_drilldown(
             })
         for r in referral_rows:
             if r["credited"]:
+                _add_breakdown(r["ymd"], "Platform", -r["rewardAmount"], 1)
+                g = by_profit.setdefault("referrals", {"name": "Referral Rewards", "city": "Marketing", "orders": 0, "gmv": 0.0, "total": 0.0})
+                g["orders"] += 1
+                g["total"] = round(g["total"] - r["rewardAmount"], 2)
                 rows.append({
                     "id": r["id"],
                     "date": r["ymd"],
@@ -164,6 +207,11 @@ async def get_finance_v2_kpi_drilldown(
                     "status": "cost",
                 })
         for ex in expense_rows:
+            ex_city = str(ex.get("city") or "Corporate")
+            _add_breakdown(ex["ymd"], ex_city, -ex["totalAmount"], 1)
+            g = by_profit.setdefault(f"opex-{ex['category']}", {"name": f"Opex · {ex['category']}", "city": ex_city, "orders": 0, "gmv": 0.0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] - ex["totalAmount"], 2)
             rows.append({
                 "id": ex["id"],
                 "date": ex["ymd"],
@@ -174,6 +222,7 @@ async def get_finance_v2_kpi_drilldown(
                 "amount": -ex["totalAmount"],
                 "status": "expense",
             })
+        summary_groups = sorted(by_profit.values(), key=lambda x: abs(x["total"]), reverse=True)
 
     elif key == "received":
         formula_text = "Online/UPI Captured + Confirmed COD Collected + Wallet Settled (Excludes Unpaid COD)"
@@ -191,7 +240,14 @@ async def get_finance_v2_kpi_drilldown(
             {"key": "gatewayRef", "label": "Txn / UTR Ref"},
             {"key": "amount", "label": "Received"},
         ]
+        by_rail: Dict[str, Dict[str, Any]] = {}
         for eo in realized_orders:
+            amt = eo["financials"]["grandTotal"]
+            rail_label = "COD Cash" if eo["paymentMode"] == "cod" else ("Wallet" if eo["paymentMode"] == "wallet" else "Online / UPI / Razorpay")
+            _add_breakdown(eo["ymd"], eo["city"], amt, 1)
+            g = by_rail.setdefault(rail_label, {"name": rail_label, "orders": 0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] + amt, 2)
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
@@ -201,10 +257,14 @@ async def get_finance_v2_kpi_drilldown(
                 "party": eo["customerName"],
                 "mode": eo["paymentMode"].upper(),
                 "gatewayRef": eo["paymentRef"] or ("COD Collected" if eo["paymentMode"] == "cod" else "Confirmed"),
-                "amount": eo["financials"]["grandTotal"],
+                "amount": amt,
                 "status": "received",
             })
         for m in paid_memberships:
+            _add_breakdown(m["ymd"], m["city"], m["amount"], 1)
+            g = by_rail.setdefault("Quick+ Memberships", {"name": "Quick+ Memberships", "orders": 0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] + m["amount"], 2)
             rows.append({
                 "id": m["id"],
                 "date": m["ymd"],
@@ -215,6 +275,7 @@ async def get_finance_v2_kpi_drilldown(
                 "amount": m["amount"],
                 "status": "received",
             })
+        summary_groups = sorted(by_rail.values(), key=lambda x: x["total"], reverse=True)
 
     elif key == "orders":
         formula_text = "All Filtered Orders across Completed, Live In-Flight, Cancelled, and Refunded states"
@@ -233,7 +294,14 @@ async def get_finance_v2_kpi_drilldown(
             {"key": "status", "label": "Lifecycle"},
             {"key": "amount", "label": "Order Value"},
         ]
+        by_status: Dict[str, Dict[str, Any]] = {}
         for eo in evaluated_orders:
+            amt = eo["financials"]["grandTotal"]
+            _add_breakdown(eo["ymd"], eo["city"], amt, 1)
+            st_label = eo["status"].replace("_", " ").title()
+            g = by_status.setdefault(st_label, {"name": st_label, "orders": 0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] + amt, 2)
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
@@ -244,8 +312,9 @@ async def get_finance_v2_kpi_drilldown(
                 "track": "Own Fleet" if eo["usesOwnRiders"] else eo["partnerTrack"].replace("_", " ").title(),
                 "city": eo["city"],
                 "status": eo["status"],
-                "amount": eo["financials"]["grandTotal"],
+                "amount": amt,
             })
+        summary_groups = sorted(by_status.values(), key=lambda x: x["orders"], reverse=True)
 
     elif key == "cash_bank":
         formula_text = "Corporate Bank Accounts + Net Bank Escrow Balance + Captain Cash-in-Hand COD Vault"
@@ -261,6 +330,12 @@ async def get_finance_v2_kpi_drilldown(
             {"key": "status", "label": "Status"},
             {"key": "amount", "label": "Balance / Pending Cash"},
         ]
+        summary_groups = [
+            {"name": "Corporate Bank Accounts", "orders": len(bank_rows), "total": kpi["bankAccountsBalance"]},
+            {"name": "Razorpay / Bank Escrow Net", "orders": 1, "total": kpi["bankEscrowNet"]},
+            {"name": "Captain COD Cash-in-Hand", "orders": len(cod_rows) or (1 if kpi["cashInHand"] > 0 else 0), "total": kpi["cashInHand"]},
+        ]
+        _add_breakdown("Treasury", "Corporate Escrow & Banks", round(kpi["bankAccountsBalance"] + kpi["bankEscrowNet"], 2), len(bank_rows) + 1)
         for b in bank_rows:
             rows.append({
                 "id": b["id"],
@@ -280,6 +355,7 @@ async def get_finance_v2_kpi_drilldown(
         })
         if cod_rows:
             for c in cod_rows:
+                _add_breakdown("Cash Custody", c["city"], c["pending"], 1)
                 rows.append({
                     "id": c["id"],
                     "orderId": c["orderId"],
@@ -290,6 +366,7 @@ async def get_finance_v2_kpi_drilldown(
                     "amount": c["pending"],
                 })
         elif kpi["cashInHand"] > 0:
+            _add_breakdown("Cash Custody", "Active Fleet", kpi["cashInHand"], 1)
             rows.append({
                 "id": "cod-collected-summary",
                 "source": "Fleet COD Cash-in-Hand",
@@ -313,6 +390,7 @@ async def get_finance_v2_kpi_drilldown(
             g = by_partner.setdefault(pid, {"name": eo["partnerName"], "city": eo["city"], "orders": 0, "settled": 0.0, "pending": 0.0, "total": 0.0})
             g["orders"] += 1
             amt = eo["financials"]["partnerPayout"]
+            _add_breakdown(eo["ymd"], eo["city"], amt, 1)
             g["total"] = round(g["total"] + amt, 2)
             if eo["partnerSettled"]:
                 g["settled"] = round(g["settled"] + amt, 2)
@@ -356,6 +434,7 @@ async def get_finance_v2_kpi_drilldown(
             g = by_rider.setdefault(rid, {"name": eo["riderName"], "city": eo["city"], "orders": 0, "settled": 0.0, "pending": 0.0, "total": 0.0})
             g["orders"] += 1
             amt = eo["financials"]["riderPayout"]
+            _add_breakdown(eo["ymd"], eo["city"], amt, 1)
             g["total"] = round(g["total"] + amt, 2)
             if eo["riderSettled"]:
                 g["settled"] = round(g["settled"] + amt, 2)
@@ -393,6 +472,16 @@ async def get_finance_v2_kpi_drilldown(
             {"label": "TCS + TDS", "amount": round(kpi["tcs"] + kpi["tds"], 2), "tone": "neutral"},
             {"label": "Challans Paid", "amount": -kpi["challansPaid"], "tone": "positive"},
         ]
+        summary_groups = [
+            {"name": "Service GST (SAC 999712)", "orders": len(realized_orders), "total": kpi["serviceGst"]},
+            {"name": "Commission GST (18%)", "orders": len(realized_orders), "total": kpi["commissionGst"]},
+            {"name": "Delivery GST (5%/18%)", "orders": len(realized_orders), "total": kpi["deliveryGst"]},
+            {"name": "Platform Fee GST (18%)", "orders": len(realized_orders), "total": kpi["platformGst"]},
+            {"name": "Sec 52 TCS (0.5%)", "orders": len(realized_orders), "total": kpi["tcs"]},
+            {"name": "Sec 194-O TDS", "orders": len(realized_orders), "total": kpi["tds"]},
+        ]
+        if kpi["challansPaid"] > 0:
+            summary_groups.append({"name": "Challans Paid (-)", "orders": len(challan_rows), "total": -kpi["challansPaid"]})
         columns = [
             {"key": "date", "label": "Date"},
             {"key": "ref", "label": "Order / Challan"},
@@ -405,6 +494,8 @@ async def get_finance_v2_kpi_drilldown(
             tb = eo["taxBreakdown"]
             gst_sum = round(tb["laundryGst"] + tb["platformFeeGst"] + tb["deliveryGst"] + tb["commissionGst"], 2)
             stat_sum = round(tb["tcs"] + tb["tds"], 2)
+            tot_tax = round(gst_sum + stat_sum, 2)
+            _add_breakdown(eo["ymd"], eo["city"], tot_tax, 1)
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
@@ -414,10 +505,11 @@ async def get_finance_v2_kpi_drilldown(
                 "party": eo["partnerName"],
                 "gst": gst_sum,
                 "statutory": stat_sum,
-                "amount": round(gst_sum + stat_sum, 2),
+                "amount": tot_tax,
                 "status": "Accrued",
             })
         for ch in challan_rows:
+            _add_breakdown(ch["paymentDate"], "Statutory Govt", -ch["totalAmount"], 1)
             rows.append({
                 "id": ch["id"],
                 "date": ch["paymentDate"],
@@ -438,6 +530,7 @@ async def get_finance_v2_kpi_drilldown(
         ]
         by_plan: Dict[str, Dict[str, Any]] = {}
         for m in paid_memberships:
+            _add_breakdown(m["ymd"], m["city"], m["amount"], 1)
             pl = m["planId"].upper()
             g = by_plan.setdefault(pl, {"name": f"Quick+ {pl}", "orders": 0, "total": 0.0})
             g["orders"] += 1
@@ -470,6 +563,7 @@ async def get_finance_v2_kpi_drilldown(
             {"label": "Member Discounts", "amount": kpi["memberDiscount"], "tone": "neutral"},
             {"label": "Instant / First-Order", "amount": kpi["instantDiscount"], "tone": "negative"},
         ]
+        by_disc: Dict[str, Dict[str, Any]] = {}
         columns = [
             {"key": "date", "label": "Date"},
             {"key": "ref", "label": "Order"},
@@ -481,7 +575,13 @@ async def get_finance_v2_kpi_drilldown(
         for eo in realized_orders:
             if eo["totalDiscount"] <= 0:
                 continue
+            _add_breakdown(eo["ymd"], eo["city"], eo["totalDiscount"], 1)
             d_type = f"Coupon ({eo['couponCode']})" if eo["couponCode"] else ("Member" if eo["memberDiscount"] > 0 else "Instant Promo")
+            cat_key = "Coupon Burn" if eo["couponCode"] else ("Member Discounts" if eo["memberDiscount"] > 0 else "Instant / First-Order")
+            g = by_disc.setdefault(cat_key, {"name": cat_key, "orders": 0, "gmv": 0.0, "total": 0.0})
+            g["orders"] += 1
+            g["gmv"] = round(g["gmv"] + eo["financials"]["grandTotal"], 2)
+            g["total"] = round(g["total"] + eo["totalDiscount"], 2)
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
@@ -494,6 +594,7 @@ async def get_finance_v2_kpi_drilldown(
                 "amount": eo["totalDiscount"],
                 "status": "applied",
             })
+        summary_groups = sorted(by_disc.values(), key=lambda x: x["total"], reverse=True)
 
     elif key == "coupon":
         formula_text = "Realized Orders with Promo Coupon Applied (QuickPress Funded vs Partner Share)"
@@ -506,6 +607,7 @@ async def get_finance_v2_kpi_drilldown(
         for eo in realized_orders:
             if eo["couponDiscount"] <= 0 and not eo["couponCode"]:
                 continue
+            _add_breakdown(eo["ymd"], eo["city"], eo["couponDiscount"], 1)
             c_code = eo["couponCode"] or "PROMO"
             g = by_code.setdefault(c_code, {"name": c_code, "orders": 0, "total": 0.0, "gmv": 0.0})
             g["orders"] += 1
@@ -543,6 +645,7 @@ async def get_finance_v2_kpi_drilldown(
             {"label": "Total Invites", "amount": len(referral_rows), "isCount": True, "tone": "neutral"},
             {"label": "Qualified Referrals", "amount": kpi["qualifiedCount"], "isCount": True, "tone": "positive"},
         ]
+        by_prog: Dict[str, Dict[str, Any]] = {}
         columns = [
             {"key": "date", "label": "Date"},
             {"key": "ref", "label": "Code"},
@@ -552,6 +655,12 @@ async def get_finance_v2_kpi_drilldown(
             {"key": "amount", "label": "Reward Amount"},
         ]
         for r in referral_rows:
+            amt = r["rewardAmount"] if r["credited"] else 0.0
+            _add_breakdown(r["ymd"], "Platform", amt, 1)
+            prog = str(r["program"] or "Customer").title()
+            g = by_prog.setdefault(prog, {"name": prog, "orders": 0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] + amt, 2)
             rows.append({
                 "id": r["id"],
                 "orderId": r["orderId"] or None,
@@ -562,6 +671,7 @@ async def get_finance_v2_kpi_drilldown(
                 "status": r["status"],
                 "amount": r["rewardAmount"],
             })
+        summary_groups = sorted(by_prog.values(), key=lambda x: x["total"], reverse=True)
 
     elif key == "refund":
         formula_text = "Genuine Monetary Refunds on Paid Orders Only (Unpaid COD Cancellations Excluded)"
@@ -569,6 +679,7 @@ async def get_finance_v2_kpi_drilldown(
             {"label": "Total Refunded", "amount": kpi["amount"], "tone": "negative"},
             {"label": "Refund Count", "amount": len(refund_rows), "isCount": True, "tone": "neutral"},
         ]
+        by_reason: Dict[str, Dict[str, Any]] = {}
         columns = [
             {"key": "date", "label": "Date"},
             {"key": "ref", "label": "Order / Refund ID"},
@@ -579,6 +690,11 @@ async def get_finance_v2_kpi_drilldown(
             {"key": "amount", "label": "Refund Amount"},
         ]
         for rf in refund_rows:
+            _add_breakdown(rf["ymd"], str(rf.get("city") or "Platform"), rf["amount"], 1)
+            rs = str(rf["reason"] or "Order Refund")
+            g = by_reason.setdefault(rs, {"name": rs, "orders": 0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] + rf["amount"], 2)
             rows.append({
                 "id": rf["id"],
                 "orderId": rf["orderId"] or None,
@@ -591,6 +707,7 @@ async def get_finance_v2_kpi_drilldown(
                 "status": rf["status"],
                 "amount": rf["amount"],
             })
+        summary_groups = sorted(by_reason.values(), key=lambda x: x["total"], reverse=True)
 
     # Apply search filter over generated rows
     q = search.strip().lower()
@@ -602,6 +719,8 @@ async def get_finance_v2_kpi_drilldown(
 
     # Sort newest first when date exists
     rows.sort(key=lambda r: str(r.get("date") or ""), reverse=True)
+    day_breakdown = sorted(day_map.values(), key=lambda d: str(d.get("date") or ""), reverse=True)
+    city_breakdown = sorted(city_map.values(), key=lambda c: abs(float(c.get("amount") or 0.0)), reverse=True)
     total_rows = len(rows)
     sliced_rows = rows[: max(1, min(limit, 500))]
 
@@ -615,6 +734,8 @@ async def get_finance_v2_kpi_drilldown(
         "formulaText": formula_text,
         "components": components,
         "summaryGroups": summary_groups,
+        "dayBreakdown": day_breakdown,
+        "cityBreakdown": city_breakdown,
         "columns": columns,
         "rows": sliced_rows,
         "totalRows": total_rows,

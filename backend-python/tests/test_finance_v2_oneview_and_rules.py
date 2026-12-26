@@ -294,6 +294,9 @@ async def test_finance_v2_oneview_all_13_kpis_drilldowns_and_filters():
             assert d_body["kpiKey"] == kpi_key
             assert isinstance(d_body["rows"], list)
             assert isinstance(d_body["components"], list)
+            assert isinstance(d_body["summaryGroups"], list)
+            assert isinstance(d_body["dayBreakdown"], list)
+            assert isinstance(d_body["cityBreakdown"], list)
 
         # 4. Verify Rules Save + Live Simulator Sync
         rule_upd = await client.put(

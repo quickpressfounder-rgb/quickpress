@@ -1,0 +1,44 @@
+import {
+  BadgePercent,
+  Banknote,
+  Building2,
+  Gift,
+  IndianRupee,
+  Landmark,
+  Receipt,
+  RotateCcw,
+  ShoppingBag,
+  Tag,
+  TrendingUp,
+  Truck,
+  Users,
+} from "lucide-react";
+import type { FinanceKpiKey } from "@/api/finance-v2";
+
+export const KPI_LIST: Array<{
+  key: FinanceKpiKey;
+  label: string;
+  icon: any;
+  isCount?: boolean;
+}> = [
+  { key: "revenue", label: "Total Revenue", icon: IndianRupee },
+  { key: "profit", label: "Total Profit", icon: TrendingUp },
+  { key: "received", label: "Total Received", icon: Banknote },
+  { key: "orders", label: "Total Orders", icon: ShoppingBag, isCount: true },
+  { key: "cash_bank", label: "Cash & Bank", icon: Landmark },
+  { key: "partner_payout", label: "Partner Payout", icon: Building2 },
+  { key: "rider_payout", label: "Rider Payout", icon: Truck },
+  { key: "tax", label: "Total Tax", icon: Receipt },
+  { key: "membership", label: "Membership", icon: Users },
+  { key: "discount", label: "Discount", icon: BadgePercent },
+  { key: "coupon", label: "Coupon", icon: Tag },
+  { key: "refer", label: "Refer", icon: Gift },
+  { key: "refund", label: "Refund", icon: RotateCcw },
+];
+
+export function formatInr(n: number | undefined): string {
+  const val = Number(n || 0);
+  const abs = Math.abs(val).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  return val < 0 ? `-₹${abs}` : `₹${abs}`;
+}
+

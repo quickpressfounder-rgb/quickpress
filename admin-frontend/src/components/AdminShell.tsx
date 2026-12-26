@@ -191,7 +191,8 @@ function SidebarNav({
   const location = useRouterState({ select: (s) => s.location });
   const pathname = location.pathname;
   const locationSearch = location.search as any;
-  const isFinanceRoute = pathname === "/finance-engine";
+  const isFinanceRoute =
+    pathname === "/finance-engine" || pathname.startsWith("/finance-engine/");
   const [isFinanceOpen, setIsFinanceOpen] = useState(isFinanceRoute);
 
   useEffect(() => {

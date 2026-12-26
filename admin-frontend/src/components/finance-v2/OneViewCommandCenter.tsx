@@ -1,63 +1,24 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import {
   ArrowRight,
-  BadgePercent,
-  Banknote,
-  Building2,
-  Gift,
-  IndianRupee,
-  Landmark,
   Package,
-  Receipt,
   RefreshCw,
-  RotateCcw,
-  ShoppingBag,
-  Tag,
-  TrendingUp,
-  Truck,
-  Users,
 } from "lucide-react";
 import {
   fetchFinanceV2Overview,
-  type FinanceKpiKey,
   type FinanceV2Filters,
 } from "@/api/finance-v2";
 import {
   DEFAULT_FINANCE_FILTERS,
   FinanceGlobalFilterBar,
 } from "./FinanceGlobalFilterBar";
-import { KpiDrilldownDrawer } from "./KpiDrilldownDrawer";
-
-const KPI_ORDER: Array<{
-  key: FinanceKpiKey;
-  icon: any;
-  isCount?: boolean;
-}> = [
-  { key: "revenue", icon: IndianRupee },
-  { key: "profit", icon: TrendingUp },
-  { key: "received", icon: Banknote },
-  { key: "orders", icon: ShoppingBag, isCount: true },
-  { key: "cash_bank", icon: Landmark },
-  { key: "partner_payout", icon: Building2 },
-  { key: "rider_payout", icon: Truck },
-  { key: "tax", icon: Receipt },
-  { key: "membership", icon: Users },
-  { key: "discount", icon: BadgePercent },
-  { key: "coupon", icon: Tag },
-  { key: "refer", icon: Gift },
-  { key: "refund", icon: RotateCcw },
-];
-
-function formatInr(n: number | undefined) {
-  const val = Number(n || 0);
-  const abs = Math.abs(val).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  return val < 0 ? `-₹${abs}` : `₹${abs}`;
-}
+import { KPI_LIST, formatInr } from "./kpiMeta";
 
 export function OneViewCommandCenter() {
+  const navigate = useNavigate();
   const [filters, setFilters] = useState<FinanceV2Filters>(DEFAULT_FINANCE_FILTERS);
-  const [activeKpi, setActiveKpi] = useState<FinanceKpiKey | null>(null);
 
   const overviewQuery = useQuery({
     queryKey: ["finance-v2", "overview", filters],
@@ -117,7 +78,7 @@ export function OneViewCommandCenter() {
 
       {/* 13 Tappable Business KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
-        {KPI_ORDER.map((meta) => {
+        {KPI_LIST.map((meta) => {
           const Icon = meta.icon;
           const card = kpis?.[meta.key];
           const val = meta.isCount
@@ -129,7 +90,20 @@ export function OneViewCommandCenter() {
             <button
               key={meta.key}
               type="button"
-              onClick={() => setActiveKpi(meta.key)}
+              onClick={() =>
+                void navigate({
+                  to: "/finance-engine/$kpiKey",
+                  params: { kpiKey: meta.key },
+                  search: {
+                    timeframe: filters.timeframe,
+                    dateFrom: filters.dateFrom || undefined,
+                    dateTo: filters.dateTo || undefined,
+                    city: filters.city !== "all" ? filters.city : undefined,
+                    partnerTrack: filters.partnerTrack !== "all" ? filters.partnerTrack : undefined,
+                    paymentMode: filters.paymentMode !== "all" ? filters.paymentMode : undefined,
+                  } as any,
+                })
+              }
               className="group text-left rounded-2xl border border-[#DDE5ED] bg-white p-4 transition-colors hover:border-[#05AC5F] focus:outline-none focus:ring-2 focus:ring-[#05AC5F]/30 cursor-pointer flex flex-col justify-between gap-3"
             >
               <div className="flex items-center justify-between gap-2">
@@ -159,7 +133,7 @@ export function OneViewCommandCenter() {
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-zinc-100 text-[11px] font-bold text-[#048A4C]">
-                <span>View end-to-end detail</span>
+                <span>Open KPI breakdown page</span>
                 <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
               </div>
             </button>
@@ -320,13 +294,6 @@ export function OneViewCommandCenter() {
           )}
         </div>
       </div>
-
-      {/* End-to-End KPI Drill-Down Drawer */}
-      <KpiDrilldownDrawer
-        kpiKey={activeKpi}
-        filters={filters}
-        onClose={() => setActiveKpi(null)}
-      />
     </div>
   );
 }
