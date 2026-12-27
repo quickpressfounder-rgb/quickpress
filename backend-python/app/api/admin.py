@@ -51,6 +51,7 @@ from app.models.admin import (
     CreatePartnerPayload,
     CreateSupportTicketPayload,
     MarkOrderPaymentPaidPayload,
+    PromoteRecordedServicePayload,
     SendCustomerNotificationPayload,
     SendPartnerNotificationPayload,
     SendRiderNotificationPayload,
@@ -2030,14 +2031,148 @@ async def delete_state_route(state_id: str, user: User = Depends(current_user)):
 
 
 # ------------------------------------------------------------------- services
+@router.get("/services/command")
+async def get_services_command(
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    dateFrom: Optional[str] = Query(None),
+    dateTo: Optional[str] = Query(None),
+    city: str = Query("all"),
+    pincode: str = Query("all"),
+    category: str = Query("all"),
+    partner_id: str = Query("all"),
+    partnerId: str = Query("all"),
+    source: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.services_analytics_service import build_services_command_dataset
+
+    return await build_services_command_dataset(
+        timeframe=timeframe,
+        date_from=date_from or dateFrom,
+        date_to=date_to or dateTo,
+        city=city,
+        pincode=pincode,
+        category=category,
+        partner_id=partner_id if partner_id != "all" else partnerId,
+        source=source,
+        status_filter=status_filter,
+        q=q,
+    )
+
+
+@router.get("/services/kpi/{kpi_key}")
+async def get_services_kpi(
+    kpi_key: str,
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    dateFrom: Optional[str] = Query(None),
+    dateTo: Optional[str] = Query(None),
+    city: str = Query("all"),
+    pincode: str = Query("all"),
+    category: str = Query("all"),
+    partner_id: str = Query("all"),
+    partnerId: str = Query("all"),
+    source: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    search: str = Query(""),
+    limit: int = Query(300, ge=1, le=500),
+    user: User = Depends(current_user),
+):
+    from app.services.services_analytics_service import get_services_kpi_drilldown
+
+    return await get_services_kpi_drilldown(
+        kpi_key,
+        timeframe=timeframe,
+        date_from=date_from or dateFrom,
+        date_to=date_to or dateTo,
+        city=city,
+        pincode=pincode,
+        category=category,
+        partner_id=partner_id if partner_id != "all" else partnerId,
+        source=source,
+        status_filter=status_filter,
+        q=search,
+        limit=limit,
+    )
+
+
+@router.post("/services/promote-recorded", status_code=status.HTTP_201_CREATED)
+async def promote_recorded_service(
+    payload: PromoteRecordedServicePayload,
+    user: User = Depends(current_user),
+):
+    from app.services.services_analytics_service import promote_recorded_service_to_master
+
+    try:
+        res = await promote_recorded_service_to_master(
+            name=payload.name,
+            category=payload.category or "Garment Care",
+            unit=payload.unit or "pc",
+            price=float(payload.price or 0.0),
+            turnaround_hours=int(payload.turnaroundHours or 24),
+            sync_to_partners=bool(payload.syncToPartners),
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+    srv = res.get("service") or {}
+    await audit_repository.log(await _actor(user), "service.promote_recorded", str(srv.get("_id") or srv.get("id") or payload.name))
+    return res
+
+
 @router.get("/services/stats")
 async def service_stats(user: User = Depends(current_user)):
-    return await service_repository.dashboard_stats()
+    from app.services.services_analytics_service import build_services_command_dataset
+
+    cmd = await build_services_command_dataset()
+    sm = cmd["summary"]
+    svcs = cmd["services"]
+    donut = cmd["charts"]["categoryDonut"]
+    top_vol = max(svcs, key=lambda x: x["financials"]["totalOrders"], default=None)
+    top_cat = donut[0] if donut else None
+    area_wise = [
+        {
+            "city": a["city"],
+            "totalOrders": a["ordersCount"],
+            "completedOrders": a["deliveredOrders"],
+            "grossRevenue": a["gmv"],
+            "topService": a["topServiceName"],
+            "topServiceOrders": a["ordersCount"],
+            "topServiceRevenue": a["gmv"],
+            "partnerCount": a["partnerCount"],
+        }
+        for a in cmd["leaderboards"]["topAreasPincodes"]
+    ]
+    return {
+        "totalServices": sm["totalServices"],
+        "activeServices": sm["activeServices"],
+        "inactiveServices": sm["pausedServices"],
+        "totalCategories": sm["totalCategories"],
+        "totalServiceRevenue": sm["serviceGmv"],
+        "totalOrdersDelivered": sm["totalOrders"],
+        "topGrossingService": sm["bestServiceName"],
+        "topGrossingRevenue": sm["bestServiceGmv"],
+        "topOrderService": top_vol["name"] if top_vol else "—",
+        "topOrderServiceOrders": top_vol["financials"]["totalOrders"] if top_vol else 0,
+        "topCategory": top_cat["label"] if top_cat else "—",
+        "topCategoryRevenue": top_cat["value"] if top_cat else 0.0,
+        "averageAdoptionRate": sm["averageAdoptionRate"],
+        "activeRidersDispatching": sm["topRiderCountTotal"],
+        "activePartnerStores": sm["totalPartnerStores"],
+        "areaWiseStats": area_wise,
+    }
 
 
 @router.get("/services/intelligence")
 async def services_intelligence(user: User = Depends(current_user)):
-    return await service_repository.get_intelligence()
+    from app.services.services_analytics_service import build_services_command_dataset
+
+    cmd = await build_services_command_dataset()
+    return cmd["services"]
 
 
 @router.get("/services")
@@ -2052,13 +2187,32 @@ async def list_categories(user: User = Depends(current_user)):
 
 @router.get("/services/categories/intelligence")
 async def categories_intelligence(user: User = Depends(current_user)):
-    return await service_repository.get_category_intelligence()
+    from app.services.services_analytics_service import get_categories_intelligence_dataset
+
+    return await get_categories_intelligence_dataset()
 
 
 @router.get("/services/{service_id}/360")
-async def get_service_360(service_id: str, user: User = Depends(current_user)):
+async def get_service_360(
+    service_id: str,
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    dateFrom: Optional[str] = Query(None),
+    dateTo: Optional[str] = Query(None),
+    city: str = Query("all"),
+    user: User = Depends(current_user),
+):
+    from app.services.services_analytics_service import get_service_360_detail
+
     try:
-        return await service_repository.get_service_360(service_id)
+        return await get_service_360_detail(
+            service_id,
+            timeframe=timeframe,
+            date_from=date_from or dateFrom,
+            date_to=date_to or dateTo,
+            city=city,
+        )
     except LookupError as err:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err))
 

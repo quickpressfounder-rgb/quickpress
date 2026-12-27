@@ -20,7 +20,13 @@ export type ServiceRider = {
   plate: string;
   rating: number;
   liveState: "Online" | "On delivery" | "Offline";
+  fleetType?: string;
+  employerPartnerName?: string;
   tripsForThisService: number;
+  deliveredOrders?: number;
+  pickupLegs?: number;
+  deliveryLegs?: number;
+  unitsCarried?: number;
   earningsForThisService: number;
 };
 
@@ -33,7 +39,75 @@ export type ServiceFinancials = {
   completedOrders: number;
   inProgressOrders: number;
   cancelledOrders: number;
+  refundedOrders?: number;
   aov: number;
+};
+
+export type AreaPincodeStat = {
+  pincode: string;
+  city: string;
+  areaLabel: string;
+  pinSource: string;
+  totalOrders: number;
+  completedOrders: number;
+  unitsSold: number;
+  grossRevenue: number;
+  uniqueCustomers: number;
+};
+
+export type ServiceCustomerBuyer = {
+  customerId: string;
+  name: string;
+  phone: string;
+  city: string;
+  pincode: string;
+  ordersCount: number;
+  unitsBought: number;
+  totalSpent: number;
+  isRepeat: boolean;
+  lastOrderAt?: string;
+};
+
+export type ServiceReviewRow = {
+  id: string;
+  orderId: string;
+  orderCode: string;
+  rating: number;
+  comment: string;
+  tags: string[];
+  author: string;
+  role: string;
+  customer?: string;
+  partner?: string;
+  createdAt?: string;
+};
+
+export type ServicesTimeframe = "today" | "yesterday" | "7d" | "30d" | "this_month" | "all";
+
+export type ServicesFilters = {
+  timeframe: ServicesTimeframe;
+  dateFrom?: string;
+  dateTo?: string;
+  city: string;
+  pincode: string;
+  category: string;
+  partnerId: string;
+  source: string;
+  status: string;
+  q: string;
+};
+
+export const DEFAULT_SERVICES_FILTERS: ServicesFilters = {
+  timeframe: "all",
+  dateFrom: "",
+  dateTo: "",
+  city: "all",
+  pincode: "all",
+  category: "all",
+  partnerId: "all",
+  source: "all",
+  status: "all",
+  q: "",
 };
 
 export type OfferingPartnerInfo = {
@@ -48,7 +122,9 @@ export type OfferingPartnerInfo = {
   status: string;
   enabled: boolean;
   ordersCount: number;
+  unitsSold?: number;
   revenue: number;
+  commission?: number;
 };
 
 export type ServiceIntelligence = {
@@ -63,6 +139,8 @@ export type ServiceIntelligence = {
   turnaroundHours?: number;
   sla: string;
   status: "Active" | "Inactive" | "Archived";
+  sourceType?: "Master Catalog" | "Store Custom" | "Order Recorded";
+  canPromoteToMaster?: boolean;
   image?: string;
   icon?: string;
   popular?: boolean;
@@ -79,6 +157,7 @@ export type ServiceIntelligence = {
     processing: number;
     delivered: number;
     cancelled: number;
+    refunded?: number;
   };
   areaStats?: Array<{
     city: string;
@@ -86,27 +165,198 @@ export type ServiceIntelligence = {
     completedOrders: number;
     grossRevenue: number;
   }>;
+  areaPincodes?: AreaPincodeStat[];
   syncHealth?: {
     inAdminDb: boolean;
     inPublicCatalog: boolean;
     partnerRateCardsCount: number;
   };
   financials: ServiceFinancials;
+  unitsSold?: number;
+  deliveredUnits?: number;
+  inFlightUnits?: number;
+  uniqueCustomersCount?: number;
+  repeatCustomersCount?: number;
+  repeatRatePct?: number;
+  avgRating?: number;
+  reviewsCount?: number;
+  topAreaPin?: string;
+  topAreaLocality?: string;
+  topPartnerId?: string;
+  topPartnerName?: string;
+  topRiderId?: string;
+  topRiderName?: string;
+  topRiderOrders?: number;
   assignedRiders: ServiceRider[];
   partnerStoresCount: number;
   totalPartnerStores?: number;
   partnerAdoptionRate?: number;
   offeringPartners?: OfferingPartnerInfo[];
+  customerLeaderboard?: ServiceCustomerBuyer[];
+  dailyTrend?: Array<{ date: string; orders: number; revenue: number; units: number }>;
+  reviews?: ServiceReviewRow[];
   recentOrders: Array<{
     id: string;
     code: string;
     customer: string;
+    customerId?: string;
     partner: string;
+    partnerId?: string;
     rider: string;
+    riderId?: string;
+    city?: string;
+    pincode?: string;
+    units?: number;
     amount: number;
     status: string;
     placedAt: string;
   }>;
+};
+
+export type ServicesCommandAreaLeader = {
+  pincode: string;
+  city: string;
+  areaLabel: string;
+  pinSource: string;
+  unitsSold: number;
+  ordersCount: number;
+  deliveredOrders: number;
+  uniqueCustomers: number;
+  partnerCount: number;
+  gmv: number;
+  commission: number;
+  topServiceName: string;
+};
+
+export type ServicesCommandPartnerLeader = {
+  partnerId: string;
+  businessName: string;
+  city: string;
+  pincode: string;
+  track: string;
+  fleetMode: string;
+  servicesCount: number;
+  unitsSold: number;
+  ordersCount: number;
+  deliveredOrders: number;
+  gmv: number;
+  partnerEarnings: number;
+  commission: number;
+  rating: number;
+  topServiceName: string;
+};
+
+export type ServicesCommandRiderLeader = {
+  riderId: string;
+  name: string;
+  phone: string;
+  fleetType: string;
+  employerPartnerName: string;
+  vehicle: string;
+  plate: string;
+  rating: number;
+  liveState: string;
+  ordersHandled: number;
+  deliveredOrders: number;
+  pickupLegs: number;
+  deliveryLegs: number;
+  unitsCarried: number;
+  earnings: number;
+  topServiceName: string;
+};
+
+export type ServicesCommandCustomerLeader = {
+  customerId: string;
+  name: string;
+  phone: string;
+  city: string;
+  pincode: string;
+  ordersCount: number;
+  unitsBought: number;
+  gmv: number;
+  isRepeat: boolean;
+  topServiceName: string;
+  lastOrderAt?: string;
+};
+
+export type ServicesCommandDataset = {
+  ok: boolean;
+  filtersApplied: Record<string, string>;
+  summary: {
+    totalServices: number;
+    masterServices: number;
+    recordedUnlinkedServices: number;
+    activeServices: number;
+    pausedServices: number;
+    totalCategories: number;
+    totalPartnerStores: number;
+    partnerRateCards: number;
+    averageAdoptionRate: number;
+    serviceGmv: number;
+    platformCommission: number;
+    marginPct: number;
+    totalOrders: number;
+    deliveredOrders: number;
+    aov: number;
+    unitsSold: number;
+    uniqueCustomers: number;
+    repeatCustomers: number;
+    repeatRatePct: number;
+    bestServiceId: string;
+    bestServiceName: string;
+    bestServiceGmv: number;
+    bestServiceUnits: number;
+    topAreaLabel: string;
+    topAreaLocality: string;
+    topAreaGmv: number;
+    topAreaOrders: number;
+    topPartnerId: string;
+    topPartnerName: string;
+    topPartnerGmv: number;
+    topPartnerOrders: number;
+    topRiderId: string;
+    topRiderName: string;
+    topRiderOrders: number;
+    topRiderUnits: number;
+    topRiderCountTotal: number;
+    areaPinCountTotal: number;
+  };
+  charts: {
+    dailySeries: Array<{ date: string; orders: number; revenue: number; units: number; customers: number }>;
+    categoryDonut: Array<{ label: string; value: number; orders: number; units: number }>;
+    sourceBreakdown: Array<{ label: string; count: number }>;
+  };
+  leaderboards: {
+    bestServices: ServiceIntelligence[];
+    topAreasPincodes: ServicesCommandAreaLeader[];
+    topPartners: ServicesCommandPartnerLeader[];
+    topRiders: ServicesCommandRiderLeader[];
+    topCustomers: ServicesCommandCustomerLeader[];
+  };
+  services: ServiceIntelligence[];
+  facets: {
+    cities: string[];
+    pincodes: string[];
+    categories: string[];
+    partners: Array<{ id: string; name: string }>;
+  };
+};
+
+export type ServicesKpiDrilldownResponse = {
+  ok: boolean;
+  kpiKey: string;
+  meta: { title: string; formula: string; isCount: boolean };
+  filtersApplied: Record<string, string>;
+  headlineValue: number;
+  headlineLabel: string;
+  isCountHeadline: boolean;
+  subStats: Array<{ label: string; value: string | number }>;
+  components: Array<{ label: string; value: number }>;
+  summaryGroups: Array<{ group: string; count: number; amount: number }>;
+  dayBreakdown: Array<{ date: string; count: number; amount: number }>;
+  cityBreakdown: Array<{ group: string; sub?: string; count: number; amount: number }>;
+  rows: Array<any>;
+  facets: ServicesCommandDataset["facets"];
 };
 
 export type CategoryIntelligence = {
@@ -286,9 +536,71 @@ export async function fetchServiceStats(): Promise<ServiceStats> {
   }
 }
 
+function buildServicesQueryParams(filters?: Partial<ServicesFilters>, extra?: Record<string, string | number | undefined>): string {
+  const q = new URLSearchParams();
+  if (filters?.timeframe) q.set("timeframe", filters.timeframe);
+  if (filters?.dateFrom) q.set("dateFrom", filters.dateFrom);
+  if (filters?.dateTo) q.set("dateTo", filters.dateTo);
+  if (filters?.city && filters.city !== "all") q.set("city", filters.city);
+  if (filters?.pincode && filters.pincode !== "all") q.set("pincode", filters.pincode);
+  if (filters?.category && filters.category !== "all") q.set("category", filters.category);
+  if (filters?.partnerId && filters.partnerId !== "all") q.set("partnerId", filters.partnerId);
+  if (filters?.source && filters.source !== "all") q.set("source", filters.source);
+  if (filters?.status && filters.status !== "all") q.set("status", filters.status);
+  if (filters?.q && filters.q.trim()) q.set("q", filters.q.trim());
+  for (const [k, v] of Object.entries(extra || {})) {
+    if (v !== undefined && v !== "") q.set(k, String(v));
+  }
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+/** GET /api/admin/services/command */
+export async function fetchServicesCommand(filters?: Partial<ServicesFilters>): Promise<ServicesCommandDataset> {
+  return await apiGetJson<ServicesCommandDataset>(`/api/admin/services/command${buildServicesQueryParams(filters)}`);
+}
+
+/** GET /api/admin/services/kpi/{kpiKey} */
+export async function fetchServicesKpiDetail(
+  kpiKey: string,
+  filters?: Partial<ServicesFilters>,
+  search?: string,
+  limit: number = 300,
+): Promise<ServicesKpiDrilldownResponse> {
+  return await apiGetJson<ServicesKpiDrilldownResponse>(
+    `/api/admin/services/kpi/${encodeURIComponent(kpiKey)}${buildServicesQueryParams(filters, { search, limit })}`
+  );
+}
+
+/** POST /api/admin/services/promote-recorded */
+export async function promoteRecordedService(payload: {
+  name: string;
+  category?: string;
+  unit?: string;
+  price?: number;
+  turnaroundHours?: number;
+  syncToPartners?: boolean;
+}) {
+  return await apiPostJson<{ ok: boolean; alreadyMaster: boolean; service: BackendService; synced: any }>(
+    "/api/admin/services/promote-recorded",
+    payload,
+  );
+}
+
 /** GET /api/admin/services/{id}/360 */
-export async function fetchService360(id: string): Promise<ServiceIntelligence> {
-  return await apiGetJson<ServiceIntelligence>(`/api/admin/services/${encodeURIComponent(id)}/360`);
+export async function fetchService360(
+  id: string,
+  filters?: { timeframe?: string; dateFrom?: string; dateTo?: string; city?: string },
+): Promise<ServiceIntelligence> {
+  const q = new URLSearchParams();
+  if (filters?.timeframe) q.set("timeframe", filters.timeframe);
+  if (filters?.dateFrom) q.set("dateFrom", filters.dateFrom);
+  if (filters?.dateTo) q.set("dateTo", filters.dateTo);
+  if (filters?.city && filters.city !== "all") q.set("city", filters.city);
+  const qs = q.toString();
+  return await apiGetJson<ServiceIntelligence>(
+    `/api/admin/services/${encodeURIComponent(id)}/360${qs ? `?${qs}` : ""}`
+  );
 }
 
 export async function fetchServices(): Promise<LaundryService[]> {

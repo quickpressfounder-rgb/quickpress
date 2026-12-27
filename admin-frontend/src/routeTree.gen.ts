@@ -50,6 +50,7 @@ import { Route as CrmEntityTypeEntityIdRouteImport } from './routes/crm.$entityT
 import { Route as CrmKpiKpiKeyRouteImport } from './routes/crm.kpi.$kpiKey'
 import { Route as OrdersKpiKpiKeyRouteImport } from './routes/orders.kpi.$kpiKey'
 import { Route as PartnersKpiKpiKeyRouteImport } from './routes/partners.kpi.$kpiKey'
+import { Route as ServicesKpiKpiKeyRouteImport } from './routes/services.kpi.$kpiKey'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -256,6 +257,11 @@ const PartnersKpiKpiKeyRoute = PartnersKpiKpiKeyRouteImport.update({
   path: '/partners/kpi/$kpiKey',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ServicesKpiKpiKeyRoute = ServicesKpiKpiKeyRouteImport.update({
+  id: '/services/kpi/$kpiKey',
+  path: '/services/kpi/$kpiKey',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -299,6 +305,7 @@ export interface FileRoutesByFullPath {
   '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
   '/partners/kpi/$kpiKey': typeof PartnersKpiKpiKeyRoute
+  '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -342,6 +349,7 @@ export interface FileRoutesByTo {
   '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
   '/partners/kpi/$kpiKey': typeof PartnersKpiKpiKeyRoute
+  '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -386,6 +394,7 @@ export interface FileRoutesById {
   '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
   '/partners/kpi/$kpiKey': typeof PartnersKpiKpiKeyRoute
+  '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -431,6 +440,7 @@ export interface FileRouteTypes {
     | '/crm/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
     | '/partners/kpi/$kpiKey'
+    | '/services/kpi/$kpiKey'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -474,6 +484,7 @@ export interface FileRouteTypes {
     | '/crm/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
     | '/partners/kpi/$kpiKey'
+    | '/services/kpi/$kpiKey'
   id:
     | '__root__'
     | '/'
@@ -517,6 +528,7 @@ export interface FileRouteTypes {
     | '/crm/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
     | '/partners/kpi/$kpiKey'
+    | '/services/kpi/$kpiKey'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -561,6 +573,7 @@ export interface RootRouteChildren {
   CrmKpiKpiKeyRoute: typeof CrmKpiKpiKeyRoute
   OrdersKpiKpiKeyRoute: typeof OrdersKpiKpiKeyRoute
   PartnersKpiKpiKeyRoute: typeof PartnersKpiKpiKeyRoute
+  ServicesKpiKpiKeyRoute: typeof ServicesKpiKpiKeyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -852,6 +865,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PartnersKpiKpiKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/services/kpi/$kpiKey': {
+      id: '/services/kpi/$kpiKey'
+      path: '/services/kpi/$kpiKey'
+      fullPath: '/services/kpi/$kpiKey'
+      preLoaderRoute: typeof ServicesKpiKpiKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -897,6 +917,7 @@ const rootRouteChildren: RootRouteChildren = {
   CrmKpiKpiKeyRoute: CrmKpiKpiKeyRoute,
   OrdersKpiKpiKeyRoute: OrdersKpiKpiKeyRoute,
   PartnersKpiKpiKeyRoute: PartnersKpiKpiKeyRoute,
+  ServicesKpiKpiKeyRoute: ServicesKpiKpiKeyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -339,6 +339,15 @@ class BulkServiceActionPayload(BaseModel):
     overridePrice: Optional[bool] = False
 
 
+class PromoteRecordedServicePayload(BaseModel):
+    name: str
+    category: Optional[str] = "Garment Care"
+    unit: Optional[str] = "pc"
+    price: Optional[float] = 0.0
+    turnaroundHours: Optional[int] = 24
+    syncToPartners: Optional[bool] = False
+
+
 class CreateSupportTicketPayload(BaseModel):
     subject: str
     description: Optional[str] = None

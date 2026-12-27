@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, Download, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/shared/ui/button";
 import { AdminShell } from "../components/AdminShell";
 import { fetchService360, syncMasterServiceToPartners } from "../api/services";
+import { exportCsvData } from "../lib/crm-pdf-export";
 import { adminHead } from "../lib/head";
 import { requireAdminSession } from "../lib/require-admin-session";
 import { Service360Workspace } from "./-service-360-workspace";
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/services/$serviceId")({
   head: () =>
     adminHead(
       "Service 360° Analytics",
-      "Full category service performance, partner store rate cards, order funnel, and sync verification."
+      "Full service sales, unique buyers, top area pincodes, top captains & partner rate card controls."
     ),
   component: ServiceDetailPage,
 });
@@ -37,7 +37,7 @@ function ServiceDetailPage() {
     mutationFn: (overridePrice: boolean) => syncMasterServiceToPartners(serviceId, overridePrice),
     onSuccess: (res) => {
       toast.success(`Synced to stores: ${res.created} added, ${res.updated} updated.`);
-      queryClient.invalidateQueries({ queryKey: ["admin", "services"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "services"] });
     },
     onError: () => toast.error("Failed to sync service to partner stores."),
   });
@@ -49,57 +49,63 @@ function ServiceDetailPage() {
       title={service ? service.name : "Service 360° Detail"}
       subtitle={
         service
-          ? `${service.category} · ${service.priceSpread && service.priceSpread.min > 0 ? `Store Rates ₹${service.priceSpread.min}–₹${service.priceSpread.max}/${service.unit}` : `Partner-Defined Rates`} · Live Funnel & Rate Card Controls`
+          ? `${service.category} · ${Number(service.unitsSold || 0).toLocaleString("en-IN")} units sold · ${service.uniqueCustomersCount || 0} buyers`
           : "Loading real-time service telemetry..."
       }
       actions={
         <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => navigate({ to: "/services" })}
-            className="h-8 rounded-xl border-zinc-200 bg-white text-xs font-bold text-zinc-900 hover:bg-zinc-50"
+          <button
+            type="button"
+            onClick={() => void navigate({ to: "/services" })}
+            className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
           >
-            <ArrowLeft className="size-3.5 mr-1.5" />
+            <ArrowLeft className="size-3.5" />
             All Services
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
+          </button>
+          <button
+            type="button"
+            onClick={() => service && exportCsvData(`service_360_${service.id}`, service.recentOrders)}
+            disabled={!service || service.recentOrders.length === 0}
+            className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-medium text-[#171717] hover:bg-[#fafafa] disabled:opacity-50 cursor-pointer"
+          >
+            <Download className="size-3.5" />
+            Export Orders
+          </button>
+          <button
+            type="button"
             onClick={() => detailQuery.refetch()}
             disabled={detailQuery.isRefetching}
-            className="h-8 rounded-xl border-zinc-200 bg-white text-xs font-bold text-zinc-900 hover:bg-zinc-50"
+            className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
           >
-            <RefreshCw className={`size-3.5 mr-1.5 ${detailQuery.isRefetching ? "animate-spin" : ""}`} />
+            <RefreshCw className={`size-3.5 ${detailQuery.isRefetching ? "animate-spin" : ""}`} />
             Refresh
-          </Button>
+          </button>
         </div>
       }
     >
       <div className="space-y-4">
-        <nav className="flex items-center gap-1.5 text-xs font-bold text-zinc-500">
-          <Link to="/services" className="hover:text-zinc-900">
-            Services
+        <nav className="flex items-center gap-1.5 text-xs font-medium text-[#717680]">
+          <Link to="/services" className="hover:text-[#171717]">
+            Services Command
           </Link>
           <span>/</span>
           <span>{service?.category || "Catalog"}</span>
           <span>/</span>
-          <span className="text-zinc-900">{service?.name || serviceId}</span>
+          <span className="text-[#171717] font-semibold">{service?.name || serviceId}</span>
         </nav>
 
         {detailQuery.isLoading ? (
-          <div className="h-64 rounded-2xl border border-zinc-200 bg-white animate-pulse" />
+          <div className="h-64 rounded-lg border border-[#e5e5e5] bg-white animate-pulse" />
         ) : detailQuery.isError || !service ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center space-y-3">
-            <p className="text-sm font-black text-rose-900">Service not found or was deleted everywhere.</p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => navigate({ to: "/services" })}
-              className="rounded-xl border-zinc-200 bg-white text-xs font-bold text-zinc-900"
+          <div className="rounded-lg border border-[#eb4137]/30 bg-[#eb4137]/5 p-8 text-center space-y-3">
+            <p className="text-sm font-semibold text-[#eb4137]">Service not found or was deleted everywhere.</p>
+            <button
+              type="button"
+              onClick={() => void navigate({ to: "/services" })}
+              className="inline-flex items-center h-8 rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-medium text-[#171717] cursor-pointer"
             >
-              Return to Master Services
-            </Button>
+              Return to Services Command
+            </button>
           </div>
         ) : (
           <Service360Workspace
@@ -114,9 +120,8 @@ function ServiceDetailPage() {
       <DeleteCascadeConfirmDialog
         service={confirmDeleteOpen && service ? service : null}
         onClose={() => setConfirmDeleteOpen(false)}
-        onDeleted={() => navigate({ to: "/services" })}
+        onDeleted={() => void navigate({ to: "/services" })}
       />
     </AdminShell>
   );
 }
-

@@ -1,14 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Award,
-  BarChart3,
   Bike,
   Building2,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Download,
   ExternalLink,
@@ -25,6 +21,8 @@ import {
   Store,
   Tag,
   Trash2,
+  UploadCloud,
+  Users,
   XCircle,
   Zap,
 } from "lucide-react";
@@ -45,17 +43,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { AdminShell } from "../components/AdminShell";
-import { DataTable, KpiCard, SectionCard, StatusPill } from "../components/AdminUI";
+import { DataTable, StatusPill } from "../components/AdminUI";
+import { AnimatedCounter } from "../components/ui/AnimatedCounter";
+import { PageHeaderBar, PanelCard, TappableKpiTile } from "../components/layout/PagePrimitives";
+import { ServicesFilterToolbar } from "../components/services/ServicesFilterToolbar";
+import { ServicesLeaderboardsAndCharts } from "../components/services/ServicesLeaderboardsAndCharts";
 import {
   approvePartnerRequest,
   bulkServiceAction,
+  DEFAULT_SERVICES_FILTERS,
   deleteCategory,
   fetchCategoryIntelligence,
   fetchPartnerApprovalRequests,
   fetchPartnerServices,
   fetchServiceCategories,
-  fetchServicesIntelligence,
-  fetchServiceStats,
+  fetchServicesCommand,
+  promoteRecordedService,
   rejectPartnerRequest,
   syncMasterServiceToPartners,
   togglePartnerServiceStatus,
@@ -65,9 +68,11 @@ import {
   type PartnerApprovalRequest,
   type PartnerServiceRow,
   type ServiceIntelligence,
-  type ServiceRider,
+  type ServicesFilters,
 } from "../api/services";
 import { fetchPartners } from "../api/partners";
+import { exportCsvData } from "../lib/crm-pdf-export";
+import { formatServiceInr, SERVICES_KPI_LIST, type ServicesKpiKey } from "../lib/services-kpis";
 import { adminHead } from "../lib/head";
 import { requireAdminSession } from "../lib/require-admin-session";
 import { CategoryManagementGrid, CategoryTrackerStrip } from "./-category-tracker-panel";
@@ -87,42 +92,33 @@ export const Route = createFileRoute("/services/")({
   head: () =>
     adminHead(
       "Services & Category Intelligence",
-      "Master catalog, 9-category live tracker, Service 360 detail pages, and bidirectional partner/customer cascade sync."
+      "Full recorded services, top selling areas/PINs, partner store rate cards, rider matrix & Service 360°."
     ),
   component: ServicesPage,
 });
 
-export function ServicesPage() {
+function ServicesPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const intelQuery = useQuery({ queryKey: ["admin", "services", "intelligence"], queryFn: fetchServicesIntelligence });
-  const statsQuery = useQuery({ queryKey: ["admin", "services", "stats"], queryFn: fetchServiceStats });
-  const catIntelQuery = useQuery({
-    queryKey: ["admin", "services", "categories-intelligence"],
-    queryFn: fetchCategoryIntelligence,
-  });
-  const categoriesQuery = useQuery({ queryKey: ["admin", "service-categories"], queryFn: fetchServiceCategories });
-  const partnerServicesQuery = useQuery({ queryKey: ["admin", "partner-services"], queryFn: () => fetchPartnerServices() });
-  const partnersQuery = useQuery({ queryKey: ["admin", "partners"], queryFn: () => fetchPartners() });
-  const approvalsQuery = useQuery({
-    queryKey: ["admin", "partner-approvals"],
-    queryFn: () => fetchPartnerApprovalRequests("pending"),
-  });
+  const [filters, setFilters] = useState<ServicesFilters>(DEFAULT_SERVICES_FILTERS);
+  const [debouncedQ, setDebouncedQ] = useState(filters.q);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(filters.q), 200);
+    return () => clearTimeout(t);
+  }, [filters.q]);
 
-  const [activeTab, setActiveTab] = useState<
-    "services" | "categories" | "partner_rates" | "service_approvals" | "riders_matrix"
-  >("services");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [unitFilter, setUnitFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [adoptionFilter, setAdoptionFilter] = useState("all");
-  const [sortBy, setSortBy] = useState<"revenue" | "orders" | "price_desc" | "price_asc" | "name" | "adoption">(
-    "revenue"
+  const effectiveFilters = useMemo(
+    () => ({ ...filters, q: debouncedQ }),
+    [filters, debouncedQ]
   );
+
+  const [showComparison, setShowComparison] = useState(true);
+  const [activeTab, setActiveTab] = useState<
+    "services" | "categories" | "partner_rates" | "service_approvals" | "leaderboards"
+  >("services");
+  const [sortBy, setSortBy] = useState<"revenue" | "orders" | "units" | "customers" | "adoption" | "name">("revenue");
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
-  const [showAreaStats, setShowAreaStats] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [drawerService, setDrawerService] = useState<ServiceIntelligence | null>(null);
@@ -140,8 +136,28 @@ export function ServicesPage() {
   const [rejectingRequest, setRejectingRequest] = useState<PartnerApprovalRequest | null>(null);
   const [rejectReasonInput, setRejectReasonInput] = useState("");
 
-  const allIntelligence = intelQuery.data ?? [];
-  const stats = statsQuery.data;
+  const commandQuery = useQuery({
+    queryKey: ["admin", "services", "command", effectiveFilters],
+    queryFn: () => fetchServicesCommand(effectiveFilters),
+    placeholderData: keepPreviousData,
+    staleTime: 20000,
+  });
+
+  const catIntelQuery = useQuery({
+    queryKey: ["admin", "services", "categories-intelligence"],
+    queryFn: fetchCategoryIntelligence,
+  });
+  const categoriesQuery = useQuery({ queryKey: ["admin", "service-categories"], queryFn: fetchServiceCategories });
+  const partnerServicesQuery = useQuery({ queryKey: ["admin", "partner-services"], queryFn: () => fetchPartnerServices() });
+  const partnersQuery = useQuery({ queryKey: ["admin", "partners"], queryFn: () => fetchPartners() });
+  const approvalsQuery = useQuery({
+    queryKey: ["admin", "partner-approvals"],
+    queryFn: () => fetchPartnerApprovalRequests("pending"),
+  });
+
+  const cmd = commandQuery.data;
+  const sm = cmd?.summary;
+  const allServices = cmd?.services || [];
   const categoryIntelligence = catIntelQuery.data ?? [];
   const allCategories = categoriesQuery.data ?? [];
   const allPartnerServices = partnerServicesQuery.data ?? [];
@@ -154,10 +170,10 @@ export function ServicesPage() {
   );
 
   const invalidateAll = () => {
-    queryClient.invalidateQueries({ queryKey: ["admin", "services"] });
-    queryClient.invalidateQueries({ queryKey: ["admin", "service-categories"] });
-    queryClient.invalidateQueries({ queryKey: ["admin", "partner-services"] });
-    queryClient.invalidateQueries({ queryKey: ["admin", "partner-approvals"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", "services"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", "service-categories"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", "partner-services"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", "partner-approvals"] });
   };
 
   const statusToggleMutation = useMutation({
@@ -167,7 +183,24 @@ export function ServicesPage() {
       toast.success(`Service marked ${vars.nextStatus}`);
       invalidateAll();
     },
-    onError: () => toast.error("Failed to update status."),
+    onError: () => toast.error("Promote order-recorded service to Master Catalog before toggling."),
+  });
+
+  const promoteMutation = useMutation({
+    mutationFn: (srv: ServiceIntelligence) =>
+      promoteRecordedService({
+        name: srv.name,
+        category: srv.category,
+        unit: srv.unit,
+        price: srv.priceSpread?.avg || srv.basePrice || 0,
+        turnaroundHours: srv.turnaroundHours || 24,
+        syncToPartners: false,
+      }),
+    onSuccess: (res) => {
+      toast.success(res.alreadyMaster ? "Already in Master Catalog." : "Service promoted to Master Catalog!");
+      invalidateAll();
+    },
+    onError: () => toast.error("Failed to promote service."),
   });
 
   const bulkMutation = useMutation({
@@ -247,69 +280,18 @@ export function ServicesPage() {
     onError: () => toast.error("Failed to reject request."),
   });
 
-  const metrics = useMemo(() => {
-    const totalRev = allIntelligence.reduce((s, x) => s + x.financials.grossRevenue, 0);
-    const totalOrds = allIntelligence.reduce((s, x) => s + x.financials.totalOrders, 0);
-    const activeCount = allIntelligence.filter((s) => s.status === "Active").length;
-    const totalAdopt = allIntelligence.reduce((s, x) => s + (x.partnerAdoptionRate ?? 0), 0);
-    const avgAdoption = allIntelligence.length > 0 ? Math.round(totalAdopt / allIntelligence.length) : 0;
-    const topCategoryRow = categoryIntelligence.length
-      ? [...categoryIntelligence].sort((a, b) => b.grossRevenue - a.grossRevenue)[0]
-      : null;
-
-    return {
-      totalServices: stats?.totalServices ?? allIntelligence.length,
-      activeServices: stats?.activeServices ?? activeCount,
-      inactiveServices: stats?.inactiveServices ?? Math.max(0, allIntelligence.length - activeCount),
-      totalCategories: stats?.totalCategories ?? categoryIntelligence.length,
-      totalRevenue: stats?.totalServiceRevenue ?? totalRev,
-      totalOrders: stats?.totalOrdersDelivered ?? totalOrds,
-      topCategory: stats?.topCategory || topCategoryRow?.name || "—",
-      topCategoryRevenue: stats?.topCategoryRevenue ?? topCategoryRow?.grossRevenue ?? 0,
-      averageAdoption: Math.round(stats?.averageAdoptionRate ?? avgAdoption),
-      activeStores: stats?.activePartnerStores ?? allPartners.length,
-      areaWiseStats: stats?.areaWiseStats ?? [],
-    };
-  }, [allIntelligence, stats, categoryIntelligence, allPartners.length]);
-
-  const filteredServices = useMemo(() => {
-    return allIntelligence
-      .filter((s) => {
-        if (searchQuery) {
-          const q = searchQuery.toLowerCase();
-          if (
-            !s.name.toLowerCase().includes(q) &&
-            !s.category.toLowerCase().includes(q) &&
-            !s.id.toLowerCase().includes(q) &&
-            !s.unit.toLowerCase().includes(q)
-          )
-            return false;
-        }
-        if (
-          categoryFilter !== "all" &&
-          s.category.toLowerCase() !== categoryFilter.toLowerCase() &&
-          s.categoryId.toLowerCase() !== categoryFilter.toLowerCase()
-        )
-          return false;
-        if (unitFilter !== "all" && !s.unit.toLowerCase().includes(unitFilter.toLowerCase())) return false;
-        if (statusFilter !== "all" && s.status.toLowerCase() !== statusFilter.toLowerCase()) return false;
-        if (adoptionFilter !== "all") {
-          const rate = s.partnerAdoptionRate ?? 0;
-          if (adoptionFilter === "high" && rate < 70) return false;
-          if (adoptionFilter === "mid" && (rate < 30 || rate >= 70)) return false;
-          if (adoptionFilter === "low" && rate >= 30) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === "revenue") return b.financials.grossRevenue - a.financials.grossRevenue;
-        if (sortBy === "orders") return b.financials.totalOrders - a.financials.totalOrders;
-        if (sortBy === "price_desc") return (b.priceSpread?.max ?? b.basePrice ?? 0) - (a.priceSpread?.max ?? a.basePrice ?? 0);
-        if (sortBy === "price_asc") return (a.priceSpread?.min ?? a.basePrice ?? 0) - (b.priceSpread?.min ?? b.basePrice ?? 0);
-        if (sortBy === "adoption") return (b.partnerAdoptionRate ?? 0) - (a.partnerAdoptionRate ?? 0);
-        return a.name.localeCompare(b.name);
-      });
-  }, [allIntelligence, searchQuery, categoryFilter, unitFilter, statusFilter, adoptionFilter, sortBy]);
+  const sortedServices = useMemo(() => {
+    const copy = [...allServices];
+    copy.sort((a, b) => {
+      if (sortBy === "revenue") return b.financials.grossRevenue - a.financials.grossRevenue;
+      if (sortBy === "orders") return b.financials.totalOrders - a.financials.totalOrders;
+      if (sortBy === "units") return Number(b.unitsSold || 0) - Number(a.unitsSold || 0);
+      if (sortBy === "customers") return Number(b.uniqueCustomersCount || 0) - Number(a.uniqueCustomersCount || 0);
+      if (sortBy === "adoption") return (b.partnerAdoptionRate ?? 0) - (a.partnerAdoptionRate ?? 0);
+      return a.name.localeCompare(b.name);
+    });
+    return copy;
+  }, [allServices, sortBy]);
 
   const filteredPartnerRates = useMemo(() => {
     return allPartnerServices.filter((p) => {
@@ -348,696 +330,559 @@ export function ServicesPage() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const handleExportCSV = () => {
-    const headers = [
-      "Service ID",
-      "Service Name",
-      "Category",
-      "Unit",
-      "Store Rate Spread (INR)",
-      "Partner Adoption %",
-      "Total Orders",
-      "Gross Revenue (INR)",
-      "Status",
-    ];
-    const csvRows = [
-      headers.join(","),
-      ...filteredServices.map((s) =>
-        [
-          s.id,
-          `"${s.name.replace(/"/g, '""')}"`,
-          `"${s.category}"`,
-          s.unit,
-          s.priceSpread && s.priceSpread.min > 0 ? `"₹${s.priceSpread.min}-${s.priceSpread.max}"` : `"Partner-Set"`,
-          `${s.partnerAdoptionRate ?? 0}%`,
-          s.financials.totalOrders,
-          s.financials.grossRevenue.toFixed(2),
-          s.status,
-        ].join(",")
-      ),
-    ];
-    const blob = new Blob([csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `QuickPress_Services_Catalog_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("Services CSV exported!");
+  const openKpiPage = (kpiKey: ServicesKpiKey) => {
+    void navigate({
+      to: "/services/kpi/$kpiKey" as any,
+      params: { kpiKey } as any,
+      search: {
+        timeframe: filters.timeframe,
+        dateFrom: filters.dateFrom || undefined,
+        dateTo: filters.dateTo || undefined,
+        city: filters.city !== "all" ? filters.city : undefined,
+        pincode: filters.pincode !== "all" ? filters.pincode : undefined,
+        category: filters.category !== "all" ? filters.category : undefined,
+        partnerId: filters.partnerId !== "all" ? filters.partnerId : undefined,
+      } as any,
+    });
   };
+
+  const renderKpiValue = (key: ServicesKpiKey) => {
+    if (!sm) return "—";
+    if (key === "total_services") return <AnimatedCounter value={sm.totalServices} />;
+    if (key === "service_gmv") return <AnimatedCounter value={sm.serviceGmv} format="inr" />;
+    if (key === "units_sold") return <AnimatedCounter value={sm.unitsSold} />;
+    if (key === "unique_customers") return <AnimatedCounter value={sm.uniqueCustomers} />;
+    if (key === "best_service") return sm.bestServiceName || "—";
+    if (key === "top_area_pin") return sm.topAreaLabel || "—";
+    if (key === "top_partner") return sm.topPartnerName || "—";
+    return sm.topRiderName || "—";
+  };
+
+  const renderKpiSubtext = (key: ServicesKpiKey): string => {
+    if (!sm) return "Loading...";
+    if (key === "total_services") return `${sm.masterServices} Master · ${sm.recordedUnlinkedServices} Order-Recorded`;
+    if (key === "service_gmv") return `Comm ${formatServiceInr(sm.platformCommission)} (${sm.marginPct}%)`;
+    if (key === "units_sold") return `Across ${sm.totalOrders} orders (${sm.deliveredOrders} delivered)`;
+    if (key === "unique_customers") return `${sm.repeatCustomers} repeat buyers (${sm.repeatRatePct}%)`;
+    if (key === "best_service") return `${formatServiceInr(sm.bestServiceGmv)} · ${sm.bestServiceUnits} units`;
+    if (key === "top_area_pin") return `${formatServiceInr(sm.topAreaGmv)} · ${sm.topAreaOrders} orders`;
+    if (key === "top_partner") return `${formatServiceInr(sm.topPartnerGmv)} · ${sm.topPartnerOrders} orders`;
+    return `${sm.topRiderOrders} orders · ${sm.topRiderUnits} units`;
+  };
+
+  const facets = cmd?.facets || { cities: [], pincodes: [], categories: [], partners: [] };
 
   return (
     <AdminShell
-      title="Services & Category Intelligence"
-      subtitle="Single-source master service catalog, category analytics, partner store rate cards, and global cascade sync."
-      actions={
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              intelQuery.refetch();
-              statsQuery.refetch();
-              catIntelQuery.refetch();
-              categoriesQuery.refetch();
-              partnerServicesQuery.refetch();
-              toast.success("Catalog metrics refreshed!");
-            }}
-            disabled={intelQuery.isRefetching}
-            className="h-8 rounded-xl border-zinc-200 bg-white text-xs font-bold text-zinc-900 hover:bg-zinc-50"
-          >
-            <RefreshCw className={`size-3.5 mr-1.5 ${intelQuery.isRefetching ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
-          </Button>
-
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleExportCSV}
-            className="h-8 rounded-xl border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-900 hover:bg-zinc-50"
-          >
-            <Download className="size-3.5 mr-1.5" />
-            <span>Export CSV</span>
-          </Button>
-
-          <CreateOrEditCategoryDialog />
-          <CreateServiceDialog categories={allCategories} />
-        </div>
-      }
+      title="Services Command Center"
+      subtitle="Full recorded catalog intelligence, top areas & pincodes, store partners, captains & Service 360°."
     >
-      <div className="space-y-6">
-        {/* 1. REAL KPI STRIP */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          <KpiCard
-            kpi={{
-              id: "tot-srv",
-              label: "Master Services",
-              value: metrics.totalServices.toLocaleString("en-IN"),
-              hint: `${metrics.activeServices} Active · ${metrics.inactiveServices} Paused (${metrics.totalCategories} Cats)`,
-              positive: true,
-            }}
-          />
-          <KpiCard
-            kpi={{
-              id: "tot-rev",
-              label: "Category GMV",
-              value: `₹${metrics.totalRevenue.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
-              hint: "Live order revenue ledger",
-              positive: true,
-            }}
-          />
-          <KpiCard
-            kpi={{
-              id: "tot-ord",
-              label: "Service Orders",
-              value: metrics.totalOrders.toLocaleString("en-IN"),
-              hint: "Booked & delivered",
-              positive: true,
-            }}
-          />
-          <KpiCard
-            kpi={{
-              id: "top-cat",
-              label: "Top Category",
-              value: metrics.topCategory,
-              hint: `₹${metrics.topCategoryRevenue.toLocaleString("en-IN")} Gross`,
-              positive: true,
-            }}
-          />
-          <KpiCard
-            kpi={{
-              id: "prt-cov",
-              label: "Partner Adoption",
-              value: `${metrics.averageAdoption}%`,
-              hint: `Across ${metrics.activeStores} Registered Hubs`,
-              positive: metrics.averageAdoption >= 40,
-            }}
-          />
-          <KpiCard
-            kpi={{
-              id: "sync-health",
-              label: "Store Rate Cards",
-              value: allPartnerServices.length.toLocaleString("en-IN"),
-              hint: "Live Admin ↔ Partner sync",
-              positive: true,
-            }}
-          />
+      <div className="space-y-5">
+        <PageHeaderBar
+          eyebrow="Stores & Catalog"
+          title="Services & Full Recorded Sales Intelligence"
+          description="Unified across Master Catalog, Partner Store Rate Cards & Real Customer Order Line Items."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 h-8 rounded-lg border border-[#d5d7da] bg-white px-2.5 text-xs font-medium text-[#171717]">
+                <span className="text-[#717680]">Comparison:</span>
+                <button
+                  type="button"
+                  onClick={() => setShowComparison((v) => !v)}
+                  className="font-semibold text-[#286cf0] cursor-pointer"
+                >
+                  {showComparison ? "On" : "Off"}
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  void commandQuery.refetch();
+                  void catIntelQuery.refetch();
+                  void partnerServicesQuery.refetch();
+                  toast.success("Services telemetry refreshed!");
+                }}
+                disabled={commandQuery.isRefetching}
+                className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
+              >
+                <RefreshCw className={`size-3.5 ${commandQuery.isRefetching ? "animate-spin" : ""}`} />
+                Refresh
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  exportCsvData(
+                    "quickpress_services_recorded",
+                    sortedServices.map((s) => ({
+                      ServiceID: s.id,
+                      Name: s.name,
+                      Category: s.category,
+                      Source: s.sourceType || "Master Catalog",
+                      Unit: s.unit,
+                      UnitsSold: s.unitsSold || 0,
+                      UniqueCustomers: s.uniqueCustomersCount || 0,
+                      Orders: s.financials.totalOrders,
+                      GMV: s.financials.grossRevenue,
+                      Commission: s.financials.platformCommission,
+                      TopPin: s.topAreaPin || "—",
+                      TopPartner: s.topPartnerName || "—",
+                      TopRider: s.topRiderName || "—",
+                      Rating: s.avgRating || 5,
+                      Status: s.status,
+                    }))
+                  )
+                }
+                disabled={sortedServices.length === 0}
+                className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-medium text-[#171717] hover:bg-[#fafafa] disabled:opacity-50 cursor-pointer"
+              >
+                <Download className="size-3.5" />
+                Export CSV
+              </button>
+              <CreateOrEditCategoryDialog />
+              <CreateServiceDialog categories={allCategories} />
+            </div>
+          }
+        />
+
+        {/* Global Filters */}
+        <ServicesFilterToolbar
+          filters={filters}
+          cities={facets.cities}
+          pincodes={facets.pincodes}
+          categories={facets.categories}
+          partners={facets.partners}
+          onChange={setFilters}
+          onReset={() => setFilters(DEFAULT_SERVICES_FILTERS)}
+        />
+
+        {/* 8 Tappable Eyris KPI Cards -> Dedicated Full Pages */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {SERVICES_KPI_LIST.map((k) => {
+            const Icon = k.icon;
+            return (
+              <TappableKpiTile
+                key={k.key}
+                label={k.label}
+                value={renderKpiValue(k.key)}
+                subtext={renderKpiSubtext(k.key)}
+                showComparison={showComparison}
+                icon={<Icon className="size-5" />}
+                onClick={() => openKpiPage(k.key)}
+              />
+            );
+          })}
         </div>
 
-        {/* 2. AREA-WISE REAL SALES & DEMAND */}
-        <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-[0_4px_20px_rgba(0,0,0,0.03)]">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
-                <MapPin className="size-4" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-xs font-black text-zinc-900 uppercase tracking-wider">
-                    Area-Wise Sales &amp; Service Records ({metrics.areaWiseStats.length} Cities)
-                  </h3>
-                  <span className="rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 text-[10px] font-black">
-                    Live Ledger
-                  </span>
-                </div>
-                <p className="text-[11px] text-zinc-500 font-medium mt-0.5">
-                  Actual geographic breakdown of booked orders and top category demand per city.
-                </p>
-              </div>
-            </div>
+        {/* Eyris Charts + Top Services + Top Area PIN + Top Partners & Riders Leaderboards */}
+        <ServicesLeaderboardsAndCharts
+          data={cmd}
+          loading={commandQuery.isLoading}
+          onSelectPincode={(c, pin) => setFilters((prev) => ({ ...prev, city: c, pincode: pin }))}
+        />
 
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setShowAreaStats((v) => !v)}
-              className="h-8 rounded-xl border-zinc-200 bg-white text-xs font-bold text-zinc-900 hover:bg-zinc-50 flex items-center gap-1.5"
-            >
-              <BarChart3 className="size-3.5 text-zinc-600" />
-              <span>{showAreaStats ? "Hide Territory Analytics" : "Show Territory Analytics"}</span>
-              {showAreaStats ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-            </Button>
-          </div>
-
-          {showAreaStats && (
-            <div className="mt-4 pt-4 border-t border-zinc-100">
-              {metrics.areaWiseStats.length > 0 ? (
-                <div className="overflow-x-auto rounded-xl border border-zinc-200/90 bg-white">
-                  <table className="w-full text-left text-xs tabular-nums">
-                    <thead className="bg-zinc-50 border-b border-zinc-200/90 text-zinc-600 text-[10px] font-bold uppercase tracking-wider">
-                      <tr>
-                        <th className="px-4 py-3">City / Territory</th>
-                        <th className="px-4 py-3">Total Orders</th>
-                        <th className="px-4 py-3">Gross Revenue</th>
-                        <th className="px-4 py-3">Top Demanded Service</th>
-                        <th className="px-4 py-3">Top Service Revenue</th>
-                        <th className="px-4 py-3">Registered Hubs</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-100 text-zinc-900 font-medium">
-                      {metrics.areaWiseStats.map((area) => (
-                        <tr key={area.city} className="hover:bg-zinc-50/80">
-                          <td className="px-4 py-3 font-black">{area.city}</td>
-                          <td className="px-4 py-3 font-bold">{area.totalOrders.toLocaleString("en-IN")}</td>
-                          <td className="px-4 py-3 font-black text-emerald-700">
-                            ₹{area.grossRevenue.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-xs font-bold text-zinc-900">
-                              <Award className="size-3 text-amber-600" />
-                              <span>{area.topService}</span>
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 font-bold">₹{area.topServiceRevenue.toLocaleString("en-IN")}</td>
-                          <td className="px-4 py-3">{area.partnerCount} Store(s)</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="py-6 text-center text-xs font-medium text-zinc-500">
-                  No city-wise order data recorded in live database yet.
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* 4. CATEGORY-WISE LIVE TRACKER */}
+        {/* Category-Wise Live Tracker */}
         <CategoryTrackerStrip
           categories={categoryIntelligence}
-          selectedCategoryId={categoryFilter}
+          selectedCategoryId={filters.category}
           onSelectCategory={(cat) => {
-            setCategoryFilter(cat);
+            setFilters((prev) => ({ ...prev, category: cat }));
             setActiveTab("services");
           }}
           onOpenManageTab={() => setActiveTab("categories")}
         />
 
-        {/* 5. MAIN TABS & TABLES */}
-        <SectionCard>
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-zinc-100">
+        {/* Master Catalog, Rate Cards, Approvals & Matrices */}
+        <PanelCard
+          title="Recorded Services Directory & Catalog Governance"
+          description="Click any service row to open Service 360° or promote recorded order items into Master Catalog"
+          actions={
+            <span className="text-xs font-medium text-[#717680] inline-flex items-center gap-1.5">
+              <Layers className="size-3.5 text-[#286cf0]" />
+              {sortedServices.length} Recorded Services
+            </span>
+          }
+        >
+          <div className="space-y-4">
             <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
-              <TabsList className="bg-zinc-100 p-1 rounded-xl flex-wrap h-auto">
-                <TabsTrigger
-                  value="services"
-                  className="text-xs font-bold rounded-lg data-[state=active]:bg-white data-[state=active]:text-zinc-900 flex items-center gap-1.5"
-                >
-                  <BarChart3 className="size-3.5" />
-                  <span>Master Services ({allIntelligence.length})</span>
+              <TabsList className="bg-[#f5f5f5] border border-[#e5e5e5] p-1 rounded-lg flex-wrap h-auto">
+                <TabsTrigger value="services" className="text-xs font-medium rounded-md data-[state=active]:bg-white data-[state=active]:text-[#171717]">
+                  Recorded Services ({sortedServices.length})
                 </TabsTrigger>
-                <TabsTrigger
-                  value="categories"
-                  className="text-xs font-bold rounded-lg data-[state=active]:bg-white data-[state=active]:text-zinc-900 flex items-center gap-1.5"
-                >
-                  <Tag className="size-3.5" />
-                  <span>Categories ({categoryIntelligence.length || allCategories.length})</span>
+                <TabsTrigger value="categories" className="text-xs font-medium rounded-md data-[state=active]:bg-white data-[state=active]:text-[#171717]">
+                  <Tag className="size-3.5 mr-1.5" />
+                  Categories ({categoryIntelligence.length || allCategories.length})
                 </TabsTrigger>
-                <TabsTrigger
-                  value="partner_rates"
-                  className="text-xs font-bold rounded-lg data-[state=active]:bg-white data-[state=active]:text-zinc-900 flex items-center gap-1.5"
-                >
-                  <Building2 className="size-3.5" />
-                  <span>Partner Rate Cards ({allPartnerServices.length})</span>
+                <TabsTrigger value="partner_rates" className="text-xs font-medium rounded-md data-[state=active]:bg-white data-[state=active]:text-[#171717]">
+                  <Building2 className="size-3.5 mr-1.5" />
+                  Partner Rate Cards ({allPartnerServices.length})
                 </TabsTrigger>
-                <TabsTrigger
-                  value="service_approvals"
-                  className="text-xs font-bold rounded-lg data-[state=active]:bg-white data-[state=active]:text-zinc-900 flex items-center gap-1.5"
-                >
-                  <Clock className="size-3.5" />
-                  <span>Pending Approvals</span>
-                  {serviceApprovals.length > 0 && (
-                    <span className="rounded-full bg-amber-500 text-white px-1.5 py-0.5 text-[10px] font-black leading-none">
-                      {serviceApprovals.length}
-                    </span>
-                  )}
+                <TabsTrigger value="service_approvals" className="text-xs font-medium rounded-md data-[state=active]:bg-white data-[state=active]:text-[#171717]">
+                  <Clock className="size-3.5 mr-1.5" />
+                  Approvals {serviceApprovals.length > 0 ? `(${serviceApprovals.length})` : ""}
                 </TabsTrigger>
-                <TabsTrigger
-                  value="riders_matrix"
-                  className="text-xs font-bold rounded-lg data-[state=active]:bg-white data-[state=active]:text-zinc-900 flex items-center gap-1.5"
-                >
-                  <Bike className="size-3.5" />
-                  <span>Rider Matrix</span>
+                <TabsTrigger value="leaderboards" className="text-xs font-medium rounded-md data-[state=active]:bg-white data-[state=active]:text-[#171717]">
+                  <Users className="size-3.5 mr-1.5" />
+                  Customer &amp; Rider Matrix
                 </TabsTrigger>
               </TabsList>
             </Tabs>
 
-            <div className="flex items-center gap-2 text-xs font-bold text-zinc-600">
-              <Layers className="size-4 text-emerald-700" />
-              <span>
-                {activeTab === "services"
-                  ? `Showing ${filteredServices.length} Services`
-                  : activeTab === "partner_rates"
-                    ? `Showing ${filteredPartnerRates.length} Store Rates`
-                    : activeTab === "service_approvals"
-                      ? `${filteredServiceApprovals.length} Pending`
-                      : `${categoryIntelligence.length} Categories`}
-              </span>
-            </div>
-          </div>
+            {/* TAB 1: FULL RECORDED SERVICES */}
+            {activeTab === "services" && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
+                      <SelectTrigger className="h-8 w-48 rounded-lg border-[#d5d7da] bg-white text-xs text-[#171717] font-medium">
+                        <SelectValue placeholder="Sort order" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="revenue">Sort: GMV High → Low</SelectItem>
+                        <SelectItem value="units">Sort: Units Sold High → Low</SelectItem>
+                        <SelectItem value="customers">Sort: Customers High → Low</SelectItem>
+                        <SelectItem value="orders">Sort: Orders High → Low</SelectItem>
+                        <SelectItem value="adoption">Sort: Store Coverage %</SelectItem>
+                        <SelectItem value="name">Sort: Name (A - Z)</SelectItem>
+                      </SelectContent>
+                    </Select>
 
-          {/* TAB: MASTER SERVICES */}
-          {activeTab === "services" && (
-            <div className="mt-4 space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-                <div className="relative lg:col-span-2">
-                  <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search service name, ID, category or unit..."
-                    className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                  <SelectTrigger className="h-10 rounded-xl bg-zinc-50 border-zinc-200 text-xs text-zinc-900">
-                    <SelectValue placeholder="All Categories" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Categories ({allCategories.length})</SelectItem>
-                    {allCategories.map((c) => (
-                      <SelectItem key={c.id} value={c.name}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select value={unitFilter} onValueChange={setUnitFilter}>
-                  <SelectTrigger className="h-10 rounded-xl bg-zinc-50 border-zinc-200 text-xs text-zinc-900">
-                    <SelectValue placeholder="All Units" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Units</SelectItem>
-                    <SelectItem value="kg">per kg</SelectItem>
-                    <SelectItem value="pc">per piece</SelectItem>
-                    <SelectItem value="pair">per pair</SelectItem>
-                    <SelectItem value="set">per set</SelectItem>
-                    <SelectItem value="panel">per panel</SelectItem>
-                    <SelectItem value="bag">per bag</SelectItem>
-                    <SelectItem value="sqft">per sq.ft</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="h-10 rounded-xl bg-zinc-50 border-zinc-200 text-xs text-zinc-900">
-                    <SelectValue placeholder="All Status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Status</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="inactive">Inactive</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Select value={adoptionFilter} onValueChange={setAdoptionFilter}>
-                  <SelectTrigger className="h-10 rounded-xl bg-zinc-50 border-zinc-200 text-xs text-zinc-900">
-                    <SelectValue placeholder="All Adoption" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Store Coverage</SelectItem>
-                    <SelectItem value="high">High (&ge; 70%)</SelectItem>
-                    <SelectItem value="mid">Medium (30% - 69%)</SelectItem>
-                    <SelectItem value="low">Low (&lt; 30%)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
-                    <SelectTrigger className="h-8 w-44 rounded-lg border-zinc-200 bg-white text-xs text-zinc-900 font-bold">
-                      <SelectValue placeholder="Sort order" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="revenue">Sort: Revenue High → Low</SelectItem>
-                      <SelectItem value="orders">Sort: Orders High → Low</SelectItem>
-                      <SelectItem value="adoption">Sort: Store Coverage %</SelectItem>
-                      <SelectItem value="price_desc">Sort: Store Rate High → Low</SelectItem>
-                      <SelectItem value="price_asc">Sort: Store Rate Low → High</SelectItem>
-                      <SelectItem value="name">Sort: Name (A - Z)</SelectItem>
-                    </SelectContent>
-                  </Select>
-
-                  {selectedIds.length > 0 && (
-                    <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-2.5 py-1">
-                      <span className="text-[11px] font-black text-zinc-900">{selectedIds.length} Selected:</span>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={bulkMutation.isPending}
-                        onClick={() => bulkMutation.mutate({ action: "activate" })}
-                        className="h-7 rounded-lg border-zinc-200 bg-white text-[11px] font-bold text-zinc-900"
-                      >
-                        Activate
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={bulkMutation.isPending}
-                        onClick={() => bulkMutation.mutate({ action: "deactivate" })}
-                        className="h-7 rounded-lg border-zinc-200 bg-white text-[11px] font-bold text-zinc-900"
-                      >
-                        Pause
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={bulkMutation.isPending}
-                        onClick={() => bulkMutation.mutate({ action: "sync" })}
-                        className="h-7 rounded-lg border-emerald-300 bg-white text-[11px] font-bold text-emerald-800"
-                      >
-                        Sync Stores
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={bulkMutation.isPending}
-                        onClick={() => bulkMutation.mutate({ action: "delete" })}
-                        className="h-7 rounded-lg border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-800"
-                      >
-                        Delete Everywhere
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("table")}
-                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${viewMode === "table" ? "bg-white text-zinc-900 shadow-2xs" : "text-zinc-500"
-                      }`}
-                  >
-                    <List className="size-3.5" /> Table
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("grid")}
-                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${viewMode === "grid" ? "bg-white text-zinc-900 shadow-2xs" : "text-zinc-500"
-                      }`}
-                  >
-                    <LayoutGrid className="size-3.5" /> Cards
-                  </button>
-                </div>
-              </div>
-
-              {viewMode === "grid" ? (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 pt-2 tabular-nums">
-                  {filteredServices.map((s) => (
-                    <div
-                      key={s.id}
-                      onClick={() => setDrawerService(s)}
-                      className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:border-emerald-300 cursor-pointer flex flex-col justify-between gap-3"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
-                            <ServiceCategoryIcon icon={s.icon} category={s.category} className="size-5" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-xs font-black text-zinc-900 truncate">{s.name}</p>
-                            <p className="text-[11px] font-medium text-zinc-500">
-                              {s.category} · {s.sla}
-                            </p>
-                          </div>
-                        </div>
-                        <StatusPill value={s.status} />
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2 rounded-xl border border-zinc-100 bg-zinc-50 p-2.5 text-center">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase text-zinc-500">Store Rate</p>
-                          <p className="text-xs font-black text-zinc-900">
-                            {s.priceSpread && s.priceSpread.min > 0
-                              ? s.priceSpread.min === s.priceSpread.max
-                                ? `₹${s.priceSpread.min}/${s.unit}`
-                                : `₹${s.priceSpread.min}–₹${s.priceSpread.max}`
-                              : "Partner-Set"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase text-zinc-500">Stores</p>
-                          <p className="text-xs font-black text-zinc-900">
-                            {s.partnerStoresCount}/{s.totalPartnerStores || 0}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase text-zinc-500">GMV</p>
-                          <p className="text-xs font-black text-emerald-700">
-                            ₹{s.financials.grossRevenue.toLocaleString("en-IN")}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => navigate({ to: "/services/$serviceId", params: { serviceId: s.id } })}
-                          className="h-7 rounded-lg border-zinc-200 bg-white text-[11px] font-bold text-zinc-900"
-                        >
-                          <ExternalLink className="size-3 mr-1" /> 360° Page
+                    {selectedIds.length > 0 && (
+                      <div className="flex items-center gap-1.5 rounded-lg border border-[#286cf0]/30 bg-[#286cf0]/5 px-2.5 py-1">
+                        <span className="text-[11px] font-semibold text-[#171717]">{selectedIds.length} Selected:</span>
+                        <Button size="sm" variant="outline" disabled={bulkMutation.isPending} onClick={() => bulkMutation.mutate({ action: "activate" })} className="h-7 rounded-md bg-white text-[11px]">
+                          Activate
                         </Button>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setEditingMasterService(s)}
-                            className="h-7 rounded-lg border-zinc-200 bg-white text-[11px] font-bold text-zinc-900"
-                          >
-                            <Pencil className="size-3" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setDeletingMasterService(s)}
-                            className="h-7 rounded-lg border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-800"
-                          >
-                            <Trash2 className="size-3" />
-                          </Button>
-                        </div>
+                        <Button size="sm" variant="outline" disabled={bulkMutation.isPending} onClick={() => bulkMutation.mutate({ action: "deactivate" })} className="h-7 rounded-md bg-white text-[11px]">
+                          Pause
+                        </Button>
+                        <Button size="sm" variant="outline" disabled={bulkMutation.isPending} onClick={() => bulkMutation.mutate({ action: "sync" })} className="h-7 rounded-md bg-white text-[11px] text-[#286cf0]">
+                          Sync Stores
+                        </Button>
+                        <Button size="sm" variant="outline" disabled={bulkMutation.isPending} onClick={() => bulkMutation.mutate({ action: "delete" })} className="h-7 rounded-md bg-white text-[11px] text-[#eb4137]">
+                          Delete
+                        </Button>
                       </div>
-                    </div>
-                  ))}
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 rounded-lg border border-[#e5e5e5] bg-[#f5f5f5] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("table")}
+                      className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                        viewMode === "table" ? "bg-white text-[#171717] shadow-2xs" : "text-[#717680]"
+                      }`}
+                    >
+                      <List className="size-3.5" /> Table
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("grid")}
+                      className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                        viewMode === "grid" ? "bg-white text-[#171717] shadow-2xs" : "text-[#717680]"
+                      }`}
+                    >
+                      <LayoutGrid className="size-3.5" /> Cards
+                    </button>
+                  </div>
                 </div>
-              ) : (
-                <DataTable
-                  loading={intelQuery.isLoading}
-                  rows={filteredServices}
-                  onRowClick={(row) => setDrawerService(row)}
-                  emptyMessage="No services match the active filter."
-                  columns={[
-                    {
-                      key: "select",
-                      label: "Pick",
-                      render: (s) => (
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(s.id)}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={() => toggleSelected(s.id)}
-                          aria-label={`Select ${s.name}`}
-                        />
-                      ),
-                    },
-                    {
-                      key: "name",
-                      label: "Service & Category",
-                      render: (s) => (
-                        <div className="flex items-center gap-3">
-                          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 font-black text-xs">
-                            <ServiceCategoryIcon icon={s.icon} category={s.category} className="size-4" />
-                          </div>
-                          <div>
-                            <p className="font-bold text-zinc-900 text-xs">{s.name}</p>
-                            <p className="text-[11px] text-zinc-500 font-medium">
-                              {s.category} · {s.sla} · <span className="font-mono">{s.id}</span>
-                            </p>
-                          </div>
-                        </div>
-                      ),
-                    },
-                    {
-                      key: "price",
-                      label: "Store Rate Spread",
-                      render: (s) => (
-                        <div className="text-xs tabular-nums">
-                          {s.priceSpread && s.priceSpread.min > 0 ? (
-                            <>
-                              <p className="font-black text-zinc-900">
-                                {s.priceSpread.min === s.priceSpread.max
-                                  ? `₹${s.priceSpread.min}`
-                                  : `₹${s.priceSpread.min}–₹${s.priceSpread.max}`}{" "}
-                                <span className="text-zinc-500 font-semibold">/{s.unit}</span>
+
+                {viewMode === "grid" ? (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 tabular-nums">
+                    {sortedServices.map((s) => (
+                      <div
+                        key={s.id}
+                        onClick={() =>
+                          void navigate({
+                            to: "/services/$serviceId",
+                            params: { serviceId: s.id },
+                          })
+                        }
+                        className="rounded-lg border border-[#e5e5e5] bg-white p-4 hover:border-[#286cf0] cursor-pointer flex flex-col justify-between gap-3 transition-colors"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#e5e5e5] bg-[#fafafa] text-[#286cf0]">
+                              <ServiceCategoryIcon icon={s.icon} category={s.category} className="size-5" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-[#171717] truncate">{s.name}</p>
+                              <p className="text-[11px] text-[#717680] truncate">
+                                {s.category} · {s.sourceType || "Master Catalog"}
                               </p>
-                              <p className="text-[10px] text-zinc-500">
-                                Partner-submitted rate
-                              </p>
-                            </>
-                          ) : (
-                            <>
-                              <p className="font-bold text-zinc-700">
-                                Partner-Set <span className="text-zinc-400 font-semibold">/{s.unit}</span>
-                              </p>
-                              <p className="text-[10px] text-zinc-500">Awaiting store rates</p>
-                            </>
-                          )}
-                        </div>
-                      ),
-                    },
-                    {
-                      key: "adoption",
-                      label: "Store Adoption",
-                      render: (s) => {
-                        const count = s.partnerStoresCount || 0;
-                        const total = s.totalPartnerStores || 0;
-                        const pct = Math.min(100, Math.max(0, Math.round(s.partnerAdoptionRate ?? 0)));
-                        return (
-                          <div className="space-y-1 tabular-nums" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              onClick={() => setAdoptingService(s)}
-                              className="text-xs font-bold text-zinc-900 hover:text-emerald-700 hover:underline flex items-center gap-1"
-                            >
-                              <Store className="size-3 text-zinc-500" />
-                              <span>
-                                {count}/{total} Stores ({pct}%)
-                              </span>
-                            </button>
-                            <div className="h-1.5 w-24 rounded-full bg-zinc-100 overflow-hidden">
-                              <div className="h-full rounded-full bg-emerald-600" style={{ width: `${pct}%` }} />
                             </div>
                           </div>
-                        );
-                      },
-                    },
-                    {
-                      key: "revenue",
-                      label: "Orders / GMV",
-                      render: (s) => (
-                        <div className="text-xs tabular-nums">
-                          <p className="font-black text-emerald-700">₹{s.financials.grossRevenue.toLocaleString("en-IN")}</p>
-                          <p className="text-[10px] text-zinc-500 font-semibold">{s.financials.totalOrders} orders</p>
+                          <StatusPill value={s.status} />
                         </div>
-                      ),
-                    },
-                    {
-                      key: "status",
-                      label: "Status",
-                      render: (s) => (
-                        <div onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              statusToggleMutation.mutate({
-                                id: s.id,
-                                nextStatus: s.status === "Active" ? "Inactive" : "Active",
-                              })
-                            }
-                            title="Toggle Active / Paused across platform"
-                          >
-                            <StatusPill value={s.status} />
-                          </button>
+
+                        <div className="grid grid-cols-4 gap-2 rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-2.5 text-center">
+                          <div>
+                            <p className="text-[10px] text-[#717680]">Units</p>
+                            <p className="text-xs font-semibold text-[#171717]">{s.unitsSold || 0}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-[#717680]">Buyers</p>
+                            <p className="text-xs font-semibold text-[#171717]">{s.uniqueCustomersCount || 0}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-[#717680]">Orders</p>
+                            <p className="text-xs font-semibold text-[#171717]">{s.financials.totalOrders}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-[#717680]">GMV</p>
+                            <p className="text-xs font-semibold text-[#00a85b]">{formatServiceInr(s.financials.grossRevenue)}</p>
+                          </div>
                         </div>
-                      ),
-                    },
-                    {
-                      key: "actions",
-                      label: "Controls",
-                      render: (s) => (
-                        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+
+                        <div className="text-[11px] text-[#717680] flex items-center justify-between gap-2">
+                          <span className="truncate">Top PIN: <strong className="text-[#171717]">{s.topAreaPin || "—"}</strong></span>
+                          <span className="truncate">Rider: <strong className="text-[#171717]">{s.topRiderName || "—"}</strong></span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#e5e5e5]" onClick={(e) => e.stopPropagation()}>
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() => navigate({ to: "/services/$serviceId", params: { serviceId: s.id } })}
-                            className="h-7 rounded-lg border-zinc-200 bg-white text-[11px] font-bold text-zinc-900 hover:bg-zinc-50"
+                            className="h-7 rounded-md border-[#d5d7da] bg-white text-[11px] font-medium text-[#171717]"
                           >
-                            360° Page
+                            <ExternalLink className="size-3 mr-1" /> Service 360°
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setEditingMasterService(s)}
-                            className="h-7 rounded-lg border-zinc-200 bg-white text-[11px] font-bold text-zinc-900 hover:bg-zinc-50"
-                          >
-                            <Pencil className="size-3" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setSyncingServiceId(s.id);
-                              syncToPartnersMutation.mutate({ serviceId: s.id, overridePrice: false });
-                            }}
-                            disabled={syncToPartnersMutation.isPending && syncingServiceId === s.id}
-                            title="Sync to partner stores"
-                            className="h-7 rounded-lg border-emerald-200 bg-emerald-50 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
-                          >
-                            <Zap className="size-3" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setDeletingMasterService(s)}
-                            title="Delete Everywhere"
-                            className="h-7 rounded-lg border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-800 hover:bg-rose-100"
-                          >
-                            <Trash2 className="size-3" />
-                          </Button>
+                          {s.canPromoteToMaster ? (
+                            <Button
+                              size="sm"
+                              onClick={() => promoteMutation.mutate(s)}
+                              className="h-7 rounded-md bg-[#286cf0] text-[11px] font-medium text-white"
+                            >
+                              <UploadCloud className="size-3 mr-1" /> Promote
+                            </Button>
+                          ) : (
+                            <div className="flex items-center gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setEditingMasterService(s)}
+                                className="h-7 rounded-md border-[#d5d7da] bg-white text-[11px]"
+                              >
+                                <Pencil className="size-3" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setDeletingMasterService(s)}
+                                className="h-7 rounded-md border-[#eb4137]/30 bg-white text-[11px] text-[#eb4137]"
+                              >
+                                <Trash2 className="size-3" />
+                              </Button>
+                            </div>
+                          )}
                         </div>
-                      ),
-                    },
-                  ]}
-                />
-              )}
-            </div>
-          )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <DataTable
+                    loading={commandQuery.isLoading}
+                    rows={sortedServices}
+                    onRowClick={(row) =>
+                      void navigate({
+                        to: "/services/$serviceId",
+                        params: { serviceId: row.id },
+                      })
+                    }
+                    emptyMessage="No recorded services match the active filter."
+                    columns={[
+                      {
+                        key: "select",
+                        label: "Pick",
+                        render: (s) => (
+                          <input
+                            type="checkbox"
+                            disabled={Boolean(s.canPromoteToMaster)}
+                            checked={selectedIds.includes(s.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={() => toggleSelected(s.id)}
+                            aria-label={`Select ${s.name}`}
+                          />
+                        ),
+                      },
+                      {
+                        key: "name",
+                        label: "Service & Source",
+                        render: (s) => (
+                          <div className="flex items-center gap-2.5">
+                            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-[#e5e5e5] bg-[#fafafa] text-[#286cf0]">
+                              <ServiceCategoryIcon icon={s.icon} category={s.category} className="size-4" />
+                            </div>
+                            <div>
+                              <p className="font-semibold text-[#171717] text-xs">{s.name}</p>
+                              <p className="text-[11px] text-[#717680]">
+                                {s.category} · {s.sourceType || "Master Catalog"} ·{" "}
+                                <span className="font-mono">{s.unit}</span>
+                              </p>
+                            </div>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "units",
+                        label: "Units / Buyers",
+                        render: (s) => (
+                          <div className="text-xs tabular-nums">
+                            <p className="font-semibold text-[#171717]">
+                              {Number(s.unitsSold || 0).toLocaleString("en-IN")} {s.unit}
+                            </p>
+                            <p className="text-[11px] text-[#717680]">
+                              {s.uniqueCustomersCount || 0} buyers ({s.repeatCustomersCount || 0} repeat)
+                            </p>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "top_area_partner",
+                        label: "Top PIN & Store",
+                        render: (s) => (
+                          <div className="text-xs max-w-[175px]">
+                            <p className="font-medium text-[#171717] truncate">{s.topAreaPin || "—"}</p>
+                            <p className="text-[11px] text-[#717680] truncate">{s.topPartnerName || "—"}</p>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "top_rider",
+                        label: "Top Rider",
+                        render: (s) => (
+                          <div className="text-xs max-w-[140px]">
+                            <p className="font-medium text-[#171717] truncate">{s.topRiderName || "—"}</p>
+                            <p className="text-[11px] text-[#717680]">{s.topRiderOrders || 0} orders</p>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "price",
+                        label: "Store Rates",
+                        render: (s) => (
+                          <div className="text-xs tabular-nums" onClick={(e) => e.stopPropagation()}>
+                            <p className="font-semibold text-[#171717]">
+                              {s.priceSpread && s.priceSpread.min > 0
+                                ? s.priceSpread.min === s.priceSpread.max
+                                  ? `₹${s.priceSpread.min}`
+                                  : `₹${s.priceSpread.min}–₹${s.priceSpread.max}`
+                                : "Partner-Set"}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setAdoptingService(s)}
+                              className="text-[11px] text-[#286cf0] hover:underline flex items-center gap-1 cursor-pointer"
+                            >
+                              <Store className="size-3" />
+                              {s.partnerStoresCount}/{s.totalPartnerStores || 0} Stores
+                            </button>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "revenue",
+                        label: "Orders / GMV",
+                        render: (s) => (
+                          <div className="text-xs tabular-nums">
+                            <p className="font-semibold text-[#00a85b]">{formatServiceInr(s.financials.grossRevenue)}</p>
+                            <p className="text-[11px] text-[#717680]">{s.financials.totalOrders} orders</p>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "status",
+                        label: "Status",
+                        render: (s) => (
+                          <div onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                statusToggleMutation.mutate({
+                                  id: s.id,
+                                  nextStatus: s.status === "Active" ? "Inactive" : "Active",
+                                })
+                              }
+                            >
+                              <StatusPill value={s.status} />
+                            </button>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "actions",
+                        label: "Controls",
+                        render: (s) => (
+                          <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                void navigate({
+                                  to: "/services/$serviceId",
+                                  params: { serviceId: s.id },
+                                })
+                              }
+                              className="h-7 rounded-md border-[#d5d7da] bg-white text-[11px] font-medium text-[#171717]"
+                            >
+                              360°
+                            </Button>
+                            {s.canPromoteToMaster ? (
+                              <Button
+                                size="sm"
+                                onClick={() => promoteMutation.mutate(s)}
+                                disabled={promoteMutation.isPending}
+                                title="Promote recorded service to Master Catalog"
+                                className="h-7 rounded-md bg-[#286cf0] text-[11px] font-medium text-white hover:bg-[#1e5cd6]"
+                              >
+                                <UploadCloud className="size-3" />
+                              </Button>
+                            ) : (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setEditingMasterService(s)}
+                                  className="h-7 rounded-md border-[#d5d7da] bg-white text-[11px]"
+                                >
+                                  <Pencil className="size-3" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setSyncingServiceId(s.id);
+                                    syncToPartnersMutation.mutate({ serviceId: s.id, overridePrice: false });
+                                  }}
+                                  disabled={syncToPartnersMutation.isPending && syncingServiceId === s.id}
+                                  title="Sync to partner stores"
+                                  className="h-7 rounded-md border-[#d5d7da] bg-white text-[11px] text-[#286cf0]"
+                                >
+                                  <Zap className="size-3" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setDeletingMasterService(s)}
+                                  title="Delete Everywhere"
+                                  className="h-7 rounded-md border-[#eb4137]/30 bg-white text-[11px] text-[#eb4137]"
+                                >
+                                  <Trash2 className="size-3" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        ),
+                      },
+                    ]}
+                  />
+                )}
+              </div>
+            )}
 
-          {/* TAB: CATEGORIES MANAGEMENT */}
-          {activeTab === "categories" && (
-            <div className="mt-4">
+            {/* TAB 2: CATEGORIES */}
+            {activeTab === "categories" && (
               <CategoryManagementGrid
                 categories={categoryIntelligence}
                 onEditCategory={(cat) => setEditingCategory(cat)}
@@ -1049,274 +894,301 @@ export function ServicesPage() {
                   deleteCatMutation.mutate(cat.id);
                 }}
                 onFilterServices={(catName) => {
-                  setCategoryFilter(catName);
+                  setFilters((prev) => ({ ...prev, category: catName }));
                   setActiveTab("services");
                 }}
               />
-            </div>
-          )}
+            )}
 
-          {/* TAB: PARTNER STORE RATE CARDS */}
-          {activeTab === "partner_rates" && (
-            <div className="mt-4 space-y-4">
-              <div className="flex flex-wrap gap-3">
-                <div className="relative flex-1 min-w-[240px]">
-                  <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    value={partnerRateSearch}
-                    onChange={(e) => setPartnerRateSearch(e.target.value)}
-                    placeholder="Search store name, city or service..."
-                    className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-9 pr-3 text-xs text-zinc-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
-                  />
+            {/* TAB 3: PARTNER STORE RATE CARDS */}
+            {activeTab === "partner_rates" && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap gap-3">
+                  <div className="relative flex-1 min-w-[240px]">
+                    <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#717680]" />
+                    <input
+                      value={partnerRateSearch}
+                      onChange={(e) => setPartnerRateSearch(e.target.value)}
+                      placeholder="Search store name, city or service..."
+                      className="h-9 w-full rounded-lg border border-[#d5d7da] bg-white pl-9 pr-3 text-xs text-[#171717] focus:border-[#286cf0] focus:outline-none"
+                    />
+                  </div>
+                  <Select value={partnerCityFilter} onValueChange={setPartnerCityFilter}>
+                    <SelectTrigger className="h-9 w-44 rounded-lg bg-white border-[#d5d7da] text-xs text-[#171717]">
+                      <SelectValue placeholder="All Cities" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Cities</SelectItem>
+                      {uniqueCities.map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-                <Select value={partnerCityFilter} onValueChange={setPartnerCityFilter}>
-                  <SelectTrigger className="h-10 w-44 rounded-xl bg-zinc-50 border-zinc-200 text-xs text-zinc-900">
-                    <SelectValue placeholder="All Cities" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Cities</SelectItem>
-                    {uniqueCities.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
 
-              <DataTable
-                loading={partnerServicesQuery.isLoading}
-                rows={filteredPartnerRates}
-                emptyMessage="No partner store rate cards match the filter."
-                columns={[
-                  {
-                    key: "partner",
-                    label: "Partner Store",
-                    render: (r) => (
-                      <div>
-                        <p className="font-bold text-zinc-900 text-xs">{r.partnerName}</p>
-                        <p className="text-[11px] text-zinc-500">{r.city}</p>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: "service",
-                    label: "Service & Turnaround",
-                    render: (r) => (
-                      <div>
-                        <p className="font-bold text-zinc-900 text-xs">{r.name}</p>
-                        <p className="text-[11px] text-zinc-500">{r.turnaroundHours}h SLA · {r.category}</p>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: "price",
-                    label: "Custom Store Rate",
-                    render: (r) => (
-                      <span className="font-black text-zinc-900 text-xs tabular-nums">
-                        ₹{r.price} /{r.unit}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: "orders",
-                    label: "Orders / Rev",
-                    render: (r) => (
-                      <div className="text-xs tabular-nums">
-                        <p className="font-black text-emerald-700">₹{r.revenue.toLocaleString("en-IN")}</p>
-                        <p className="text-[10px] text-zinc-500">{r.ordersCount} orders</p>
-                      </div>
-                    ),
-                  },
-                  { key: "status", label: "Status", render: (r) => <StatusPill value={r.status} /> },
-                  {
-                    key: "actions",
-                    label: "Controls",
-                    render: (r) => (
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setEditingPartnerService(r)}
-                          className="h-7 rounded-lg border-zinc-200 bg-white text-[11px] font-bold text-zinc-900"
-                        >
-                          <Pencil className="size-3 mr-1" /> Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            partnerStatusMutation.mutate({
-                              serviceId: r.id,
-                              action: r.enabled ? "disable" : "activate",
-                            })
-                          }
-                          className="h-7 rounded-lg border-zinc-200 bg-white text-[11px] font-bold text-zinc-900"
-                        >
-                          {r.enabled ? (
-                            <>
-                              <PauseCircle className="size-3 mr-1 text-amber-700" /> Pause
-                            </>
-                          ) : (
-                            <>
-                              <PlayCircle className="size-3 mr-1 text-emerald-700" /> Enable
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                    ),
-                  },
-                ]}
-              />
-            </div>
-          )}
-
-          {/* TAB: PENDING SERVICE APPROVALS */}
-          {activeTab === "service_approvals" && (
-            <div className="mt-4 space-y-4">
-              <div className="relative max-w-md">
-                <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
-                <input
-                  value={approvalSearch}
-                  onChange={(e) => setApprovalSearch(e.target.value)}
-                  placeholder="Search partner business or service name..."
-                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-9 pr-3 text-xs text-zinc-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                <DataTable
+                  loading={partnerServicesQuery.isLoading}
+                  rows={filteredPartnerRates}
+                  emptyMessage="No partner store rate cards match the filter."
+                  columns={[
+                    {
+                      key: "partner",
+                      label: "Partner Store",
+                      render: (r) => (
+                        <div>
+                          <p className="font-semibold text-[#171717] text-xs">{r.partnerName}</p>
+                          <p className="text-[11px] text-[#717680]">{r.city}</p>
+                        </div>
+                      ),
+                    },
+                    {
+                      key: "service",
+                      label: "Service & SLA",
+                      render: (r) => (
+                        <div>
+                          <p className="font-semibold text-[#171717] text-xs">{r.name}</p>
+                          <p className="text-[11px] text-[#717680]">{r.turnaroundHours}h SLA · {r.category}</p>
+                        </div>
+                      ),
+                    },
+                    {
+                      key: "price",
+                      label: "Store Rate",
+                      render: (r) => (
+                        <span className="font-semibold text-[#171717] text-xs tabular-nums">
+                          ₹{r.price} /{r.unit}
+                        </span>
+                      ),
+                    },
+                    { key: "status", label: "Status", render: (r) => <StatusPill value={r.status} /> },
+                    {
+                      key: "actions",
+                      label: "Controls",
+                      render: (r) => (
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setEditingPartnerService(r)}
+                            className="h-7 rounded-md border-[#d5d7da] bg-white text-[11px] font-medium"
+                          >
+                            <Pencil className="size-3 mr-1" /> Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              partnerStatusMutation.mutate({
+                                serviceId: r.id,
+                                action: r.enabled ? "disable" : "activate",
+                              })
+                            }
+                            className="h-7 rounded-md border-[#d5d7da] bg-white text-[11px] font-medium"
+                          >
+                            {r.enabled ? (
+                              <>
+                                <PauseCircle className="size-3 mr-1 text-amber-600" /> Pause
+                              </>
+                            ) : (
+                              <>
+                                <PlayCircle className="size-3 mr-1 text-[#00a85b]" /> Enable
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                      ),
+                    },
+                  ]}
                 />
               </div>
+            )}
 
-              <DataTable
-                loading={approvalsQuery.isLoading}
-                rows={filteredServiceApprovals}
-                emptyMessage="All partner service requests have been reviewed."
-                columns={[
-                  {
-                    key: "store",
-                    label: "Partner Store",
-                    render: (r) => (
-                      <div>
-                        <p className="font-bold text-zinc-900 text-xs">{r.businessName}</p>
-                        <p className="text-[10px] font-mono text-zinc-500">{r.partnerId}</p>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: "service",
-                    label: "Requested Service & Rate",
-                    render: (r) => (
-                      <div>
-                        <p className="font-bold text-zinc-900 text-xs">{r.requestedChanges?.["name"] || "Service"}</p>
-                        <p className="text-[11px] text-zinc-600">
-                          ₹{r.requestedChanges?.["price"] ?? 0} /{r.requestedChanges?.["unit"] || "pc"} ·{" "}
-                          {r.requestedChanges?.["turnaroundHours"] ?? 24}h
-                        </p>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: "reason",
-                    label: "Notes",
-                    render: (r) => <span className="text-xs text-zinc-600">{r.reason || "—"}</span>,
-                  },
-                  {
-                    key: "actions",
-                    label: "Review",
-                    render: (r) => (
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          size="sm"
-                          disabled={approveApprovalMutation.isPending}
-                          onClick={() => approveApprovalMutation.mutate(r.requestId)}
-                          className="h-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-                        >
-                          <CheckCircle2 className="size-3.5 mr-1" /> Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setRejectingRequest(r);
-                            setRejectReasonInput("");
-                          }}
-                          className="h-8 rounded-xl border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 text-xs font-bold"
-                        >
-                          <XCircle className="size-3.5 mr-1" /> Reject
-                        </Button>
-                      </div>
-                    ),
-                  },
-                ]}
-              />
-            </div>
-          )}
+            {/* TAB 4: PENDING APPROVALS */}
+            {activeTab === "service_approvals" && (
+              <div className="space-y-4">
+                <div className="relative max-w-md">
+                  <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#717680]" />
+                  <input
+                    value={approvalSearch}
+                    onChange={(e) => setApprovalSearch(e.target.value)}
+                    placeholder="Search partner business or service name..."
+                    className="h-9 w-full rounded-lg border border-[#d5d7da] bg-white pl-9 pr-3 text-xs text-[#171717] focus:border-[#286cf0] focus:outline-none"
+                  />
+                </div>
 
-          {/* TAB: RIDER MATRIX */}
-          {activeTab === "riders_matrix" && (
-            <div className="mt-4">
-              <DataTable
-                loading={intelQuery.isLoading}
-                rows={allIntelligence}
-                emptyMessage="No services found."
-                columns={[
-                  {
-                    key: "service",
-                    label: "Service Category",
-                    render: (s) => (
-                      <div>
-                        <p className="font-bold text-zinc-900 text-xs">{s.name}</p>
-                        <p className="text-[10px] text-zinc-500">{s.category}</p>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: "riders",
-                    label: "Dispatched Captains",
-                    render: (s) =>
-                      s.assignedRiders.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {s.assignedRiders.map((r: ServiceRider) => (
-                            <span
-                              key={r.riderId}
-                              className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-[11px] font-bold text-zinc-900"
-                            >
-                              <Bike className="size-3 text-emerald-700" />
-                              <span>{r.name}</span>
-                              <span className="text-zinc-500">({r.tripsForThisService})</span>
-                              {r.phone && (
-                                <a href={`tel:${r.phone}`} onClick={(e) => e.stopPropagation()} className="text-emerald-700">
-                                  <Phone className="size-2.5" />
-                                </a>
-                              )}
-                            </span>
-                          ))}
+                <DataTable
+                  loading={approvalsQuery.isLoading}
+                  rows={filteredServiceApprovals}
+                  emptyMessage="All partner service requests have been reviewed."
+                  columns={[
+                    {
+                      key: "store",
+                      label: "Partner Store",
+                      render: (r) => (
+                        <div>
+                          <p className="font-semibold text-[#171717] text-xs">{r.businessName}</p>
+                          <p className="text-[10px] font-mono text-[#717680]">{r.partnerId}</p>
                         </div>
-                      ) : (
-                        <span className="text-xs text-zinc-400">No dispatches logged yet</span>
                       ),
-                  },
-                  {
-                    key: "detail",
-                    label: "Inspect",
-                    render: (s) => (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => navigate({ to: "/services/$serviceId", params: { serviceId: s.id } })}
-                        className="h-7 rounded-lg border-zinc-200 bg-white text-[11px] font-bold text-zinc-900"
-                      >
-                        <ExternalLink className="size-3 mr-1" /> Open 360°
-                      </Button>
-                    ),
-                  },
-                ]}
-              />
-            </div>
-          )}
-        </SectionCard>
+                    },
+                    {
+                      key: "service",
+                      label: "Requested Service & Rate",
+                      render: (r) => (
+                        <div>
+                          <p className="font-semibold text-[#171717] text-xs">{r.requestedChanges?.["name"] || "Service"}</p>
+                          <p className="text-[11px] text-[#717680]">
+                            ₹{r.requestedChanges?.["price"] ?? 0} /{r.requestedChanges?.["unit"] || "pc"} ·{" "}
+                            {r.requestedChanges?.["turnaroundHours"] ?? 24}h
+                          </p>
+                        </div>
+                      ),
+                    },
+                    {
+                      key: "reason",
+                      label: "Notes",
+                      render: (r) => <span className="text-xs text-[#717680]">{r.reason || "—"}</span>,
+                    },
+                    {
+                      key: "actions",
+                      label: "Review",
+                      render: (r) => (
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            disabled={approveApprovalMutation.isPending}
+                            onClick={() => approveApprovalMutation.mutate(r.requestId)}
+                            className="h-8 rounded-lg bg-[#00a85b] hover:bg-[#008f4d] text-white text-xs font-medium"
+                          >
+                            <CheckCircle2 className="size-3.5 mr-1" /> Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setRejectingRequest(r);
+                              setRejectReasonInput("");
+                            }}
+                            className="h-8 rounded-lg border-[#eb4137]/30 bg-white text-[#eb4137] hover:bg-[#eb4137]/5 text-xs font-medium"
+                          >
+                            <XCircle className="size-3.5 mr-1" /> Reject
+                          </Button>
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            )}
+
+            {/* TAB 5: CUSTOMER REACH & RIDER MATRIX */}
+            {activeTab === "leaderboards" && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div className="rounded-lg border border-[#e5e5e5] overflow-hidden">
+                  <div className="px-4 py-3 bg-[#fafafa] border-b border-[#e5e5e5] flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#171717] inline-flex items-center gap-1.5">
+                      <Users className="size-3.5 text-[#286cf0]" />
+                      Top Service Buyers ({cmd?.leaderboards.topCustomers.length || 0})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openKpiPage("unique_customers")}
+                      className="text-xs font-medium text-[#286cf0] hover:underline cursor-pointer"
+                    >
+                      Open KPI →
+                    </button>
+                  </div>
+                  <table className="table-default">
+                    <thead>
+                      <tr>
+                        <th>Customer</th>
+                        <th>Top Service</th>
+                        <th>Orders / Units</th>
+                        <th>Total Spend</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(cmd?.leaderboards.topCustomers || []).slice(0, 12).map((c) => (
+                        <tr
+                          key={c.customerId}
+                          onClick={() =>
+                            void navigate({
+                              to: "/crm/$entityType/$entityId" as any,
+                              params: { entityType: "customer", entityId: c.customerId } as any,
+                            })
+                          }
+                          className="cursor-pointer"
+                        >
+                          <td>
+                            <p className="font-semibold text-[#171717]">{c.name}</p>
+                            <p className="text-[11px] text-[#717680]">{c.city} · {c.pincode}</p>
+                          </td>
+                          <td className="text-xs">{c.topServiceName}</td>
+                          <td className="tabular-nums">{c.ordersCount} ({c.unitsBought} units)</td>
+                          <td className="tabular-nums font-semibold text-[#171717]">{formatServiceInr(c.gmv)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="rounded-lg border border-[#e5e5e5] overflow-hidden">
+                  <div className="px-4 py-3 bg-[#fafafa] border-b border-[#e5e5e5] flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#171717] inline-flex items-center gap-1.5">
+                      <Bike className="size-3.5 text-[#286cf0]" />
+                      Top Riders Across Services ({cmd?.leaderboards.topRiders.length || 0})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openKpiPage("top_rider")}
+                      className="text-xs font-medium text-[#286cf0] hover:underline cursor-pointer"
+                    >
+                      Open KPI →
+                    </button>
+                  </div>
+                  <table className="table-default">
+                    <thead>
+                      <tr>
+                        <th>Rider / Fleet</th>
+                        <th>Top Service</th>
+                        <th>Orders / Legs</th>
+                        <th>Call</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(cmd?.leaderboards.topRiders || []).slice(0, 12).map((r, i) => (
+                        <tr key={`${r.riderId}-${i}`}>
+                          <td>
+                            <p className="font-semibold text-[#171717]">{r.name}</p>
+                            <p className="text-[11px] text-[#717680]">{r.fleetType} · {r.unitsCarried} units</p>
+                          </td>
+                          <td className="text-xs">{r.topServiceName}</td>
+                          <td className="tabular-nums font-semibold">{r.ordersHandled} ({r.pickupLegs}P/{r.deliveryLegs}D)</td>
+                          <td>
+                            {r.phone ? (
+                              <a href={`tel:${r.phone}`} className="text-[#286cf0]">
+                                <Phone className="size-3.5" />
+                              </a>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        </PanelCard>
       </div>
 
-      {/* QUICK 360 DRAWER SHEET */}
+      {/* QUICK 360 DRAWER */}
       <Sheet open={Boolean(drawerService)} onOpenChange={(open) => !open && setDrawerService(null)}>
-        <SheetContent side="right" className="w-full sm:max-w-3xl overflow-y-auto bg-zinc-50 text-zinc-900 border-zinc-200 p-5">
+        <SheetContent side="right" className="w-full sm:max-w-3xl overflow-y-auto bg-[#fafafa] text-[#171717] border-[#e5e5e5] p-5">
           <SheetHeader className="sr-only">
             <SheetTitle>{drawerService?.name || "Service 360"}</SheetTitle>
             <SheetDescription>Service analytics and controls</SheetDescription>
@@ -1327,7 +1199,7 @@ export function ServicesPage() {
               onOpenFullPage={() => {
                 const sid = drawerService.id;
                 setDrawerService(null);
-                navigate({ to: "/services/$serviceId", params: { serviceId: sid } });
+                void navigate({ to: "/services/$serviceId", params: { serviceId: sid } });
               }}
               onSync={(override) => syncToPartnersMutation.mutate({ serviceId: drawerService.id, overridePrice: override })}
               onRequestDelete={() => setDeletingMasterService(drawerService)}
@@ -1385,23 +1257,23 @@ export function ServicesPage() {
       )}
 
       <Dialog open={Boolean(rejectingRequest)} onOpenChange={(open) => !open && setRejectingRequest(null)}>
-        <DialogContent className="max-w-md bg-white text-zinc-900 border-zinc-200">
+        <DialogContent className="max-w-md bg-white text-[#171717] border-[#e5e5e5]">
           <DialogHeader>
-            <DialogTitle className="text-sm font-black text-rose-800 flex items-center gap-1.5">
+            <DialogTitle className="text-sm font-semibold text-[#eb4137] flex items-center gap-1.5">
               <XCircle className="size-4" /> Reject Service Request
             </DialogTitle>
-            <DialogDescription className="text-xs text-zinc-500">
+            <DialogDescription className="text-xs text-[#717680]">
               Explain why this store service submission cannot be approved.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div>
-              <Label className="text-xs font-bold text-zinc-800">Rejection Feedback</Label>
+              <Label className="text-xs font-medium text-[#171717]">Rejection Feedback</Label>
               <Input
                 value={rejectReasonInput}
                 onChange={(e) => setRejectReasonInput(e.target.value)}
                 placeholder="Reason for rejection..."
-                className="mt-1 h-9 text-xs bg-white text-zinc-900"
+                className="mt-1 h-9 text-xs bg-white text-[#171717]"
               />
             </div>
           </div>
@@ -1410,7 +1282,7 @@ export function ServicesPage() {
               size="sm"
               variant="outline"
               onClick={() => setRejectingRequest(null)}
-              className="rounded-xl border-zinc-200 bg-white text-xs font-bold text-zinc-900"
+              className="rounded-lg border-[#d5d7da] bg-white text-xs font-medium"
             >
               Cancel
             </Button>
@@ -1424,7 +1296,7 @@ export function ServicesPage() {
                   reason: rejectReasonInput.trim(),
                 })
               }
-              className="rounded-xl bg-rose-600 text-white hover:bg-rose-700 text-xs font-bold"
+              className="rounded-lg bg-[#eb4137] text-white hover:bg-[#d33329] text-xs font-medium"
             >
               Reject Request
             </Button>
@@ -1434,4 +1306,3 @@ export function ServicesPage() {
     </AdminShell>
   );
 }
-
