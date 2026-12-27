@@ -358,11 +358,11 @@ async def test_reject_users_only_pending_partner_updates_command_and_360_immedia
 
         cmd = await client.get("/api/admin/partners/command", headers=headers)
         assert cmd.status_code == 200
-        rows = {p["id"]: p for p in cmd.json()["partners"]}
-        assert "PRT-004345" in rows
-        assert rows["PRT-004345"]["status"] == "REJECTED"
-        assert rows["PRT-004345"]["kycStatus"] == "Rejected"
-        assert rows["PRT-004345"]["rejectionReason"] == "Storefront license unclear"
+        matched = [p for p in cmd.json()["partners"] if p["id"] == "PRT-004345"]
+        assert len(matched) == 1
+        assert matched[0]["status"] == "REJECTED"
+        assert matched[0]["kycStatus"] == "Rejected"
+        assert matched[0]["rejectionReason"] == "Storefront license unclear"
 
         p360 = await client.get("/api/admin/partners/PRT-004345/360", headers=headers)
         assert p360.status_code == 200

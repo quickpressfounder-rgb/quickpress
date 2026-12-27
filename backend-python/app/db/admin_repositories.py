@@ -1657,16 +1657,39 @@ class AdminPartnerRepository:
         )
 
         by_id: Dict[str, Dict[str, Any]] = {}
+        alias_to_bucket: Dict[str, str] = {}
         for p in users + fallback + admin_partners + primary:
             has_identity = bool(
                 p.get("businessName") or p.get("name") or p.get("storeName") or p.get("phone") or p.get("mobile")
             )
-            pid = str(p.get("linked_id") or p.get("partnerId") or p.get("partner_id") or p.get("_id") or p.get("id") or p.get("userId") or "")
+            cands: List[str] = []
+            for k in ("linked_id", "partnerId", "partner_id", "_id", "id", "userId", "code"):
+                v = str(p.get(k) or "").strip()
+                if not v:
+                    continue
+                cands.append(v)
+                fmt = format_partner_id(v)
+                if fmt:
+                    cands.append(fmt)
+
+            pid = next((alias_to_bucket[c] for c in cands if c in alias_to_bucket), None)
+            if not pid:
+                pid = str(
+                    p.get("linked_id")
+                    or p.get("partnerId")
+                    or p.get("partner_id")
+                    or p.get("_id")
+                    or p.get("id")
+                    or p.get("userId")
+                    or ""
+                ).strip()
             if not pid:
                 continue
             # Skip blank orphan ghost records created without store/phone identity unless updating existing real record
             if pid not in by_id and not has_identity:
                 continue
+            for c in cands:
+                alias_to_bucket.setdefault(c, pid)
             if pid not in by_id:
                 by_id[pid] = dict(p)
             else:
