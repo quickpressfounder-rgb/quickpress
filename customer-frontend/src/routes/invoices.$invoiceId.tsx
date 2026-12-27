@@ -13,6 +13,7 @@ import {
   shareInvoice,
   type Invoice,
 } from "@/api/customer/invoice-api";
+import { fetchCompanyProfile, type CompanyLegalProfile } from "@/api/customer/public-api";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 
 export const Route = createFileRoute("/invoices/$invoiceId")({
@@ -58,6 +59,7 @@ function InvoiceDetailScreen() {
   const navigate = useNavigate();
   const { invoiceId } = useParams({ from: "/invoices/$invoiceId" });
   const [invoice, setInvoice] = useState<Invoice | null>(null);
+  const [companyProfile, setCompanyProfile] = useState<CompanyLegalProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState<"download" | "share" | null>(null);
@@ -84,6 +86,11 @@ function InvoiceDetailScreen() {
 
   useEffect(() => {
     void load();
+    void fetchCompanyProfile()
+      .then((res) => {
+        if (res) setCompanyProfile(res);
+      })
+      .catch(() => null);
   }, [load]);
 
   useEffect(() => {
@@ -305,21 +312,35 @@ function InvoiceDetailScreen() {
                 <div className="flex items-end justify-between gap-3">
                   <div className="space-y-1">
                     <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Authorized Signatory</p>
-                    <p className="text-xs font-bold text-foreground">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</p>
-                    <p className="text-[11px] text-muted-foreground">CIN: U96010UW2026PTC259787 · PAN: AABCQ3390H · TAN: AGRQ10114G</p>
-                    <p className="text-[10.5px] text-muted-foreground">C/O DHANI RAM, Jail Road Nagla Baini, Kasganj, UP - 207123</p>
+                    <p className="text-xs font-bold text-foreground">
+                      {companyProfile?.legalName || "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED"}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      CIN: {companyProfile?.cin || "U96010UW2026PTC259787"} · PAN: {companyProfile?.pan || "AABCQ3390H"} · TAN: {companyProfile?.tan || "AGRQ10114G"}
+                    </p>
+                    <p className="text-[10.5px] text-muted-foreground">
+                      {companyProfile?.registeredAddress || "C/O DHANI RAM, Jail Road Nagla Baini, Kasganj, UP - 207123"}
+                    </p>
                     <div className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 pt-0.5">
                       <CheckCircle2 className="size-3" />
-                      <span>Digitally Signed &amp; GST Compliant · Helpline: +91 9258730561</span>
+                      <span>
+                        Digitally Signed &amp; GST Compliant · Helpline: {companyProfile?.supportPhone || "+91 9258730561"}
+                      </span>
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
                     <img
-                      src="/images/authorized_signature.png"
+                      src={companyProfile?.digitalSignatureUrl || "/images/authorized_signature.png"}
                       alt="Authorized Signature"
-                      className="h-10 w-auto object-contain opacity-95 dark:invert"
+                      className="h-10 w-auto object-contain opacity-95 dark:invert ml-auto"
                     />
-                    <p className="text-[9.5px] font-medium text-muted-foreground mt-0.5">Himanshu Pal (Director)</p>
+                    <p className="text-[9.5px] font-medium text-muted-foreground mt-0.5">
+                      {companyProfile?.authorizedSignatoryName?.trim() &&
+                      companyProfile.authorizedSignatoryName.trim().toLowerCase() !== "director" &&
+                      companyProfile.authorizedSignatoryName.trim().toLowerCase() !== "authorized signatory"
+                        ? `${companyProfile.authorizedSignatoryName.trim()} (${companyProfile.authorizedSignatoryDesignation || "Director"})`
+                        : companyProfile?.authorizedSignatoryDesignation || "Director"}
+                    </p>
                   </div>
                 </div>
               </section>

@@ -130,6 +130,7 @@ export interface CompanyLegalProfile {
   legalName?: string;
   cin?: string;
   pan?: string;
+  tan?: string;
   gstin?: string;
   registeredAddress?: string;
   operatingAddress?: string;
@@ -142,9 +143,10 @@ export interface CompanyLegalProfile {
   grievanceOfficerPhone?: string;
   authorizedSignatoryName?: string;
   authorizedSignatoryDesignation?: string;
+  digitalSignatureUrl?: string;
   websiteUrl?: string;
 }
 
 export async function fetchCompanyProfile(): Promise<CompanyLegalProfile> {
-  return apiFetch<CompanyLegalProfile>("/api/public/company-profile");
+  return apiFetch<CompanyLegalProfile>("/api/public/company-legal-profile");
 }
