@@ -335,7 +335,21 @@ async def get_finance_v2_kpi_drilldown(
             {"name": "Razorpay / Bank Escrow Net", "orders": 1, "total": kpi["bankEscrowNet"]},
             {"name": "Captain COD Cash-in-Hand", "orders": len(cod_rows) or (1 if kpi["cashInHand"] > 0 else 0), "total": kpi["cashInHand"]},
         ]
-        _add_breakdown("Treasury", "Corporate Escrow & Banks", round(kpi["bankAccountsBalance"] + kpi["bankEscrowNet"], 2), len(bank_rows) + 1)
+        # Build real IST daily Cash & Bank trajectory (instead of non-date category keys)
+        for d in sorted(ds["dayWise"], key=lambda x: x["date"]):
+            d_net = round(
+                float(d.get("received") or 0.0)
+                - float(d.get("partnerSettled") or 0.0)
+                - float(d.get("riderSettled") or 0.0)
+                - float(d.get("expenses") or 0.0),
+                2,
+            )
+            _add_breakdown(d["date"], "All Network", d_net, int(d.get("realizedOrders") or d.get("orders") or 0))
+        city_map = {
+            "Corporate Bank Accounts": {"city": "Corporate Bank Accounts", "count": len(bank_rows), "amount": kpi["bankAccountsBalance"]},
+            "Razorpay / Bank Escrow Net": {"city": "Razorpay / Bank Escrow Net", "count": 1 if kpi["bankEscrowNet"] != 0 else 0, "amount": kpi["bankEscrowNet"]},
+            "Captain COD Cash-in-Hand": {"city": "Captain COD Cash-in-Hand", "count": len(cod_rows) or (1 if kpi["cashInHand"] > 0 else 0), "amount": kpi["cashInHand"]},
+        }
         for b in bank_rows:
             rows.append({
                 "id": b["id"],
@@ -355,7 +369,6 @@ async def get_finance_v2_kpi_drilldown(
         })
         if cod_rows:
             for c in cod_rows:
-                _add_breakdown("Cash Custody", c["city"], c["pending"], 1)
                 rows.append({
                     "id": c["id"],
                     "orderId": c["orderId"],
@@ -366,7 +379,6 @@ async def get_finance_v2_kpi_drilldown(
                     "amount": c["pending"],
                 })
         elif kpi["cashInHand"] > 0:
-            _add_breakdown("Cash Custody", "Active Fleet", kpi["cashInHand"], 1)
             rows.append({
                 "id": "cod-collected-summary",
                 "source": "Fleet COD Cash-in-Hand",
@@ -392,10 +404,8 @@ async def get_finance_v2_kpi_drilldown(
             amt = eo["financials"]["partnerPayout"]
             _add_breakdown(eo["ymd"], eo["city"], amt, 1)
             g["total"] = round(g["total"] + amt, 2)
-            if eo["partnerSettled"]:
-                g["settled"] = round(g["settled"] + amt, 2)
-            else:
-                g["pending"] = round(g["pending"] + amt, 2)
+            g["settled"] = round(g["settled"] + eo["partnerSettledAmount"], 2)
+            g["pending"] = round(g["pending"] + eo["partnerPendingAmount"], 2)
         summary_groups = sorted(by_partner.values(), key=lambda x: x["total"], reverse=True)
         columns = [
             {"key": "date", "label": "Date"},
@@ -406,6 +416,14 @@ async def get_finance_v2_kpi_drilldown(
             {"key": "amount", "label": "Partner Share"},
         ]
         for eo in realized_orders:
+            p_set = eo["partnerSettledAmount"]
+            p_pend = eo["partnerPendingAmount"]
+            if eo["partnerSettled"]:
+                st_str = f"Settled {eo['settlementUtr']}".strip()
+            elif p_set > 0:
+                st_str = f"Partial ₹{p_set:,.0f} · Pending ₹{p_pend:,.0f}"
+            else:
+                st_str = "Pending"
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
@@ -415,7 +433,7 @@ async def get_finance_v2_kpi_drilldown(
                 "ref": f"#{eo['orderCode']}",
                 "party": f"{eo['partnerName']}{' · Own Fleet' if eo['usesOwnRiders'] else ''}",
                 "commission": eo["financials"]["platformCommission"],
-                "status": f"Settled {eo['settlementUtr']}".strip() if eo["partnerSettled"] else "Pending",
+                "status": st_str,
                 "amount": eo["financials"]["partnerPayout"],
             })
 
@@ -436,10 +454,8 @@ async def get_finance_v2_kpi_drilldown(
             amt = eo["financials"]["riderPayout"]
             _add_breakdown(eo["ymd"], eo["city"], amt, 1)
             g["total"] = round(g["total"] + amt, 2)
-            if eo["riderSettled"]:
-                g["settled"] = round(g["settled"] + amt, 2)
-            else:
-                g["pending"] = round(g["pending"] + amt, 2)
+            g["settled"] = round(g["settled"] + eo["riderSettledAmount"], 2)
+            g["pending"] = round(g["pending"] + eo["riderPendingAmount"], 2)
         summary_groups = sorted(by_rider.values(), key=lambda x: x["total"], reverse=True)
         columns = [
             {"key": "date", "label": "Date"},
@@ -450,6 +466,16 @@ async def get_finance_v2_kpi_drilldown(
             {"key": "amount", "label": "Rider Payout"},
         ]
         for eo in realized_orders:
+            r_set = eo["riderSettledAmount"]
+            r_pend = eo["riderPendingAmount"]
+            if eo["usesOwnRiders"]:
+                r_st = "Own Fleet (₹0)"
+            elif eo["riderSettled"]:
+                r_st = f"Paid {eo.get('riderSettlementUtr') or ''}".strip()
+            elif r_set > 0:
+                r_st = f"Partial ₹{r_set:,.0f} · Pending ₹{r_pend:,.0f}"
+            else:
+                r_st = "Pending"
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
@@ -459,7 +485,7 @@ async def get_finance_v2_kpi_drilldown(
                 "ref": f"#{eo['orderCode']}",
                 "party": eo["riderName"],
                 "city": eo["city"],
-                "status": "Own Fleet (₹0)" if eo["usesOwnRiders"] else ("Paid" if eo["riderSettled"] else "Pending"),
+                "status": r_st,
                 "amount": eo["financials"]["riderPayout"],
             })
 

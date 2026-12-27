@@ -40,35 +40,187 @@ def invalidate_partner_finance_cache(partner_id: str) -> None:
         _FINANCE_OVERVIEW_CACHE.pop(cand, None)
 
 
+async def _resolve_order_partner_payout_amt(order_id: str, partner_id: str) -> float:
+    stl = await database.find_one("order_settlements", {"orderId": order_id})
+    if stl:
+        val = stl.get("partnerNetEarning") if stl.get("partnerNetEarning") is not None else stl.get("partnerWalletDelta")
+        if val is not None:
+            return round(float(val or 0.0), 2)
+    fin = await database.find_one("order_financials", {"_id": order_id}) or await database.find_one("order_financials", {"orderId": order_id})
+    if fin and fin.get("partnerSettlement") is not None:
+        return round(float(fin.get("partnerSettlement") or 0.0), 2)
+    ord_doc = await database.find_one("customer_orders", {"_id": order_id}) or {}
+    snap = ord_doc.get("financialSnapshot") or {}
+    return round(float(snap.get("partnerAmount") or snap.get("partnerEstimatedEarnings") or 0.0), 2)
+
+
 async def mark_partner_payout_disbursed(
     partner_id: str,
     utr: str,
     paid_at: str,
+    *,
+    paid_amount: Optional[float] = None,
+    order_ids: Optional[List[str]] = None,
 ) -> None:
     """Mark partner order_settlements, settlements, and orders as SETTLED strictly when Admin disburses."""
     if not partner_id or not utr:
         return
     p_cands = _partner_cands(partner_id)
+    explicit_ids: Optional[List[str]] = [str(x) for x in order_ids if x] if order_ids else None
+    target_order_ids: Optional[List[str]] = explicit_ids
+
+    if paid_amount is not None and paid_amount > 0:
+        # Include any prior unlinked/partial paid disbursals for this partner so split payments finalize an order once fully covered
+        disb_docs = await database.find_many(
+            "financial_payout_disbursals",
+            {"entityId": {"$in": p_cands}, "entityType": {"$in": ["partner", "PARTNER", None]}, "status": "PAID"},
+        )
+        all_paid_sum = round(sum(float(d.get("amount") or 0.0) for d in (disb_docs or [])), 2)
+        all_partner_stls = await database.find_many(
+            "order_settlements",
+            {"partnerId": {"$in": p_cands}},
+        )
+        already_settled_amt = round(
+            sum(
+                float(s.get("partnerNetEarning") if s.get("partnerNetEarning") is not None else (s.get("partnerWalletDelta") or 0.0))
+                for s in (all_partner_stls or [])
+                if s.get("adminSettled") is True or s.get("bankDisbursed") is True
+            ),
+            2,
+        )
+        budget = max(float(paid_amount), round(all_paid_sum - already_settled_amt, 2))
+
+        if explicit_ids:
+            cand_rows = []
+            for oid_e in explicit_ids:
+                amt_e = await _resolve_order_partner_payout_amt(oid_e, partner_id)
+                cand_rows.append((oid_e, amt_e))
+        else:
+            pending_stls = [s for s in (all_partner_stls or []) if s.get("adminSettled") is not True and s.get("bankDisbursed") is not True]
+            pending_stls.sort(key=lambda s: str(s.get("createdAt") or ""))
+            cand_rows = [
+                (
+                    str(s.get("orderId") or ""),
+                    float(s.get("partnerNetEarning") if s.get("partnerNetEarning") is not None else (s.get("partnerWalletDelta") or 0.0)),
+                )
+                for s in pending_stls
+                if s.get("orderId")
+            ]
+
+        running = 0.0
+        selected_ids: List[str] = []
+        for oid_s, amt_s in cand_rows:
+            if amt_s <= 0:
+                continue
+            if running + amt_s <= budget + 0.01:
+                selected_ids.append(oid_s)
+                running += amt_s
+            else:
+                break
+        target_order_ids = selected_ids
+
+    stl_filter: Dict[str, Any] = {"partnerId": {"$in": p_cands}, "adminSettled": {"$ne": True}}
+    prt_stl_filter: Dict[str, Any] = {"accountId": {"$in": p_cands}, "role": "partner", "status": {"$ne": "settled"}}
+    ord_filter: Dict[str, Any] = {
+        "$or": [
+            {"partner.id": {"$in": p_cands}},
+            {"partnerId": {"$in": p_cands}},
+            {"partner_id": {"$in": p_cands}},
+        ],
+        "status": {"$in": ["delivered", "completed", "settled", "DELIVERED", "COMPLETED", "SETTLED"]},
+    }
+    if target_order_ids is not None:
+        if not target_order_ids:
+            invalidate_partner_finance_cache(partner_id)
+            return
+        stl_filter["orderId"] = {"$in": target_order_ids}
+        prt_stl_filter["orderId"] = {"$in": target_order_ids}
+        ord_filter["_id"] = {"$in": target_order_ids}
+
     await database.collection("order_settlements").update_many(
-        {"partnerId": {"$in": p_cands}, "adminSettled": {"$ne": True}},
-        {"$set": {"adminSettled": True, "bankDisbursed": True, "utr": utr, "settledAt": paid_at}},
+        stl_filter,
+        {"$set": {"status": "SETTLED", "adminSettled": True, "bankDisbursed": True, "utr": utr, "settledAt": paid_at}},
     )
     await database.collection("settlements").update_many(
-        {"accountId": {"$in": p_cands}, "role": "partner", "status": {"$ne": "settled"}},
+        prt_stl_filter,
         {"$set": {"status": "settled", "utr": utr, "settledAt": paid_at}},
     )
     await database.collection("customer_orders").update_many(
-        {
-            "$or": [
-                {"partner.id": {"$in": p_cands}},
-                {"partnerId": {"$in": p_cands}},
-                {"partner_id": {"$in": p_cands}},
-            ],
-            "status": {"$in": ["delivered", "completed", "settled", "DELIVERED", "COMPLETED", "SETTLED"]},
-        },
+        ord_filter,
         {"$set": {"settlementStatus": "SETTLED", "bankSettledAt": paid_at, "utr": utr}},
     )
     invalidate_partner_finance_cache(partner_id)
+
+
+async def mark_rider_payout_disbursed(
+    rider_id: str,
+    utr: str,
+    paid_at: str,
+    *,
+    paid_amount: Optional[float] = None,
+    order_ids: Optional[List[str]] = None,
+) -> None:
+    """Mark captain settlements and orders as PAID/SETTLED strictly when Admin disburses."""
+    if not rider_id or not utr:
+        return
+    r = str(rider_id).strip()
+    r_cands = [r]
+    if r.upper().startswith("CAP-"):
+        r_cands.append(r[4:])
+    elif r:
+        r_cands.append(f"CAP-{r}")
+
+    target_order_ids: Optional[List[str]] = [str(x) for x in order_ids if x] if order_ids else None
+    if target_order_ids is None and paid_amount is not None and paid_amount > 0:
+        pending_rdr = await database.find_many(
+            "settlements",
+            {"accountId": {"$in": r_cands}, "role": "rider", "status": {"$ne": "settled"}},
+        )
+        pending_rdr.sort(key=lambda s: str(s.get("createdAt") or ""))
+        running = 0.0
+        selected_ids: List[str] = []
+        for s in pending_rdr:
+            amt = float(s.get("netAmount") or s.get("grossAmount") or 0.0)
+            if amt <= 0:
+                continue
+            if running + amt <= float(paid_amount) + 0.01:
+                oid_s = str(s.get("orderId") or "")
+                if oid_s:
+                    selected_ids.append(oid_s)
+                running += amt
+            else:
+                break
+        target_order_ids = selected_ids
+
+    rdr_stl_filter: Dict[str, Any] = {"accountId": {"$in": r_cands}, "role": "rider", "status": {"$ne": "settled"}}
+    ord_filter: Dict[str, Any] = {
+        "$or": [
+            {"rider.id": {"$in": r_cands}},
+            {"riderId": {"$in": r_cands}},
+            {"deliveryRiderId": {"$in": r_cands}},
+            {"deliveryRider.id": {"$in": r_cands}},
+        ],
+        "status": {"$in": ["delivered", "completed", "settled", "DELIVERED", "COMPLETED", "SETTLED"]},
+    }
+    if target_order_ids is not None:
+        if not target_order_ids:
+            return
+        rdr_stl_filter["orderId"] = {"$in": target_order_ids}
+        ord_filter["_id"] = {"$in": target_order_ids}
+
+    await database.collection("settlements").update_many(
+        rdr_stl_filter,
+        {"$set": {"status": "settled", "utr": utr, "settledAt": paid_at}},
+    )
+    await database.collection("customer_orders").update_many(
+        ord_filter,
+        {"$set": {"riderPayoutStatus": "SETTLED", "riderSettledAt": paid_at, "riderPayoutUtr": utr}},
+    )
+    if target_order_ids:
+        await database.collection("order_settlements").update_many(
+            {"orderId": {"$in": target_order_ids}},
+            {"$set": {"riderAdminSettled": True, "riderSettledAt": paid_at}},
+        )
 
 
 def _to_ist_date_str(ts_raw: Any) -> str:
@@ -1560,7 +1712,7 @@ class SettlementEngine:
             "platformNetMargin": platform_net_margin,
             "grandTotal": grand_total,
             "itemsSubtotal": items_subtotal,
-            "status": "SETTLED",
+            "status": "ACCRUING",
             "adminSettled": False,
             "bankDisbursed": False,
             "utr": utr_ref,
@@ -1641,7 +1793,7 @@ class SettlementEngine:
                 desc_msg = f"Store net earnings of ₹{partner_net:,.2f} for Order #{order_code} credited to your balance. Scheduled for weekly bank transfer."
             await send_partner_notification(
                 partner_id,
-                title=f"Payout Settled: ₹{partner_net:,.2f} — #{order_code}",
+                title=f"Earnings Credited: ₹{partner_net:,.2f} — #{order_code}",
                 description=desc_msg,
                 kind="payout",
                 category="wallet",

@@ -462,10 +462,7 @@ def to_admin_order_row(
         or ""
     )
     resolved_settlement_status = (
-        (settlement_doc or {}).get("status")
-        or (fin_doc or {}).get("settlementStatus")
-        or order.get("settlementStatus")
-        or ("REVERSED" if (real_refunded or is_order_cancelled_or_refunded(order, fin_doc=fin_doc, stl_doc=settlement_doc)) else ("SETTLED" if order.get("settledAt") else "PENDING"))
+        ("SETTLED" if (order.get("bankSettledAt") or ((settlement_doc or {}).get("adminSettled") is True) or ((settlement_doc or {}).get("bankDisbursed") is True)) else ("REVERSED" if (real_refunded or is_order_cancelled_or_refunded(order, fin_doc=fin_doc, stl_doc=settlement_doc)) else ("ACCRUING" if order.get("settledAt") else "PENDING")))
     )
 
     return {

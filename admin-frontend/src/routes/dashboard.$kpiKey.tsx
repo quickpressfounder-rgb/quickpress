@@ -282,15 +282,19 @@ function DashboardKpiDetailPage() {
       }));
     }
     if (activeFinData?.cityBreakdown && activeFinData.cityBreakdown.length > 0) {
-      return activeFinData.cityBreakdown.map((c) => ({
-        label: c.city,
-        value: Math.abs(Number(c.amount || 0)),
-      }));
+      return activeFinData.cityBreakdown
+        .filter((c) => Number(c.amount || 0) > 0)
+        .map((c) => ({
+          label: c.city,
+          value: Number(c.amount || 0),
+        }));
     }
-    return (activeFinData?.summaryGroups || []).map((g) => ({
-      label: g.name,
-      value: Math.abs(Number(g.total || 0)),
-    }));
+    return (activeFinData?.summaryGroups || [])
+      .filter((g) => Number(g.total || 0) > 0)
+      .map((g) => ({
+        label: g.name,
+        value: Number(g.total || 0),
+      }));
   }, [safeKey, dashSummaryQuery.data?.cityBreakdown, activeFinData]);
 
   const filteredRidersList = useMemo(() => {

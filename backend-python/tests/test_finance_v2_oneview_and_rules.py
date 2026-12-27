@@ -257,10 +257,17 @@ async def test_finance_v2_oneview_all_13_kpis_drilldowns_and_filters():
         # Received = 466.5 + 517.7 + 199.0 = 1183.2; pendingReceivables = 315.0
         assert k["received"]["amount"] == pytest.approx(1183.2, abs=0.05)
         assert k["received"]["pendingReceivables"] == pytest.approx(315.0, abs=0.05)
-        # Partner Payout = 351.6 + 411.5 = 763.1
+        # Partner Payout = 351.6 + 411.5 = 763.1 -> strictly Pending until Admin actually disburses!
         assert k["partner_payout"]["amount"] == pytest.approx(763.1, abs=0.05)
-        # Rider Payout = 40.0 (Agra own-fleet = 0)
+        assert k["partner_payout"]["settledAmount"] == pytest.approx(0.0, abs=0.05)
+        assert k["partner_payout"]["pendingAmount"] == pytest.approx(763.1, abs=0.05)
+        # Rider Payout = 40.0 (Agra own-fleet = 0) -> strictly Pending until paid
         assert k["rider_payout"]["amount"] == pytest.approx(40.0, abs=0.05)
+        assert k["rider_payout"]["settledAmount"] == pytest.approx(0.0, abs=0.05)
+        assert k["rider_payout"]["pendingAmount"] == pytest.approx(40.0, abs=0.05)
+        # Bank Escrow Net MUST NOT subtract unpaid partner/rider payouts!
+        # Online/Bank inflows = 466.5 (ord-v2-1) + 199.0 (mem) = 665.5; minus 20 challan - 118 expense - 8 gw = 519.5
+        assert k["cash_bank"]["bankEscrowNet"] == pytest.approx(519.5, abs=0.05)
         # Discount & Coupon = 50.0 (QUICK50)
         assert k["discount"]["amount"] == pytest.approx(50.0, abs=0.05)
         assert k["coupon"]["amount"] == pytest.approx(50.0, abs=0.05)
@@ -312,4 +319,52 @@ async def test_finance_v2_oneview_all_13_kpis_drilldowns_and_filters():
         )
         assert sim_resp.status_code == 200
         assert sim_resp.json()["quote"]["platformFee"] == pytest.approx(19.0, abs=0.01)
+
+        # 5. Verify Cash & Bank drilldown uses real IST dates (no synthetic "Treasury"/"Cash Custody" rows in dayBreakdown)
+        cb_dr = await client.get("/api/finance-v2/kpi/cash_bank?timeframe=today", headers=headers)
+        assert cb_dr.status_code == 200
+        for db_row in cb_dr.json()["dayBreakdown"]:
+            assert db_row["date"] not in ("Treasury", "Cash Custody")
+
+        # 6. Partial Partner Disbursal (₹200) against today's ord-v2-1 -> Settled rises to 200, Pending reduces cleanly from 763.1 to 563.1, Escrow deducts 200
+        disb_resp = await client.post(
+            "/api/finance-engine/payouts/disburse",
+            json={
+                "entityId": "prt-v2-ind",
+                "entityType": "partner",
+                "amount": 200.0,
+                "utr": "UTR-PARTIAL-200",
+                "mode": "IMPS",
+                "orderIds": ["ord-v2-1"],
+            },
+            headers=headers,
+        )
+        assert disb_resp.status_code == 200
+
+        after_resp = await client.get("/api/finance-v2/overview?timeframe=today", headers=headers)
+        assert after_resp.status_code == 200
+        ak = after_resp.json()["kpis"]
+        assert ak["partner_payout"]["settledAmount"] == pytest.approx(200.0, abs=0.05)
+        assert ak["partner_payout"]["pendingAmount"] == pytest.approx(563.1, abs=0.05)
+        assert ak["cash_bank"]["bankEscrowNet"] == pytest.approx(319.5, abs=0.05)
+
+        # Finish remaining ₹151.6 on ord-v2-1 -> Settled becomes 351.6, Pending drops to 411.5 (Agra own-fleet)
+        disb_resp2 = await client.post(
+            "/api/finance-v2/payouts/disburse",
+            json={
+                "entityId": "prt-v2-ind",
+                "entityType": "partner",
+                "amount": 151.6,
+                "utr": "UTR-FINAL-151",
+                "mode": "IMPS",
+                "orderIds": ["ord-v2-1"],
+            },
+            headers=headers,
+        )
+        assert disb_resp2.status_code == 200
+        after_resp2 = await client.get("/api/finance-v2/overview?timeframe=today", headers=headers)
+        ak2 = after_resp2.json()["kpis"]
+        assert ak2["partner_payout"]["settledAmount"] == pytest.approx(351.6, abs=0.05)
+        assert ak2["partner_payout"]["pendingAmount"] == pytest.approx(411.5, abs=0.05)
+        assert ak2["cash_bank"]["bankEscrowNet"] == pytest.approx(167.9, abs=0.05)
 

@@ -418,10 +418,9 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
         or ""
     )
     resolved_stl_status = (
-        (sanitized_settlement or {}).get("status")
-        or (fin_doc or {}).get("settlementStatus")
-        or order.get("settlementStatus")
-        or ("REVERSED" if (real_financials["isCancelled"] or real_financials["isRefunded"]) else ("SETTLED" if order.get("settledAt") else "PENDING"))
+        "SETTLED"
+        if (order.get("bankSettledAt") or ((sanitized_settlement or {}).get("adminSettled") is True) or ((sanitized_settlement or {}).get("bankDisbursed") is True))
+        else ("REVERSED" if (real_financials["isCancelled"] or real_financials["isRefunded"]) else ("ACCRUING" if order.get("settledAt") else "PENDING"))
     )
 
     return {

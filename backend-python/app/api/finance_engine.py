@@ -799,12 +799,25 @@ async def get_payouts_overview() -> Dict[str, Any]:
     end_of_week = start_of_week + timedelta(days=6, hours=23, minutes=59, seconds=59)
     _, fy_start, fy_end = current_indian_fy_window()
 
-    # Disbursals index by entityId
-    disbursal_by_entity = {}
+    # Disbursals index by entityId (aggregate real paid disbursals across ID aliases)
+    disbursal_by_entity: Dict[str, Dict[str, Any]] = {}
+    disbursed_amount_by_key: Dict[str, float] = {}
     for d in (disbursals_db or []):
-        e_id = str(d.get("entityId") or "")
-        if e_id and (e_id not in disbursal_by_entity or d.get("paidAt", "") > disbursal_by_entity[e_id].get("paidAt", "")):
-            disbursal_by_entity[e_id] = d
+        if str(d.get("status") or "").upper() != "PAID":
+            continue
+        e_id = str(d.get("entityId") or "").strip()
+        if not e_id:
+            continue
+        amt_d = float(d.get("amount") or 0.0)
+        keys_d = {e_id}
+        if e_id.upper().startswith("PRT-"):
+            keys_d.add(e_id[4:])
+        elif e_id.upper().startswith("CAP-"):
+            keys_d.add(e_id[4:])
+        for k_d in keys_d:
+            if k_d not in disbursal_by_entity or d.get("paidAt", "") > disbursal_by_entity[k_d].get("paidAt", ""):
+                disbursal_by_entity[k_d] = d
+            disbursed_amount_by_key[k_d] = round(disbursed_amount_by_key.get(k_d, 0.0) + amt_d, 2)
 
     # Bonuses index by entityId
     bonuses_by_entity = {}
@@ -1014,7 +1027,7 @@ async def get_payouts_overview() -> Dict[str, Any]:
         bonus_amt = round(bonuses_by_entity.get(pid, 0.0), 2)
 
         tax_status = "REGISTERED_GST" if is_registered else "UNREGISTERED_EXEMPT"
-        net_payable = max(
+        gross_payable = max(
             0.0,
             round(
                 gross_vol
@@ -1030,17 +1043,25 @@ async def get_payouts_overview() -> Dict[str, Any]:
             ),
         )
 
-        disb = disbursal_by_entity.get(pid)
-        is_paid = disb is not None and disb.get("status") == "PAID"
-        utr = disb.get("utr") if disb else None
-        paid_at = disb.get("paidAt") if disb else None
+        disb = None
+        disbursed_total_entity = 0.0
+        for cand_k in cands:
+            if disb is None and cand_k in disbursal_by_entity:
+                disb = disbursal_by_entity[cand_k]
+            disbursed_total_entity = max(disbursed_total_entity, disbursed_amount_by_key.get(cand_k, 0.0))
+
+        paid_against_partner = min(gross_payable, round(disbursed_total_entity, 2))
+        net_payable = max(0.0, round(gross_payable - disbursed_total_entity, 2))
+        is_paid = gross_payable > 0 and net_payable <= 0.01
+        utr = disb.get("utr") if (disb and paid_against_partner > 0) else None
+        paid_at = disb.get("paidAt") if (disb and paid_against_partner > 0) else None
 
         if is_paid:
             status_label = "SETTLED"
-            total_partner_disbursed += net_payable
         else:
             status_label = "DUE_TODAY" if net_payable > 0 else "CYCLE_ACTIVE"
-            total_partner_pending += net_payable
+        total_partner_disbursed += paid_against_partner
+        total_partner_pending += net_payable
 
         gmv_alert = evaluate_fy_gmv_threshold(fy_gmv, p_tax["gstRegistrationType"])
         partner_records.append({
@@ -1184,19 +1205,27 @@ async def get_payouts_overview() -> Dict[str, Any]:
         distance_surge = round(distance_surge, 2)
         tips = round(tips, 2)
         bonus_amt = round(bonuses_by_entity.get(rid, 0.0), 2)
-        net_payable = round(base_fare + distance_surge + tips + bonus_amt, 2)
+        gross_rider_payable = round(base_fare + distance_surge + tips + bonus_amt, 2)
 
-        disb = disbursal_by_entity.get(rid)
-        is_paid = disb is not None and disb.get("status") == "PAID"
-        utr = disb.get("utr") if disb else None
-        paid_at = disb.get("paidAt") if disb else None
+        disb = None
+        disbursed_rider_amt = 0.0
+        for cand_r in r_cands:
+            if disb is None and cand_r in disbursal_by_entity:
+                disb = disbursal_by_entity[cand_r]
+            disbursed_rider_amt = max(disbursed_rider_amt, disbursed_amount_by_key.get(cand_r, 0.0))
+
+        paid_against_rider = min(gross_rider_payable, round(disbursed_rider_amt, 2))
+        net_payable = max(0.0, round(gross_rider_payable - disbursed_rider_amt, 2))
+        is_paid = gross_rider_payable > 0 and net_payable <= 0.01
+        utr = disb.get("utr") if (disb and paid_against_rider > 0) else None
+        paid_at = disb.get("paidAt") if (disb and paid_against_rider > 0) else None
 
         if is_paid:
             status_label = "SETTLED"
-            total_rider_disbursed += net_payable
         else:
             status_label = "DUE_TODAY" if net_payable > 0 else "CYCLE_ACTIVE"
-            total_rider_pending += net_payable
+        total_rider_disbursed += paid_against_rider
+        total_rider_pending += net_payable
 
         rider_records.append({
             "riderId": rid,
@@ -1297,6 +1326,7 @@ async def disburse_payout(
         "utr": utr,
         "mode": mode,
         "notes": notes,
+        "orderIds": [str(x) for x in (body.get("orderIds") or []) if x],
         "status": "PAID",
         "paidBy": str(admin_id),
         "paidAt": now_iso,
@@ -1307,9 +1337,27 @@ async def disburse_payout(
     if entity_type == "partner":
         try:
             from app.services.settlement_engine import mark_partner_payout_disbursed
-            await mark_partner_payout_disbursed(entity_id, utr, now_iso)
+            await mark_partner_payout_disbursed(
+                entity_id,
+                utr,
+                now_iso,
+                paid_amount=amount,
+                order_ids=body.get("orderIds"),
+            )
         except Exception as e:
             logger.warning("Partner settlement sync warning on disbursal: %s", e)
+    elif entity_type == "rider":
+        try:
+            from app.services.settlement_engine import mark_rider_payout_disbursed
+            await mark_rider_payout_disbursed(
+                entity_id,
+                utr,
+                now_iso,
+                paid_amount=amount,
+                order_ids=body.get("orderIds"),
+            )
+        except Exception as e:
+            logger.warning("Rider settlement sync warning on disbursal: %s", e)
 
     # Post double-entry general ledger voucher
     try:
@@ -1412,6 +1460,7 @@ async def bulk_disburse_payouts(
             "amount": amt,
             "utr": utr,
             "mode": mode,
+            "orderIds": [str(x) for x in (item.get("orderIds") or []) if x],
             "status": "PAID",
             "paidBy": str(admin_id),
             "paidAt": now_iso,
@@ -1421,9 +1470,27 @@ async def bulk_disburse_payouts(
         if entity_type == "partner" and entity_id:
             try:
                 from app.services.settlement_engine import mark_partner_payout_disbursed
-                await mark_partner_payout_disbursed(entity_id, utr, now_iso)
+                await mark_partner_payout_disbursed(
+                    entity_id,
+                    utr,
+                    now_iso,
+                    paid_amount=amt,
+                    order_ids=item.get("orderIds"),
+                )
             except Exception as e:
                 logger.warning("Partner bulk settlement sync warning: %s", e)
+        elif entity_type == "rider" and entity_id:
+            try:
+                from app.services.settlement_engine import mark_rider_payout_disbursed
+                await mark_rider_payout_disbursed(
+                    entity_id,
+                    utr,
+                    now_iso,
+                    paid_amount=amt,
+                    order_ids=item.get("orderIds"),
+                )
+            except Exception as e:
+                logger.warning("Rider bulk settlement sync warning: %s", e)
         disbursed_count += 1
         total_disbursed += amt
 

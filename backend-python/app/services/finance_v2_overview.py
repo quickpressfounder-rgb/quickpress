@@ -280,18 +280,206 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         if fare > 0:
             ride_fare_by_oid[oid] = round(ride_fare_by_oid.get(oid, 0.0) + fare, 2)
 
-    disbursed_entity_ids: Dict[str, Dict[str, Any]] = {}
-    for d in disbursals_raw or []:
-        if str(d.get("status") or "").upper() == "PAID":
-            eid = str(d.get("entityId") or "")
-            if eid:
-                disbursed_entity_ids[eid] = d
+    def _canon_partner_key(raw_pid: str) -> str:
+        s = str(raw_pid or "").strip()
+        return s[4:] if s.upper().startswith("PRT-") else s
 
-    settled_order_ids_from_payouts = set()
-    for p in (admin_payouts_raw or []) + (rider_payouts_raw or []):
+    def _canon_rider_key(raw_rid: str, rdr_doc: Optional[Dict[str, Any]] = None) -> str:
+        doc = rdr_doc or {}
+        s = str(doc.get("_id") or doc.get("riderId") or raw_rid or "").strip()
+        return s[4:] if s.upper().startswith("CAP-") else s
+
+    partner_disbursed_pool: Dict[str, float] = {}
+    partner_disbursed_utr: Dict[str, str] = {}
+    partner_linked_disbursals: List[Dict[str, Any]] = []
+    rider_disbursed_pool: Dict[str, float] = {}
+    rider_disbursed_utr: Dict[str, str] = {}
+    rider_linked_disbursals: List[Dict[str, Any]] = []
+
+    for d in disbursals_raw or []:
+        if str(d.get("status") or "").upper() != "PAID":
+            continue
+        eid = str(d.get("entityId") or "").strip()
+        etype = str(d.get("entityType") or "partner").strip().lower()
+        amt_d = round(float(d.get("amount") or 0.0), 2)
+        utr_d = str(d.get("utr") or "").strip()
+        oids_d = [str(x) for x in (d.get("orderIds") or []) if x]
+        if etype == "rider":
+            if oids_d:
+                rider_linked_disbursals.append({"orderIds": set(oids_d), "remaining": amt_d, "utr": utr_d})
+            elif eid:
+                rk = _canon_rider_key(eid, rider_by_id.get(eid))
+                rider_disbursed_pool[rk] = round(rider_disbursed_pool.get(rk, 0.0) + amt_d, 2)
+                if utr_d:
+                    rider_disbursed_utr[rk] = utr_d
+        else:
+            if oids_d:
+                partner_linked_disbursals.append({"orderIds": set(oids_d), "remaining": amt_d, "utr": utr_d})
+            elif eid:
+                pk = _canon_partner_key(eid)
+                partner_disbursed_pool[pk] = round(partner_disbursed_pool.get(pk, 0.0) + amt_d, 2)
+                if utr_d:
+                    partner_disbursed_utr[pk] = utr_d
+
+    for p in admin_payouts_raw or []:
         if str(p.get("status") or "").upper() in ("PAID", "SETTLED", "COMPLETED", "SUCCESS"):
-            for oid in p.get("orderIds") or []:
-                settled_order_ids_from_payouts.add(str(oid))
+            oids_p = [str(x) for x in (p.get("orderIds") or []) if x]
+            amt_p = round(float(p.get("amount") or 0.0), 2)
+            utr_p = str(p.get("utr") or "").strip()
+            pid_p = str(p.get("partnerId") or p.get("partner_id") or p.get("entityId") or "").strip()
+            if oids_p and amt_p > 0:
+                partner_linked_disbursals.append({"orderIds": set(oids_p), "remaining": amt_p, "utr": utr_p})
+            elif pid_p:
+                pk = _canon_partner_key(pid_p)
+                partner_disbursed_pool[pk] = round(partner_disbursed_pool.get(pk, 0.0) + amt_p, 2)
+                if utr_p:
+                    partner_disbursed_utr[pk] = utr_p
+
+    for p in rider_payouts_raw or []:
+        if str(p.get("status") or "").upper() in ("PAID", "SETTLED", "COMPLETED", "SUCCESS"):
+            oids_p = [str(x) for x in (p.get("orderIds") or []) if x]
+            amt_p = round(float(p.get("amount") or 0.0), 2)
+            utr_p = str(p.get("utr") or "").strip()
+            rid_p = str(p.get("riderId") or p.get("rider_id") or p.get("entityId") or "").strip()
+            if oids_p and amt_p > 0:
+                rider_linked_disbursals.append({"orderIds": set(oids_p), "remaining": amt_p, "utr": utr_p})
+            elif rid_p:
+                rk = _canon_rider_key(rid_p, rider_by_id.get(rid_p))
+                rider_disbursed_pool[rk] = round(rider_disbursed_pool.get(rk, 0.0) + amt_p, 2)
+                if utr_p:
+                    rider_disbursed_utr[rk] = utr_p
+
+    # Pre-compute true bank settlement state chronologically across ALL realized orders (never count unpaid accrual!)
+    chrono_orders = sorted(
+        orders_raw or [],
+        key=lambda d: (str(d.get("createdAt") or d.get("created_at") or d.get("placedAt") or ""), str(d.get("_id") or d.get("id") or "")),
+    )
+    chrono_meta: List[Dict[str, Any]] = []
+    partner_explicit_sum_by_key: Dict[str, float] = {}
+    rider_explicit_sum_by_key: Dict[str, float] = {}
+
+    for co in chrono_orders:
+        c_oid = str(co.get("_id") or co.get("id") or "")
+        c_pid = str((co.get("partner") or {}).get("id") or co.get("partnerId") or co.get("partner_id") or "")
+        c_prt = partner_by_id.get(c_pid) or {}
+        c_rid = str((co.get("deliveryRider") or {}).get("id") or (co.get("rider") or {}).get("id") or co.get("riderId") or "")
+        c_rdr = rider_by_id.get(c_rid) or {}
+        c_fin = fin_by_oid.get(c_oid)
+        c_stl = stl_by_oid.get(c_oid)
+        c_real = _compute_real_order_financials(
+            co,
+            fin_doc=c_fin,
+            settlement_doc=c_stl,
+            partner_doc=c_prt,
+            ride_fare=ride_fare_by_oid.get(c_oid),
+        )
+        if not c_real["isRealizedRevenue"]:
+            continue
+
+        pk = _canon_partner_key(c_pid or str(c_prt.get("_id") or ""))
+        rk = _canon_rider_key(c_rid, c_rdr)
+        p_amt = round(float(c_real["partnerPayout"] or 0.0), 2)
+        r_amt = round(float(c_real["riderPayout"] or 0.0), 2)
+
+        p_explicit = bool(
+            (c_stl and (c_stl.get("adminSettled") is True or c_stl.get("bankDisbursed") is True))
+            or co.get("bankSettledAt")
+        )
+        r_explicit = bool(
+            co.get("riderSettledAt")
+            or co.get("riderAdminSettled")
+            or (c_stl and c_stl.get("riderAdminSettled") is True)
+        )
+        if p_explicit and pk:
+            partner_explicit_sum_by_key[pk] = round(partner_explicit_sum_by_key.get(pk, 0.0) + p_amt, 2)
+        if r_explicit and rk:
+            rider_explicit_sum_by_key[rk] = round(rider_explicit_sum_by_key.get(rk, 0.0) + r_amt, 2)
+
+        chrono_meta.append({
+            "oid": c_oid,
+            "pk": pk,
+            "rk": rk,
+            "p_amt": p_amt,
+            "r_amt": r_amt,
+            "p_explicit": p_explicit,
+            "r_explicit": r_explicit,
+            "p_utr": str((c_stl or {}).get("utr") if p_explicit and (c_stl or {}).get("utr") else (co.get("utr") if co.get("bankSettledAt") else "") or ""),
+            "r_utr": str(co.get("riderPayoutUtr") or ""),
+        })
+
+    partner_unlinked_pool = {
+        pk: max(0.0, round(partner_disbursed_pool.get(pk, 0.0) - partner_explicit_sum_by_key.get(pk, 0.0), 2))
+        for pk in partner_disbursed_pool
+    }
+    rider_unlinked_pool = {
+        rk: max(0.0, round(rider_disbursed_pool.get(rk, 0.0) - rider_explicit_sum_by_key.get(rk, 0.0), 2))
+        for rk in rider_disbursed_pool
+    }
+
+    order_settlement_state: Dict[str, Dict[str, Any]] = {}
+    for cm in chrono_meta:
+        oid = cm["oid"]
+        pk = cm["pk"]
+        rk = cm["rk"]
+        p_amt = cm["p_amt"]
+        r_amt = cm["r_amt"]
+
+        if cm["p_explicit"] or p_amt <= 0.0:
+            p_settled = p_amt
+            p_utr = cm["p_utr"] or partner_disbursed_utr.get(pk, "")
+        else:
+            p_settled = 0.0
+            p_utr = ""
+            # 1) Allocate any explicit orderIds-linked disbursals up to their actual paid amount
+            for ld in partner_linked_disbursals:
+                if oid in ld["orderIds"] and ld["remaining"] > 0 and p_settled < p_amt:
+                    take = min(round(p_amt - p_settled, 2), ld["remaining"])
+                    ld["remaining"] = round(max(0.0, ld["remaining"] - take), 2)
+                    p_settled = round(p_settled + take, 2)
+                    if take > 0 and ld["utr"]:
+                        p_utr = ld["utr"]
+            # 2) Allocate any remaining entity-level FIFO pool
+            if p_settled < p_amt:
+                avail_p = partner_unlinked_pool.get(pk, 0.0)
+                take_p = min(round(p_amt - p_settled, 2), avail_p)
+                if take_p > 0:
+                    partner_unlinked_pool[pk] = round(max(0.0, avail_p - take_p), 2)
+                    p_settled = round(p_settled + take_p, 2)
+                    p_utr = p_utr or partner_disbursed_utr.get(pk, "")
+
+        if cm["r_explicit"] or r_amt <= 0.0:
+            r_settled = r_amt
+            r_utr = cm["r_utr"] or rider_disbursed_utr.get(rk, "")
+        else:
+            r_settled = 0.0
+            r_utr = ""
+            for ld in rider_linked_disbursals:
+                if oid in ld["orderIds"] and ld["remaining"] > 0 and r_settled < r_amt:
+                    take = min(round(r_amt - r_settled, 2), ld["remaining"])
+                    ld["remaining"] = round(max(0.0, ld["remaining"] - take), 2)
+                    r_settled = round(r_settled + take, 2)
+                    if take > 0 and ld["utr"]:
+                        r_utr = ld["utr"]
+            if r_settled < r_amt:
+                avail_r = rider_unlinked_pool.get(rk, 0.0)
+                take_r = min(round(r_amt - r_settled, 2), avail_r)
+                if take_r > 0:
+                    rider_unlinked_pool[rk] = round(max(0.0, avail_r - take_r), 2)
+                    r_settled = round(r_settled + take_r, 2)
+                    r_utr = r_utr or rider_disbursed_utr.get(rk, "")
+
+        p_pending = max(0.0, round(p_amt - p_settled, 2))
+        r_pending = max(0.0, round(r_amt - r_settled, 2))
+        order_settlement_state[oid] = {
+            "partnerSettledAmount": p_settled,
+            "partnerPendingAmount": p_pending,
+            "partnerSettled": p_amt > 0 and p_pending <= 0.01,
+            "partnerUtr": p_utr,
+            "riderSettledAmount": r_settled,
+            "riderPendingAmount": r_pending,
+            "riderSettled": r_amt > 0 and r_pending <= 0.01,
+            "riderUtr": r_utr,
+        }
 
     rules_dict = (rules_doc or {}).get("rules") if isinstance((rules_doc or {}).get("rules"), dict) else {}
     discount_cfg = rules_dict.get("discount", {}) or {}
@@ -410,17 +598,14 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         platform_coupon_burn = round(coupon_discount * (platform_coupon_share_pct / 100.0), 2) if coupon_discount > 0 else 0.0
         retained_fee = float(o.get("cancellationFee") or 0.0) if (real_fin["isCancelled"] and is_order_payment_received(o, fin_doc=fin_doc, stl_doc=stl_doc)) else 0.0
 
-        partner_settled = bool(
-            (stl_doc and str(stl_doc.get("status") or "").upper() == "SETTLED")
-            or o.get("settledAt")
-            or oid in settled_order_ids_from_payouts
-            or (pid and pid in disbursed_entity_ids)
-        )
-        rider_settled = bool(
-            o.get("riderSettledAt")
-            or oid in settled_order_ids_from_payouts
-            or (rid and rid in disbursed_entity_ids)
-        )
+        stl_state = order_settlement_state.get(oid) or {}
+        partner_settled_amt = float(stl_state.get("partnerSettledAmount") or 0.0) if real_fin["isRealizedRevenue"] else 0.0
+        partner_pending_amt = float(stl_state.get("partnerPendingAmount") if stl_state else (real_fin["partnerPayout"] if real_fin["isRealizedRevenue"] else 0.0))
+        partner_settled = bool(stl_state.get("partnerSettled", False)) if real_fin["isRealizedRevenue"] else False
+
+        rider_settled_amt = float(stl_state.get("riderSettledAmount") or 0.0) if real_fin["isRealizedRevenue"] else 0.0
+        rider_pending_amt = float(stl_state.get("riderPendingAmount") if stl_state else (real_fin["riderPayout"] if real_fin["isRealizedRevenue"] else 0.0))
+        rider_settled = bool(stl_state.get("riderSettled", False)) if real_fin["isRealizedRevenue"] else False
 
         # Profit per order: Platform Commission + Platform Fee + Retained Fee - Delivery Subsidy - Platform Promo/Discount - Gateway Fee
         platform_promo_cost = round(platform_coupon_burn + instant_discount, 2)
@@ -459,8 +644,13 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "riderName": str((o.get("deliveryRider") or {}).get("name") or (o.get("rider") or {}).get("name") or rdr.get("fullName") or rdr.get("name") or ("Own Store Fleet" if uses_own else "Unassigned")),
             "paymentMode": pay_mode,
             "paymentRef": str(pay_block.get("razorpayPaymentId") or pay_block.get("transactionId") or (fin_doc or {}).get("transactionRef") or ""),
-            "settlementUtr": str((stl_doc or {}).get("utr") or (disbursed_entity_ids.get(pid) or {}).get("utr") or ""),
+            "settlementUtr": str((stl_state or {}).get("partnerUtr") or ""),
+            "riderSettlementUtr": str((stl_state or {}).get("riderUtr") or ""),
+            "partnerSettledAmount": round(partner_settled_amt, 2),
+            "partnerPendingAmount": round(partner_pending_amt, 2),
             "partnerSettled": partner_settled,
+            "riderSettledAmount": round(rider_settled_amt, 2),
+            "riderPendingAmount": round(rider_pending_amt, 2),
             "riderSettled": rider_settled,
             "retainedFee": round(retained_fee, 2),
             "isPaidRefund": is_paid_ref,
@@ -732,14 +922,14 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     partner_order_payout = round(sum(eo["financials"]["partnerPayout"] for eo in realized_orders), 2)
     partner_bonus_total = round(sum(b["amount"] for b in bonus_rows if b["entityType"] == "partner"), 2)
     total_partner_payout = round(partner_order_payout + partner_bonus_total, 2)
-    partner_settled_payout = round(sum(eo["financials"]["partnerPayout"] for eo in realized_orders if eo["partnerSettled"]) + partner_bonus_total, 2)
-    partner_pending_payout = round(max(0.0, total_partner_payout - partner_settled_payout), 2)
+    partner_settled_payout = round(sum(eo["partnerSettledAmount"] for eo in realized_orders) + partner_bonus_total, 2)
+    partner_pending_payout = round(sum(eo["partnerPendingAmount"] for eo in realized_orders), 2)
 
     rider_order_payout = round(sum(eo["financials"]["riderPayout"] for eo in realized_orders), 2)
     rider_bonus_total = round(sum(b["amount"] for b in bonus_rows if b["entityType"] != "partner"), 2)
     total_rider_payout = round(rider_order_payout + rider_bonus_total, 2)
-    rider_settled_payout = round(sum(eo["financials"]["riderPayout"] for eo in realized_orders if eo["riderSettled"]) + rider_bonus_total, 2)
-    rider_pending_payout = round(max(0.0, total_rider_payout - rider_settled_payout), 2)
+    rider_settled_payout = round(sum(eo["riderSettledAmount"] for eo in realized_orders) + rider_bonus_total, 2)
+    rider_pending_payout = round(sum(eo["riderPendingAmount"] for eo in realized_orders), 2)
 
     bank_accounts_balance = round(sum(b["balance"] for b in bank_rows), 2)
     cod_pending_vault = round(sum(c["pending"] for c in cod_rows), 2) if cod_rows else cod_cash_received
@@ -818,6 +1008,8 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
                 "refund": 0.0,
                 "expenses": 0.0,
                 "profit": 0.0,
+                "partnerSettled": 0.0,
+                "riderSettled": 0.0,
             }
         return days_map[d_key]
 
@@ -831,6 +1023,8 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             row["received"] = round(row["received"] + eo["financials"]["grandTotal"], 2)
             row["partnerPayout"] = round(row["partnerPayout"] + eo["financials"]["partnerPayout"], 2)
             row["riderPayout"] = round(row["riderPayout"] + eo["financials"]["riderPayout"], 2)
+            row["partnerSettled"] = round(row["partnerSettled"] + eo["partnerSettledAmount"], 2)
+            row["riderSettled"] = round(row["riderSettled"] + eo["riderSettledAmount"], 2)
             row["discount"] = round(row["discount"] + eo["totalDiscount"], 2)
             tb = eo["taxBreakdown"]
             row["tax"] = round(row["tax"] + tb["laundryGst"] + tb["platformFeeGst"] + tb["deliveryGst"] + tb["commissionGst"] + tb["tcs"] + tb["tds"], 2)
