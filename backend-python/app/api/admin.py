@@ -49,6 +49,7 @@ from app.models.admin import (
     CouponPayload,
     CreatePartnerPayload,
     CreateSupportTicketPayload,
+    MarkOrderPaymentPaidPayload,
     SendCustomerNotificationPayload,
     SendPartnerNotificationPayload,
     SendRiderNotificationPayload,
@@ -559,12 +560,66 @@ async def cancel_order(order_id: str, payload: CancelOrderPayload, user: User = 
 @router.post("/orders/{order_id}/status")
 async def update_order_status(order_id: str, payload: UpdateOrderStatusPayload, user: User = Depends(current_user)):
     try:
-        row = await admin_order_repository.update_status(order_id, payload.status, payload.reason)
+        row = await admin_order_repository.update_status(
+            order_id,
+            payload.status,
+            payload.reason,
+            mark_payment_paid=payload.markPaymentPaid,
+            payment_method=payload.paymentMethod,
+            collected_by=payload.collectedBy,
+            transaction_ref=payload.transactionRef,
+            admin_actor=await _actor(user),
+        )
     except LookupError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
     except Exception as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
-    await audit_repository.log(await _actor(user), "order.update_status", order_id, {"status": payload.status, "reason": payload.reason})
+    await audit_repository.log(
+        await _actor(user),
+        "order.update_status",
+        order_id,
+        {
+            "status": payload.status,
+            "reason": payload.reason,
+            "markPaymentPaid": payload.markPaymentPaid,
+            "paymentMethod": payload.paymentMethod,
+            "collectedBy": payload.collectedBy,
+        },
+    )
+    return row
+
+
+@router.post("/orders/{order_id}/mark-payment-paid")
+async def mark_order_payment_paid(
+    order_id: str,
+    payload: MarkOrderPaymentPaidPayload,
+    user: User = Depends(current_user),
+):
+    actor_name = await _actor(user)
+    try:
+        row = await admin_order_repository.mark_payment_paid(
+            order_id,
+            payment_method=payload.paymentMethod,
+            collected_by=payload.collectedBy,
+            transaction_ref=payload.transactionRef,
+            reason=payload.reason,
+            admin_actor=actor_name,
+        )
+    except LookupError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
+    await audit_repository.log(
+        actor_name,
+        "order.mark_payment_paid",
+        order_id,
+        {
+            "paymentMethod": payload.paymentMethod,
+            "collectedBy": payload.collectedBy,
+            "transactionRef": payload.transactionRef,
+            "reason": payload.reason,
+        },
+    )
     return row
 
 

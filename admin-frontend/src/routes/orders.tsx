@@ -75,6 +75,7 @@ import {
   assignPartner,
   assignRider,
   changeOrderStatus,
+  markOrderPaymentPaid,
   fetchOrder,
   fetchOrders,
   downloadOrderInvoicePdfBlob,
@@ -552,15 +553,30 @@ export function OrdersPage() {
   const [quickStatusOrder, setQuickStatusOrder] = useState<AdminOrder | null>(null);
   const [quickTargetStatus, setQuickTargetStatus] = useState<string>("out_for_delivery");
   const [quickStatusReason, setQuickStatusReason] = useState<string>("");
+  const [quickMarkPaid, setQuickMarkPaid] = useState<boolean>(true);
+  const [quickPayMethod, setQuickPayMethod] = useState<"cash" | "upi">("cash");
+  const [quickCollectedBy, setQuickCollectedBy] = useState<"rider" | "partner" | "admin">("rider");
+  const [quickPaymentModalOrder, setQuickPaymentModalOrder] = useState<AdminOrder | null>(null);
 
   const quickStatusMutation = useMutation({
-    mutationFn: ({ orderId, status, reason }: { orderId: string; status: string; reason?: string }) =>
-      changeOrderStatus(orderId, status, reason),
+    mutationFn: ({
+      orderId,
+      status,
+      reason,
+      paymentOptions,
+    }: {
+      orderId: string;
+      status: string;
+      reason?: string;
+      paymentOptions?: { markPaymentPaid?: boolean; paymentMethod?: string; collectedBy?: string };
+    }) => changeOrderStatus(orderId, status, reason, paymentOptions),
     onSuccess: () => {
       toast.success("Order status updated successfully across all apps!");
       setQuickStatusOrder(null);
       setQuickStatusReason("");
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
     },
     onError: (err: any) => {
       toast.error(err?.message || "Failed to update order status");
@@ -571,6 +587,10 @@ export function OrdersPage() {
     setQuickStatusOrder(ord);
     setQuickTargetStatus(toCanonicalOrderStatus(ord.rawStatus || ord.status));
     setQuickStatusReason("");
+    const isCodUnpaid = !ord.paymentReceived && ord.payment === "COD";
+    setQuickMarkPaid(isCodUnpaid);
+    setQuickPayMethod("cash");
+    setQuickCollectedBy(ord.financials?.usesOwnRiders ? "partner" : ord.rider && ord.rider !== "Unassigned" ? "rider" : "admin");
   };
 
   const allOrders = orders.data ?? [];
@@ -2041,37 +2061,63 @@ export function OrdersPage() {
                 {
                   key: "payment",
                   label: "Payment",
-                  render: (r) => (
-                    <span
-                      className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                        r.payment === "Paid"
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : r.payment === "COD"
-                          ? "bg-amber-50 text-amber-700 border border-amber-200"
-                          : "bg-rose-50 text-rose-700 border border-rose-200"
-                      }`}
-                    >
-                      {r.payment}
-                    </span>
-                  ),
+                  render: (r) => {
+                    const isCod = r.payment === "COD";
+                    const isPaid = Boolean(r.paymentReceived || r.financials?.paymentReceived);
+                    const badgeLabel =
+                      r.payment === "Refunded"
+                        ? "Refunded"
+                        : isCod
+                        ? isPaid
+                          ? "COD · Paid"
+                          : "COD · Unpaid"
+                        : "Paid";
+                    const badgeTone =
+                      r.payment === "Refunded"
+                        ? "bg-rose-50 text-rose-700 border border-rose-200"
+                        : isPaid
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-amber-50 text-amber-700 border border-amber-200";
+                    return (
+                      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold ${badgeTone}`}>
+                        {badgeLabel}
+                      </span>
+                    );
+                  },
                 },
                 {
                   key: "invoice",
-                  label: "Tax Invoice",
+                  label: "Actions",
                   className: "text-right",
-                  render: (r) => (
-                    <div
-                      className="flex items-center justify-end gap-1.5"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        title="Change / Recover Order Status"
-                        onClick={() => openQuickStatusModal(r)}
-                        className="p-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition-all active:scale-95 shadow-2xs"
+                  render: (r) => {
+                    const canCollectCod =
+                      !r.paymentReceived &&
+                      !r.financials?.paymentReceived &&
+                      r.status !== "Cancelled" &&
+                      r.status !== "Refunded";
+                    return (
+                      <div
+                        className="flex items-center justify-end gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <RefreshCw className="size-3.5" />
-                      </button>
+                        {canCollectCod && (
+                          <button
+                            type="button"
+                            title="Mark COD / Payment Paid"
+                            onClick={() => setQuickPaymentModalOrder(r)}
+                            className="p-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100 transition-all active:scale-95 shadow-2xs"
+                          >
+                            <IndianRupee className="size-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          title="Change / Recover Order Status"
+                          onClick={() => openQuickStatusModal(r)}
+                          className="p-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition-all active:scale-95 shadow-2xs"
+                        >
+                          <RefreshCw className="size-3.5" />
+                        </button>
                       <button
                         type="button"
                         title="View Tax Invoice"
@@ -2098,8 +2144,9 @@ export function OrdersPage() {
                       >
                         <Download className="size-3.5" />
                       </button>
-                    </div>
-                  ),
+                      </div>
+                    );
+                  },
                 },
               ]}
             />
@@ -2336,6 +2383,21 @@ export function OrdersPage() {
                 className="mt-1 text-xs bg-zinc-50 border-zinc-200"
               />
             </div>
+
+            {quickTargetStatus === "delivered" &&
+              quickStatusOrder &&
+              !quickStatusOrder.paymentReceived &&
+              !quickStatusOrder.financials?.paymentReceived && (
+                <CodDeliveryPaymentFields
+                  checked={quickMarkPaid}
+                  onCheckedChange={setQuickMarkPaid}
+                  paymentMethod={quickPayMethod}
+                  onPaymentMethodChange={setQuickPayMethod}
+                  collectedBy={quickCollectedBy}
+                  onCollectedByChange={setQuickCollectedBy}
+                  amountText={quickStatusOrder.total}
+                />
+              )}
           </div>
 
           <DialogFooter className="gap-2">
@@ -2351,6 +2413,16 @@ export function OrdersPage() {
                   orderId: quickStatusOrder.id,
                   status: quickTargetStatus,
                   ...(quickStatusReason.trim() ? { reason: quickStatusReason.trim() } : {}),
+                  ...(quickTargetStatus === "delivered" &&
+                  !quickStatusOrder.paymentReceived &&
+                  !quickStatusOrder.financials?.paymentReceived
+                    ? {
+                        paymentOptions: {
+                          markPaymentPaid: quickMarkPaid,
+                          ...(quickMarkPaid ? { paymentMethod: quickPayMethod, collectedBy: quickCollectedBy } : {}),
+                        },
+                      }
+                    : {}),
                 })
               }
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
@@ -2360,7 +2432,209 @@ export function OrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <MarkOrderPaymentDialog
+        order={quickPaymentModalOrder}
+        onClose={() => setQuickPaymentModalOrder(null)}
+        onSuccess={() => {
+          queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
+          queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+          queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
+        }}
+      />
     </AdminShell>
+  );
+}
+
+function CodDeliveryPaymentFields({
+  checked,
+  onCheckedChange,
+  paymentMethod,
+  onPaymentMethodChange,
+  collectedBy,
+  onCollectedByChange,
+  amountText,
+}: {
+  checked: boolean;
+  onCheckedChange: (val: boolean) => void;
+  paymentMethod: "cash" | "upi";
+  onPaymentMethodChange: (val: "cash" | "upi") => void;
+  collectedBy: "rider" | "partner" | "admin";
+  onCollectedByChange: (val: "rider" | "partner" | "admin") => void;
+  amountText?: string;
+}) {
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2.5">
+      <label className="flex items-start gap-2.5 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onCheckedChange(e.target.checked)}
+          className="mt-0.5 size-4 rounded border-amber-400 accent-emerald-600"
+        />
+        <span className="text-xs font-bold text-zinc-900 leading-snug">
+          Confirm COD Payment Collected &amp; Mark Paid {amountText ? `(${amountText})` : ""}
+          <span className="block text-[11px] font-normal text-zinc-600 mt-0.5">
+            Sets paymentStatus = paid, syncs Finance V2 revenue, and unlocks settlement.
+          </span>
+        </span>
+      </label>
+
+      {checked && (
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <div>
+            <Label className="text-[11px] font-semibold text-zinc-700">Payment Mode</Label>
+            <Select value={paymentMethod} onValueChange={(v) => onPaymentMethodChange(v as "cash" | "upi")}>
+              <SelectTrigger className="mt-1 h-8 text-xs bg-white border-zinc-200">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="cash">Cash (COD)</SelectItem>
+                <SelectItem value="upi">Direct UPI / Bank</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-[11px] font-semibold text-zinc-700">Collected By</Label>
+            <Select value={collectedBy} onValueChange={(v) => onCollectedByChange(v as "rider" | "partner" | "admin")}>
+              <SelectTrigger className="mt-1 h-8 text-xs bg-white border-zinc-200">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="rider">Delivery Captain</SelectItem>
+                <SelectItem value="partner">Partner Store</SelectItem>
+                <SelectItem value="admin">Admin / Direct</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MarkOrderPaymentDialog({
+  order,
+  onClose,
+  onSuccess,
+}: {
+  order: Pick<AdminOrder, "id" | "total" | "rider" | "financials"> | null;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "upi">("cash");
+  const [collectedBy, setCollectedBy] = useState<"rider" | "partner" | "admin">("rider");
+  const [transactionRef, setTransactionRef] = useState("");
+  const [reason, setReason] = useState("");
+
+  useEffect(() => {
+    if (!order) return;
+    setPaymentMethod("cash");
+    setCollectedBy(order.financials?.usesOwnRiders ? "partner" : order.rider && order.rider !== "Unassigned" ? "rider" : "admin");
+    setTransactionRef("");
+    setReason("");
+  }, [order]);
+
+  const mutation = useMutation({
+    mutationFn: () => {
+      if (!order) throw new Error("No order selected");
+      return markOrderPaymentPaid(order.id, {
+        paymentMethod,
+        collectedBy,
+        ...(transactionRef.trim() ? { transactionRef: transactionRef.trim() } : {}),
+        ...(reason.trim() ? { reason: reason.trim() } : {}),
+      });
+    },
+    onSuccess: () => {
+      toast.success(`Payment recorded & reconciled for #${order?.id}!`);
+      onSuccess();
+      onClose();
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to mark payment as paid");
+    },
+  });
+
+  return (
+    <Dialog open={Boolean(order)} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-md rounded-2xl">
+        <DialogHeader>
+          <DialogTitle className="text-base font-bold text-zinc-900 flex items-center gap-2">
+            <IndianRupee className="size-4 text-emerald-600" />
+            <span>Confirm COD / Payment Collection</span>
+          </DialogTitle>
+          <DialogDescription className="text-xs text-zinc-500">
+            Mark Order #{order?.id} ({order?.total || "₹0"}) as collected &amp; paid across Order, Captain/Store Custody, Finance V2, and Settlements.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3 py-2">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label className="text-xs font-bold text-zinc-700">Payment Mode</Label>
+              <Select value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as "cash" | "upi")}>
+                <SelectTrigger className="mt-1 h-9 text-xs bg-zinc-50 border-zinc-200">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="cash">Cash Collected (COD)</SelectItem>
+                  <SelectItem value="upi">Direct UPI / Bank</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs font-bold text-zinc-700">Custody / Collected By</Label>
+              <Select value={collectedBy} onValueChange={(v) => setCollectedBy(v as "rider" | "partner" | "admin")}>
+                <SelectTrigger className="mt-1 h-9 text-xs bg-zinc-50 border-zinc-200">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="rider">Delivery Captain (COD Float)</SelectItem>
+                  <SelectItem value="partner">Partner Store</SelectItem>
+                  <SelectItem value="admin">Admin / Company Account</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {paymentMethod === "upi" && (
+            <div>
+              <Label className="text-xs font-bold text-zinc-700">UPI / UTR Reference (Optional)</Label>
+              <Input
+                value={transactionRef}
+                onChange={(e) => setTransactionRef(e.target.value)}
+                placeholder="e.g. UTR 636120948122"
+                className="mt-1 text-xs bg-zinc-50 border-zinc-200"
+              />
+            </div>
+          )}
+
+          <div>
+            <Label className="text-xs font-bold text-zinc-700">Audit Note (Optional)</Label>
+            <Input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Confirmed with Captain Rahul / Store owner"
+              className="mt-1 text-xs bg-zinc-50 border-zinc-200"
+            />
+          </div>
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button variant="outline" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            disabled={!order || mutation.isPending}
+            onClick={() => mutation.mutate()}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+          >
+            {mutation.isPending ? "Recording..." : "Mark Payment Paid"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -2560,6 +2834,10 @@ function Order360FullPage({
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [targetStatus, setTargetStatus] = useState<string>("out_for_delivery");
   const [statusReason, setStatusReason] = useState<string>("");
+  const [statusMarkPaid, setStatusMarkPaid] = useState<boolean>(true);
+  const [statusPayMethod, setStatusPayMethod] = useState<"cash" | "upi">("cash");
+  const [statusCollectedBy, setStatusCollectedBy] = useState<"rider" | "partner" | "admin">("rider");
+  const [markPaidModalOpen, setMarkPaidModalOpen] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReasonText, setCancelReasonText] = useState("");
 
@@ -2609,14 +2887,25 @@ function Order360FullPage({
 
   // Update Status Mutation
   const statusMutation = useMutation({
-    mutationFn: ({ orderId, status, reason }: { orderId: string; status: string; reason?: string }) =>
-      changeOrderStatus(orderId, status, reason),
+    mutationFn: ({
+      orderId,
+      status,
+      reason,
+      paymentOptions,
+    }: {
+      orderId: string;
+      status: string;
+      reason?: string;
+      paymentOptions?: { markPaymentPaid?: boolean; paymentMethod?: string; collectedBy?: string };
+    }) => changeOrderStatus(orderId, status, reason, paymentOptions),
     onSuccess: () => {
       toast.success("Order status updated & synced across all apps!");
       setStatusModalOpen(false);
       setStatusReason("");
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "orders", order.id] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
     },
     onError: (err: any) => {
       toast.error(err.message || "Failed to update order status.");
@@ -2748,6 +3037,11 @@ function Order360FullPage({
             onClick={() => {
               setTargetStatus(toCanonicalOrderStatus(data?.rawStatus || order.rawStatus || currentStatus));
               setStatusReason("");
+              const unpaid = !(data?.financials?.paymentReceived ?? data?.paymentReceived ?? order.paymentReceived);
+              const codLike = String(data?.paymentMode || order.paymentMode || data?.payment || order.payment || "cod").toLowerCase().includes("cod");
+              setStatusMarkPaid(unpaid && codLike);
+              setStatusPayMethod("cash");
+              setStatusCollectedBy(isOwnFleetOrder ? "partner" : rider1?.id ? "rider" : "admin");
               setStatusModalOpen(true);
             }}
             className="h-8.5 rounded-xl text-xs font-semibold gap-1.5 border-emerald-200 bg-emerald-50/60 text-emerald-800 hover:bg-emerald-100"
@@ -2755,6 +3049,21 @@ function Order360FullPage({
             <RefreshCw className="size-3.5 text-emerald-600" />
             <span>Change Status</span>
           </Button>
+
+          {/* Mark COD / Pending Payment Paid */}
+          {!(fin?.paymentReceived ?? data?.paymentReceived ?? order.paymentReceived) &&
+            !isCancelled &&
+            !fin?.isRefunded && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setMarkPaidModalOpen(true)}
+                className="h-8.5 rounded-xl text-xs font-semibold gap-1.5 border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+              >
+                <IndianRupee className="size-3.5 text-amber-700" />
+                <span>Mark COD Paid</span>
+              </Button>
+            )}
 
           {/* Cancel Order */}
           {!isCancelled && !isDelivered && (
@@ -3525,6 +3834,20 @@ function Order360FullPage({
                 className="mt-1 text-xs bg-zinc-50 border-zinc-200"
               />
             </div>
+
+            {targetStatus === "delivered" &&
+              !(fin?.paymentReceived ?? data?.paymentReceived ?? order.paymentReceived) &&
+              !isCancelled && (
+                <CodDeliveryPaymentFields
+                  checked={statusMarkPaid}
+                  onCheckedChange={setStatusMarkPaid}
+                  paymentMethod={statusPayMethod}
+                  onPaymentMethodChange={setStatusPayMethod}
+                  collectedBy={statusCollectedBy}
+                  onCollectedByChange={setStatusCollectedBy}
+                  amountText={order.total}
+                />
+              )}
           </div>
 
           <DialogFooter className="gap-2">
@@ -3534,13 +3857,22 @@ function Order360FullPage({
             <Button
               size="sm"
               disabled={statusMutation.isPending}
-              onClick={() =>
+              onClick={() => {
+                const unpaid = !(fin?.paymentReceived ?? data?.paymentReceived ?? order.paymentReceived);
                 statusMutation.mutate({
                   orderId: order.id,
                   status: targetStatus,
                   ...(statusReason.trim() ? { reason: statusReason.trim() } : {}),
-                })
-              }
+                  ...(targetStatus === "delivered" && unpaid
+                    ? {
+                        paymentOptions: {
+                          markPaymentPaid: statusMarkPaid,
+                          ...(statusMarkPaid ? { paymentMethod: statusPayMethod, collectedBy: statusCollectedBy } : {}),
+                        },
+                      }
+                    : {}),
+                });
+              }}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
             >
               {statusMutation.isPending ? "Updating..." : "Confirm Status Change"}
@@ -3644,6 +3976,26 @@ function Order360FullPage({
           </div>
         </DialogContent>
       </Dialog>
+
+      <MarkOrderPaymentDialog
+        order={
+          markPaidModalOpen
+            ? {
+                id: order.id,
+                total: order.total,
+                rider: rider1?.name || order.rider,
+                ...(fin ? { financials: fin } : {}),
+              }
+            : null
+        }
+        onClose={() => setMarkPaidModalOpen(false)}
+        onSuccess={() => {
+          queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
+          queryClient.invalidateQueries({ queryKey: ["admin", "orders", order.id] });
+          queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+          queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
+        }}
+      />
     </div>
   );
 }

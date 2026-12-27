@@ -28,6 +28,17 @@ class CancelOrderPayload(BaseModel):
 class UpdateOrderStatusPayload(BaseModel):
     status: str
     reason: Optional[str] = None
+    markPaymentPaid: Optional[bool] = None
+    paymentMethod: Optional[str] = None
+    collectedBy: Optional[str] = None
+    transactionRef: Optional[str] = None
+
+
+class MarkOrderPaymentPaidPayload(BaseModel):
+    paymentMethod: str = "cash"
+    collectedBy: str = "rider"
+    transactionRef: Optional[str] = None
+    reason: Optional[str] = None
 
 
 class AdjustCustomerWalletPayload(BaseModel):

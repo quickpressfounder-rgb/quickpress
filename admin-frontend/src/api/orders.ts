@@ -880,13 +880,49 @@ export async function assignRider(orderId: string, riderId: string) {
   return { ok: true as const, orderId, riderId };
 }
 /** POST /api/admin/orders/{id}/status or /api/admin/orders/{id}/cancel */
-export async function changeOrderStatus(orderId: string, status: string, reason?: string) {
+export async function changeOrderStatus(
+  orderId: string,
+  status: string,
+  reason?: string,
+  paymentOptions?: {
+    markPaymentPaid?: boolean;
+    paymentMethod?: string;
+    collectedBy?: string;
+    transactionRef?: string;
+  }
+) {
   if (status === "Cancelled" || status === "cancelled") {
     await apiPostJson(`/api/admin/orders/${orderId}/cancel`, { reason: reason || "Cancelled by admin" });
   } else {
-    await apiPostJson(`/api/admin/orders/${orderId}/status`, { status, reason: reason || `Updated to ${status} by admin` });
+    await apiPostJson(`/api/admin/orders/${orderId}/status`, {
+      status,
+      reason: reason || `Updated to ${status} by admin`,
+      ...(paymentOptions?.markPaymentPaid !== undefined ? { markPaymentPaid: paymentOptions.markPaymentPaid } : {}),
+      ...(paymentOptions?.paymentMethod ? { paymentMethod: paymentOptions.paymentMethod } : {}),
+      ...(paymentOptions?.collectedBy ? { collectedBy: paymentOptions.collectedBy } : {}),
+      ...(paymentOptions?.transactionRef ? { transactionRef: paymentOptions.transactionRef } : {}),
+    });
   }
   return { ok: true as const, orderId, status };
+}
+
+/** POST /api/admin/orders/{id}/mark-payment-paid */
+export async function markOrderPaymentPaid(
+  orderId: string,
+  payload: {
+    paymentMethod?: "cash" | "upi";
+    collectedBy?: "rider" | "partner" | "admin";
+    transactionRef?: string;
+    reason?: string;
+  }
+) {
+  const res = await apiPostJson<any>(`/api/admin/orders/${orderId}/mark-payment-paid`, {
+    paymentMethod: payload.paymentMethod || "cash",
+    collectedBy: payload.collectedBy || "rider",
+    ...(payload.transactionRef ? { transactionRef: payload.transactionRef } : {}),
+    ...(payload.reason ? { reason: payload.reason } : {}),
+  });
+  return { ok: true as const, orderId, row: res };
 }
 
 /** Fetch full GST Tax Invoice JSON for an order */

@@ -821,7 +821,18 @@ class AdminOrderRepository:
         )
         return to_admin_order_row(updated)
 
-    async def update_status(self, order_id: str, new_status: str, reason: Optional[str] = None) -> Dict[str, Any]:
+    async def update_status(
+        self,
+        order_id: str,
+        new_status: str,
+        reason: Optional[str] = None,
+        *,
+        mark_payment_paid: Optional[bool] = None,
+        payment_method: Optional[str] = None,
+        collected_by: Optional[str] = None,
+        transaction_ref: Optional[str] = None,
+        admin_actor: Optional[str] = None,
+    ) -> Dict[str, Any]:
         order = await self.find(order_id)
         if order is None:
             raise LookupError(f"Order {order_id} does not exist")
@@ -892,6 +903,7 @@ class AdminOrderRepository:
             extra_changes["custody"] = "delivered" if canonical_status in ("delivered", "delivery_otp_verified") else "customer_delivery"
             if canonical_status in ("delivered", "delivery_otp_verified"):
                 extra_changes["deliveredAt"] = order.get("deliveredAt") or now
+                extra_changes["completedAt"] = order.get("completedAt") or now
                 extra_changes["otp.delivery.verified"] = True
         elif canonical_status in ("ready_for_delivery", "processing", "store_drop_confirmed", "at_partner"):
             # If recovering backwards before Out for Delivery, unlock Dispatch OTP verification state
@@ -913,8 +925,8 @@ class AdminOrderRepository:
         )
 
         # Sync ride docs so Captain app /offers & active trip sync immediately match Admin's status
+        canon_oid = str(updated.get("_id") or order["_id"])
         try:
-            canon_oid = str(updated.get("_id") or order["_id"])
             if canonical_status in ("out_for_delivery", "delivery_otp_pending"):
                 await database.collection("rides").update_many(
                     {"orderId": canon_oid, "rideType": "delivery"},
@@ -938,6 +950,60 @@ class AdminOrderRepository:
         except Exception:
             pass
 
+        # When Admin completes Delivery: sync COD/payment state & settlements so revenue/custody stay consistent
+        if canonical_status in ("delivered", "delivery_otp_verified"):
+            from app.services.order_finance_guards import is_order_payment_received
+            from app.services.order_payment_sync import record_order_payment_collected
+
+            fin_doc_check = await database.find_one("order_financials", {"_id": canon_oid})
+            pay_block = updated.get("payment") if isinstance(updated.get("payment"), dict) else {}
+            pay_mode = str(updated.get("paymentMode") or pay_block.get("mode") or "cod").strip().lower()
+            is_cod_like = pay_mode in ("cod", "cash", "cash_on_delivery", "wallet")
+            already_paid = is_order_payment_received(updated, fin_doc=fin_doc_check)
+
+            should_mark_paid = (
+                bool(mark_payment_paid)
+                if mark_payment_paid is not None
+                else is_cod_like
+            )
+
+            if should_mark_paid and not already_paid:
+                is_own_fleet = bool(
+                    updated.get("usesOwnRiders") is True
+                    or updated.get("deliveryFleetMode") == "partner_own_fleet"
+                )
+                has_rider = bool(
+                    updated.get("deliveryRiderId")
+                    or updated.get("riderId")
+                    or (isinstance(updated.get("rider"), dict) and updated["rider"].get("id"))
+                )
+                default_holder = "partner" if is_own_fleet else ("rider" if has_rider else "admin")
+                updated = await record_order_payment_collected(
+                    updated,
+                    collected_via=payment_method or ("cash" if is_cod_like else pay_mode),
+                    collected_by_role=collected_by or default_holder,
+                    collected_by_id=admin_actor or "admin" if (collected_by or default_holder) == "admin" else None,
+                    transaction_ref=transaction_ref,
+                    reason=reason or "COD payment confirmed on Admin Delivery update",
+                    trigger_settlement=True,
+                )
+            elif already_paid:
+                # Ensure paymentStatus/payment.paid flags & settlement are synced if order already collected cash/online
+                if not pay_block.get("paid") or str(updated.get("paymentStatus") or "").lower() != "paid":
+                    updated = await record_order_payment_collected(
+                        updated,
+                        collected_via="cash" if is_cod_like else pay_mode,
+                        collected_by_role=("partner" if updated.get("codCollectedByPartner") else ("rider" if updated.get("cashCollectedByRider") else "admin")),
+                        trigger_settlement=True,
+                        record_timeline_event=False,
+                    )
+                else:
+                    try:
+                        from app.services.settlement_engine import settlement_engine
+                        await settlement_engine.settle_order_on_completion(updated)
+                    except Exception:
+                        pass
+
         # Broadcast live status change to Customer, Partner, Captain & Admin
         try:
             from app.services.socket_service import broadcast_order_event
@@ -952,6 +1018,8 @@ class AdminOrderRepository:
                     "suppressAlarm": True,
                     "dispatchOtpVerified": bool(extra_changes.get("dispatchOtpVerified")),
                     "partnerHandoverConfirmed": bool(extra_changes.get("partnerHandoverConfirmed")),
+                    "paymentStatus": updated.get("paymentStatus"),
+                    "paymentPaid": bool((updated.get("payment") or {}).get("paid")),
                 },
             )
             if canonical_status == "out_for_delivery":
@@ -969,7 +1037,44 @@ class AdminOrderRepository:
         except Exception:
             pass
 
-        return to_admin_order_row(updated)
+        fin_fresh = await database.find_one("order_financials", {"_id": canon_oid})
+        stl_fresh = await database.find_one("order_settlements", {"orderId": canon_oid})
+        pid_fresh = str((updated.get("partner") or {}).get("id") or updated.get("partnerId") or "")
+        partner_fresh = await database.find_one("partner_profiles", {"_id": pid_fresh}) if pid_fresh else None
+        return to_admin_order_row(updated, fin_doc=fin_fresh, settlement_doc=stl_fresh, partner_doc=partner_fresh)
+
+    async def mark_payment_paid(
+        self,
+        order_id: str,
+        *,
+        payment_method: str = "cash",
+        collected_by: str = "rider",
+        transaction_ref: Optional[str] = None,
+        reason: Optional[str] = None,
+        admin_actor: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Reconcile COD or manual payment as collected/paid on an active or delivered order."""
+        order = await self.find(order_id)
+        if order is None:
+            raise LookupError(f"Order {order_id} does not exist")
+
+        from app.services.order_payment_sync import record_order_payment_collected
+
+        updated = await record_order_payment_collected(
+            order,
+            collected_via=payment_method,
+            collected_by_role=collected_by,
+            collected_by_id=admin_actor or "admin" if collected_by == "admin" else None,
+            transaction_ref=transaction_ref,
+            reason=reason or "Admin confirmed payment collection",
+            trigger_settlement=True,
+        )
+        canon_oid = str(updated.get("_id") or order["_id"])
+        fin_fresh = await database.find_one("order_financials", {"_id": canon_oid})
+        stl_fresh = await database.find_one("order_settlements", {"orderId": canon_oid})
+        pid_fresh = str((updated.get("partner") or {}).get("id") or updated.get("partnerId") or "")
+        partner_fresh = await database.find_one("partner_profiles", {"_id": pid_fresh}) if pid_fresh else None
+        return to_admin_order_row(updated, fin_doc=fin_fresh, settlement_doc=stl_fresh, partner_doc=partner_fresh)
 
 
     async def events(self, order_id: str) -> List[Dict[str, Any]]:

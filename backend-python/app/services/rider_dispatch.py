@@ -1207,7 +1207,11 @@ class RiderDispatchEngine:
             delivery_otp["verifiedBy"] = rider_id
 
         payment = dict(order.get("payment") or {})
+        pay_mode = str(order.get("paymentMode") or payment.get("mode") or "cod").strip().lower()
+        resolved_mode = "cash" if pay_mode in ("cod", "cash", "cash_on_delivery") else pay_mode
         payment["paid"] = True
+        payment["status"] = "paid"
+        payment["mode"] = resolved_mode
 
         updated = await lifecycle.transition(
             order_id,
@@ -1220,9 +1224,26 @@ class RiderDispatchEngine:
                 "deliveredAt": now,
                 "deliveryVerifiedAt": now,
                 "deliveryVerifiedBy": rider_id,
+                "paymentStatus": "paid",
+                "paymentMode": resolved_mode,
                 "payment": payment,
             },
         )
+
+        # Sync order_financials, rider cash float (COD), and orders mirror cleanly
+        try:
+            from app.services.order_payment_sync import record_order_payment_collected
+            updated = await record_order_payment_collected(
+                updated,
+                collected_via=resolved_mode,
+                collected_by_role="rider",
+                collected_by_id=rider_id,
+                reason="Rider verified Customer Delivery OTP",
+                trigger_settlement=False,
+                record_timeline_event=False,
+            )
+        except Exception as sync_err:
+            logger.warning("Failed syncing delivery payment state for %s: %s", order_id, sync_err)
 
         # Also complete order
         try:

@@ -5802,6 +5802,7 @@ async def collect_cash_order(order_id: str, user: User = Depends(current_user)) 
     updated_payment_block = {
         **pay_block,
         "paid": True,
+        "status": "paid",
         "mode": "cash",
         "method": "cash",
         "amount": collected_amount,
