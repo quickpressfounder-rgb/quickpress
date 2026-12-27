@@ -148,17 +148,27 @@ async def current_user(
         except Exception:
             pass
 
+    # Instant session revocation by Admin CRM or logout
+    active_sid = str(getattr(user, "active_session_id", "") or "").strip()
+    if active_sid.startswith("revoked_"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been revoked by Administrator. Please log in again.",
+            headers={"X-Session-Terminated": "admin_revoked"},
+        )
+
     # Single-device enforcement strictly for Riders: reject tokens from a superseded device immediately
-    if user.role == Role.rider and getattr(user, "active_session_id", None):
+    if user.role == Role.rider and active_sid:
         token_sid = str(payload.get("sid") or "").strip()
-        if token_sid != str(user.active_session_id).strip():
+        if token_sid != active_sid:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Session terminated: this Captain ID was logged in on another device.",
                 headers={"X-Session-Terminated": "other_device"},
             )
 
-    if user.status in (UserStatus.suspended, UserStatus.blocked):
+    u_status_str = str(getattr(user.status, "value", user.status) or "").lower()
+    if user.status in (UserStatus.suspended, UserStatus.blocked) or u_status_str in ("suspended", "blocked", "erased"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account has been suspended or blocked")
     return user
 
@@ -228,10 +238,14 @@ async def optional_user(
                     is_verified=True,
                     is_onboarded=True,
                 )
-        if user and user.role == Role.rider and getattr(user, "active_session_id", None):
-            token_sid = str(payload.get("sid") or "").strip()
-            if token_sid != str(user.active_session_id).strip():
+        if user:
+            opt_sid = str(getattr(user, "active_session_id", "") or "").strip()
+            if opt_sid.startswith("revoked_"):
                 return None
+            if user.role == Role.rider and opt_sid:
+                token_sid = str(payload.get("sid") or "").strip()
+                if token_sid != opt_sid:
+                    return None
         return user
     except Exception:
         return None

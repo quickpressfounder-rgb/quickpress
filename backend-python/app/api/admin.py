@@ -662,17 +662,29 @@ async def get_customer_360(customer_id: str, user: User = Depends(current_user))
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err))
 
 
+@router.put("/customers/{customer_id}")
+async def update_customer(customer_id: str, payload: Dict[str, Any] = Body(...), user: User = Depends(current_user)):
+    from app.services.crm_sync_service import sync_customer_profile
+
+    actor = await _actor(user)
+    return await sync_customer_profile(customer_id, payload, admin_id=user.id, admin_name=actor)
+
+
 @router.post("/customers/{customer_id}/block")
 async def block_customer(customer_id: str, user: User = Depends(current_user)):
-    await admin_customer_repository.set_blocked(customer_id, True)
-    await audit_repository.log(await _actor(user), "customer.block", customer_id)
+    from app.services.crm_sync_service import sync_entity_status
+
+    actor = await _actor(user)
+    await sync_entity_status("customer", customer_id, "blocked", reason="Blocked via Admin Console", admin_id=user.id, admin_name=actor)
     return {"ok": True, "id": customer_id, "blocked": True}
 
 
 @router.post("/customers/{customer_id}/unblock")
 async def unblock_customer(customer_id: str, user: User = Depends(current_user)):
-    await admin_customer_repository.set_blocked(customer_id, False)
-    await audit_repository.log(await _actor(user), "customer.unblock", customer_id)
+    from app.services.crm_sync_service import sync_entity_status
+
+    actor = await _actor(user)
+    await sync_entity_status("customer", customer_id, "active", reason="Unblocked via Admin Console", admin_id=user.id, admin_name=actor)
     return {"ok": True, "id": customer_id, "blocked": False}
 
 
@@ -718,8 +730,11 @@ async def send_customer_notification(customer_id: str, payload: SendCustomerNoti
 
 @router.post("/customers/{customer_id}/logout-sessions")
 async def logout_customer_sessions(customer_id: str, user: User = Depends(current_user)):
-    await audit_repository.log(await _actor(user), "customer.logout_sessions", customer_id)
-    return {"ok": True, "invalidated": True, "customerId": customer_id}
+    from app.services.crm_sync_service import revoke_entity_sessions
+
+    actor = await _actor(user)
+    res = await revoke_entity_sessions("customer", customer_id, admin_id=user.id, admin_name=actor)
+    return {"ok": True, "invalidated": True, "customerId": customer_id, **res}
 
 
 
@@ -761,135 +776,15 @@ async def create_partner(payload: CreatePartnerPayload, user: User = Depends(cur
 @router.put("/partners/{partner_id}")
 async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, user: User = Depends(current_user)):
     from app.db.client import database
-    existing = await database.find_one("partner_profiles", {"_id": partner_id})
-    if not existing:
-        existing = await database.find_one("partner_profiles", {"partnerId": partner_id})
-    if not existing:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Partner not found")
+    from app.services.crm_sync_service import sync_partner_profile
 
-    target_id = existing["_id"]
-    data = {k: v for k, v in payload.model_dump().items() if v is not None}
-    if data:
-        if "partnerType" in data:
-            from app.services.marketplace_tax_service import VALID_PARTNER_TYPES
-            pt = str(data["partnerType"] or "independent").strip().lower()
-            data["partnerType"] = pt if pt in VALID_PARTNER_TYPES else "independent"
-        if "deliverySubsidyOwner" in data:
-            sub_o = str(data["deliverySubsidyOwner"] or "partner").strip().lower()
-            data["deliverySubsidyOwner"] = sub_o if sub_o in ("partner", "platform") else "partner"
-        if "minimumOrderValue" in data and data["minimumOrderValue"] is not None:
-            data["minimumOrderValue"] = float(data["minimumOrderValue"])
-            data["minOrderValue"] = int(round(data["minimumOrderValue"]))
-        if "deliveryFleetMode" in data or "usesOwnRiders" in data:
-            own_flag = bool(
-                data.get("deliveryFleetMode") == "partner_own_fleet"
-                or (data.get("usesOwnRiders") is True and data.get("deliveryFleetMode") != "quickpress_fleet")
-            )
-            data["deliveryFleetMode"] = "partner_own_fleet" if own_flag else "quickpress_fleet"
-            data["usesOwnRiders"] = own_flag
-        if any(k in data for k in ("entityType", "gstRegistrationType", "gstin", "pan")):
-            from app.services.marketplace_tax_service import (
-                VALID_ENTITY_TYPES,
-                assert_valid_gst_registration_type,
-                is_valid_gstin,
-                is_valid_pan,
-                resolve_partner_tax_profile,
-            )
-
-            if "entityType" in data:
-                ent_t = str(data["entityType"] or "").strip().lower()
-                if ent_t not in VALID_ENTITY_TYPES:
-                    raise HTTPException(status_code=400, detail="entityType must be individual_huf or company_llp_firm.")
-                data["entityType"] = ent_t
-
-            merged_tax_input = {**existing, **data}
-            if "gstRegistrationType" in data:
-                try:
-                    reg_t = assert_valid_gst_registration_type(data["gstRegistrationType"])
-                except ValueError as err:
-                    raise HTTPException(status_code=400, detail=str(err))
-                data["gstRegistrationType"] = reg_t
-                if reg_t == "regular":
-                    cand_gstin = str(data.get("gstin") or existing.get("gstin") or "").replace(" ", "").strip().upper()
-                    if not is_valid_gstin(cand_gstin):
-                        raise HTTPException(status_code=400, detail="Valid 15-character GSTIN is required for Regular GST registration.")
-                    data["gstin"] = cand_gstin
-            elif "gstin" in data and str(data["gstin"] or "").strip():
-                cand_gstin = str(data["gstin"]).replace(" ", "").strip().upper()
-                if not is_valid_gstin(cand_gstin):
-                    raise HTTPException(status_code=400, detail="Valid 15-character GSTIN is required.")
-                data["gstin"] = cand_gstin
-            if "pan" in data and str(data["pan"] or "").strip():
-                cand_pan = str(data["pan"]).replace(" ", "").strip().upper()
-                if not is_valid_pan(cand_pan):
-                    raise HTTPException(status_code=400, detail="Valid 10-character PAN is required.")
-                data["pan"] = cand_pan
-
-            tax_prof = resolve_partner_tax_profile({**existing, **data})
-            data["entityType"] = tax_prof["entityType"]
-            data["gstRegistrationType"] = tax_prof["gstRegistrationType"]
-            data["is_gst_registered"] = tax_prof["isGstRegistered"]
-            data["isGstRegistered"] = tax_prof["isGstRegistered"]
-
-        if any(k in data for k in ("latitude", "longitude", "lat", "lng", "address", "city")):
-            from app.core.maps import extract_valid_lat_lng, resolve_store_coordinates
-
-            explicit_coords = extract_valid_lat_lng(
-                {
-                    "latitude": data.get("latitude", data.get("lat")),
-                    "longitude": data.get("longitude", data.get("lng")),
-                }
-            )
-            if explicit_coords:
-                resolved_coords = explicit_coords
-            elif not extract_valid_lat_lng(existing):
-                resolved_coords = await resolve_store_coordinates(
-                    address=data.get("address") or existing.get("address"),
-                    city=data.get("city") or existing.get("city"),
-                )
-            else:
-                resolved_coords = None
-            if resolved_coords:
-                data["latitude"] = resolved_coords[0]
-                data["longitude"] = resolved_coords[1]
-                data["lat"] = resolved_coords[0]
-                data["lng"] = resolved_coords[1]
-                data["location"] = {
-                    "lat": resolved_coords[0],
-                    "lng": resolved_coords[1],
-                    "latitude": resolved_coords[0],
-                    "longitude": resolved_coords[1],
-                    "address": data.get("address") or existing.get("address") or "",
-                }
-
-        await database.update("partner_profiles", {"_id": target_id}, data)
-        await database.update("partners", {"_id": target_id}, data)
-        await database.update("admin_partners", {"_id": target_id}, data)
-        sync_fields = (
-            "deliveryFleetMode", "usesOwnRiders", "partnerType", "parentBrandName",
-            "franchiseNocUrl", "franchiseNocVerified", "tumbleDryerVerified",
-            "minimumOrderValue", "minOrderValue", "deliverySubsidyOwner",
-            "gstRegistrationType", "gstin", "entityType", "isVerified", "status",
-            "latitude", "longitude", "lat", "lng", "location", "address", "city",
-        )
-        mirror_patch = {k: data[k] for k in sync_fields if k in data}
-        if mirror_patch:
-            await database.update("partner_settings", {"_id": target_id}, mirror_patch, upsert=True)
-            await database.update("catalog_partners", {"$or": [{"_id": target_id}, {"id": target_id}]}, mirror_patch)
-        try:
-            from app.services.settlement_engine import _FINANCE_OVERVIEW_CACHE, _partner_cands
-            from app.core.redis_cache import hybrid_cache
-            _FINANCE_OVERVIEW_CACHE.pop(target_id, None)
-            for c in _partner_cands(target_id):
-                _FINANCE_OVERVIEW_CACHE.pop(c, None)
-            for c in _partner_cands(partner_id):
-                _FINANCE_OVERVIEW_CACHE.pop(c, None)
-            await hybrid_cache.delete("finance:payouts:overview")
-        except Exception:
-            pass
-
-    await audit_repository.log(await _actor(user), "partner.update", target_id, data)
-    return await database.find_one("partner_profiles", {"_id": target_id})
+    actor = await _actor(user)
+    patch = {k: v for k, v in payload.model_dump().items() if v is not None}
+    await sync_partner_profile(partner_id, patch, admin_id=user.id, admin_name=actor)
+    return (
+        await database.find_one("partner_profiles", {"_id": partner_id})
+        or await database.find_one("partner_profiles", {"partnerId": partner_id})
+    )
 
 
 @router.get("/partners/{partner_id}/360")
@@ -1130,8 +1025,11 @@ async def send_rider_notification(rider_id: str, payload: SendRiderNotificationP
 
 @router.post("/riders/{rider_id}/logout-sessions")
 async def logout_rider_sessions(rider_id: str, user: User = Depends(current_user)):
-    await audit_repository.log(await _actor(user), "rider.logout_sessions", rider_id)
-    return {"ok": True, "invalidated": True, "riderId": rider_id}
+    from app.services.crm_sync_service import revoke_entity_sessions
+
+    actor = await _actor(user)
+    res = await revoke_entity_sessions("rider", rider_id, admin_id=user.id, admin_name=actor)
+    return {"ok": True, "invalidated": True, "riderId": rider_id, **res}
 
 
 @router.post("/riders/{rider_id}/notes")
@@ -1145,42 +1043,15 @@ async def add_rider_note(rider_id: str, payload: AddRiderNotePayload, user: User
 @router.put("/riders/{rider_id}")
 async def update_rider(rider_id: str, payload: AdminRiderUpdatePayload, user: User = Depends(current_user)):
     from app.db.client import database
-    existing = await database.find_one("rider_profiles", {"_id": rider_id})
-    if not existing:
-        existing = await database.find_one("rider_profiles", {"riderId": rider_id})
-    if not existing:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rider not found")
+    from app.services.crm_sync_service import sync_rider_profile
 
-    target_id = existing["_id"]
-    data = {k: v for k, v in payload.model_dump().items() if v is not None}
-
-    if data:
-        # Normalize fields for rider_profiles
-        if "fullName" in data and "name" not in data:
-            data["name"] = data["fullName"]
-        elif "name" in data and "fullName" not in data:
-            data["fullName"] = data["name"]
-        if "vehicleType" in data and "vehicle" not in data:
-            data["vehicle"] = data["vehicleType"]
-        if "vehicleNumber" in data and "plate" not in data:
-            data["plate"] = data["vehicleNumber"]
-
-        await database.update("rider_profiles", {"_id": target_id}, data)
-
-        # Sync user document if present
-        user_id = existing.get("userId") or existing.get("user_id")
-        if user_id:
-            user_sync = {}
-            if "phone" in data: user_sync["phone"] = data["phone"]
-            if "email" in data: user_sync["email"] = data["email"]
-            if "fullName" in data: user_sync["display_name"] = data["fullName"]
-            if "city" in data: user_sync["city"] = data["city"]
-            if "status" in data: user_sync["status"] = data["status"]
-            if user_sync:
-                await database.update("users", {"_id": user_id}, user_sync)
-
-    await audit_repository.log(await _actor(user), "rider.update", target_id, data)
-    return await database.find_one("rider_profiles", {"_id": target_id})
+    actor = await _actor(user)
+    patch = {k: v for k, v in payload.model_dump().items() if v is not None}
+    await sync_rider_profile(rider_id, patch, admin_id=user.id, admin_name=actor)
+    return (
+        await database.find_one("rider_profiles", {"_id": rider_id})
+        or await database.find_one("rider_profiles", {"riderId": rider_id})
+    )
 
 
 async def _rider_transition(

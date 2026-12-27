@@ -96,18 +96,15 @@ export function exportCrmProfilePdf(entityType: string, profileData: any) {
     timeStyle: "medium",
   });
 
-  // Banking Details
+  // Banking Details (zero fake fallbacks)
   const bank = p.bank || p.bankDetails || p.payouts || {};
-  const bankName = bank.bankName || p.bankName || (isRider ? "HDFC Bank" : "State Bank of India");
+  const bankName = bank.bankName || p.bankName || "Not Linked";
   const bankAccount =
     bank.accountNumber ||
     p.accountNumber ||
-    (p.accountLast4 ? `•••• •••• ${p.accountLast4}` : (isRider ? "50200099093311" : "—"));
-  const bankIfsc = bank.ifsc || p.ifsc || (isRider ? "HDFC0002733" : "—");
-  const bankUpi =
-    bank.upiId ||
-    p.upiId ||
-    (phone && phone !== "—" ? `${phone.replace(/\D/g, "")}@upi` : "—");
+    (p.accountLast4 ? `•••• •••• ${p.accountLast4}` : "—");
+  const bankIfsc = bank.ifsc || p.ifsc || "—";
+  const bankUpi = bank.upiId || p.upiId || "—";
   const bankHolder = bank.accountHolder || bank.beneficiaryName || entityName;
 
   // Vehicle Details

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import {
+  Activity,
   ArrowRight,
   Building2,
   ClipboardList,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import { adminNavItems, adminRoutes } from "../navigation/admin-routes";
+import { CRM_KPI_LIST } from "../lib/crm-kpis";
 import { searchGlobal, type GlobalSearchResult } from "../api/dashboard";
 import type { Account } from "@/shared/types";
 
@@ -144,7 +146,14 @@ export function CommandPalette({
                   <Command.Item
                     key={`prt-${p.id}`}
                     value={`partner ${p.name} ${p.city} ${p.phone}`}
-                    onSelect={() => jumpTo(adminRoutes.partners, { id: p.id })}
+                    onSelect={() =>
+                      jumpTo(
+                        canAccessModule("crm", account)
+                          ? `/crm/partner/${encodeURIComponent(p.id)}`
+                          : adminRoutes.partners,
+                        canAccessModule("crm", account) ? undefined : { id: p.id }
+                      )
+                    }
                     className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-foreground cursor-pointer data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground mt-1"
                   >
                     <div className="flex items-center gap-2.5">
@@ -159,7 +168,14 @@ export function CommandPalette({
                   <Command.Item
                     key={`rdr-${r.id}`}
                     value={`rider captain ${r.name} ${r.phone}`}
-                    onSelect={() => jumpTo(adminRoutes.riders, { id: r.id })}
+                    onSelect={() =>
+                      jumpTo(
+                        canAccessModule("crm", account)
+                          ? `/crm/rider/${encodeURIComponent(r.id)}`
+                          : adminRoutes.riders,
+                        canAccessModule("crm", account) ? undefined : { id: r.id }
+                      )
+                    }
                     className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-foreground cursor-pointer data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground mt-1"
                   >
                     <div className="flex items-center gap-2.5">
@@ -176,7 +192,14 @@ export function CommandPalette({
                   <Command.Item
                     key={`cus-${c.id}`}
                     value={`customer ${c.name} ${c.phone} ${c.email}`}
-                    onSelect={() => jumpTo(adminRoutes.customers, { id: c.id })}
+                    onSelect={() =>
+                      jumpTo(
+                        canAccessModule("crm", account)
+                          ? `/crm/customer/${encodeURIComponent(c.id)}`
+                          : adminRoutes.customers,
+                        canAccessModule("crm", account) ? undefined : { id: c.id }
+                      )
+                    }
                     className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-foreground cursor-pointer data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground mt-1"
                   >
                     <div className="flex items-center gap-2.5">
@@ -185,6 +208,29 @@ export function CommandPalette({
                       <span className="text-muted-foreground text-[11px]">{c.phone}</span>
                     </div>
                     <span className="text-[10px] font-bold uppercase text-muted-foreground">Customer 360°</span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+
+            {/* CRM KPI Breakdown Pages */}
+            {canAccessModule("crm", account) && (
+              <Command.Group
+                heading="CRM & Territory KPI Breakdowns"
+                className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+              >
+                {CRM_KPI_LIST.map((ck) => (
+                  <Command.Item
+                    key={`crm-${ck.key}`}
+                    value={`crm kpi ${ck.label} ${ck.shortLabel}`}
+                    onSelect={() => jumpTo(`/crm/kpi/${ck.key}`)}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-foreground cursor-pointer data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground mt-1"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Activity className="size-3.5 text-primary" />
+                      <span>CRM: {ck.label}</span>
+                    </div>
+                    <ArrowRight className="size-3 text-muted-foreground" />
                   </Command.Item>
                 ))}
               </Command.Group>

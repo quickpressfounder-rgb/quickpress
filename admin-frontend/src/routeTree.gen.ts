@@ -15,7 +15,6 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as B2bRouteImport } from './routes/b2b'
 import { Route as CitiesRouteImport } from './routes/cities'
 import { Route as CouponsRouteImport } from './routes/coupons'
-import { Route as CrmRouteImport } from './routes/crm'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DeliveryKitsRouteImport } from './routes/delivery-kits'
 import { Route as EmailsRouteImport } from './routes/emails'
@@ -34,12 +33,15 @@ import { Route as StaffRouteImport } from './routes/staff'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as UnauthorizedRouteImport } from './routes/unauthorized'
 import { Route as WalletRouteImport } from './routes/wallet'
+import { Route as CrmIndexRouteImport } from './routes/crm.index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
 import { Route as DashboardKpiKeyRouteImport } from './routes/dashboard.$kpiKey'
 import { Route as FinanceEngineIndexRouteImport } from './routes/finance-engine.index'
 import { Route as FinanceEngineKpiKeyRouteImport } from './routes/finance-engine.$kpiKey'
 import { Route as ServicesIndexRouteImport } from './routes/services.index'
 import { Route as ServicesServiceIdRouteImport } from './routes/services.$serviceId'
+import { Route as CrmEntityTypeEntityIdRouteImport } from './routes/crm.$entityType.$entityId'
+import { Route as CrmKpiKpiKeyRouteImport } from './routes/crm.kpi.$kpiKey'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -69,11 +71,6 @@ const CitiesRoute = CitiesRouteImport.update({
 const CouponsRoute = CouponsRouteImport.update({
   id: '/coupons',
   path: '/coupons',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CrmRoute = CrmRouteImport.update({
-  id: '/crm',
-  path: '/crm',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CustomersRoute = CustomersRouteImport.update({
@@ -166,6 +163,11 @@ const WalletRoute = WalletRouteImport.update({
   path: '/wallet',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CrmIndexRoute = CrmIndexRouteImport.update({
+  id: '/crm/',
+  path: '/crm/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/dashboard/',
   path: '/dashboard/',
@@ -196,6 +198,16 @@ const ServicesServiceIdRoute = ServicesServiceIdRouteImport.update({
   path: '/services/$serviceId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CrmEntityTypeEntityIdRoute = CrmEntityTypeEntityIdRouteImport.update({
+  id: '/crm/$entityType/$entityId',
+  path: '/crm/$entityType/$entityId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CrmKpiKpiKeyRoute = CrmKpiKpiKeyRouteImport.update({
+  id: '/crm/kpi/$kpiKey',
+  path: '/crm/kpi/$kpiKey',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -204,7 +216,6 @@ export interface FileRoutesByFullPath {
   '/b2b': typeof B2bRoute
   '/cities': typeof CitiesRoute
   '/coupons': typeof CouponsRoute
-  '/crm': typeof CrmRoute
   '/customers': typeof CustomersRoute
   '/delivery-kits': typeof DeliveryKitsRoute
   '/emails': typeof EmailsRoute
@@ -226,9 +237,12 @@ export interface FileRoutesByFullPath {
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
+  '/crm/': typeof CrmIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/finance-engine/': typeof FinanceEngineIndexRoute
   '/services/': typeof ServicesIndexRoute
+  '/crm/$entityType/$entityId': typeof CrmEntityTypeEntityIdRoute
+  '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -237,7 +251,6 @@ export interface FileRoutesByTo {
   '/b2b': typeof B2bRoute
   '/cities': typeof CitiesRoute
   '/coupons': typeof CouponsRoute
-  '/crm': typeof CrmRoute
   '/customers': typeof CustomersRoute
   '/delivery-kits': typeof DeliveryKitsRoute
   '/emails': typeof EmailsRoute
@@ -259,9 +272,12 @@ export interface FileRoutesByTo {
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
+  '/crm': typeof CrmIndexRoute
   '/dashboard': typeof DashboardIndexRoute
   '/finance-engine': typeof FinanceEngineIndexRoute
   '/services': typeof ServicesIndexRoute
+  '/crm/$entityType/$entityId': typeof CrmEntityTypeEntityIdRoute
+  '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -271,7 +287,6 @@ export interface FileRoutesById {
   '/b2b': typeof B2bRoute
   '/cities': typeof CitiesRoute
   '/coupons': typeof CouponsRoute
-  '/crm': typeof CrmRoute
   '/customers': typeof CustomersRoute
   '/delivery-kits': typeof DeliveryKitsRoute
   '/emails': typeof EmailsRoute
@@ -293,9 +308,12 @@ export interface FileRoutesById {
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
+  '/crm/': typeof CrmIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/finance-engine/': typeof FinanceEngineIndexRoute
   '/services/': typeof ServicesIndexRoute
+  '/crm/$entityType/$entityId': typeof CrmEntityTypeEntityIdRoute
+  '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -306,7 +324,6 @@ export interface FileRouteTypes {
     | '/b2b'
     | '/cities'
     | '/coupons'
-    | '/crm'
     | '/customers'
     | '/delivery-kits'
     | '/emails'
@@ -328,9 +345,12 @@ export interface FileRouteTypes {
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
     | '/services/$serviceId'
+    | '/crm/'
     | '/dashboard/'
     | '/finance-engine/'
     | '/services/'
+    | '/crm/$entityType/$entityId'
+    | '/crm/kpi/$kpiKey'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -339,7 +359,6 @@ export interface FileRouteTypes {
     | '/b2b'
     | '/cities'
     | '/coupons'
-    | '/crm'
     | '/customers'
     | '/delivery-kits'
     | '/emails'
@@ -361,9 +380,12 @@ export interface FileRouteTypes {
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
     | '/services/$serviceId'
+    | '/crm'
     | '/dashboard'
     | '/finance-engine'
     | '/services'
+    | '/crm/$entityType/$entityId'
+    | '/crm/kpi/$kpiKey'
   id:
     | '__root__'
     | '/'
@@ -372,7 +394,6 @@ export interface FileRouteTypes {
     | '/b2b'
     | '/cities'
     | '/coupons'
-    | '/crm'
     | '/customers'
     | '/delivery-kits'
     | '/emails'
@@ -394,9 +415,12 @@ export interface FileRouteTypes {
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
     | '/services/$serviceId'
+    | '/crm/'
     | '/dashboard/'
     | '/finance-engine/'
     | '/services/'
+    | '/crm/$entityType/$entityId'
+    | '/crm/kpi/$kpiKey'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -406,7 +430,6 @@ export interface RootRouteChildren {
   B2bRoute: typeof B2bRoute
   CitiesRoute: typeof CitiesRoute
   CouponsRoute: typeof CouponsRoute
-  CrmRoute: typeof CrmRoute
   CustomersRoute: typeof CustomersRoute
   DeliveryKitsRoute: typeof DeliveryKitsRoute
   EmailsRoute: typeof EmailsRoute
@@ -428,9 +451,12 @@ export interface RootRouteChildren {
   DashboardKpiKeyRoute: typeof DashboardKpiKeyRoute
   FinanceEngineKpiKeyRoute: typeof FinanceEngineKpiKeyRoute
   ServicesServiceIdRoute: typeof ServicesServiceIdRoute
+  CrmIndexRoute: typeof CrmIndexRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   FinanceEngineIndexRoute: typeof FinanceEngineIndexRoute
   ServicesIndexRoute: typeof ServicesIndexRoute
+  CrmEntityTypeEntityIdRoute: typeof CrmEntityTypeEntityIdRoute
+  CrmKpiKpiKeyRoute: typeof CrmKpiKpiKeyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -475,13 +501,6 @@ declare module '@tanstack/react-router' {
       path: '/coupons'
       fullPath: '/coupons'
       preLoaderRoute: typeof CouponsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/crm': {
-      id: '/crm'
-      path: '/crm'
-      fullPath: '/crm'
-      preLoaderRoute: typeof CrmRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/customers': {
@@ -610,6 +629,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WalletRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/crm/': {
+      id: '/crm/'
+      path: '/crm'
+      fullPath: '/crm/'
+      preLoaderRoute: typeof CrmIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard/': {
       id: '/dashboard/'
       path: '/dashboard'
@@ -652,6 +678,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServicesServiceIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/crm/$entityType/$entityId': {
+      id: '/crm/$entityType/$entityId'
+      path: '/crm/$entityType/$entityId'
+      fullPath: '/crm/$entityType/$entityId'
+      preLoaderRoute: typeof CrmEntityTypeEntityIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/crm/kpi/$kpiKey': {
+      id: '/crm/kpi/$kpiKey'
+      path: '/crm/kpi/$kpiKey'
+      fullPath: '/crm/kpi/$kpiKey'
+      preLoaderRoute: typeof CrmKpiKpiKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -662,7 +702,6 @@ const rootRouteChildren: RootRouteChildren = {
   B2bRoute: B2bRoute,
   CitiesRoute: CitiesRoute,
   CouponsRoute: CouponsRoute,
-  CrmRoute: CrmRoute,
   CustomersRoute: CustomersRoute,
   DeliveryKitsRoute: DeliveryKitsRoute,
   EmailsRoute: EmailsRoute,
@@ -684,9 +723,12 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardKpiKeyRoute: DashboardKpiKeyRoute,
   FinanceEngineKpiKeyRoute: FinanceEngineKpiKeyRoute,
   ServicesServiceIdRoute: ServicesServiceIdRoute,
+  CrmIndexRoute: CrmIndexRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   FinanceEngineIndexRoute: FinanceEngineIndexRoute,
   ServicesIndexRoute: ServicesIndexRoute,
+  CrmEntityTypeEntityIdRoute: CrmEntityTypeEntityIdRoute,
+  CrmKpiKpiKeyRoute: CrmKpiKpiKeyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -266,8 +266,18 @@ async def _issue_session(
     rotated_token_id: str | None = None,
     existing_session_id: str | None = None,
 ) -> AuthSessionResponse:
-    # Clear termination timestamp immediately on user object so in-process operations aren't rejected
+    # Clear termination / revocation markers immediately so fresh login succeeds cleanly
     user.logged_out_at = None
+    if user.role != Role.rider and str(getattr(user, "active_session_id", "") or "").startswith("revoked_"):
+        user.active_session_id = None
+        try:
+            await database.update(
+                "users",
+                {"_id": user.id},
+                {"$set": {"active_session_id": None, "logged_out_at": None}},
+            )
+        except Exception:
+            pass
 
     session_id: str | None = None
     if user.role == Role.rider:
