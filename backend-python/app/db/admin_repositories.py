@@ -591,7 +591,13 @@ def to_admin_order_row(
         "settlementStatus": resolved_settlement_status,
         "placedOn": (order.get("createdAt") or order.get("created_at") or "")[:10],
         "placedAt": order.get("createdAt") or order.get("created_at") or "",
-        "city": partner.get("city", "") or address.get("city", "") or "Kasganj",
+        "city": (
+            order.get("city")
+            or partner.get("city", "")
+            or address.get("city", "")
+            or ((order.get("pickupAddress") or {}).get("city", "") if isinstance(order.get("pickupAddress"), dict) else "")
+            or "Kasganj"
+        ),
         "paymentMode": order.get("paymentMode") or payment.get("mode", "cod"),
         "paymentStatus": resolved_pay_status,
         "paymentReceived": pay_received,
@@ -629,18 +635,67 @@ def to_admin_order_row(
 
 class AdminAuditRepository:
     async def log(self, actor: str, action: str, target: str, meta: Optional[Dict[str, Any]] = None) -> None:
-        await database.insert(
-            "admin_audit_logs",
-            {
-                "_id": new_id("audit"),
-                "actor": actor,
-                "action": action,
-                "target": target,
-                "meta": meta or {},
-                "at": now_iso(),
-                "createdAt": now_iso(),
-            },
-        )
+        from app.core.rbac_guard import compute_audit_hash, get_active_staff_context, mark_audit_logged
+
+        mark_audit_logged()
+        staff_ctx = get_active_staff_context() or {}
+        m = dict(meta or {})
+        now = now_iso()
+
+        # Infer permission category & city from metadata / action name cleanly
+        perm_type = str(m.get("permissionType") or "").strip().lower()
+        if not perm_type:
+            low_act = str(action or "").lower()
+            if any(k in low_act for k in ("wallet", "refund", "payout", "settle", "compensat", "cod", "payment", "rule")):
+                perm_type = "payment"
+            elif low_act.startswith("staff.") or "permission" in low_act or low_act.startswith("rbac."):
+                perm_type = "rbac"
+            elif "delete" in low_act:
+                perm_type = "delete"
+            else:
+                perm_type = "edit"
+
+        city_val = str(
+            m.get("city")
+            or m.get("areaCity")
+            or ((staff_ctx.get("allowedCities") or [""])[0] if staff_ctx and not staff_ctx.get("allCities", True) else "")
+            or ""
+        ).strip()
+
+        actor_name = str(staff_ctx.get("actorName") or actor or "Admin").strip()
+        actor_id = str(m.get("actorId") or staff_ctx.get("staffId") or actor or "admin").strip()
+        actor_email = str(m.get("actorEmail") or staff_ctx.get("actorEmail") or "").strip()
+        actor_role = str(m.get("actorRole") or staff_ctx.get("actorRole") or "Super Admin").strip()
+        actor_scope = str(m.get("actorScope") or staff_ctx.get("scope") or "All India Cities").strip()
+
+        prev_hash = "GENESIS"
+        try:
+            latest = await database.find_sorted("admin_audit_logs", {}, sort=[("createdAt", -1), ("at", -1)], limit=1)
+            if latest:
+                prev_hash = str(latest[0].get("entryHash") or latest[0].get("_id") or "GENESIS")
+        except Exception:
+            pass
+
+        entry = {
+            "_id": new_id("audit"),
+            "actor": actor_name,
+            "actorId": actor_id,
+            "actorEmail": actor_email,
+            "actorRole": actor_role,
+            "actorScope": actor_scope,
+            "action": action,
+            "permissionType": perm_type,
+            "module": str(m.get("module") or str(action).split(".")[0] or "system"),
+            "target": target,
+            "city": city_val,
+            "meta": m,
+            "immutable": True,
+            "prevHash": prev_hash,
+            "at": now,
+            "createdAt": now,
+        }
+        entry["entryHash"] = compute_audit_hash(prev_hash, entry)
+        await database.insert("admin_audit_logs", entry)
 
 
 audit_repository = AdminAuditRepository()
@@ -751,6 +806,14 @@ class AdminOrderRepository:
                     ride_fare=ride_fare_by_oid.get(oid) if oid in ride_fare_by_oid else ride_fare_by_oid.get(alt_oid),
                 )
             )
+        from app.core.rbac_guard import get_active_staff_area_scope
+        all_cities, allowed_cities, _ = get_active_staff_area_scope()
+        if not all_cities and allowed_cities:
+            allowed_l = [c.strip().lower() for c in allowed_cities if c.strip()]
+            rows = [
+                r for r in rows
+                if any(ac in str(r.get("city") or r.get("pickupArea") or "").lower() for ac in allowed_l)
+            ]
         return rows
 
     async def find(self, order_id: str) -> Optional[Dict[str, Any]]:
@@ -1347,6 +1410,13 @@ class AdminCustomerRepository:
                 c for c in enhanced
                 if q_str in " ".join([str(c.get("id") or ""), str(c.get("name") or ""), str(c.get("phone") or ""), str(c.get("email") or ""), str(c.get("city") or "")]).lower()
             ]
+
+        # Apply staff area-wise permission scope automatically
+        from app.core.rbac_guard import get_active_staff_area_scope
+        all_cities, allowed_cities, _ = get_active_staff_area_scope()
+        if not all_cities and allowed_cities:
+            allowed_l = [ac.strip().lower() for ac in allowed_cities if ac.strip()]
+            enhanced = [c for c in enhanced if any(ac in str(c.get("city") or "").lower() for ac in allowed_l)]
 
         # Apply city filter
         if city and city != "all":
@@ -2095,6 +2165,12 @@ class AdminPartnerRepository:
                 p for p in enhanced
                 if q_str in f"{p['id']} {p['businessName']} {p['ownerName']} {p['phone']} {p['email']} {p['city']}".lower()
             ]
+
+        from app.core.rbac_guard import get_active_staff_area_scope
+        all_cities, allowed_cities, _ = get_active_staff_area_scope()
+        if not all_cities and allowed_cities:
+            allowed_l = [ac.strip().lower() for ac in allowed_cities if ac.strip()]
+            enhanced = [p for p in enhanced if any(ac in str(p.get("city") or "").lower() for ac in allowed_l)]
 
         if city and city != "all":
             enhanced = [p for p in enhanced if p["city"].lower() == city.lower()]
@@ -4233,6 +4309,12 @@ class AdminRiderRepository:
                 r for r in merged_riders
                 if q_str in " ".join([str(r.get("id") or ""), str(r.get("name") or ""), str(r.get("phone") or ""), str(r.get("email") or ""), str(r.get("plate") or ""), str(r.get("city") or "")]).lower()
             ]
+
+        from app.core.rbac_guard import get_active_staff_area_scope
+        all_cities, allowed_cities, _ = get_active_staff_area_scope()
+        if not all_cities and allowed_cities:
+            allowed_l = [ac.strip().lower() for ac in allowed_cities if ac.strip()]
+            merged_riders = [r for r in merged_riders if any(ac in str(r.get("city") or "").lower() for ac in allowed_l)]
 
         # Apply city filter
         if city and city != "all":

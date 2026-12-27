@@ -31,6 +31,7 @@ import {
   type Customer360Data,
 } from "../../api/customers";
 import { toCustomerWaUrl } from "../../lib/customers-kpis";
+import { useStaffPermissions } from "../../lib/rbac";
 
 export function CustomerRefundDialog({
   open,
@@ -48,6 +49,8 @@ export function CustomerRefundDialog({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
+  const { canPay } = useStaffPermissions();
+  const allowRefundPayment = canPay("customers");
   const [orderId, setOrderId] = useState(defaultOrderId);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("wallet");
@@ -208,12 +211,19 @@ export function CustomerRefundDialog({
           </button>
           <button
             type="button"
-            disabled={!(Number(amount) > 0) || !reason.trim() || mut.isPending}
+            disabled={!allowRefundPayment || !(Number(amount) > 0) || !reason.trim() || mut.isPending}
+            title={!allowRefundPayment ? "Requires customers:payment permission" : undefined}
             onClick={() => mut.mutate()}
             className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-[#eb4137] px-3.5 text-xs font-medium text-white hover:bg-[#d33329] disabled:opacity-50 cursor-pointer"
           >
             <RotateCcw className="size-3.5" />
-            <span>{mut.isPending ? "Processing..." : "Confirm Refund"}</span>
+            <span>
+              {!allowRefundPayment
+                ? "Payment Permission Required"
+                : mut.isPending
+                ? "Processing..."
+                : "Confirm Refund"}
+            </span>
           </button>
         </div>
       </DialogContent>

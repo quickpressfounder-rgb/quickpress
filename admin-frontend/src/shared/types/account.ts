@@ -24,6 +24,9 @@ export type Account = {
   permissions?: string[];
   departmentRole?: string;
   scope?: string;
+  allCities?: boolean;
+  allowedCities?: string[];
+  allowedPincodes?: string[];
   [key: string]: any;
 };
 

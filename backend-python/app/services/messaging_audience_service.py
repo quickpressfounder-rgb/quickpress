@@ -499,9 +499,17 @@ async def resolve_messaging_recipients(
             continue
 
         if not target_ids:
+            from app.core.rbac_guard import get_active_staff_area_scope
+
             e_city = str(ent.get("city") or "").strip().lower()
             e_pin = str(ent.get("pincode") or "").strip().lower()
             e_area = str(ent.get("area") or "").strip().lower()
+
+            all_cities_scope, allowed_cities_scope, _ = get_active_staff_area_scope()
+            if not all_cities_scope and allowed_cities_scope:
+                allowed_l = [c.strip().lower() for c in allowed_cities_scope if c.strip()]
+                if not e_city or not any(ac in e_city for ac in allowed_l):
+                    continue
 
             if city_l not in ("", "all"):
                 if not e_city or city_l not in e_city:
@@ -1132,6 +1140,11 @@ async def build_role_communication_desk(
     seg_l = (segment or "all").strip().lower()
     q_l = (q or "").strip().lower()
 
+    from app.core.rbac_guard import get_active_staff_area_scope
+
+    all_cities_scope, allowed_cities_scope, _ = get_active_staff_area_scope()
+    allowed_l_scope = [c.strip().lower() for c in allowed_cities_scope if c.strip()] if (not all_cities_scope and allowed_cities_scope) else []
+
     filtered_recipients: List[Dict[str, Any]] = []
     facets_cities: set[str] = set()
     facets_pins: set[str] = set()
@@ -1139,6 +1152,9 @@ async def build_role_communication_desk(
     for ent in target_pool:
         ec = str(ent.get("city") or "").strip()
         ep = str(ent.get("pincode") or "").strip()
+        if allowed_l_scope:
+            if not ec or not any(ac in ec.lower() for ac in allowed_l_scope):
+                continue
         if ec:
             facets_cities.add(ec)
         if ep:
@@ -1889,6 +1905,11 @@ async def build_role_communication_desk(
     seg_l = (segment or "all").strip().lower()
     q_l = (q or "").strip().lower()
 
+    from app.core.rbac_guard import get_active_staff_area_scope
+
+    all_cities_scope, allowed_cities_scope, _ = get_active_staff_area_scope()
+    allowed_l_scope = [c.strip().lower() for c in allowed_cities_scope if c.strip()] if (not all_cities_scope and allowed_cities_scope) else []
+
     filtered_recipients: List[Dict[str, Any]] = []
     facets_cities: set[str] = set()
     facets_pins: set[str] = set()
@@ -1896,6 +1917,9 @@ async def build_role_communication_desk(
     for ent in target_pool:
         ec = str(ent.get("city") or "").strip()
         ep = str(ent.get("pincode") or "").strip()
+        if allowed_l_scope:
+            if not ec or not any(ac in ec.lower() for ac in allowed_l_scope):
+                continue
         if ec:
             facets_cities.add(ec)
         if ep:

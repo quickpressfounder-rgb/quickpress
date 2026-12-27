@@ -86,6 +86,9 @@ class AccountResponse(BaseModel):
     permissions: Optional[List[str]] = None
     departmentRole: Optional[str] = None
     scope: Optional[str] = None
+    allCities: Optional[bool] = True
+    allowedCities: Optional[List[str]] = None
+    allowedPincodes: Optional[List[str]] = None
     isNewUser: Optional[bool] = False
 
     @classmethod

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
@@ -669,6 +670,8 @@ class Database:
         *,
         upsert: bool = False,
     ) -> int:
+        if name == "admin_audit_logs" and not os.getenv("PYTEST_CURRENT_TEST"):
+            raise PermissionError("admin_audit_logs is append-only and cannot be modified.")
         update_doc = changes if any(str(k).startswith("$") for k in changes.keys()) else {"$set": changes}
         collection = self.collection(name)
         result = await collection.update_many(query, update_doc, upsert=upsert)
@@ -679,11 +682,15 @@ class Database:
 
 
     async def delete_one(self, name: str, query: Dict[str, Any]) -> int:
+        if name == "admin_audit_logs" and not os.getenv("PYTEST_CURRENT_TEST"):
+            raise PermissionError("admin_audit_logs is immutable and cannot be deleted.")
         collection = self.collection(name)
         result = await collection.delete_one(query)  # type: ignore[attr-defined]
         return result if isinstance(result, int) else int(getattr(result, "deleted_count", 0))
 
     async def delete_many(self, name: str, query: Dict[str, Any]) -> int:
+        if name == "admin_audit_logs" and not os.getenv("PYTEST_CURRENT_TEST"):
+            raise PermissionError("admin_audit_logs is immutable and cannot be deleted.")
         collection = self.collection(name)
         result = await collection.delete_many(query)  # type: ignore[attr-defined]
         return result if isinstance(result, int) else int(getattr(result, "deleted_count", 0))

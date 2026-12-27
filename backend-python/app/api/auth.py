@@ -51,16 +51,30 @@ async def _enrich_account(account: AccountResponse, user: User) -> AccountRespon
             staff_doc = await database.find_one("admin_staff", {"_id": user.id})
 
         if staff_doc:
+            from app.core.rbac_guard import normalize_area_fields
+
+            all_cities, allowed_cities, allowed_pins, scope_label = normalize_area_fields(
+                all_cities=staff_doc.get("allCities"),
+                allowed_cities=staff_doc.get("allowedCities"),
+                allowed_pincodes=staff_doc.get("allowedPincodes"),
+                scope=staff_doc.get("scope"),
+            )
             account.name = staff_doc.get("name") or account.name
             account.departmentRole = staff_doc.get("role") or "Operations Staff"
             account.permissions = staff_doc.get("permissions") or []
-            account.scope = staff_doc.get("scope") or "All India Hubs"
+            account.scope = scope_label
+            account.allCities = True if "super" in str(account.departmentRole).lower() or "all" in account.permissions else all_cities
+            account.allowedCities = [] if account.allCities else allowed_cities
+            account.allowedPincodes = [] if account.allCities else allowed_pins
         else:
             account.permissions = [
                 "all", "orders", "customers", "partners", "riders", "services",
-                "finance", "wallet", "cities", "coupons", "memberships",
-                "analytics", "notifications", "support", "staff", "settings"
+                "finance", "finance-engine", "wallet", "cities", "coupons", "memberships",
+                "analytics", "notifications", "emails", "support", "staff", "settings"
             ]
+            account.allCities = True
+            account.allowedCities = []
+            account.allowedPincodes = []
 
     # Attach Customer Real Identity & Onboarding Status
     if user.role == Role.customer:

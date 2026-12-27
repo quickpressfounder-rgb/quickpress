@@ -29,6 +29,7 @@ import {
 import { toast } from "sonner";
 
 import { joinRoom, onRealtimeEvent } from "@/api/core/socket-client";
+import { useStaffPermissions } from "@/lib/rbac";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -165,6 +166,8 @@ export function SupportTicketChatWorkspace({ ticketId }: { ticketId: string }) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [resolveTarget, setResolveTarget] = useState<"Resolved" | "Closed" | null>(null);
   const [compensateOpen, setCompensateOpen] = useState(false);
+  const { canPay } = useStaffPermissions();
+  const allowCompensate = canPay("support");
 
   const {
     data: detail,
@@ -877,11 +880,19 @@ export function SupportTicketChatWorkspace({ ticketId }: { ticketId: string }) {
                       </div>
                       <Button
                         size="sm"
-                        onClick={() => setCompensateOpen(true)}
-                        className="w-full h-8 bg-[#286cf0] hover:bg-[#1e58cc] text-white text-xs font-medium"
+                        disabled={!allowCompensate}
+                        title={!allowCompensate ? "Requires support:payment permission" : "Credit Wallet Compensation"}
+                        onClick={() => {
+                          if (!allowCompensate) {
+                            toast.error("Requires support:payment permission");
+                            return;
+                          }
+                          setCompensateOpen(true);
+                        }}
+                        className="w-full h-8 bg-[#286cf0] hover:bg-[#1e58cc] text-white text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Wallet className="size-3.5 mr-1.5" />
-                        Credit Wallet Compensation
+                        {allowCompensate ? "Credit Wallet Compensation" : "Compensation Locked (Read-Only)"}
                       </Button>
                     </div>
                   </PanelCard>

@@ -20,7 +20,6 @@ import { Route as MembershipsRouteImport } from './routes/memberships'
 import { Route as ReferralsRouteImport } from './routes/referrals'
 import { Route as ReviewsRouteImport } from './routes/reviews'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as StaffRouteImport } from './routes/staff'
 import { Route as UnauthorizedRouteImport } from './routes/unauthorized'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as CitiesIndexRouteImport } from './routes/cities.index'
@@ -47,6 +46,7 @@ import { Route as RidersIndexRouteImport } from './routes/riders.index'
 import { Route as RidersRiderIdRouteImport } from './routes/riders.$riderId'
 import { Route as ServicesIndexRouteImport } from './routes/services.index'
 import { Route as ServicesServiceIdRouteImport } from './routes/services.$serviceId'
+import { Route as StaffIndexRouteImport } from './routes/staff.index'
 import { Route as SupportIndexRouteImport } from './routes/support.index'
 import { Route as CitiesKpiKpiKeyRouteImport } from './routes/cities.kpi.$kpiKey'
 import { Route as CrmEntityTypeEntityIdRouteImport } from './routes/crm.$entityType.$entityId'
@@ -62,6 +62,7 @@ import { Route as PromotionsJobJobIdRouteImport } from './routes/promotions.job.
 import { Route as PromotionsPostPostIdRouteImport } from './routes/promotions.post.$postId'
 import { Route as RidersKpiKpiKeyRouteImport } from './routes/riders.kpi.$kpiKey'
 import { Route as ServicesKpiKpiKeyRouteImport } from './routes/services.kpi.$kpiKey'
+import { Route as StaffKpiKpiKeyRouteImport } from './routes/staff.kpi.$kpiKey'
 import { Route as SupportDeskIndexRouteImport } from './routes/support.$desk.index'
 import { Route as SupportTicketTicketIdRouteImport } from './routes/support.ticket.$ticketId'
 import { Route as NotificationsRoleKpiKpiKeyRouteImport } from './routes/notifications.$role.kpi.$kpiKey'
@@ -120,11 +121,6 @@ const ReviewsRoute = ReviewsRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StaffRoute = StaffRouteImport.update({
-  id: '/staff',
-  path: '/staff',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UnauthorizedRoute = UnauthorizedRouteImport.update({
@@ -257,6 +253,11 @@ const ServicesServiceIdRoute = ServicesServiceIdRouteImport.update({
   path: '/services/$serviceId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffIndexRoute = StaffIndexRouteImport.update({
+  id: '/staff/',
+  path: '/staff/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SupportIndexRoute = SupportIndexRouteImport.update({
   id: '/support/',
   path: '/support/',
@@ -333,6 +334,11 @@ const ServicesKpiKpiKeyRoute = ServicesKpiKpiKeyRouteImport.update({
   path: '/services/kpi/$kpiKey',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffKpiKpiKeyRoute = StaffKpiKpiKeyRouteImport.update({
+  id: '/staff/kpi/$kpiKey',
+  path: '/staff/kpi/$kpiKey',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SupportDeskIndexRoute = SupportDeskIndexRouteImport.update({
   id: '/support/$desk/',
   path: '/support/$desk/',
@@ -367,7 +373,6 @@ export interface FileRoutesByFullPath {
   '/referrals': typeof ReferralsRoute
   '/reviews': typeof ReviewsRoute
   '/settings': typeof SettingsRoute
-  '/staff': typeof StaffRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
   '/cities/$cityId': typeof CitiesCityIdRoute
@@ -394,6 +399,7 @@ export interface FileRoutesByFullPath {
   '/promotions/': typeof PromotionsIndexRoute
   '/riders/': typeof RidersIndexRoute
   '/services/': typeof ServicesIndexRoute
+  '/staff/': typeof StaffIndexRoute
   '/support/': typeof SupportIndexRoute
   '/cities/kpi/$kpiKey': typeof CitiesKpiKpiKeyRoute
   '/crm/$entityType/$entityId': typeof CrmEntityTypeEntityIdRoute
@@ -408,6 +414,7 @@ export interface FileRoutesByFullPath {
   '/promotions/post/$postId': typeof PromotionsPostPostIdRoute
   '/riders/kpi/$kpiKey': typeof RidersKpiKpiKeyRoute
   '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
+  '/staff/kpi/$kpiKey': typeof StaffKpiKpiKeyRoute
   '/support/ticket/$ticketId': typeof SupportTicketTicketIdRoute
   '/notifications/$role/': typeof NotificationsRoleIndexRoute
   '/support/$desk/': typeof SupportDeskIndexRoute
@@ -426,7 +433,6 @@ export interface FileRoutesByTo {
   '/referrals': typeof ReferralsRoute
   '/reviews': typeof ReviewsRoute
   '/settings': typeof SettingsRoute
-  '/staff': typeof StaffRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
   '/cities/$cityId': typeof CitiesCityIdRoute
@@ -453,6 +459,7 @@ export interface FileRoutesByTo {
   '/promotions': typeof PromotionsIndexRoute
   '/riders': typeof RidersIndexRoute
   '/services': typeof ServicesIndexRoute
+  '/staff': typeof StaffIndexRoute
   '/support': typeof SupportIndexRoute
   '/cities/kpi/$kpiKey': typeof CitiesKpiKpiKeyRoute
   '/crm/$entityType/$entityId': typeof CrmEntityTypeEntityIdRoute
@@ -467,6 +474,7 @@ export interface FileRoutesByTo {
   '/promotions/post/$postId': typeof PromotionsPostPostIdRoute
   '/riders/kpi/$kpiKey': typeof RidersKpiKpiKeyRoute
   '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
+  '/staff/kpi/$kpiKey': typeof StaffKpiKpiKeyRoute
   '/support/ticket/$ticketId': typeof SupportTicketTicketIdRoute
   '/notifications/$role': typeof NotificationsRoleIndexRoute
   '/support/$desk': typeof SupportDeskIndexRoute
@@ -486,7 +494,6 @@ export interface FileRoutesById {
   '/referrals': typeof ReferralsRoute
   '/reviews': typeof ReviewsRoute
   '/settings': typeof SettingsRoute
-  '/staff': typeof StaffRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
   '/cities/$cityId': typeof CitiesCityIdRoute
@@ -513,6 +520,7 @@ export interface FileRoutesById {
   '/promotions/': typeof PromotionsIndexRoute
   '/riders/': typeof RidersIndexRoute
   '/services/': typeof ServicesIndexRoute
+  '/staff/': typeof StaffIndexRoute
   '/support/': typeof SupportIndexRoute
   '/cities/kpi/$kpiKey': typeof CitiesKpiKpiKeyRoute
   '/crm/$entityType/$entityId': typeof CrmEntityTypeEntityIdRoute
@@ -527,6 +535,7 @@ export interface FileRoutesById {
   '/promotions/post/$postId': typeof PromotionsPostPostIdRoute
   '/riders/kpi/$kpiKey': typeof RidersKpiKpiKeyRoute
   '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
+  '/staff/kpi/$kpiKey': typeof StaffKpiKpiKeyRoute
   '/support/ticket/$ticketId': typeof SupportTicketTicketIdRoute
   '/notifications/$role/': typeof NotificationsRoleIndexRoute
   '/support/$desk/': typeof SupportDeskIndexRoute
@@ -547,7 +556,6 @@ export interface FileRouteTypes {
     | '/referrals'
     | '/reviews'
     | '/settings'
-    | '/staff'
     | '/unauthorized'
     | '/wallet'
     | '/cities/$cityId'
@@ -574,6 +582,7 @@ export interface FileRouteTypes {
     | '/promotions/'
     | '/riders/'
     | '/services/'
+    | '/staff/'
     | '/support/'
     | '/cities/kpi/$kpiKey'
     | '/crm/$entityType/$entityId'
@@ -588,6 +597,7 @@ export interface FileRouteTypes {
     | '/promotions/post/$postId'
     | '/riders/kpi/$kpiKey'
     | '/services/kpi/$kpiKey'
+    | '/staff/kpi/$kpiKey'
     | '/support/ticket/$ticketId'
     | '/notifications/$role/'
     | '/support/$desk/'
@@ -606,7 +616,6 @@ export interface FileRouteTypes {
     | '/referrals'
     | '/reviews'
     | '/settings'
-    | '/staff'
     | '/unauthorized'
     | '/wallet'
     | '/cities/$cityId'
@@ -633,6 +642,7 @@ export interface FileRouteTypes {
     | '/promotions'
     | '/riders'
     | '/services'
+    | '/staff'
     | '/support'
     | '/cities/kpi/$kpiKey'
     | '/crm/$entityType/$entityId'
@@ -647,6 +657,7 @@ export interface FileRouteTypes {
     | '/promotions/post/$postId'
     | '/riders/kpi/$kpiKey'
     | '/services/kpi/$kpiKey'
+    | '/staff/kpi/$kpiKey'
     | '/support/ticket/$ticketId'
     | '/notifications/$role'
     | '/support/$desk'
@@ -665,7 +676,6 @@ export interface FileRouteTypes {
     | '/referrals'
     | '/reviews'
     | '/settings'
-    | '/staff'
     | '/unauthorized'
     | '/wallet'
     | '/cities/$cityId'
@@ -692,6 +702,7 @@ export interface FileRouteTypes {
     | '/promotions/'
     | '/riders/'
     | '/services/'
+    | '/staff/'
     | '/support/'
     | '/cities/kpi/$kpiKey'
     | '/crm/$entityType/$entityId'
@@ -706,6 +717,7 @@ export interface FileRouteTypes {
     | '/promotions/post/$postId'
     | '/riders/kpi/$kpiKey'
     | '/services/kpi/$kpiKey'
+    | '/staff/kpi/$kpiKey'
     | '/support/ticket/$ticketId'
     | '/notifications/$role/'
     | '/support/$desk/'
@@ -725,7 +737,6 @@ export interface RootRouteChildren {
   ReferralsRoute: typeof ReferralsRoute
   ReviewsRoute: typeof ReviewsRoute
   SettingsRoute: typeof SettingsRoute
-  StaffRoute: typeof StaffRoute
   UnauthorizedRoute: typeof UnauthorizedRoute
   WalletRoute: typeof WalletRoute
   CitiesCityIdRoute: typeof CitiesCityIdRoute
@@ -752,6 +763,7 @@ export interface RootRouteChildren {
   PromotionsIndexRoute: typeof PromotionsIndexRoute
   RidersIndexRoute: typeof RidersIndexRoute
   ServicesIndexRoute: typeof ServicesIndexRoute
+  StaffIndexRoute: typeof StaffIndexRoute
   SupportIndexRoute: typeof SupportIndexRoute
   CitiesKpiKpiKeyRoute: typeof CitiesKpiKpiKeyRoute
   CrmEntityTypeEntityIdRoute: typeof CrmEntityTypeEntityIdRoute
@@ -766,6 +778,7 @@ export interface RootRouteChildren {
   PromotionsPostPostIdRoute: typeof PromotionsPostPostIdRoute
   RidersKpiKpiKeyRoute: typeof RidersKpiKpiKeyRoute
   ServicesKpiKpiKeyRoute: typeof ServicesKpiKpiKeyRoute
+  StaffKpiKpiKeyRoute: typeof StaffKpiKpiKeyRoute
   SupportTicketTicketIdRoute: typeof SupportTicketTicketIdRoute
   NotificationsRoleIndexRoute: typeof NotificationsRoleIndexRoute
   SupportDeskIndexRoute: typeof SupportDeskIndexRoute
@@ -850,13 +863,6 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/staff': {
-      id: '/staff'
-      path: '/staff'
-      fullPath: '/staff'
-      preLoaderRoute: typeof StaffRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/unauthorized': {
@@ -1041,6 +1047,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServicesServiceIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff/': {
+      id: '/staff/'
+      path: '/staff'
+      fullPath: '/staff/'
+      preLoaderRoute: typeof StaffIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/support/': {
       id: '/support/'
       path: '/support'
@@ -1146,6 +1159,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServicesKpiKpiKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff/kpi/$kpiKey': {
+      id: '/staff/kpi/$kpiKey'
+      path: '/staff/kpi/$kpiKey'
+      fullPath: '/staff/kpi/$kpiKey'
+      preLoaderRoute: typeof StaffKpiKpiKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/support/$desk/': {
       id: '/support/$desk/'
       path: '/support/$desk'
@@ -1189,7 +1209,6 @@ const rootRouteChildren: RootRouteChildren = {
   ReferralsRoute: ReferralsRoute,
   ReviewsRoute: ReviewsRoute,
   SettingsRoute: SettingsRoute,
-  StaffRoute: StaffRoute,
   UnauthorizedRoute: UnauthorizedRoute,
   WalletRoute: WalletRoute,
   CitiesCityIdRoute: CitiesCityIdRoute,
@@ -1216,6 +1235,7 @@ const rootRouteChildren: RootRouteChildren = {
   PromotionsIndexRoute: PromotionsIndexRoute,
   RidersIndexRoute: RidersIndexRoute,
   ServicesIndexRoute: ServicesIndexRoute,
+  StaffIndexRoute: StaffIndexRoute,
   SupportIndexRoute: SupportIndexRoute,
   CitiesKpiKpiKeyRoute: CitiesKpiKpiKeyRoute,
   CrmEntityTypeEntityIdRoute: CrmEntityTypeEntityIdRoute,
@@ -1230,6 +1250,7 @@ const rootRouteChildren: RootRouteChildren = {
   PromotionsPostPostIdRoute: PromotionsPostPostIdRoute,
   RidersKpiKpiKeyRoute: RidersKpiKpiKeyRoute,
   ServicesKpiKpiKeyRoute: ServicesKpiKpiKeyRoute,
+  StaffKpiKpiKeyRoute: StaffKpiKpiKeyRoute,
   SupportTicketTicketIdRoute: SupportTicketTicketIdRoute,
   NotificationsRoleIndexRoute: NotificationsRoleIndexRoute,
   SupportDeskIndexRoute: SupportDeskIndexRoute,

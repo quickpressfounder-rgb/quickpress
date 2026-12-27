@@ -169,7 +169,9 @@ def create_app() -> FastAPI:
     from app.core.sanitizer import InputSanitizerMiddleware
     from app.core.pagination import PaginationGuardMiddleware
     from app.core.timing_middleware import ServerTimingMiddleware
+    from app.core.rbac_guard import RbacEnforcementMiddleware
 
+    app.add_middleware(RbacEnforcementMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestSizeLimitMiddleware)
     app.add_middleware(GlobalRateLimiterMiddleware)

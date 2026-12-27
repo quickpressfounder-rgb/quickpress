@@ -10,6 +10,7 @@ import {
   type FinanceV2Filters,
 } from "@/api/finance-v2";
 import { DEFAULT_FINANCE_FILTERS, FinanceGlobalFilterBar } from "./FinanceGlobalFilterBar";
+import { useStaffPermissions } from "@/lib/rbac";
 
 function formatInr(n: number | undefined) {
   const val = Number(n || 0);
@@ -47,8 +48,16 @@ export function PayoutsAndCashVaultView() {
     placeholderData: keepPreviousData,
   });
 
+  const { canPay } = useStaffPermissions();
+  const allowPay = canPay("finance-engine");
+
   const disburseMutation = useMutation({
-    mutationFn: disburseFinanceV2Payout,
+    mutationFn: (payload: Parameters<typeof disburseFinanceV2Payout>[0]) => {
+      if (!allowPay) {
+        return Promise.reject(new Error("Requires finance-engine:payment permission"));
+      }
+      return disburseFinanceV2Payout(payload);
+    },
     onSuccess: () => {
       toast.success("Payout disbursed with Bank UTR and synced to ledger.");
       setDisburseTarget(null);
@@ -60,7 +69,12 @@ export function PayoutsAndCashVaultView() {
   });
 
   const addBankMutation = useMutation({
-    mutationFn: addFinanceV2BankAccount,
+    mutationFn: (payload: Parameters<typeof addFinanceV2BankAccount>[0]) => {
+      if (!allowPay) {
+        return Promise.reject(new Error("Requires finance-engine:payment permission"));
+      }
+      return addFinanceV2BankAccount(payload);
+    },
     onSuccess: () => {
       toast.success("Corporate bank account added.");
       setShowAddBank(false);
@@ -71,11 +85,17 @@ export function PayoutsAndCashVaultView() {
   });
 
   const deleteBankMutation = useMutation({
-    mutationFn: deleteFinanceV2BankAccount,
+    mutationFn: (id: Parameters<typeof deleteFinanceV2BankAccount>[0]) => {
+      if (!allowPay) {
+        return Promise.reject(new Error("Requires finance-engine:payment permission"));
+      }
+      return deleteFinanceV2BankAccount(id);
+    },
     onSuccess: () => {
       toast.success("Bank account removed.");
       void queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
     },
+    onError: (err: any) => toast.error(err?.message || "Could not remove bank account"),
   });
 
   const data = payoutsQuery.data;
@@ -240,15 +260,21 @@ export function PayoutsAndCashVaultView() {
                         {!isSettled && Number(p.netPayable || 0) > 0 ? (
                           <button
                             type="button"
-                            onClick={() =>
+                            disabled={!allowPay}
+                            title={!allowPay ? "Requires finance-engine:payment permission" : "Settle Partner Payout"}
+                            onClick={() => {
+                              if (!allowPay) {
+                                toast.error("Requires finance-engine:payment permission");
+                                return;
+                              }
                               setDisburseTarget({
                                 entityId: String(p.partnerId || p.id),
                                 entityType: "partner",
                                 name: displayName,
                                 amount: Number(p.netPayable || 0),
-                              })
-                            }
-                            className="rounded-xl bg-primary hover:bg-primary/90 px-3 py-1.5 text-xs font-bold text-primary-foreground cursor-pointer"
+                              });
+                            }}
+                            className="rounded-xl bg-primary hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-bold text-primary-foreground cursor-pointer"
                           >
                             Settle UTR
                           </button>
@@ -325,15 +351,21 @@ export function PayoutsAndCashVaultView() {
                         {!isSettled && Number(r.netPayable || 0) > 0 ? (
                           <button
                             type="button"
-                            onClick={() =>
+                            disabled={!allowPay}
+                            title={!allowPay ? "Requires finance-engine:payment permission" : "Disburse Rider Payout"}
+                            onClick={() => {
+                              if (!allowPay) {
+                                toast.error("Requires finance-engine:payment permission");
+                                return;
+                              }
                               setDisburseTarget({
                                 entityId: String(r.riderId || r.id),
                                 entityType: "rider",
                                 name: String(r.riderName || r.name),
                                 amount: Number(r.netPayable || 0),
-                              })
-                            }
-                            className="rounded-xl bg-primary hover:bg-primary/90 px-3 py-1.5 text-xs font-bold text-primary-foreground cursor-pointer"
+                              });
+                            }}
+                            className="rounded-xl bg-primary hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-bold text-primary-foreground cursor-pointer"
                           >
                             Disburse UTR
                           </button>
@@ -402,8 +434,16 @@ export function PayoutsAndCashVaultView() {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => setShowAddBank((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-secondary px-3.5 py-2 text-xs font-bold text-secondary-foreground cursor-pointer"
+              disabled={!allowPay}
+              title={!allowPay ? "Requires finance-engine:payment permission" : "Add Corporate Bank Account"}
+              onClick={() => {
+                if (!allowPay) {
+                  toast.error("Requires finance-engine:payment permission");
+                  return;
+                }
+                setShowAddBank((v) => !v);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-secondary disabled:opacity-50 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-bold text-secondary-foreground cursor-pointer"
             >
               <Plus className="size-3.5" />
               <span>Add Corporate Bank Account</span>
@@ -485,8 +525,16 @@ export function PayoutsAndCashVaultView() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => deleteBankMutation.mutate(acc.id)}
-                      className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-destructive cursor-pointer"
+                      disabled={!allowPay}
+                      title={!allowPay ? "Requires finance-engine:payment permission" : "Remove Bank Account"}
+                      onClick={() => {
+                        if (!allowPay) {
+                          toast.error("Requires finance-engine:payment permission");
+                          return;
+                        }
+                        deleteBankMutation.mutate(acc.id);
+                      }}
+                      className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-destructive disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <Trash2 className="size-3.5" />
                     </button>

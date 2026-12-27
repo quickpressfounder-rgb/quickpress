@@ -43,6 +43,12 @@ import { fetchOrder, fetchOrders, type AdminOrder, type OrderDetail } from "../a
 import type { Account, AuthSession } from "@/shared/types";
 
 import { CommandPalette } from "./CommandPalette";
+import {
+  canPerformAction,
+  getAreaScope,
+  isSuperAdminAccount as rbacIsSuperAdmin,
+  resolveModuleFromPathname,
+} from "../lib/rbac";
 
 const NAV_SECTIONS: Array<{
   section: string;
@@ -105,72 +111,11 @@ const DEPT_STORAGE_KEY = "quickpress-admin-open-depts";
 const SIDEBAR_COLLAPSED_KEY = "quickpress-admin-sidebar-collapsed";
 
 export function isSuperAdminAccount(account?: Account | null): boolean {
-  if (!account) return true;
-  const role = String(account.role || "").toLowerCase();
-  const dept = String(account.departmentRole || "").toLowerCase();
-  const email = String(account.email || "").toLowerCase();
-  const perms = account.permissions || [];
-
-  if (
-    role === "super_admin" ||
-    role === "admin" ||
-    role === "owner" ||
-    !role ||
-    dept.includes("admin") ||
-    dept.includes("super") ||
-    dept.includes("administrator") ||
-    email.includes("admin") ||
-    perms.length === 0 ||
-    perms.includes("all") ||
-    perms.includes("*")
-  ) {
-    return true;
-  }
-  return false;
+  return rbacIsSuperAdmin(account);
 }
 
 export function canAccessModule(moduleId: string, account?: Account | null): boolean {
-  if (!account) return true;
-  if (isSuperAdminAccount(account)) return true;
-  if (moduleId === "dashboard") return true;
-
-  const perms = account.permissions || [];
-  if (perms.length === 0) return true;
-  if (perms.includes("all") || perms.includes("*")) return true;
-
-  const hasPermToken = (token: string) =>
-    perms.some((p) => p === token || p.startsWith(`${token}:`));
-
-  if (hasPermToken(moduleId)) return true;
-
-  const moduleAliases: Record<string, string[]> = {
-    "finance-engine": ["finance", "finance-engine", "rules", "payouts", "settlement", "commercial", "pricing", "pricing-engine"],
-    wallet: ["finance", "payouts", "wallet"],
-    coupons: ["campaigns", "marketing", "coupons"],
-    referrals: ["referrals", "growth", "coupons", "marketing"],
-    memberships: ["growth", "memberships"],
-    analytics: ["reports", "analytics", "insights"],
-    services: ["catalog", "services"],
-    cities: ["locations", "zones", "cities", "territory"],
-    support: ["helpdesk", "support", "tickets"],
-    staff: ["staff", "rbac", "team", "security"],
-    settings: ["settings", "governance", "platform"],
-    promotions: ["promotions", "marketing", "banners", "blogs", "careers", "cms"],
-    crm: ["crm", "customers", "partners", "riders", "users", "operations"],
-    leads: ["leads", "crm", "promotions", "support"],
-    orders: ["orders", "dispatch", "live"],
-    reviews: ["reviews", "orders", "support"],
-    customers: ["customers", "users"],
-    partners: ["partners", "stores", "merchants"],
-    riders: ["riders", "fleet", "captains"],
-    notifications: ["notifications", "broadcasts"],
-    b2b: ["b2b", "partners", "stores", "merchants"],
-    "delivery-kits": ["delivery-kits", "riders", "fleet", "captains"],
-    emails: ["emails", "notifications", "promotions", "support"],
-  };
-
-  const aliases = moduleAliases[moduleId] || [];
-  return aliases.some((alias) => hasPermToken(alias));
+  return canPerformAction(moduleId, "read", account);
 }
 
 function getAvatarInitials(name?: string, email?: string): string {
@@ -704,7 +649,8 @@ export function AdminShell({
   const staffName = account?.name || (isSuper ? "Super Admin" : "Staff Member");
   const staffEmail = account?.email || "ops@withquickpress.com";
   const staffRole = account?.departmentRole || (isSuper ? "Super Administrator" : "Operations Staff");
-  const staffScope = account?.scope || "All India Hubs";
+  const areaScope = getAreaScope(account);
+  const staffScope = areaScope.label;
   const avatarLetters = getAvatarInitials(staffName, staffEmail);
 
   const currentNavEntry = adminNavItems.find(
@@ -712,12 +658,9 @@ export function AdminShell({
       pathname === item.to ||
       (item.to !== "/dashboard" && pathname.startsWith(`${item.to}/`))
   );
-  const currentModuleId =
-    currentNavEntry?.id ||
-    (pathname === "/" || pathname === "/dashboard"
-      ? "dashboard"
-      : pathname.replace(/^\//, "").split("/")[0] || "dashboard");
+  const currentModuleId = resolveModuleFromPathname(pathname);
   const isModuleAllowed = canAccessModule(currentModuleId, account);
+  const canEditModule = canPerformAction(currentModuleId, "edit", account);
 
   // Global Search State & Command Palette (⌘K)
   const [searchQuery, setSearchQuery] = useState("");
@@ -1417,6 +1360,23 @@ export function AdminShell({
                 </div>
               ) : (
                 <>
+                  {(!canEditModule || !areaScope.allCities) ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e5e5e5] bg-white px-3.5 py-2 text-xs text-[#717680]">
+                      <div className="flex items-center gap-2">
+                        <Shield className="size-3.5 text-[#286cf0]" />
+                        <span>
+                          {!canEditModule
+                            ? `Read-Only Access on ${currentNavEntry?.label || currentModuleId}`
+                            : `${staffRole}`}
+                          {!areaScope.allCities ? ` · Area Scope: ${areaScope.label}` : ""}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] text-[#171717]">
+                        {staffEmail}
+                      </span>
+                    </div>
+                  ) : null}
+
                   {actions ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#e5e5e5]">
                       <div className="text-xs text-[#717680] font-medium">

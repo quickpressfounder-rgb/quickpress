@@ -3220,6 +3220,227 @@ async def delete_banner(banner_id: str, user: User = Depends(current_user)):
 
 
 # ---------------------------------------------------------------------- staff & RBAC
+def _normalize_staff_out(doc: Dict[str, Any]) -> Dict[str, Any]:
+    from app.core.rbac_guard import normalize_area_fields
+
+    out = dict(doc)
+    out.pop("passwordHash", None)
+    out.pop("password_hash", None)
+    out["id"] = str(out.get("_id") or out.get("id") or "")
+    perms = list(out.get("permissions") or [])
+    role_name = str(out.get("role") or "Operations Admin")
+    is_super = "super" in role_name.lower() or "all" in perms or "*" in perms
+    all_cities, allowed_cities, allowed_pins, scope_label = normalize_area_fields(
+        all_cities=out.get("allCities"),
+        allowed_cities=out.get("allowedCities"),
+        allowed_pincodes=out.get("allowedPincodes"),
+        scope=out.get("scope"),
+    )
+    out["permissions"] = perms
+    out["isSuperAdmin"] = is_super
+    out["allCities"] = True if is_super else all_cities
+    out["allowedCities"] = [] if out["allCities"] else allowed_cities
+    out["allowedPincodes"] = [] if out["allCities"] else allowed_pins
+    out["scope"] = "All India Cities" if out["allCities"] else scope_label
+    return out
+
+
+async def _load_staff_facets_cities() -> List[str]:
+    from app.db.client import database
+
+    cities_set = set()
+    for col, keys in (
+        ("cities", ("city", "name")),
+        ("partner_profiles", ("city",)),
+        ("rider_profiles", ("city",)),
+    ):
+        try:
+            docs = await database.find_many(col, {}, limit=500) or []
+            for d in docs:
+                for k in keys:
+                    val = str(d.get(k) or "").strip()
+                    if val and val.lower() not in ("all", "unassigned"):
+                        cities_set.add(val)
+        except Exception:
+            pass
+    return sorted(cities_set)
+
+
+def _ensure_super_for_privilege(request_user: User, role_name: Optional[str], permissions: Optional[List[str]]) -> None:
+    from app.core.rbac_guard import get_active_staff_context
+
+    ctx = get_active_staff_context() or {}
+    actor_is_super = request_user.role.value == "super_admin" or bool(ctx.get("isSuperAdmin"))
+    if actor_is_super:
+        return
+    wants_super_role = bool(role_name and "super" in role_name.lower())
+    wants_all_perm = any(str(p).strip().lower() in ("all", "*") for p in (permissions or []))
+    if wants_super_role or wants_all_perm:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Super Admin can assign Super Admin role or unrestricted 'all' permissions.",
+        )
+
+
+@router.get("/staff/command")
+async def staff_command(
+    q: str = Query(""),
+    role: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    city: str = Query("all"),
+    user: User = Depends(current_user),
+):
+    from datetime import datetime, timezone, timedelta
+    from app.db.client import database
+    from app.core.rbac_guard import has_action_permission
+
+    ist = timezone(timedelta(hours=5, minutes=30))
+    today_ist = datetime.now(ist).strftime("%Y-%m-%d")
+
+    raw_members = await database.find_many("admin_staff") or []
+    if not raw_members:
+        from app.core.admin_security import ensure_super_admin_seed
+        super_admin_doc = await ensure_super_admin_seed()
+        raw_members = [super_admin_doc]
+
+    all_members = [_normalize_staff_out(m) for m in raw_members]
+    all_logs = await database.find_sorted("admin_audit_logs", {}, sort=[("createdAt", -1), ("at", -1)], limit=400) or []
+    facet_cities = await _load_staff_facets_cities()
+    for m in all_members:
+        for c in m.get("allowedCities") or []:
+            if c and c not in facet_cities:
+                facet_cities.append(c)
+    facet_cities = sorted(set(facet_cities))
+
+    q_l = q.strip().lower()
+    role_l = role.strip().lower()
+    st_l = status_filter.strip().lower()
+    city_l = city.strip().lower()
+
+    filtered = []
+    for m in all_members:
+        if role_l not in ("", "all") and str(m.get("role") or "").lower() != role_l:
+            continue
+        if st_l not in ("", "all"):
+            mst = str(m.get("status") or "").lower()
+            if st_l == "pending" and "pend" not in mst:
+                continue
+            elif st_l != "pending" and mst != st_l:
+                continue
+        if city_l not in ("", "all"):
+            if m.get("allCities"):
+                pass
+            elif not any(city_l == c.lower() for c in (m.get("allowedCities") or [])):
+                continue
+        if q_l:
+            hay = " ".join([
+                str(m.get("name") or ""),
+                str(m.get("email") or ""),
+                str(m.get("phone") or ""),
+                str(m.get("role") or ""),
+                str(m.get("scope") or ""),
+                " ".join(m.get("allowedCities") or []),
+            ]).lower()
+            if q_l not in hay:
+                continue
+        filtered.append(m)
+
+    payment_auth_cnt = sum(
+        1
+        for m in all_members
+        if m.get("isSuperAdmin")
+        or any(
+            has_action_permission(m.get("permissions") or [], mod, "payment")
+            for mod in ("finance", "finance-engine", "wallet", "orders", "customers", "partners", "riders", "support")
+        )
+    )
+    city_restricted_cnt = sum(1 for m in all_members if not m.get("allCities", True))
+    pending_cnt = sum(1 for m in all_members if "pend" in str(m.get("status") or "").lower())
+    active_cnt = sum(1 for m in all_members if str(m.get("status") or "").lower() == "active")
+    today_logs_cnt = sum(
+        1 for lg in all_logs if str(lg.get("createdAt") or lg.get("at") or "")[:10] == today_ist
+    )
+
+    return {
+        "ok": True,
+        "todayIst": today_ist,
+        "summary": {
+            "totalStaff": len(all_members),
+            "activeStaff": active_cnt,
+            "cityRestrictedStaff": city_restricted_cnt,
+            "paymentAuthorizedStaff": payment_auth_cnt,
+            "pendingStaff": pending_cnt,
+            "totalAuditLogs": len(all_logs),
+            "todayAuditLogs": today_logs_cnt,
+        },
+        "members": filtered,
+        "allMembersCount": len(all_members),
+        "roles": sorted({str(m.get("role") or "Operations Admin") for m in all_members}),
+        "facets": {"cities": facet_cities},
+    }
+
+
+@router.get("/staff/kpi/{kpi_key}")
+async def staff_kpi_detail(
+    kpi_key: str,
+    q: str = Query(""),
+    city: str = Query("all"),
+    user: User = Depends(current_user),
+):
+    from app.core.rbac_guard import has_action_permission
+
+    cmd = await staff_command(q=q, role="all", status_filter="all", city=city, user=user)
+    members = cmd["members"]
+    summary = cmd["summary"]
+
+    meta_map = {
+        "total_staff": {"title": "Total Admin & Operations Staff", "formula": "All enrolled accounts in admin_staff directory", "isMembers": True},
+        "active_staff": {"title": "Active Staff Operators", "formula": "Staff accounts currently verified and Active", "isMembers": True},
+        "city_restricted": {"title": "City & Area Restricted Staff", "formula": "Operators scoped to specific operating cities or pincodes", "isMembers": True},
+        "payment_authorized": {"title": "Payment-Authorized Staff", "formula": "Staff holding Finance, Wallet, Settlement, Refund or Compensation payment rights", "isMembers": True},
+        "pending_staff": {"title": "Pending Verification & Approval", "formula": "Newly registered or unapproved staff awaiting Super Admin activation", "isMembers": True},
+        "audit_logs": {"title": "Immutable Security Audit Trail", "formula": "Append-only un-deletable operational and RBAC logs", "isMembers": False},
+    }
+    meta = meta_map.get(kpi_key) or meta_map["total_staff"]
+
+    if kpi_key == "active_staff":
+        rows = [m for m in members if str(m.get("status") or "").lower() == "active"]
+        val = summary["activeStaff"]
+    elif kpi_key == "city_restricted":
+        rows = [m for m in members if not m.get("allCities", True)]
+        val = summary["cityRestrictedStaff"]
+    elif kpi_key == "payment_authorized":
+        rows = [
+            m
+            for m in members
+            if m.get("isSuperAdmin")
+            or any(
+                has_action_permission(m.get("permissions") or [], mod, "payment")
+                for mod in ("finance", "finance-engine", "wallet", "orders", "customers", "partners", "riders", "support")
+            )
+        ]
+        val = summary["paymentAuthorizedStaff"]
+    elif kpi_key == "pending_staff":
+        rows = [m for m in members if "pend" in str(m.get("status") or "").lower()]
+        val = summary["pendingStaff"]
+    elif kpi_key == "audit_logs":
+        rows = await staff_logs(city=city, q=q, user=user)
+        val = summary["totalAuditLogs"]
+    else:
+        rows = members
+        val = summary["totalStaff"]
+
+    return {
+        "ok": True,
+        "kpiKey": kpi_key,
+        "meta": meta,
+        "headlineValue": val,
+        "isMembersList": meta["isMembers"],
+        "rows": rows,
+        "facets": cmd["facets"],
+    }
+
+
 @router.get("/staff")
 async def list_staff(user: User = Depends(current_user)):
     from app.db.client import database
@@ -3229,21 +3450,14 @@ async def list_staff(user: User = Depends(current_user)):
         super_admin_doc = await ensure_super_admin_seed()
         members = [super_admin_doc]
 
-    # Mask password hashes from output
-    clean_members = []
-    for m in members:
-        doc = dict(m)
-        doc.pop("passwordHash", None)
-        doc.pop("password_hash", None)
-        doc["id"] = str(doc.get("_id") or doc.get("id"))
-        clean_members.append(doc)
-    return clean_members
+    return [_normalize_staff_out(m) for m in members]
 
 
 @router.post("/staff", status_code=status.HTTP_201_CREATED)
 async def create_staff(payload: StaffPayload, user: User = Depends(current_user)):
     import re
     from app.core.admin_security import hash_password
+    from app.core.rbac_guard import normalize_area_fields
     from app.db.client import database
 
     email = str(payload.email or "").strip().lower()
@@ -3256,7 +3470,8 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
     if not re.match(email_regex, email):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid email address.")
 
-    # Check for duplicate email in admin_staff
+    _ensure_super_for_privilege(user, payload.role, payload.permissions)
+
     existing = await database.find_one("admin_staff", {"email": email})
     if existing:
         raise HTTPException(
@@ -3269,14 +3484,25 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
     pwd_hash = hash_password(raw_password)
     now = now_iso()
 
+    perms = payload.permissions or ["orders:read", "orders:edit", "partners:read", "riders:read", "support:read"]
+    all_cities, allowed_cities, allowed_pins, scope_label = normalize_area_fields(
+        all_cities=payload.allCities,
+        allowed_cities=payload.allowedCities,
+        allowed_pincodes=payload.allowedPincodes,
+        scope=payload.scope,
+    )
+
     member_doc = {
         "_id": staff_id,
         "name": name,
         "email": email,
         "phone": payload.phone or "",
         "role": payload.role or "Operations Admin",
-        "scope": payload.scope or "All India Hubs",
-        "permissions": payload.permissions or ["orders", "partners", "riders", "support"],
+        "scope": scope_label,
+        "allCities": all_cities,
+        "allowedCities": allowed_cities,
+        "allowedPincodes": allowed_pins,
+        "permissions": perms,
         "passwordHash": pwd_hash,
         "lastActive": "Just now",
         "status": payload.status or "Active",
@@ -3286,7 +3512,6 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
     }
     await database.update_one("admin_staff", {"_id": staff_id}, {"$set": member_doc}, upsert=True)
 
-    # Sync to users collection
     await database.update_one(
         "users",
         {"email": email},
@@ -3307,32 +3532,64 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
         upsert=True,
     )
 
-    await audit_repository.log(await _actor(user), "staff.create", staff_id, meta={"name": name, "email": email, "role": payload.role})
-    response_doc = dict(member_doc)
-    response_doc.pop("passwordHash", None)
-    response_doc["id"] = staff_id
-    return response_doc
+    await audit_repository.log(
+        await _actor(user),
+        "staff.create",
+        staff_id,
+        meta={
+            "name": name,
+            "email": email,
+            "role": member_doc["role"],
+            "scope": scope_label,
+            "allCities": all_cities,
+            "allowedCities": allowed_cities,
+            "permissions": perms,
+            "permissionType": "rbac",
+        },
+    )
+    return _normalize_staff_out(member_doc)
 
 
 @router.put("/staff/{staff_id}")
 async def update_staff(staff_id: str, payload: StaffPayload, user: User = Depends(current_user)):
     from app.core.admin_security import hash_password
+    from app.core.rbac_guard import get_active_staff_context, normalize_area_fields
     from app.db.client import database
 
     existing = await database.find_one("admin_staff", {"_id": staff_id}) or await database.find_one("admin_staff", {"id": staff_id})
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff member not found")
 
+    _ensure_super_for_privilege(user, payload.role, payload.permissions)
+    ctx = get_active_staff_context() or {}
+    actor_is_super = user.role.value == "super_admin" or bool(ctx.get("isSuperAdmin"))
+    if "super" in str(existing.get("role") or "").lower() and not actor_is_super:
+        raise HTTPException(status_code=403, detail="Only Super Admin can modify a Super Admin account.")
+
     target_id = existing.get("_id") or existing.get("id") or staff_id
     update_dict = payload.model_dump(exclude_unset=True)
     if "password" in update_dict and update_dict["password"]:
         update_dict["passwordHash"] = hash_password(update_dict.pop("password"))
+    else:
+        update_dict.pop("password", None)
+
+    if any(k in update_dict for k in ("allCities", "allowedCities", "allowedPincodes", "scope")):
+        all_c, ac_list, ap_list, sc_label = normalize_area_fields(
+            all_cities=update_dict.get("allCities", existing.get("allCities")),
+            allowed_cities=update_dict.get("allowedCities", existing.get("allowedCities")),
+            allowed_pincodes=update_dict.get("allowedPincodes", existing.get("allowedPincodes")),
+            scope=update_dict.get("scope"),
+        )
+        update_dict["allCities"] = all_c
+        update_dict["allowedCities"] = ac_list
+        update_dict["allowedPincodes"] = ap_list
+        update_dict["scope"] = sc_label
+
     update_dict["updatedAt"] = now_iso()
 
     await database.update_one("admin_staff", {"_id": target_id}, {"$set": update_dict})
     updated = await database.find_one("admin_staff", {"_id": target_id})
 
-    # Sync status and name to users collection if updated
     sync_user: dict = {}
     if "name" in update_dict:
         sync_user["display_name"] = update_dict["name"]
@@ -3342,44 +3599,88 @@ async def update_staff(staff_id: str, payload: StaffPayload, user: User = Depend
         sync_user["updated_at"] = now_iso()
         await database.update_one("users", {"_id": target_id}, {"$set": sync_user})
 
-    await audit_repository.log(await _actor(user), "staff.update", staff_id, meta=update_dict)
-    clean_res = dict(updated or {})
-    clean_res.pop("passwordHash", None)
-    clean_res["id"] = str(clean_res.get("_id") or clean_res.get("id") or staff_id)
-    return clean_res
+    audit_meta = {k: v for k, v in update_dict.items() if k != "passwordHash"}
+    audit_meta["permissionType"] = "rbac"
+    audit_meta["staffName"] = (updated or existing).get("name")
+    await audit_repository.log(await _actor(user), "staff.update", staff_id, meta=audit_meta)
+    return _normalize_staff_out(updated or existing)
 
 
 @router.put("/staff/{staff_id}/permissions")
 async def update_staff_permissions(staff_id: str, payload: StaffPermissionsPayload, user: User = Depends(current_user)):
+    from app.core.rbac_guard import get_active_staff_context, normalize_area_fields
     from app.db.client import database
 
     existing = await database.find_one("admin_staff", {"_id": staff_id}) or await database.find_one("admin_staff", {"id": staff_id})
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff member not found")
+
+    _ensure_super_for_privilege(user, None, payload.permissions)
+    ctx = get_active_staff_context() or {}
+    actor_is_super = user.role.value == "super_admin" or bool(ctx.get("isSuperAdmin"))
+    if "super" in str(existing.get("role") or "").lower() and not actor_is_super:
+        raise HTTPException(status_code=403, detail="Only Super Admin can edit Super Admin permissions.")
+
+    all_c, ac_list, ap_list, sc_label = normalize_area_fields(
+        all_cities=payload.allCities if payload.allCities is not None else existing.get("allCities"),
+        allowed_cities=payload.allowedCities if payload.allowedCities is not None else existing.get("allowedCities"),
+        allowed_pincodes=payload.allowedPincodes if payload.allowedPincodes is not None else existing.get("allowedPincodes"),
+        scope=payload.scope,
+    )
 
     target_id = existing.get("_id") or existing.get("id") or staff_id
     now = now_iso()
     await database.update_one(
         "admin_staff",
         {"_id": target_id},
-        {"$set": {"permissions": payload.permissions, "updatedAt": now}},
+        {
+            "$set": {
+                "permissions": payload.permissions,
+                "allCities": all_c,
+                "allowedCities": ac_list,
+                "allowedPincodes": ap_list,
+                "scope": sc_label,
+                "updatedAt": now,
+            }
+        },
     )
     await audit_repository.log(
         await _actor(user),
         "staff.update_permissions",
         staff_id,
-        meta={"permissions": payload.permissions, "staffName": existing.get("name")},
+        meta={
+            "permissions": payload.permissions,
+            "allCities": all_c,
+            "allowedCities": ac_list,
+            "allowedPincodes": ap_list,
+            "scope": sc_label,
+            "staffName": existing.get("name"),
+            "permissionType": "rbac",
+        },
     )
-    return {"ok": True, "permissions": payload.permissions}
+    return {
+        "ok": True,
+        "permissions": payload.permissions,
+        "allCities": all_c,
+        "allowedCities": ac_list,
+        "allowedPincodes": ap_list,
+        "scope": sc_label,
+    }
 
 
 @router.put("/staff/{staff_id}/status")
 async def update_staff_status(staff_id: str, payload: StaffStatusPayload, user: User = Depends(current_user)):
+    from app.core.rbac_guard import get_active_staff_context
     from app.db.client import database
 
     existing = await database.find_one("admin_staff", {"_id": staff_id}) or await database.find_one("admin_staff", {"id": staff_id})
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff member not found")
+
+    ctx = get_active_staff_context() or {}
+    actor_is_super = user.role.value == "super_admin" or bool(ctx.get("isSuperAdmin"))
+    if "super" in str(existing.get("role") or "").lower() and not actor_is_super:
+        raise HTTPException(status_code=403, detail="Only Super Admin can change Super Admin status.")
 
     target_id = existing.get("_id") or existing.get("id") or staff_id
     now = now_iso()
@@ -3389,7 +3690,6 @@ async def update_staff_status(staff_id: str, payload: StaffStatusPayload, user: 
         {"_id": target_id},
         {"$set": {"status": new_status, "updatedAt": now}},
     )
-    # Sync status to users collection
     user_status = "active" if new_status.lower() in ("active", "approved") else "suspended"
     await database.update_one("users", {"_id": target_id}, {"$set": {"status": user_status, "updated_at": now}})
 
@@ -3397,60 +3697,95 @@ async def update_staff_status(staff_id: str, payload: StaffStatusPayload, user: 
         await _actor(user),
         "staff.status_change",
         staff_id,
-        meta={"status": new_status, "reason": payload.reason, "staffName": existing.get("name")},
+        meta={"status": new_status, "reason": payload.reason, "staffName": existing.get("name"), "permissionType": "rbac"},
     )
     return {"ok": True, "status": new_status}
 
 
 @router.delete("/staff/{staff_id}")
 async def delete_staff(staff_id: str, user: User = Depends(current_user)):
+    from app.core.rbac_guard import get_active_staff_context
     from app.db.client import database
 
     existing = await database.find_one("admin_staff", {"_id": staff_id}) or await database.find_one("admin_staff", {"id": staff_id})
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff member not found")
 
+    ctx = get_active_staff_context() or {}
+    if existing.get("email") and str(existing.get("email")).lower() == str(user.email or "").lower():
+        raise HTTPException(status_code=400, detail="You cannot remove your own currently signed-in account.")
+    actor_is_super = user.role.value == "super_admin" or bool(ctx.get("isSuperAdmin"))
+    if "super" in str(existing.get("role") or "").lower() and not actor_is_super:
+        raise HTTPException(status_code=403, detail="Super Admin account cannot be removed.")
+
     target_id = existing.get("_id") or existing.get("id") or staff_id
     await database.delete_many("admin_staff", {"_id": target_id})
     await database.update_one("users", {"_id": target_id}, {"$set": {"status": "blocked"}})
-    await audit_repository.log(await _actor(user), "staff.delete", staff_id, meta={"staffName": existing.get("name"), "email": existing.get("email")})
+    await audit_repository.log(
+        await _actor(user),
+        "staff.delete",
+        staff_id,
+        meta={"staffName": existing.get("name"), "email": existing.get("email"), "permissionType": "rbac"},
+    )
     return {"ok": True}
 
 
 @router.get("/staff/roles")
 async def staff_roles(user: User = Depends(current_user)):
     from app.db.client import database
-    members = await database.find_many("admin_staff")
+    members = await database.find_many("admin_staff") or []
     role_defs = [
         {
             "id": "RO-1",
             "name": "Super Admin",
             "members": sum(1 for m in members if m.get("role") == "Super Admin"),
-            "permissions": ["all", "orders", "customers", "partners", "riders", "services", "finance", "cities", "coupons", "memberships", "support", "staff", "settings"],
+            "permissions": ["all", "*"],
         },
         {
             "id": "RO-2",
             "name": "Operations Admin",
             "members": sum(1 for m in members if m.get("role") == "Operations Admin"),
-            "permissions": ["orders", "customers", "partners", "riders", "support", "cities"],
+            "permissions": [
+                "dashboard:read", "orders:read", "orders:edit", "crm:read", "cities:read", "cities:edit",
+                "partners:read", "partners:edit", "riders:read", "riders:edit", "customers:read", "support:read", "support:edit",
+            ],
         },
         {
             "id": "RO-3",
-            "name": "Fleet Dispatch Manager",
-            "members": sum(1 for m in members if m.get("role") == "Fleet Dispatch Manager"),
-            "permissions": ["riders", "orders", "cities"],
+            "name": "Finance & Payments Lead",
+            "members": sum(1 for m in members if "finance" in str(m.get("role") or "").lower()),
+            "permissions": [
+                "dashboard:read", "finance-engine:read", "finance-engine:edit", "finance-engine:payment",
+                "wallet:read", "wallet:payment", "orders:read", "orders:payment", "customers:read", "customers:payment",
+                "partners:read", "partners:payment", "riders:read", "riders:payment", "analytics:read",
+            ],
         },
         {
             "id": "RO-4",
-            "name": "Support Lead",
-            "members": sum(1 for m in members if m.get("role") == "Support Lead"),
-            "permissions": ["support", "orders", "customers"],
+            "name": "City Operations Lead",
+            "members": sum(1 for m in members if "city" in str(m.get("role") or "").lower()),
+            "permissions": [
+                "dashboard:read", "orders:read", "orders:edit", "partners:read", "partners:edit",
+                "riders:read", "riders:edit", "customers:read", "support:read", "support:edit", "leads:read", "leads:edit",
+            ],
         },
         {
             "id": "RO-5",
-            "name": "Finance & Settlements Lead",
-            "members": sum(1 for m in members if m.get("role") == "Finance & Settlements Lead"),
-            "permissions": ["finance", "orders", "memberships"],
+            "name": "Support Lead",
+            "members": sum(1 for m in members if "support" in str(m.get("role") or "").lower()),
+            "permissions": [
+                "dashboard:read", "orders:read", "customers:read", "partners:read", "riders:read",
+                "support:read", "support:edit", "reviews:read", "notifications:read", "notifications:edit",
+            ],
+        },
+        {
+            "id": "RO-6",
+            "name": "Read-Only Auditor",
+            "members": sum(1 for m in members if "auditor" in str(m.get("role") or "").lower() or "viewer" in str(m.get("role") or "").lower()),
+            "permissions": [
+                "dashboard:read", "orders:read", "customers:read", "partners:read", "riders:read",
+                "finance-engine:read", "wallet:read", "analytics:read", "staff:read",
+            ],
         },
     ]
     return role_defs
@@ -3460,32 +3795,80 @@ async def staff_roles(user: User = Depends(current_user)):
 async def staff_logs(
     actor: Optional[str] = None,
     action: Optional[str] = None,
+    city: Optional[str] = None,
+    permission_type: Optional[str] = None,
+    timeframe: str = Query("all"),
+    q: Optional[str] = None,
     user: User = Depends(current_user),
 ):
+    from datetime import datetime, timezone, timedelta
     from app.db.client import database
 
-    query = {}
-    if actor and actor != "all":
-        query["$or"] = [
-            {"actor": {"$regex": actor, "$options": "i"}},
-            {"actorId": {"$regex": actor, "$options": "i"}},
-        ]
-    if action and action != "all":
-        query["action"] = {"$regex": action, "$options": "i"}
+    ist = timezone(timedelta(hours=5, minutes=30))
+    now_ist = datetime.now(ist).date()
+    start_date: Optional[str] = None
+    tf = (timeframe or "all").strip().lower()
+    if tf == "today":
+        start_date = now_ist.isoformat()
+    elif tf == "7d":
+        start_date = (now_ist - timedelta(days=6)).isoformat()
+    elif tf == "30d":
+        start_date = (now_ist - timedelta(days=29)).isoformat()
 
-    logs = await database.find_sorted("admin_audit_logs", query, sort=[("createdAt", -1), ("at", -1)], limit=300)
-    return [
-        {
-            "id": str(log.get("_id")),
-            "actor": log.get("actor") or "QuickPress Super Admin",
-            "actorId": log.get("actorId") or "admin",
-            "action": log.get("action") or "system.action",
-            "target": log.get("target") or "—",
-            "meta": log.get("meta") or {},
-            "at": log.get("at") or log.get("createdAt") or now_iso(),
-        }
-        for log in logs
-    ]
+    logs = await database.find_sorted("admin_audit_logs", {}, sort=[("createdAt", -1), ("at", -1)], limit=800) or []
+    act_l = (actor or "").strip().lower()
+    actn_l = (action or "").strip().lower()
+    city_l = (city or "").strip().lower()
+    pt_l = (permission_type or "").strip().lower()
+    q_l = (q or "").strip().lower()
+
+    out = []
+    for log in logs:
+        ts_raw = str(log.get("at") or log.get("createdAt") or "")
+        if start_date and ts_raw[:10] < start_date:
+            continue
+        l_actor = str(log.get("actor") or "Super Admin")
+        l_actor_id = str(log.get("actorId") or "admin")
+        l_actor_email = str(log.get("actorEmail") or "")
+        l_action = str(log.get("action") or "system.action")
+        l_target = str(log.get("target") or "—")
+        meta = log.get("meta") if isinstance(log.get("meta"), dict) else {}
+        l_city = str(log.get("city") or meta.get("city") or "").strip()
+        l_ptype = str(log.get("permissionType") or meta.get("permissionType") or "edit").lower()
+        l_scope = str(log.get("actorScope") or meta.get("actorScope") or "")
+        l_role = str(log.get("actorRole") or meta.get("actorRole") or "")
+
+        if act_l not in ("", "all") and act_l not in l_actor.lower() and act_l not in l_actor_id.lower() and act_l not in l_actor_email.lower():
+            continue
+        if actn_l not in ("", "all") and actn_l not in l_action.lower():
+            continue
+        if pt_l not in ("", "all") and pt_l != l_ptype:
+            continue
+        if city_l not in ("", "all") and city_l not in l_city.lower() and city_l not in l_scope.lower():
+            continue
+        if q_l:
+            hay = f"{l_actor} {l_actor_email} {l_action} {l_target} {l_city} {l_ptype} {meta}".lower()
+            if q_l not in hay:
+                continue
+
+        out.append({
+            "id": str(log.get("_id") or log.get("id") or ""),
+            "actor": l_actor,
+            "actorId": l_actor_id,
+            "actorEmail": l_actor_email,
+            "actorRole": l_role,
+            "actorScope": l_scope,
+            "action": l_action,
+            "permissionType": l_ptype,
+            "module": str(log.get("module") or l_action.split(".")[0]),
+            "target": l_target,
+            "city": l_city,
+            "meta": meta,
+            "immutable": bool(log.get("immutable", True)),
+            "entryHash": str(log.get("entryHash") or ""),
+            "at": ts_raw or now_iso(),
+        })
+    return out[:400]
 
 
 # -------------------------------------------------------------------- support

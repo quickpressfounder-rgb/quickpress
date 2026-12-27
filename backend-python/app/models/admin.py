@@ -282,12 +282,19 @@ class StaffPayload(BaseModel):
     password: Optional[str] = None
     role: Optional[str] = None
     scope: Optional[str] = None
+    allCities: Optional[bool] = None
+    allowedCities: Optional[List[str]] = None
+    allowedPincodes: Optional[List[str]] = None
     permissions: Optional[List[str]] = None
     status: Optional[str] = None
 
 
 class StaffPermissionsPayload(BaseModel):
     permissions: List[str]
+    allCities: Optional[bool] = None
+    allowedCities: Optional[List[str]] = None
+    allowedPincodes: Optional[List[str]] = None
+    scope: Optional[str] = None
 
 
 class StaffStatusPayload(BaseModel):
