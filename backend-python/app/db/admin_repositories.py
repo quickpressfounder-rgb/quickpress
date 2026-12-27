@@ -9792,20 +9792,22 @@ class SupportRepository:
         category: Optional[str] = None,
         q: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        # High-performance parallel ticket gathering across all 4 omnichannel collections
+        # High-performance parallel ticket gathering across all 5 omnichannel collections
         (
             help_tickets,
             admin_tickets,
             partner_tickets,
             rider_tickets,
+            legal_tickets,
         ) = await asyncio.gather(
             database.find_sorted("support_tickets", sort=[("created_at", -1)]),
             database.find_sorted(self.collection, sort=[("createdAt", -1)]),
             database.find_sorted("partner_support_tickets", sort=[("createdAt", -1)]),
             database.find_sorted("rider_support_tickets", sort=[("createdAt", -1)]),
+            database.find_sorted("legal_support_tickets", sort=[("createdAt", -1)]),
         )
 
-        all_tix = (help_tickets or []) + (admin_tickets or []) + (partner_tickets or []) + (rider_tickets or [])
+        all_tix = (help_tickets or []) + (admin_tickets or []) + (partner_tickets or []) + (rider_tickets or []) + (legal_tickets or [])
         help_ids = [str(t.get("_id") or t.get("id")) for t in (help_tickets or [])]
 
         referenced_uids = list({str(t.get("userId") or t.get("user_id")) for t in all_tix if (t.get("userId") or t.get("user_id"))})
@@ -10113,6 +10115,55 @@ class SupportRepository:
                     "resolutionNotes": t.get("resolutionNotes"),
                 })
 
+        # 5. Ingest Legal & Compliance Support Tickets
+        for t in (legal_tickets or []):
+            tid = str(t.get("_id") or t.get("id"))
+            if not any(r["id"] == tid for r in results):
+                replies = list(t.get("replies") or [])
+                last_msg = replies[-1] if replies else None
+                last_body = (last_msg.get("body") if last_msg else t.get("description") or t.get("subject") or "")[:80]
+                ref_oid = str(t.get("refOrder") or t.get("orderId") or "")
+                odoc = order_map.get(ref_oid, {})
+                results.append({
+                    "_id": tid,
+                    "id": tid,
+                    "ticketNumber": t.get("ticketNumber") or f"LGL-{tid[:6].upper()}",
+                    "subject": t.get("subject") or "Legal & Compliance Case",
+                    "description": t.get("description") or "",
+                    "raisedBy": t.get("raisedBy") or "Complainant",
+                    "phone": t.get("phone") or "",
+                    "email": t.get("email") or "",
+                    "role": "Legal",
+                    "source": t.get("source") or "Legal",
+                    "priority": (t.get("priority") or "High").capitalize(),
+                    "status": (t.get("status") or "Open").capitalize(),
+                    "category": t.get("legalType") or t.get("category") or "Legal & Grievance",
+                    "legalType": t.get("legalType") or t.get("category") or "Consumer Grievance",
+                    "statutoryDeadline": t.get("statutoryDeadline") or "",
+                    "evidenceUrl": t.get("evidenceUrl") or (t.get("photos") or [None])[0],
+                    "fraudReportId": t.get("fraudReportId") or "",
+                    "refOrder": ref_oid or "—",
+                    "orderStatus": odoc.get("status"),
+                    "orderTotal": (odoc.get("totals") or {}).get("grandTotal"),
+                    "partnerName": (odoc.get("partner") or {}).get("name"),
+                    "riderName": (odoc.get("rider") or {}).get("name"),
+                    "assignee": t.get("assignee") or "Legal & Compliance",
+                    "city": t.get("city") or "",
+                    "vipBadge": None,
+                    "compensationAmount": float(t.get("compensationAmount") or 0.0),
+                    "messagesCount": len(replies),
+                    "lastMessage": last_body,
+                    "createdAt": t.get("createdAt") or t.get("created_at") or now_iso(),
+                    "updatedAt": t.get("updatedAt") or t.get("updated_at") or now_iso(),
+                    "replies": replies,
+                    "resolvedBy": t.get("resolvedBy"),
+                    "resolvedByEmail": t.get("resolvedByEmail"),
+                    "resolvedByRole": t.get("resolvedByRole"),
+                    "resolvedAt": t.get("resolvedAt"),
+                    "resolutionReason": t.get("resolutionReason"),
+                    "resolutionNotes": t.get("resolutionNotes"),
+                })
+
         # Apply Filters
         if role and role.lower() not in ("all", ""):
             results = [r for r in results if r["role"].lower() == role.lower()]
@@ -10153,6 +10204,66 @@ class SupportRepository:
         results.sort(key=lambda r: str(r.get("updatedAt") or r.get("createdAt") or ""), reverse=True)
         return results or []
 
+    async def _ensure_legal_ticket_from_fraud(self, report_id: str) -> Optional[Dict[str, Any]]:
+        existing = await database.find_one(
+            "legal_support_tickets",
+            {"$or": [{"_id": report_id}, {"id": report_id}, {"fraudReportId": report_id}]},
+        )
+        if existing:
+            return existing
+        fr = await database.find_one("fraud_reports", {"$or": [{"_id": report_id}, {"id": report_id}]})
+        if not fr:
+            return None
+        now = str(fr.get("createdAt") or now_iso())
+        ev_url = str(fr.get("evidenceUrl") or "").strip() or None
+        photos = [ev_url] if ev_url else []
+        st_map = {
+            "pending": "Open",
+            "investigating": "In progress",
+            "verified_fraud": "Escalated",
+            "resolved": "Resolved",
+            "dismissed": "Closed",
+        }
+        doc = {
+            "_id": str(fr.get("_id") or fr.get("id")),
+            "id": str(fr.get("_id") or fr.get("id")),
+            "ticketNumber": f"FRD-{str(fr.get('_id') or fr.get('id'))[-5:].upper()}",
+            "subject": f"{fr.get('scamCategory') or 'Fraud Incident'} — {fr.get('suspectInfo') or 'Reported Account'}",
+            "description": str(fr.get("description") or ""),
+            "raisedBy": str(fr.get("reporterName") or "Reporter"),
+            "phone": str(fr.get("reporterPhone") or ""),
+            "email": str(fr.get("reporterEmail") or ""),
+            "role": "Legal",
+            "source": "Fraud & Vigilance",
+            "priority": "Urgent" if fr.get("status") == "verified_fraud" else "High",
+            "status": st_map.get(str(fr.get("status") or "pending").lower(), "Open"),
+            "category": str(fr.get("scamCategory") or "Fraud & Security"),
+            "legalType": "Fraud & Vigilance",
+            "fraudReportId": str(fr.get("_id") or fr.get("id")),
+            "suspectInfo": str(fr.get("suspectInfo") or ""),
+            "evidenceUrl": ev_url,
+            "photos": photos,
+            "refOrder": str(fr.get("orderId") or "—"),
+            "assignee": "Legal & Vigilance",
+            "city": str(fr.get("city") or ""),
+            "compensationAmount": 0.0,
+            "createdAt": now,
+            "updatedAt": str(fr.get("updatedAt") or now),
+            "replies": [
+                {
+                    "_id": f"msg-{uuid.uuid4().hex[:8]}",
+                    "author": str(fr.get("reporterName") or "Complainant"),
+                    "role": "Legal",
+                    "body": str(fr.get("description") or "Submitted fraud / legal incident report."),
+                    "attachmentUrl": ev_url,
+                    "photos": photos,
+                    "at": now,
+                }
+            ],
+        }
+        await database.update("legal_support_tickets", {"_id": doc["_id"]}, doc, upsert=True)
+        return doc
+
     async def get(self, ticket_id: str) -> Optional[Dict[str, Any]]:
         doc = await database.find_one(self.collection, {"_id": ticket_id})
         ticket_source = "admin"
@@ -10182,6 +10293,14 @@ class SupportRepository:
             doc = await database.find_one("rider_support_tickets", {"id": ticket_id})
             if doc:
                 ticket_source = "rider"
+        if doc is None:
+            doc = await database.find_one("legal_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}, {"fraudReportId": ticket_id}]})
+            if doc:
+                ticket_source = "legal"
+        if doc is None:
+            doc = await self._ensure_legal_ticket_from_fraud(ticket_id)
+            if doc:
+                ticket_source = "legal"
         if doc is None:
             return None
 
@@ -10227,9 +10346,19 @@ class SupportRepository:
                 })
 
         uid = str(doc.get("userId") or doc.get("user_id") or "")
+        pid_hint = str(doc.get("partnerId") or doc.get("partner_id") or "")
+        rid_hint = str(doc.get("riderId") or doc.get("rider_id") or "")
         udoc = await database.find_one("users", {"_id": uid}) if uid else {}
         if not udoc and uid:
             udoc = await database.find_one("users", {"id": uid}) or {}
+        if ticket_source == "partner" and pid_hint:
+            p_entity = await database.find_one("partner_profiles", {"$or": [{"_id": pid_hint}, {"id": pid_hint}, {"partnerId": pid_hint}]}) or {}
+            if p_entity:
+                udoc = {**(udoc or {}), "name": p_entity.get("businessName") or p_entity.get("name"), "phone": p_entity.get("phone"), "city": p_entity.get("city")}
+        elif ticket_source == "rider" and rid_hint:
+            r_entity = await database.find_one("rider_profiles", {"$or": [{"_id": rid_hint}, {"id": rid_hint}, {"riderId": rid_hint}]}) or {}
+            if r_entity:
+                udoc = {**(udoc or {}), "name": r_entity.get("fullName") or r_entity.get("name"), "phone": r_entity.get("phone"), "city": r_entity.get("city")}
 
         ref_oid = str(doc.get("refOrder") or doc.get("orderId") or doc.get("order_id") or doc.get("orderCode") or "")
         odoc: Dict[str, Any] = {}
@@ -10279,10 +10408,25 @@ class SupportRepository:
                     partner_name = partner_name or pdoc.get("name") or pdoc.get("businessName") or ""
                     partner_phone = partner_phone or pdoc.get("phone") or ""
 
-        raw_role = (doc.get("role") or doc.get("source") or ("Partner" if ticket_source == "partner" else ("Rider" if ticket_source == "rider" else "Customer"))).capitalize()
+        raw_role = (doc.get("role") or doc.get("source") or ("Legal" if ticket_source == "legal" else ("Partner" if ticket_source == "partner" else ("Rider" if ticket_source == "rider" else "Customer")))).capitalize()
+        if "fraud" in raw_role.lower() or "legal" in raw_role.lower() or ticket_source == "legal":
+            raw_role = "Legal"
         c_name = doc.get("raisedBy") or (udoc or {}).get("name") or (udoc or {}).get("display_name") or "User"
         c_phone = doc.get("phone") or (udoc or {}).get("phone") or ""
         wallet_bal = float((wallet_doc or {}).get("balance") or (wallet_doc or {}).get("walletBalance") or 0.0)
+        entity_type = "partner" if raw_role == "Partner" else ("rider" if raw_role == "Rider" else ("legal" if raw_role == "Legal" else "customer"))
+        entity_id = pid_hint if raw_role == "Partner" and pid_hint else (rid_hint if raw_role == "Rider" and rid_hint else (uid or str(doc.get("_id") or doc.get("id"))))
+        legal_meta = (
+            {
+                "legalType": doc.get("legalType") or doc.get("category") or "Consumer Grievance",
+                "statutoryDeadline": doc.get("statutoryDeadline") or "",
+                "evidenceUrl": doc.get("evidenceUrl") or (doc.get("photos") or [None])[0],
+                "suspectInfo": doc.get("suspectInfo") or "",
+                "fraudReportId": doc.get("fraudReportId") or "",
+            }
+            if raw_role == "Legal"
+            else None
+        )
 
         customer_360 = {
             "name": c_name,
@@ -10367,8 +10511,15 @@ class SupportRepository:
             "phone": c_phone,
             "email": doc.get("email") or (udoc or {}).get("email") or "",
             "userId": uid,
+            "partnerId": pid_hint or None,
+            "riderId": rid_hint or None,
+            "entityType": entity_type,
+            "entityId": entity_id,
+            "legalMeta": legal_meta,
+            "evidenceUrl": doc.get("evidenceUrl") or (doc.get("photos") or [None])[0],
+            "photos": list(doc.get("photos") or []),
             "role": raw_role,
-            "source": raw_role,
+            "source": str(doc.get("source") or raw_role),
             "priority": (doc.get("priority") or "Medium").capitalize(),
             "status": (doc.get("status") or "Open").capitalize(),
             "category": doc.get("categoryLabel") or doc.get("category", "General Issue"),
@@ -10392,15 +10543,20 @@ class SupportRepository:
         }
 
     async def create(self, payload: Any, admin_user: Optional[User] = None) -> Dict[str, Any]:
-        tid = f"tkt-{uuid.uuid4().hex[:8]}"
-        t_num = f"TCK-{uuid.uuid4().hex[:4].upper()}"
+        is_legal = str(getattr(payload, "role", "") or "").strip().lower() == "legal"
+        tid = f"lgl-{uuid.uuid4().hex[:8]}" if is_legal else f"tkt-{uuid.uuid4().hex[:8]}"
+        t_num = f"LGL-{uuid.uuid4().hex[:5].upper()}" if is_legal else f"TCK-{uuid.uuid4().hex[:4].upper()}"
         now = now_iso()
+        photos = list(getattr(payload, "photos", None) or ([payload.evidenceUrl] if getattr(payload, "evidenceUrl", None) else []))
+        primary_ev = getattr(payload, "evidenceUrl", None) or (photos[0] if photos else None)
 
         initial_reply = {
             "_id": f"msg-{uuid.uuid4().hex[:8]}",
             "author": payload.raisedBy or "User",
-            "role": (payload.role or "Customer").capitalize(),
+            "role": "Legal" if is_legal else (payload.role or "Customer").capitalize(),
             "body": payload.description or payload.subject,
+            "attachmentUrl": primary_ev,
+            "photos": photos,
             "at": now,
         }
 
@@ -10414,21 +10570,29 @@ class SupportRepository:
             "phone": payload.phone or "",
             "email": payload.email or "",
             "userId": payload.userId,
-            "role": (payload.role or "Customer").capitalize(),
-            "source": (payload.role or "Customer").capitalize(),
-            "priority": (payload.priority or "Medium").capitalize(),
+            "partnerId": getattr(payload, "partnerId", None),
+            "riderId": getattr(payload, "riderId", None),
+            "role": "Legal" if is_legal else (payload.role or "Customer").capitalize(),
+            "source": "Legal" if is_legal else (payload.role or "Customer").capitalize(),
+            "priority": (payload.priority or ("High" if is_legal else "Medium")).capitalize(),
             "status": "Open",
-            "category": payload.category or "General Issue",
+            "category": getattr(payload, "legalType", None) or payload.category or "General Issue",
+            "legalType": getattr(payload, "legalType", None) or (payload.category if is_legal else None),
+            "statutoryDeadline": getattr(payload, "statutoryDeadline", None) or "",
+            "fraudReportId": getattr(payload, "fraudReportId", None) or "",
+            "evidenceUrl": primary_ev,
+            "photos": photos,
             "refOrder": payload.refOrder or "—",
             "city": payload.city or "",
-            "assignee": payload.assignee or "Lead Admin",
+            "assignee": payload.assignee or ("Legal & Compliance" if is_legal else "Lead Admin"),
             "compensationAmount": 0.0,
             "createdAt": now,
             "updatedAt": now,
             "replies": [initial_reply],
         }
 
-        await database.insert(self.collection, ticket_doc)
+        target_coll = "legal_support_tickets" if is_legal else self.collection
+        await database.insert(target_coll, ticket_doc)
         return ticket_doc
 
     async def reply(
@@ -10437,14 +10601,32 @@ class SupportRepository:
         body: str,
         is_internal: bool = False,
         admin_user: Optional[User] = None,
+        attachment_url: Optional[str] = None,
+        photos: Optional[List[str]] = None,
+        attachment_name: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         now = now_iso()
+        photo_list = [str(p).strip() for p in (photos or []) if p and str(p).strip()]
+        primary_photo = str(attachment_url or "").strip() or (photo_list[0] if photo_list else None)
+        if primary_photo and primary_photo not in photo_list:
+            photo_list.insert(0, primary_photo)
+
+        clean_body = (body or "").strip()
+        if not clean_body and primary_photo:
+            clean_body = "Shared photo attachment"
+        if not clean_body and not primary_photo:
+            raise ValueError("Reply message or photo attachment is required")
+
         admin_name = (getattr(admin_user, "display_name", None) or getattr(admin_user, "name", None) or getattr(admin_user, "email", None) or "Lead Admin") if admin_user else "Lead Admin"
         new_msg = {
             "_id": f"msg-{uuid.uuid4().hex[:8]}",
             "author": f"{admin_name} (Internal Note)" if is_internal else f"{admin_name} (Support)",
             "role": "Admin",
-            "body": body,
+            "body": clean_body,
+            "attachmentName": attachment_name,
+            "attachmentUrl": primary_photo,
+            "attachment_url": primary_photo,
+            "photos": photo_list,
             "isInternal": is_internal,
             "at": now,
         }
@@ -10484,7 +10666,10 @@ class SupportRepository:
                 "user_id": admin_user.id if admin_user else "admin",
                 "author": "support",
                 "author_name": admin_name,
-                "body": body,
+                "body": clean_body,
+                "attachment_name": attachment_name,
+                "attachment_url": primary_photo,
+                "photos": photo_list,
                 "is_internal": is_internal,
                 "created_at": now,
             }
@@ -10511,7 +10696,7 @@ class SupportRepository:
                     {"_id": actual_id},
                     {
                         "replies": replies,
-                        "supportReply": body if not is_internal else doc.get("supportReply"),
+                        "supportReply": clean_body if not is_internal else doc.get("supportReply"),
                         "supportRepliedAt": now if not is_internal else doc.get("supportRepliedAt"),
                         "status": "in-progress",
                         "updatedAt": now,
@@ -10533,7 +10718,7 @@ class SupportRepository:
                         {"_id": actual_id},
                         {
                             "replies": replies,
-                            "supportReply": body if not is_internal else doc.get("supportReply"),
+                            "supportReply": clean_body if not is_internal else doc.get("supportReply"),
                             "supportRepliedAt": now if not is_internal else doc.get("supportRepliedAt"),
                             "status": "in-progress",
                             "updatedAt": now,
@@ -10542,13 +10727,32 @@ class SupportRepository:
                     target_uid = str(doc.get("riderId") or doc.get("rider_id") or "")
                     target_ticket_num = str(doc.get("ticketNumber") or doc.get("id") or f"TCK-{str(actual_id)[:4].upper()}")
                     target_role = "rider"
+                else:
+                    # 5. Check legal_support_tickets (or promote fraud_report into legal_support_tickets)
+                    doc = await database.find_one("legal_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}, {"fraudReportId": ticket_id}]})
+                    if doc is None:
+                        doc = await self._ensure_legal_ticket_from_fraud(ticket_id)
+                    if doc is not None:
+                        matched_any = True
+                        actual_id = doc["_id"]
+                        replies = list(doc.get("replies") or [])
+                        replies.append(new_msg)
+                        new_st = "In progress" if str(doc.get("status") or "").lower() == "open" else str(doc.get("status") or "In progress")
+                        await database.update(
+                            "legal_support_tickets",
+                            {"_id": actual_id},
+                            {"replies": replies, "status": new_st, "updatedAt": now},
+                        )
+                        target_uid = str(doc.get("userId") or doc.get("user_id") or "")
+                        target_ticket_num = str(doc.get("ticketNumber") or f"LGL-{str(actual_id)[:6].upper()}")
+                        target_role = "legal"
 
         if not matched_any:
             return None
 
         # Real-time Multi-Channel Dispatch to User (Push Notification + In-App + Socket.IO)
         if not is_internal and target_uid:
-            deep_link = f"/help?ticketId={ticket_id}" if target_role == "customer" else f"/support"
+            deep_link = f"/help?ticketId={ticket_id}" if target_role == "customer" else "/support"
             clean_tnum = target_ticket_num or f"TCK-{ticket_id[:4].upper()}"
 
             # 1. In-App Notification Feed Entry
@@ -10559,9 +10763,9 @@ class SupportRepository:
                     "role": target_role,
                     "kind": "support",
                     "category": "support",
-                    "title": f"💬 Support Reply: #{clean_tnum}",
-                    "description": body[:120],
-                    "message": body[:120],
+                    "title": f"Support Reply: #{clean_tnum}",
+                    "description": clean_body[:120],
+                    "message": clean_body[:120],
                     "url": deep_link,
                     "ticket_id": ticket_id,
                     "created_at": now,
@@ -10577,7 +10781,7 @@ class SupportRepository:
                 await send_onesignal_notification(
                     target_uid,
                     title=f"QuickPress Support: #{clean_tnum}",
-                    body=f"{admin_name}: {body[:90]}",
+                    body=f"{admin_name}: {clean_body[:90]}",
                     url=deep_link,
                     data={"type": "support_chat", "ticketId": ticket_id, "url": deep_link},
                 )
@@ -10590,7 +10794,7 @@ class SupportRepository:
                 await send_fcm_push(
                     target_uid,
                     title=f"Support Desk #{clean_tnum}",
-                    body=f"{admin_name}: {body[:90]}",
+                    body=f"{admin_name}: {clean_body[:90]}",
                     data={"type": "support_chat", "ticketId": ticket_id, "url": deep_link, "channel_id": "quickpress_support"},
                 )
             except Exception as e:
@@ -10612,19 +10816,21 @@ class SupportRepository:
                         user_role=target_role,
                         order_code=str((doc or st_doc or {}).get("refOrder") or "") or None,
                         event="admin_reply",
-                        reply_body=body,
+                        reply_body=clean_body,
                     )
                 )
             except Exception:
                 pass
 
-            # 4. Socket.IO Real-Time Stream to User Screen
+            # 5. Socket.IO Real-Time Stream to User Screen (including photos & attachmentUrl!)
             try:
                 from app.services.socket_service import sio
                 chat_event = {
                     "ticketId": ticket_id,
                     "ticketNumber": clean_tnum,
-                    "body": body,
+                    "body": clean_body,
+                    "attachmentUrl": primary_photo,
+                    "photos": photo_list,
                     "author": admin_name,
                     "authorName": admin_name,
                     "role": "Support",
@@ -10652,13 +10858,15 @@ class SupportRepository:
             except Exception as e:
                 logger.warning("Socket.IO support reply emission failed: %s", e)
 
-        # 5. Socket.IO Real-Time Stream to Admin Console
+        # 6. Socket.IO Real-Time Stream to Admin Console
         try:
             from app.services.socket_service import sio
             admin_chat_event = {
                 "ticketId": ticket_id,
-                "ticketNumber": clean_tnum if not is_internal and target_uid else f"TCK-{ticket_id[:4].upper()}",
-                "body": body,
+                "ticketNumber": target_ticket_num or f"TCK-{ticket_id[:4].upper()}",
+                "body": clean_body,
+                "attachmentUrl": primary_photo,
+                "photos": photo_list,
                 "author": admin_name,
                 "authorName": admin_name,
                 "role": "Admin",
@@ -10672,7 +10880,7 @@ class SupportRepository:
         except Exception as e:
             logger.warning("Socket.IO admin support emission failed: %s", e)
 
-        return {"ok": True, "ticketId": ticket_id, "body": body, "message": new_msg}
+        return {"ok": True, "ticketId": ticket_id, "body": clean_body, "attachmentUrl": primary_photo, "photos": photo_list, "message": new_msg}
 
     async def update_status(
         self,
@@ -10783,6 +10991,25 @@ class SupportRepository:
                 target_uid = str(doc.get("riderId") or doc.get("rider_id") or "")
                 updated_record = {"ok": True, "status": fmt_status, **r_update}
 
+        # 5. Check legal_support_tickets (or fraud_reports)
+        if not updated_record:
+            doc = await database.find_one("legal_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}, {"fraudReportId": ticket_id}]})
+            if doc is None:
+                doc = await self._ensure_legal_ticket_from_fraud(ticket_id)
+            if doc is not None:
+                actual_id = doc["_id"]
+                replies = list(doc.get("replies") or [])
+                replies.append(sys_msg)
+                l_update = dict(update_fields)
+                l_update["replies"] = replies
+                await database.update("legal_support_tickets", {"_id": actual_id}, l_update)
+                fr_id = doc.get("fraudReportId") or (actual_id if str(actual_id).startswith("frd") else None)
+                if fr_id:
+                    fr_st = "resolved" if fmt_status.lower() == "resolved" else ("dismissed" if fmt_status.lower() == "closed" else ("verified_fraud" if "escalat" in fmt_status.lower() else "investigating"))
+                    await database.update("fraud_reports", {"$or": [{"_id": fr_id}, {"id": fr_id}]}, {"status": fr_st, "adminNotes": resolution_notes or resolution_reason or "", "updatedAt": now})
+                target_uid = str(doc.get("userId") or doc.get("user_id") or "")
+                updated_record = {"ok": True, "status": fmt_status, **l_update}
+
         if updated_record:
             try:
                 from app.services.socket_service import sio
@@ -10816,7 +11043,7 @@ class SupportRepository:
 
     async def assign(self, ticket_id: str, assignee: str, admin_user: Optional[User] = None) -> Optional[Dict[str, Any]]:
         now = now_iso()
-        for coll in (self.collection, "support_tickets", "partner_support_tickets", "rider_support_tickets"):
+        for coll in (self.collection, "support_tickets", "partner_support_tickets", "rider_support_tickets", "legal_support_tickets"):
             doc = await database.find_one(coll, {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
             if doc is not None:
                 await database.update(coll, {"_id": doc["_id"]}, {"assignee": assignee, "updatedAt": now, "updated_at": now})
@@ -10834,33 +11061,46 @@ class SupportRepository:
         if not ticket:
             return None
 
-        uid = ticket.get("userId") or ticket.get("user_id")
-        if not uid:
+        t_role = str(ticket.get("role") or "Customer").lower()
+        target_role = "partner" if t_role == "partner" else ("rider" if t_role == "rider" else "customer")
+        entity_id = ticket.get("partnerId") if target_role == "partner" else (ticket.get("riderId") if target_role == "rider" else None)
+        if not entity_id:
+            entity_id = ticket.get("userId") or ticket.get("user_id")
+        if not entity_id:
             phone = ticket.get("phone")
             udoc = await database.find_one("users", {"phone": phone})
-            uid = str(udoc["_id"]) if udoc else None
+            entity_id = str(udoc["_id"]) if udoc else None
 
-        if not uid:
-            raise ValueError("No customer account associated with this ticket for wallet credit.")
+        if not entity_id:
+            raise ValueError(f"No {target_role} account associated with this ticket for wallet credit.")
 
         admin_id = admin_user.id if admin_user else "admin"
-        admin_name = admin_user.display_name if admin_user else "Lead Admin"
+        admin_name = (admin_user.display_name or admin_user.id) if admin_user else "Lead Admin"
         r_text = reason or f"Resolution compensation for Ticket #{ticket.get('ticketNumber')}"
 
-        # Adjust Customer Wallet
-        await admin_customer_repository.adjust_wallet(uid, amount, r_text, admin_id)
+        from app.services.crm_sync_service import sync_wallet_adjustment
+
+        await sync_wallet_adjustment(
+            target_role,
+            str(entity_id),
+            abs(float(amount)),
+            "credit",
+            r_text,
+            admin_id=admin_id,
+            admin_name=admin_name,
+        )
 
         now = now_iso()
         comp_msg = {
             "_id": f"msg-{uuid.uuid4().hex[:8]}",
             "author": "QuickPress Financial Bot",
             "role": "System",
-            "body": f"🎉 ₹{amount:,.2f} instant compensation credited to customer wallet by {admin_name}. (Note: {r_text})",
+            "body": f"₹{amount:,.2f} instant compensation credited to {target_role} wallet by {admin_name}. (Note: {r_text})",
             "at": now,
         }
 
         new_comp = float(ticket.get("compensationAmount") or 0.0) + amount
-        for coll in (self.collection, "support_tickets", "partner_support_tickets", "rider_support_tickets"):
+        for coll in (self.collection, "support_tickets", "partner_support_tickets", "rider_support_tickets", "legal_support_tickets"):
             doc = await database.find_one(coll, {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
             if doc is not None:
                 if coll == "support_tickets":

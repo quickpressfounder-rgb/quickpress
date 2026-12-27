@@ -96,6 +96,55 @@ CATEGORY_LABELS: Dict[str, str] = {
     "other": "General Help",
 }
 
+_VALID_TICKET_CATEGORIES = {
+    "order", "payment", "refund", "partner-complaint", "general", "wash-quality",
+    "missing-garment", "delay", "trip", "store-partner", "customer-issue", "vehicle-kyc",
+    "app-glitch", "payout", "payouts", "wallet", "cod", "dispatch", "delivery", "kyc",
+    "app", "other",
+}
+_LABEL_TO_CATEGORY = {label.lower(): key for key, label in CATEGORY_LABELS.items()}
+
+
+def _norm_category(raw: Any) -> str:
+    txt = str(raw or "general").strip().lower()
+    if txt in _VALID_TICKET_CATEGORIES:
+        return txt
+    if txt in _LABEL_TO_CATEGORY:
+        return _LABEL_TO_CATEGORY[txt]
+    for label_low, key in _LABEL_TO_CATEGORY.items():
+        if key in txt or txt in label_low:
+            return key
+    return "general"
+
+
+def _norm_status(raw: Any) -> str:
+    txt = str(raw or "open").strip().lower().replace("_", "-")
+    if txt in ("open", "in-progress", "awaiting-customer", "resolved", "closed"):
+        return txt
+    if "resolve" in txt:
+        return "resolved"
+    if "close" in txt:
+        return "closed"
+    if "await" in txt:
+        return "awaiting-customer"
+    if "progress" in txt or "escalat" in txt:
+        return "in-progress"
+    return "open"
+
+
+def _norm_priority(raw: Any) -> str:
+    txt = str(raw or "medium").strip().lower()
+    if txt in ("low", "medium", "high", "urgent"):
+        return txt
+    if "urgent" in txt or "p0" in txt:
+        return "urgent"
+    if "high" in txt:
+        return "high"
+    if "low" in txt:
+        return "low"
+    return "medium"
+
+
 FIRST_RESPONSE = (
     "Thanks for reaching out — your ticket is with our support team. "
     "We have received your issue and photos, and an executive is reviewing it right now."
@@ -290,29 +339,31 @@ class SupportRepository:
             if with_messages
             else await database.collection(MESSAGES).count_documents({"ticket_id": ticket_id})
         )
+        cat_key = _norm_category(document.get("category"))
+        raw_cat = str(document.get("category") or "").strip()
         return SupportTicket(
             id=ticket_id,
-            ticketNumber=document.get("ticket_number") or ticket_id,
-            category=document.get("category") or "general",
-            categoryLabel=CATEGORY_LABELS.get(str(document.get("category") or "general"), "General Issue"),
+            ticketNumber=document.get("ticket_number") or document.get("ticketNumber") or ticket_id,
+            category=cat_key,
+            categoryLabel=CATEGORY_LABELS.get(cat_key, raw_cat or "General Issue"),
             subject=document.get("subject") or "",
             description=document.get("description") or "",
-            priority=document.get("priority") or "medium",
-            status=document.get("status") or "open",
-            orderId=document.get("order_id"),
-            orderNumber=document.get("order_number"),
-            attachmentName=document.get("attachment_name"),
-            attachmentUrl=document.get("attachment_url") or (document.get("photos", [None])[0] if document.get("photos") else None),
-            photos=list(document.get("photos") or ([document["attachment_url"]] if document.get("attachment_url") else [])),
+            priority=_norm_priority(document.get("priority")),
+            status=_norm_status(document.get("status")),
+            orderId=document.get("order_id") or document.get("orderId"),
+            orderNumber=document.get("order_number") or document.get("refOrder"),
+            attachmentName=document.get("attachment_name") or document.get("attachmentName"),
+            attachmentUrl=document.get("attachment_url") or document.get("attachmentUrl") or (document.get("photos", [None])[0] if document.get("photos") else None),
+            photos=list(document.get("photos") or ([document.get("attachment_url") or document.get("attachmentUrl")] if (document.get("attachment_url") or document.get("attachmentUrl")) else [])),
             location=self._parse_location(document.get("location")),
             messageCount=int(message_count or 0),
             unreadCount=int(document.get("unread_count") or 0),
-            lastMessageAt=_iso(document.get("last_message_at")),
-            createdAt=_iso(document.get("created_at")) or "",
-            updatedAt=_iso(document.get("updated_at")),
-            resolvedAt=_iso(document.get("resolved_at")),
-            resolvedBy=document.get("resolved_by"),
-            resolutionType=document.get("resolution_type"),
+            lastMessageAt=_iso(document.get("last_message_at") or document.get("updatedAt")),
+            createdAt=_iso(document.get("created_at") or document.get("createdAt")) or "",
+            updatedAt=_iso(document.get("updated_at") or document.get("updatedAt")),
+            resolvedAt=_iso(document.get("resolved_at") or document.get("resolvedAt")),
+            resolvedBy=document.get("resolved_by") or document.get("resolvedBy"),
+            resolutionType=document.get("resolution_type") or document.get("resolutionReason"),
             csatRating=document.get("csat_rating"),
             csatFeedback=document.get("csat_feedback"),
             diagnosticSnapshot=document.get("diagnostic_snapshot"),
@@ -646,8 +697,8 @@ class SupportRepository:
         return await self._to_model(refreshed or document, with_messages=True)
 
     async def list_tickets(self, user: User, *, status: Optional[str] = None) -> TicketListResponse:
-        documents = await database.find_many(TICKETS, {"user_id": user.id})
-        documents.sort(key=lambda doc: str(doc.get("created_at") or ""), reverse=True)
+        documents = await database.find_many(TICKETS, {"$or": [{"user_id": user.id}, {"userId": user.id}]})
+        documents.sort(key=lambda doc: str(doc.get("created_at") or doc.get("createdAt") or ""), reverse=True)
         tickets = [await self._to_model(document, with_messages=False) for document in documents]
         open_count = sum(1 for ticket in tickets if ticket.status in ("open", "in-progress", "awaiting-customer"))
         resolved_count = sum(1 for ticket in tickets if ticket.status in ("resolved", "closed"))
@@ -665,7 +716,10 @@ class SupportRepository:
         document = await collection.find_one({"_id": ticket_id})
         if document is None:
             document = await collection.find_one({"ticket_number": ticket_id})
-        if document is None or document.get("user_id") != user.id:
+        if document is None:
+            document = await collection.find_one({"ticketNumber": ticket_id})
+        owner_id = document.get("user_id") or document.get("userId") if document else None
+        if document is None or owner_id != user.id:
             raise SupportError("Ticket not found", 404)
         return await self._to_model(document, with_messages=True)
 

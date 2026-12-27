@@ -196,6 +196,13 @@ export const FINANCE_SUB_ITEMS = [
   { id: "tax-center", label: "Expenses & Tax", tab: "tax-center", search: { tab: "tax-center" } },
 ] as const;
 
+export const SUPPORT_SUB_ITEMS = [
+  { id: "customer", label: "Customer Support", to: "/support/customer" },
+  { id: "partner", label: "Partner Support", to: "/support/partner" },
+  { id: "fleet", label: "Fleet Support", to: "/support/fleet" },
+  { id: "legal", label: "Legal Support", to: "/support/legal" },
+] as const;
+
 function SidebarNav({
   collapsed = false,
   onNavigate,
@@ -211,6 +218,9 @@ function SidebarNav({
   const locationSearch = location.search as any;
   const isFinanceRoute =
     pathname === "/finance-engine" || pathname.startsWith("/finance-engine/");
+  const isSupportRoute =
+    pathname === "/support" || pathname.startsWith("/support/");
+  const [supportExpanded, setSupportExpanded] = useState(true);
 
   const activeDeptId =
     NAV_SECTIONS.flatMap((s) => s.groups).find((g) =>
@@ -405,6 +415,77 @@ function SidebarNav({
                                           key={sub.id}
                                           to="/finance-engine"
                                           search={sub.search}
+                                          onClick={onNavigate}
+                                          className={`flex h-8 items-center gap-2 rounded-lg pl-2 pr-2 text-[13px] font-medium transition-colors ${
+                                            isSubActive
+                                              ? "bg-white text-[#286cf0] font-semibold shadow-[inset_0_0_0_1px_#e5e5e5]"
+                                              : "text-[#717680] hover:text-[#171717] hover:bg-black/[0.03]"
+                                          }`}
+                                        >
+                                          <span
+                                            className={`w-[2px] rounded-full shrink-0 ml-1 mr-1.5 ${
+                                              isSubActive
+                                                ? "h-4 bg-[#286cf0]"
+                                                : "h-8 bg-[#e5e5e5]"
+                                            }`}
+                                          />
+                                          <span className="truncate">{sub.label}</span>
+                                        </Link>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+
+                          if (item.id === "support") {
+                            return (
+                              <div key={item.id} className="space-y-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSupportExpanded((prev) => !prev);
+                                    if (!isSupportRoute) {
+                                      void navigate({ to: "/support/customer" as any });
+                                      onNavigate?.();
+                                    }
+                                  }}
+                                  className={`relative flex h-9 w-full items-center justify-between gap-2 rounded-lg pl-2 pr-2 text-[14px] font-semibold transition-all cursor-pointer ${
+                                    isSupportRoute
+                                      ? "bg-white text-[#286cf0] shadow-[inset_0_0_0_1px_#e5e5e5,0_1px_3px_0_rgba(0,0,0,0.08)]"
+                                      : "text-[#404040] hover:bg-black/[0.04]"
+                                  }`}
+                                >
+                                  <span className="flex items-center min-w-0">
+                                    <span
+                                      className={`w-[2px] rounded-full shrink-0 ml-[7px] mr-3 ${
+                                        isSupportRoute
+                                          ? "h-[24px] bg-[#286cf0]"
+                                          : "h-9 bg-[#d5d7da]"
+                                      }`}
+                                    />
+                                    <span className="truncate">{item.label}</span>
+                                  </span>
+                                  <ChevronDown
+                                    className={`size-3.5 shrink-0 text-[#717680] transition-transform duration-150 ${
+                                      supportExpanded || isSupportRoute ? "rotate-180" : ""
+                                    }`}
+                                  />
+                                </button>
+
+                                {(supportExpanded || isSupportRoute) && (
+                                  <div className="space-y-0.5 pl-4">
+                                    {SUPPORT_SUB_ITEMS.map((sub) => {
+                                      const isSubActive =
+                                        pathname === sub.to ||
+                                        pathname.startsWith(`${sub.to}/`) ||
+                                        (sub.id === "customer" &&
+                                          (pathname === "/support" || pathname === "/support/"));
+                                      return (
+                                        <Link
+                                          key={sub.id}
+                                          to={sub.to as any}
                                           onClick={onNavigate}
                                           className={`flex h-8 items-center gap-2 rounded-lg pl-2 pr-2 text-[13px] font-medium transition-colors ${
                                             isSubActive

@@ -14,9 +14,50 @@
  */
 import { apiGetJson, apiPostJson, apiPatchJson, apiDeleteJson } from "@/api/core/transport";
 
-export type TicketRole = "Customer" | "Partner" | "Rider";
+export type TicketRole = "Customer" | "Partner" | "Rider" | "Legal";
 export type TicketPriority = "Urgent" | "High" | "Medium" | "Low";
 export type TicketStatus = "Open" | "In progress" | "Awaiting customer" | "Escalated" | "Resolved" | "Closed";
+
+export type SupportTimeframe =
+  | "today"
+  | "yesterday"
+  | "7d"
+  | "30d"
+  | "this_month"
+  | "all"
+  | "custom";
+
+export interface SupportFilters {
+  timeframe: SupportTimeframe;
+  dateFrom?: string;
+  dateTo?: string;
+  status: string;
+  priority: string;
+  category: string;
+  city: string;
+  tab: string;
+  q: string;
+}
+
+export const DEFAULT_SUPPORT_FILTERS: SupportFilters = {
+  timeframe: "all",
+  dateFrom: "",
+  dateTo: "",
+  status: "all",
+  priority: "all",
+  category: "all",
+  city: "all",
+  tab: "all",
+  q: "",
+};
+
+export interface LegalMeta {
+  legalType: string;
+  statutoryDeadline?: string;
+  evidenceUrl?: string;
+  suspectInfo?: string;
+  fraudReportId?: string;
+}
 
 export type Customer360 = {
   name: string;
@@ -99,6 +140,17 @@ export type Ticket = {
   resolvedAt?: string | undefined;
   resolutionReason?: string | undefined;
   resolutionNotes?: string | undefined;
+  userId?: string | undefined;
+  partnerId?: string | undefined;
+  riderId?: string | undefined;
+  entityType?: "customer" | "partner" | "rider" | "legal" | undefined;
+  entityId?: string | undefined;
+  legalMeta?: LegalMeta | undefined;
+  legalType?: string | undefined;
+  statutoryDeadline?: string | undefined;
+  evidenceUrl?: string | undefined;
+  photos?: string[] | undefined;
+  fraudReportId?: string | undefined;
   customer360?: Customer360 | undefined;
   activeOrderInfo?: ActiveOrderInfo | undefined;
   dynamicMacros?: DynamicMacro[] | undefined;
@@ -149,10 +201,66 @@ export type CreateTicketPayload = {
   email?: string | undefined;
   priority?: TicketPriority | undefined;
   category?: string | undefined;
+  legalType?: string | undefined;
+  statutoryDeadline?: string | undefined;
+  fraudReportId?: string | undefined;
+  evidenceUrl?: string | undefined;
+  photos?: string[] | undefined;
   refOrder?: string | undefined;
   city?: string | undefined;
   assignee?: string | undefined;
 };
+
+export interface SupportDeskDataset {
+  ok: boolean;
+  desk: string;
+  deskTitle: string;
+  todayIst: string;
+  filtersApplied: SupportFilters;
+  summary: {
+    totalQueries: number;
+    allTimeDeskTotal: number;
+    todayQueries: number;
+    pendingQueries: number;
+    solvedQueries: number;
+    escalatedQueries: number;
+    resolutionRate: number;
+    totalCompensation: number;
+    fraudCount: number;
+    dpdpCount: number;
+  };
+  deskCounts: Record<string, { total: number; pending: number; today: number }>;
+  charts: {
+    dailySeries: Array<{ date: string; incoming: number; solved: number }>;
+    categoryDistribution: Array<{ label: string; value: number }>;
+    statusDistribution: Array<{ label: string; value: number }>;
+  };
+  items: BackendTicket[];
+  facets: {
+    cities: string[];
+    categories: string[];
+  };
+}
+
+export interface SupportKpiDrilldownResponse {
+  ok: boolean;
+  desk: string;
+  deskTitle: string;
+  kpiKey: string;
+  meta: { title: string; formula: string; isCount: boolean };
+  todayIst: string;
+  filtersApplied: SupportFilters;
+  headlineValue: number;
+  headlineLabel: string;
+  isCountHeadline: boolean;
+  isPercentHeadline?: boolean;
+  subStats: Array<{ label: string; value: string | number }>;
+  summaryGroups: Array<{ group: string; count: number; amount: number }>;
+  dayBreakdown: Array<{ date: string; count: number; amount: number }>;
+  categoryBreakdown: Array<{ group: string; count: number; amount: number }>;
+  rows: BackendTicket[];
+  facets: { cities: string[]; categories: string[] };
+}
 
 type BackendTicket = {
   _id: string;
@@ -188,6 +296,17 @@ type BackendTicket = {
   resolvedAt?: string | undefined;
   resolutionReason?: string | undefined;
   resolutionNotes?: string | undefined;
+  userId?: string | undefined;
+  partnerId?: string | undefined;
+  riderId?: string | undefined;
+  entityType?: "customer" | "partner" | "rider" | "legal" | undefined;
+  entityId?: string | undefined;
+  legalMeta?: LegalMeta | undefined;
+  legalType?: string | undefined;
+  statutoryDeadline?: string | undefined;
+  evidenceUrl?: string | undefined;
+  photos?: string[] | undefined;
+  fraudReportId?: string | undefined;
   customer360?: Customer360 | undefined;
   activeOrderInfo?: ActiveOrderInfo | undefined;
   dynamicMacros?: DynamicMacro[] | undefined;
@@ -207,13 +326,16 @@ type BackendTicket = {
   }> | undefined;
 };
 
-function toTicket(row: BackendTicket): Ticket {
+export function toTicket(row: BackendTicket): Ticket {
   const rawRole = (row.role || row.source || "Customer").toLowerCase();
-  const role: TicketRole = rawRole.includes("partner")
-    ? "Partner"
-    : rawRole.includes("rider")
-    ? "Rider"
-    : "Customer";
+  const role: TicketRole =
+    rawRole.includes("legal") || rawRole.includes("fraud") || rawRole.includes("dpdp") || rawRole.includes("grievance")
+      ? "Legal"
+      : rawRole.includes("partner")
+      ? "Partner"
+      : rawRole.includes("rider")
+      ? "Rider"
+      : "Customer";
 
   const rawPriority = (row.priority || "Medium").toLowerCase();
   const priority: TicketPriority = rawPriority.includes("urgent") || rawPriority.includes("p0")
@@ -269,10 +391,77 @@ function toTicket(row: BackendTicket): Ticket {
     resolvedAt: row.resolvedAt ? row.resolvedAt.slice(0, 16).replace("T", " ") : undefined,
     resolutionReason: row.resolutionReason || undefined,
     resolutionNotes: row.resolutionNotes || undefined,
+    userId: row.userId || undefined,
+    partnerId: row.partnerId || undefined,
+    riderId: row.riderId || undefined,
+    entityType: row.entityType || undefined,
+    entityId: row.entityId || undefined,
+    legalMeta: row.legalMeta || undefined,
+    legalType: row.legalType || undefined,
+    statutoryDeadline: row.statutoryDeadline || undefined,
+    evidenceUrl: row.evidenceUrl || undefined,
+    photos: row.photos || undefined,
+    fraudReportId: row.fraudReportId || undefined,
     customer360: row.customer360,
     activeOrderInfo: row.activeOrderInfo,
     dynamicMacros: row.dynamicMacros,
   };
+}
+
+function buildSupportQuery(filters: Partial<SupportFilters>, extra?: Record<string, string | number | undefined>) {
+  const sp = new URLSearchParams();
+  if (filters.timeframe) sp.set("timeframe", filters.timeframe);
+  if (filters.dateFrom) sp.set("date_from", filters.dateFrom);
+  if (filters.dateTo) sp.set("date_to", filters.dateTo);
+  if (filters.status && filters.status !== "all") sp.set("status", filters.status);
+  if (filters.priority && filters.priority !== "all") sp.set("priority", filters.priority);
+  if (filters.category && filters.category !== "all") sp.set("category", filters.category);
+  if (filters.city && filters.city !== "all") sp.set("city", filters.city);
+  if (filters.tab && filters.tab !== "all") sp.set("tab", filters.tab);
+  if (filters.q && filters.q.trim()) sp.set("q", filters.q.trim());
+  if (extra) {
+    Object.entries(extra).forEach(([k, v]) => {
+      if (v !== undefined && v !== "") sp.set(k, String(v));
+    });
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+}
+
+export async function fetchSupportDeskCommand(
+  desk: string,
+  filters: SupportFilters
+): Promise<SupportDeskDataset> {
+  return await apiGetJson<SupportDeskDataset>(
+    `/api/admin/support/desk/${encodeURIComponent(desk)}${buildSupportQuery(filters)}`
+  );
+}
+
+export async function fetchSupportDeskKpiDetail(
+  desk: string,
+  kpiKey: string,
+  filters: SupportFilters,
+  qOverride?: string,
+  limit = 300
+): Promise<SupportKpiDrilldownResponse> {
+  const merged = qOverride !== undefined ? { ...filters, q: qOverride } : filters;
+  return await apiGetJson<SupportKpiDrilldownResponse>(
+    `/api/admin/support/desk/${encodeURIComponent(desk)}/kpi/${encodeURIComponent(kpiKey)}${buildSupportQuery(merged, { limit })}`
+  );
+}
+
+export async function uploadAdminSupportPhoto(base64Image: string): Promise<string> {
+  const res = await apiPostJson<{ url: string }>("/api/admin/support/upload", {
+    image: base64Image,
+  });
+  return res.url;
+}
+
+export async function promoteFraudToLegalTicket(reportId: string): Promise<BackendTicket> {
+  return await apiPostJson<BackendTicket>(
+    `/api/admin/support/legal/from-fraud/${encodeURIComponent(reportId)}`,
+    {}
+  );
 }
 
 export async function fetchTickets(params?: {
@@ -383,10 +572,28 @@ export async function createSupportTicket(payload: CreateTicketPayload): Promise
   return toTicket(result);
 }
 
-export function replyToTicket(ticketId: string, body: string, isInternal: boolean = false) {
-  return apiPostJson<{ ok: boolean; ticketId: string; body: string }>(`/api/admin/support/${ticketId}/reply`, {
+export function replyToTicket(
+  ticketId: string,
+  body: string,
+  isInternal: boolean = false,
+  media?: {
+    attachmentUrl?: string;
+    photos?: string[];
+    attachmentName?: string;
+  }
+) {
+  return apiPostJson<{
+    ok: boolean;
+    ticketId: string;
+    body: string;
+    attachmentUrl?: string;
+    photos?: string[];
+  }>(`/api/admin/support/${encodeURIComponent(ticketId)}/reply`, {
     body,
     isInternal,
+    ...(media?.attachmentUrl ? { attachmentUrl: media.attachmentUrl } : {}),
+    ...(media?.photos && media.photos.length > 0 ? { photos: media.photos } : {}),
+    ...(media?.attachmentName ? { attachmentName: media.attachmentName } : {}),
   });
 }
 

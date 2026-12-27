@@ -3489,6 +3489,97 @@ async def staff_logs(
 
 
 # -------------------------------------------------------------------- support
+@router.get("/support/desk/{desk}")
+async def get_support_desk_command(
+    desk: str,
+    timeframe: str = Query("all"),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    status_filter: str = Query("all", alias="status"),
+    priority: str = Query("all"),
+    category: str = Query("all"),
+    city: str = Query("all"),
+    tab: str = Query("all"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.support_analytics_service import build_support_desk_dataset
+
+    return await build_support_desk_dataset(
+        desk,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        status=status_filter,
+        priority=priority,
+        category=category,
+        city=city,
+        tab=tab,
+        q=q,
+    )
+
+
+@router.get("/support/desk/{desk}/kpi/{kpi_key}")
+async def get_support_desk_kpi(
+    desk: str,
+    kpi_key: str,
+    timeframe: str = Query("all"),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    status_filter: str = Query("all", alias="status"),
+    priority: str = Query("all"),
+    category: str = Query("all"),
+    city: str = Query("all"),
+    q: str = Query(""),
+    limit: int = Query(300, ge=10, le=1000),
+    user: User = Depends(current_user),
+):
+    from app.services.support_analytics_service import get_support_desk_kpi_drilldown
+
+    return await get_support_desk_kpi_drilldown(
+        desk,
+        kpi_key,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        status=status_filter,
+        priority=priority,
+        category=category,
+        city=city,
+        q=q,
+        limit=limit,
+    )
+
+
+@router.post("/support/upload")
+async def upload_admin_support_photo(
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(current_user),
+):
+    from app.core.cloudinary import upload_image
+
+    image_data = str(payload.get("image") or "").strip()
+    if not image_data:
+        raise HTTPException(status_code=422, detail="No image provided")
+    url = await upload_image(
+        image_data,
+        kind="support_ticket",
+        public_id=f"adm-{user.id}-{uuid.uuid4().hex[:8]}",
+    )
+    return {"url": url, "field": "attachmentUrl"}
+
+
+@router.post("/support/legal/from-fraud/{report_id}")
+async def promote_fraud_report_to_legal_ticket(
+    report_id: str,
+    user: User = Depends(current_user),
+):
+    doc = await support_repository._ensure_legal_ticket_from_fraud(report_id)
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fraud report not found")
+    return await support_repository.get(str(doc.get("_id") or report_id))
+
+
 @router.get("/support")
 async def list_support(
     role: Optional[str] = Query(default=None),
@@ -3527,16 +3618,27 @@ async def get_support(ticket_id: str, user: User = Depends(current_user)):
 
 @router.post("/support/{ticket_id}/reply")
 async def reply_support(ticket_id: str, payload: SupportReplyPayload, user: User = Depends(current_user)):
-    """POST /api/admin/support/{ticket_id}/reply — Send official reply or private internal note."""
-    result = await support_repository.reply(
-        ticket_id,
-        payload.body or "",
-        is_internal=bool(payload.isInternal),
-        admin_user=user,
-    )
+    """POST /api/admin/support/{ticket_id}/reply — Send official reply (with optional photos) or internal note."""
+    try:
+        result = await support_repository.reply(
+            ticket_id,
+            payload.body or "",
+            is_internal=bool(payload.isInternal),
+            admin_user=user,
+            attachment_url=payload.attachmentUrl,
+            photos=payload.photos,
+            attachment_name=payload.attachmentName,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
-    await audit_repository.log(await _actor(user), "support.reply", ticket_id, {"isInternal": payload.isInternal})
+    await audit_repository.log(
+        await _actor(user),
+        "support.reply",
+        ticket_id,
+        {"isInternal": payload.isInternal, "hasPhotos": bool(payload.photos or payload.attachmentUrl)},
+    )
     return result
 
 

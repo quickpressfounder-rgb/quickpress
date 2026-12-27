@@ -394,14 +394,22 @@ class CreateSupportTicketPayload(BaseModel):
     riderId: Optional[str] = None
     priority: Optional[str] = "Medium"
     category: Optional[str] = "General Issue"
+    legalType: Optional[str] = None
+    statutoryDeadline: Optional[str] = None
+    fraudReportId: Optional[str] = None
+    evidenceUrl: Optional[str] = None
+    photos: Optional[List[str]] = None
     refOrder: Optional[str] = None
     city: Optional[str] = None
     assignee: Optional[str] = "Lead Admin"
 
 
 class SupportReplyPayload(BaseModel):
-    body: Optional[str] = None
+    body: Optional[str] = ""
     isInternal: Optional[bool] = False
+    attachmentUrl: Optional[str] = None
+    photos: Optional[List[str]] = None
+    attachmentName: Optional[str] = None
 
 
 class SupportStatusPayload(BaseModel):
