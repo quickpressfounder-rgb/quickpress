@@ -25,10 +25,19 @@ interface OpenRole {
   title: string;
   department: string;
   location: string;
+  workMode?: string;
   type: string;
+  openingsCount?: number;
   experience: string;
-  desc: string;
+  qualification?: string;
+  salaryRange?: string;
+  skills?: string[];
+  requirements?: string[];
   responsibilities?: string[];
+  benefits?: string[];
+  applicationDeadline?: string;
+  applyUrl?: string;
+  desc: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -513,6 +522,7 @@ export function CareersPage({
                     <span className="inline-flex items-center gap-1 text-[#666666] font-medium">
                       <MapPin className="w-3.5 h-3.5 text-[#05AC5F]" />
                       {role.location || "Kasganj / Remote"}
+                      {role.workMode ? ` (${role.workMode})` : ""}
                     </span>
                     <span className="inline-flex items-center gap-1 text-[#666666] font-medium">
                       <Clock className="w-3.5 h-3.5 text-[#666666]" />
@@ -522,6 +532,16 @@ export function CareersPage({
                       <Briefcase className="w-3.5 h-3.5 text-[#048A4C]" />
                       {role.experience || "Freshers / Experienced"}
                     </span>
+                    {role.salaryRange ? (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F9FAFC] border border-[#DDE5ED] text-[#0C0C0C] font-semibold">
+                        {role.salaryRange}
+                      </span>
+                    ) : null}
+                    {role.openingsCount && role.openingsCount > 1 ? (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F9FAFC] border border-[#DDE5ED] text-[#4B5563] font-semibold">
+                        {role.openingsCount} Openings
+                      </span>
+                    ) : null}
                   </div>
 
                   <h3 className="font-accent text-xl sm:text-2xl font-bold text-[#0C0C0C]">
@@ -530,25 +550,74 @@ export function CareersPage({
 
                   <p className="text-sm text-[#4B5563] leading-relaxed">{role.desc}</p>
 
-                  {Array.isArray(role.responsibilities) && role.responsibilities.length > 0 && (
-                    <ul className="space-y-1 pt-1">
-                      {role.responsibilities.slice(0, 3).map((resp) => (
-                        <li key={resp} className="flex items-start gap-2 text-xs text-[#333333]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#05AC5F] mt-1.5 shrink-0" />
-                          <span>{resp}</span>
-                        </li>
+                  {Array.isArray(role.skills) && role.skills.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {role.skills.map((skill) => (
+                        <span
+                          key={skill}
+                          className="px-2.5 py-0.5 rounded-md bg-[#F9FAFC] border border-[#DDE5ED] text-[11px] font-semibold text-[#333333]"
+                        >
+                          {skill}
+                        </span>
                       ))}
-                    </ul>
+                    </div>
+                  )}
+
+                  {Array.isArray(role.requirements) && role.requirements.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#666666]">
+                        Key Requirements {role.qualification ? `· ${role.qualification}` : ""}
+                      </div>
+                      <ul className="space-y-1">
+                        {role.requirements.slice(0, 4).map((req) => (
+                          <li key={req} className="flex items-start gap-2 text-xs text-[#333333]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#048A4C] mt-1.5 shrink-0" />
+                            <span>{req}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {Array.isArray(role.responsibilities) && role.responsibilities.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#666666]">
+                        Responsibilities
+                      </div>
+                      <ul className="space-y-1">
+                        {role.responsibilities.slice(0, 3).map((resp) => (
+                          <li key={resp} className="flex items-start gap-2 text-xs text-[#333333]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#05AC5F] mt-1.5 shrink-0" />
+                            <span>{resp}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
                 </div>
 
-                <div className="shrink-0">
+                <div className="shrink-0 flex flex-col gap-2">
+                  {role.applyUrl ? (
+                    <a
+                      href={role.applyUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full md:w-auto px-6 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <span>Apply Externally</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </a>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => openRoleModal(role)}
-                    className="w-full md:w-auto px-6 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    className={`w-full md:w-auto px-6 py-3 rounded-xl font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                      role.applyUrl
+                        ? "bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C]"
+                        : "bg-[#05AC5F] hover:bg-[#048A4C] text-white"
+                    }`}
                   >
-                    <span>Apply Now</span>
+                    <span>{role.applyUrl ? "Quick Apply Here" : "Apply Now"}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -580,9 +649,13 @@ export function CareersPage({
                     Role Application
                   </span>
                   <h3 className="text-xl font-bold text-[#0C0C0C] mt-0.5">{applyingRole.title}</h3>
-                  <span className="text-xs text-[#666666] inline-flex items-center gap-1 mt-1">
-                    <MapPin className="w-3.5 h-3.5 text-[#05AC5F]" />
-                    <span>{applyingRole.location}</span>
+                  <span className="text-xs text-[#666666] inline-flex flex-wrap items-center gap-2 mt-1">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-[#05AC5F]" />
+                      <span>{applyingRole.location}{applyingRole.workMode ? ` (${applyingRole.workMode})` : ""}</span>
+                    </span>
+                    {applyingRole.salaryRange ? <span>· {applyingRole.salaryRange}</span> : null}
+                    {applyingRole.qualification ? <span>· {applyingRole.qualification}</span> : null}
                   </span>
                 </div>
                 <button

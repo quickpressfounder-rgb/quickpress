@@ -4790,10 +4790,31 @@ async def admin_delete_fraud_report(
 async def admin_list_careers_jobs(
     user: User = Depends(require_roles(Role.admin)),
 ) -> List[Dict[str, Any]]:
-    """Admin: List all job postings."""
+    """Admin: List all job postings with live applicant counts."""
     try:
-        roles = await database.find_many("careers_jobs")
-        return roles or []
+        roles = await database.find_many("careers_jobs") or []
+        apps = await database.find_many("job_applications") or []
+        counts: Dict[str, int] = {}
+        for app_doc in apps:
+            rid = str(app_doc.get("roleId") or "").strip().lower()
+            rtitle = str(app_doc.get("roleTitle") or "").strip().lower()
+            if rid:
+                counts[rid] = counts.get(rid, 0) + 1
+            if rtitle:
+                counts[f"title:{rtitle}"] = counts.get(f"title:{rtitle}", 0) + 1
+
+        enriched: List[Dict[str, Any]] = []
+        for role in roles:
+            item = dict(role)
+            rid = str(item.get("id") or item.get("_id") or "").strip().lower()
+            rtitle = str(item.get("title") or "").strip().lower()
+            item["applicantsCount"] = max(
+                counts.get(rid, 0),
+                counts.get(f"title:{rtitle}", 0),
+            )
+            enriched.append(item)
+        enriched.sort(key=lambda x: (int(x.get("priority") or 99), str(x.get("createdAt") or "")))
+        return enriched
     except Exception as e:
         logger.warning(f"Error fetching admin career jobs: {e}")
         return []
@@ -4804,6 +4825,12 @@ def _slugify_career_job_title(raw_slug: Optional[str], title: str) -> str:
     base = (raw_slug or "").strip() or (title or "").strip() or "role"
     cleaned = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")
     return cleaned or "role"
+
+
+def _clean_str_list(raw: Any) -> List[str]:
+    if not isinstance(raw, list):
+        return []
+    return [str(x).strip() for x in raw if str(x).strip()]
 
 
 async def _ensure_unique_career_slug(candidate: str, exclude_job_id: Optional[str] = None) -> str:
@@ -4826,7 +4853,7 @@ async def admin_create_career_job(
     payload: Dict[str, Any],
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
-    """Admin: Create a new job opening."""
+    """Admin: Create a detailed job opening with requirements, skills & compensation."""
     title = str(payload.get("title") or "Open Role").strip()
     base_slug = _slugify_career_job_title(payload.get("slug"), title)
     slug = await _ensure_unique_career_slug(base_slug)
@@ -4837,13 +4864,26 @@ async def admin_create_career_job(
         "id": job_id,
         "slug": slug,
         "title": title,
-        "department": payload.get("department", "Engineering"),
-        "location": payload.get("location", "Kasganj / Remote"),
-        "type": payload.get("type", "Full-Time"),
-        "experience": payload.get("experience", "1–3 Years"),
-        "desc": payload.get("desc", ""),
-        "responsibilities": payload.get("responsibilities", []),
-        "isActive": payload.get("isActive", True),
+        "department": str(payload.get("department") or "Engineering").strip(),
+        "location": str(payload.get("location") or "Kasganj / Remote").strip(),
+        "workMode": str(payload.get("workMode") or "On-site").strip(),
+        "type": str(payload.get("type") or "Full-Time").strip(),
+        "openingsCount": max(1, int(payload.get("openingsCount") or 1)),
+        "experience": str(payload.get("experience") or "1–3 Years").strip(),
+        "qualification": str(payload.get("qualification") or "").strip(),
+        "salaryRange": str(payload.get("salaryRange") or "").strip(),
+        "salaryMin": float(payload["salaryMin"]) if payload.get("salaryMin") not in (None, "") else None,
+        "salaryMax": float(payload["salaryMax"]) if payload.get("salaryMax") not in (None, "") else None,
+        "applicationDeadline": str(payload.get("applicationDeadline") or "").strip(),
+        "applyUrl": str(payload.get("applyUrl") or "").strip(),
+        "hiringManager": str(payload.get("hiringManager") or "").strip(),
+        "skills": _clean_str_list(payload.get("skills")),
+        "requirements": _clean_str_list(payload.get("requirements")),
+        "responsibilities": _clean_str_list(payload.get("responsibilities")),
+        "benefits": _clean_str_list(payload.get("benefits")),
+        "desc": str(payload.get("desc") or "").strip(),
+        "priority": int(payload.get("priority") or 1),
+        "isActive": bool(payload.get("isActive", True)),
         "createdAt": now_iso(),
         "updatedAt": now_iso(),
     }
@@ -4857,13 +4897,18 @@ async def admin_update_career_job(
     payload: Dict[str, Any],
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
-    """Admin: Update an existing job opening."""
+    """Admin: Update an existing job opening with full requirements & compensation."""
     changes = dict(payload)
     if "title" in changes or "slug" in changes:
         existing = await database.find_one("careers_jobs", {"_id": job_id}) or await database.find_one("careers_jobs", {"id": job_id}) or {}
         next_title = str(changes.get("title") or existing.get("title") or "role")
         base_slug = _slugify_career_job_title(changes.get("slug") or existing.get("slug"), next_title)
         changes["slug"] = await _ensure_unique_career_slug(base_slug, exclude_job_id=job_id)
+    for list_field in ("skills", "requirements", "responsibilities", "benefits"):
+        if list_field in changes:
+            changes[list_field] = _clean_str_list(changes[list_field])
+    if "openingsCount" in changes:
+        changes["openingsCount"] = max(1, int(changes["openingsCount"] or 1))
     changes["updatedAt"] = now_iso()
     updated = await database.update("careers_jobs", {"_id": job_id}, changes)
     if not updated:

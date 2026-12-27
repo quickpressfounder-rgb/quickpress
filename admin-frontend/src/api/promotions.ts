@@ -42,6 +42,11 @@ export interface AdminBanner {
   updatedAt?: string;
 }
 
+export interface BlogLinkItem {
+  label: string;
+  url: string;
+}
+
 export interface AdminBlog {
   _id: string;
   id: string;
@@ -55,6 +60,9 @@ export interface AdminBlog {
   author: string;
   authorRole: string;
   readTime: string;
+  links?: BlogLinkItem[];
+  ctaText?: string;
+  ctaUrl?: string;
   seoTitle?: string;
   metaDescription?: string;
   focusKeywords?: string;
@@ -73,13 +81,38 @@ export interface AdminCareerJob {
   title: string;
   department: string;
   location: string;
+  workMode?: string;
   type: string;
+  openingsCount?: number;
   experience: string;
-  desc: string;
+  qualification?: string;
+  salaryRange?: string;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  applicationDeadline?: string;
+  applyUrl?: string;
+  hiringManager?: string;
+  skills?: string[];
+  requirements?: string[];
   responsibilities: string[];
+  benefits?: string[];
+  desc: string;
+  priority?: number;
+  applicantsCount?: number;
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export async function uploadPromotionsMedia(
+  base64Image: string,
+  kind: string = "promotions_media"
+): Promise<string> {
+  const res = await apiPostJson<{ url: string }>("/api/admin/promotions/upload", {
+    image: base64Image,
+    kind,
+  });
+  return res.url;
 }
 
 // --------------------------------------------------------------------------

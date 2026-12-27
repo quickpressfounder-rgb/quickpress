@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -51,10 +51,10 @@ class StoryPayload(BaseModel):
     badge: str = "FEATURED"
     badgeBg: str = "bg-blue-500"
     gradient: str = "from-blue-600 to-indigo-900"
-    icon: str = "✨"
+    icon: str = ""
     imageUrl: Optional[str] = ""
     points: List[str] = []
-    ctaText: str = "Learn More ➔"
+    ctaText: str = "Learn More ->"
     ctaAction: str = "https://forms.google.com"
     actionType: str = "external_link"  # external_link, internal_route, share, google_form
     audience: str = "riders"  # riders, customers, partners, all
@@ -79,6 +79,11 @@ class BannerPayload(BaseModel):
     isActive: bool = True
 
 
+class BlogLinkItem(BaseModel):
+    label: str = ""
+    url: str = ""
+
+
 class BlogPayload(BaseModel):
     title: str = Field(..., min_length=2)
     slug: Optional[str] = ""
@@ -90,6 +95,9 @@ class BlogPayload(BaseModel):
     author: str = "QuickPress Editorial Team"
     authorRole: str = "Staff Writer"
     readTime: str = "4 min read"
+    links: List[BlogLinkItem] = Field(default_factory=list)
+    ctaText: Optional[str] = ""
+    ctaUrl: Optional[str] = ""
     seoTitle: Optional[str] = ""
     metaDescription: Optional[str] = ""
     focusKeywords: Optional[str] = ""
@@ -97,6 +105,26 @@ class BlogPayload(BaseModel):
     isFeatured: bool = False
     priority: int = 1
     isActive: bool = True
+
+
+@router.post("/admin/promotions/upload")
+async def upload_promotions_media(
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(require_roles(Role.admin)),
+):
+    """Upload cropped thumbnail, banner cover, or story visual to Cloudinary."""
+    from app.core.cloudinary import upload_image
+
+    image_data = str(payload.get("image") or "").strip()
+    if not image_data:
+        raise HTTPException(status_code=422, detail="Image data is required")
+    kind = str(payload.get("kind") or "promotions_media").strip() or "promotions_media"
+    url = await upload_image(
+        image_data,
+        kind=kind,
+        public_id=f"promo-{user.id}-{uuid4().hex[:8]}",
+    )
+    return {"url": url, "field": "imageUrl"}
 
 
 # =========================================================================
@@ -315,6 +343,21 @@ def _safe_json_ld(payload: Dict[str, Any]) -> str:
     return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
 
 
+def _format_inline_markdown_html(raw_text: str) -> str:
+    escaped = html.escape(raw_text or "")
+    # Render [label](https://...) safely
+    def _repl_link(match: re.Match[str]) -> str:
+        label = match.group(1)
+        url = match.group(2).strip()
+        if re.match(r"^(https?://|/)", url, flags=re.IGNORECASE):
+            return f'<a href="{url}" target="_blank" rel="noopener noreferrer" style="color:#048A4C;font-weight:600;text-decoration:underline;">{label}</a>'
+        return match.group(0)
+
+    escaped = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", _repl_link, escaped)
+    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
+    return escaped
+
+
 def _format_blog_content_html(content: str) -> str:
     blocks: List[str] = []
     for raw_block in re.split(r"\n\s*\n", (content or "").strip()):
@@ -322,20 +365,20 @@ def _format_blog_content_html(content: str) -> str:
         if not block:
             continue
         if block.startswith("### "):
-            blocks.append(f"<h3>{html.escape(block[4:].strip())}</h3>")
+            blocks.append(f"<h3>{_format_inline_markdown_html(block[4:].strip())}</h3>")
         elif block.startswith("## "):
-            blocks.append(f"<h2>{html.escape(block[3:].strip())}</h2>")
+            blocks.append(f"<h2>{_format_inline_markdown_html(block[3:].strip())}</h2>")
         elif block.startswith("# "):
-            blocks.append(f"<h2>{html.escape(block[2:].strip())}</h2>")
+            blocks.append(f"<h2>{_format_inline_markdown_html(block[2:].strip())}</h2>")
         elif all(line.strip().startswith(("- ", "* ")) for line in block.splitlines() if line.strip()):
             items = "".join(
-                f"<li>{html.escape(line.strip()[2:].strip())}</li>"
+                f"<li>{_format_inline_markdown_html(line.strip()[2:].strip())}</li>"
                 for line in block.splitlines()
                 if line.strip()
             )
             blocks.append(f"<ul>{items}</ul>")
         else:
-            escaped_lines = "<br />".join(html.escape(ln) for ln in block.splitlines())
+            escaped_lines = "<br />".join(_format_inline_markdown_html(ln) for ln in block.splitlines())
             blocks.append(f"<p>{escaped_lines}</p>")
     return "\n".join(blocks)
 
@@ -697,6 +740,19 @@ async def render_blog_article_seo(blog_id_or_slug: str):
         ],
     })
     body_html = _format_blog_content_html(str(blog.get("content") or blog.get("excerpt") or ""))
+    links_list = [
+        lnk for lnk in (blog.get("links") or [])
+        if isinstance(lnk, dict) and str(lnk.get("url") or "").strip()
+    ]
+    if str(blog.get("ctaUrl") or "").strip():
+        links_list.insert(0, {
+            "label": str(blog.get("ctaText") or "Learn More").strip() or "Learn More",
+            "url": str(blog.get("ctaUrl")).strip(),
+        })
+    links_html = "".join(
+        f'<li style="margin-bottom:6px;"><a href="{html.escape(str(lnk["url"]).strip())}" target="_blank" rel="noopener noreferrer">{html.escape(str(lnk.get("label") or lnk["url"]).strip())} &rarr;</a></li>'
+        for lnk in links_list
+    )
     related = [
         b for b in await _list_published_blogs_for_seo()
         if _slugify_blog(b.get("slug"), str(b.get("title") or "")) != slug
@@ -745,6 +801,7 @@ async def render_blog_article_seo(blog_id_or_slug: str):
     <img src="{html.escape(cover)}" alt="{html.escape(title)}" style="width:100%;max-height:420px;object-fit:cover;border-radius:16px;margin:16px 0 24px;" />
     <p style="font-size:18px;font-weight:500;color:#27272a;">{html.escape(str(blog.get("excerpt") or ""))}</p>
     <div>{body_html}</div>
+    {f'<section style="margin-top:24px;padding:16px;border:1px solid #e4e4e7;border-radius:12px;"><h2 style="font-size:16px;margin:0 0 8px;">Helpful Resources &amp; Links</h2><ul>{links_html}</ul></section>' if links_html else ''}
   </article>
   {f'<section style="margin-top:40px;padding-top:20px;border-top:1px solid #e4e4e7;"><h2>More from QuickPress Blog</h2><ul>{related_html}</ul></section>' if related_html else ''}
 </body>

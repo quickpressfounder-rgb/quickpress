@@ -300,20 +300,47 @@ def build_job_posting_json_ld(job: Dict[str, Any], job_url: str) -> Dict[str, An
         for r in (job.get("responsibilities") or [])
         if str(r).strip()
     ]
+    requirements = [
+        str(r).strip()
+        for r in (job.get("requirements") or [])
+        if str(r).strip()
+    ]
+    skills = [
+        str(s).strip()
+        for s in (job.get("skills") or [])
+        if str(s).strip()
+    ]
+    qualification = str(job.get("qualification") or "").strip()
+    work_mode = str(job.get("workMode") or "").strip()
+    salary_range = str(job.get("salaryRange") or "").strip()
     dept = str(job.get("department") or "Operations").strip()
     exp = str(job.get("experience") or "").strip()
     location_raw = str(job.get("location") or "Kasganj, Uttar Pradesh, India").strip()
 
     desc_parts = [f"<p>{html.escape(desc_text)}</p>"]
+    if requirements:
+        req_bullets = "".join(f"<li>{html.escape(item)}</li>" for item in requirements)
+        desc_parts.append(f"<p><strong>Requirements &amp; Eligibility:</strong></p><ul>{req_bullets}</ul>")
     if responsibilities:
         bullets = "".join(f"<li>{html.escape(item)}</li>" for item in responsibilities)
         desc_parts.append(f"<p><strong>Key Responsibilities:</strong></p><ul>{bullets}</ul>")
-    if dept or exp:
-        meta_line = " • ".join(p for p in [f"Department: {dept}" if dept else "", f"Experience: {exp}" if exp else ""] if p)
+    if skills:
+        desc_parts.append(f"<p><strong>Skills:</strong> {html.escape(', '.join(skills))}</p>")
+    if dept or exp or qualification or work_mode or salary_range:
+        meta_line = " • ".join(
+            p for p in [
+                f"Department: {dept}" if dept else "",
+                f"Work Mode: {work_mode}" if work_mode else "",
+                f"Experience: {exp}" if exp else "",
+                f"Qualification: {qualification}" if qualification else "",
+                f"Compensation: {salary_range}" if salary_range else "",
+            ]
+            if p
+        )
         desc_parts.append(f"<p>{html.escape(meta_line)}</p>")
 
     date_posted = iso_date_only(str(job.get("createdAt") or job.get("updatedAt") or ""))
-    valid_through = _compute_valid_through(date_posted, job.get("validThrough"))
+    valid_through = _compute_valid_through(date_posted, job.get("applicationDeadline") or job.get("validThrough"))
     job_id = str(job.get("id") or job.get("_id") or slugify_career_job(job))
 
     payload: Dict[str, Any] = {
@@ -331,6 +358,9 @@ def build_job_posting_json_ld(job: Dict[str, Any], job_url: str) -> Dict[str, An
         "employmentType": _map_employment_type(job.get("type")),
         "directApply": True,
         "url": job_url,
+        **({"skills": ", ".join(skills)} if skills else {}),
+        **({"qualifications": qualification} if qualification else {}),
+        **({"totalJobOpenings": int(job["openingsCount"])} if job.get("openingsCount") else {}),
         "hiringOrganization": {
             "@type": "Organization",
             "name": "QuickPress",
@@ -347,7 +377,15 @@ def build_job_posting_json_ld(job: Dict[str, Any], job_url: str) -> Dict[str, An
             },
         },
     }
-    if "remote" in location_raw.lower():
+    if job.get("salaryMin") or job.get("salaryMax"):
+        sal_val: Dict[str, Any] = {"@type": "QuantitativeValue", "unitText": "YEAR"}
+        if job.get("salaryMin") and job.get("salaryMax"):
+            sal_val["minValue"] = float(job["salaryMin"])
+            sal_val["maxValue"] = float(job["salaryMax"])
+        else:
+            sal_val["value"] = float(job.get("salaryMin") or job.get("salaryMax"))
+        payload["baseSalary"] = {"@type": "MonetaryAmount", "currency": "INR", "value": sal_val}
+    if "remote" in location_raw.lower() or "remote" in work_mode.lower():
         payload["jobLocationType"] = "TELECOMMUTE"
         payload["applicantLocationRequirements"] = {
             "@type": "Country",
@@ -778,10 +816,17 @@ async def render_career_job_seo_html(job_slug_or_id: str) -> tuple[int, str]:
     experience = str(matched.get("experience") or "Open").strip()
     desc = str(matched.get("desc") or "").strip() or f"Join QuickPress as {title} in {location}."
     responsibilities = [str(r).strip() for r in (matched.get("responsibilities") or []) if str(r).strip()]
+    requirements = [str(r).strip() for r in (matched.get("requirements") or []) if str(r).strip()]
+    benefits = [str(b).strip() for b in (matched.get("benefits") or []) if str(b).strip()]
+    skills = [str(s).strip() for s in (matched.get("skills") or []) if str(s).strip()]
+    qualification = str(matched.get("qualification") or "").strip()
+    salary_range = str(matched.get("salaryRange") or "").strip()
+    work_mode = str(matched.get("workMode") or "").strip()
+    openings = matched.get("openingsCount")
 
     seo_title = f"{title} ({location}) — QuickPress Careers"
     meta_desc = f"Apply for {title} ({emp_type}, {dept}) at QuickPress in {location}. {desc}"[:160]
-    keywords = f"{title}, {dept} jobs QuickPress, QuickPress careers {location}, {emp_type} jobs India"
+    keywords = ", ".join(p for p in [title, f"{dept} jobs QuickPress", f"QuickPress careers {location}", ", ".join(skills)] if p)
 
     job_ld = build_job_posting_json_ld(matched, canonical)
     breadcrumb_ld = {
@@ -794,10 +839,27 @@ async def render_career_job_seo_html(job_slug_or_id: str) -> tuple[int, str]:
         ],
     }
 
+    req_html = ""
+    if requirements:
+        req_items = "".join(f"<li>{html.escape(r)}</li>" for r in requirements)
+        req_html = f"<section><h2>Requirements &amp; Qualifications</h2><ul>{req_items}</ul></section>"
+
     resp_html = ""
     if responsibilities:
         items = "".join(f"<li>{html.escape(r)}</li>" for r in responsibilities)
         resp_html = f"<section><h2>Key Responsibilities</h2><ul>{items}</ul></section>"
+
+    ben_html = ""
+    if benefits:
+        ben_items = "".join(f"<li>{html.escape(b)}</li>" for b in benefits)
+        ben_html = f"<section><h2>Compensation &amp; Benefits</h2><ul>{ben_items}</ul></section>"
+
+    extra_meta = "".join([
+        f" • <strong>Work Mode:</strong> {html.escape(work_mode)}" if work_mode else "",
+        f" • <strong>Qualification:</strong> {html.escape(qualification)}" if qualification else "",
+        f" • <strong>Salary:</strong> {html.escape(salary_range)}" if salary_range else "",
+        f" • <strong>Openings:</strong> {int(openings)}" if openings else "",
+    ])
 
     other_jobs = [j for j in active_jobs if slugify_career_job(j) != slug][:5]
     other_html = "".join(
@@ -835,12 +897,15 @@ async def render_career_job_seo_html(job_slug_or_id: str) -> tuple[int, str]:
   <main>
     <p style="font-weight:700;color:#16a34a;text-transform:uppercase;font-size:12px;">{html.escape(dept)} • {html.escape(emp_type)}</p>
     <h1 style="font-size:32px;line-height:1.25;margin:8px 0 12px;">{html.escape(title)}</h1>
-    <p style="font-size:14px;color:#52525b;"><strong>Location:</strong> {html.escape(location)} • <strong>Experience:</strong> {html.escape(experience)} • <strong>Posted:</strong> {html.escape(job_ld["datePosted"])}</p>
+    <p style="font-size:14px;color:#52525b;"><strong>Location:</strong> {html.escape(location)} • <strong>Experience:</strong> {html.escape(experience)} • <strong>Posted:</strong> {html.escape(job_ld["datePosted"])}{extra_meta}</p>
+    {f'<p style="font-size:13px;color:#16a34a;font-weight:600;">Skills: {html.escape(", ".join(skills))}</p>' if skills else ''}
     <section>
       <h2>Role Overview</h2>
       <p>{html.escape(desc)}</p>
     </section>
+    {req_html}
     {resp_html}
+    {ben_html}
     <p style="margin-top:24px;"><a href="{canonical}"><strong>Apply Online at QuickPress Careers &rarr;</strong></a></p>
   </main>
   {f'<section style="margin-top:40px;padding-top:20px;border-top:1px solid #e4e4e7;"><h2>More Open Roles at QuickPress</h2><ul>{other_html}</ul></section>' if other_html else ''}

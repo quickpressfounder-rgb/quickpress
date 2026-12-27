@@ -107,6 +107,9 @@ export interface BlogPost {
   author: string;
   authorRole: string;
   readTime: string;
+  links?: Array<{ label: string; url: string }>;
+  ctaText?: string;
+  ctaUrl?: string;
   seoTitle?: string;
   metaDescription?: string;
   focusKeywords?: string;

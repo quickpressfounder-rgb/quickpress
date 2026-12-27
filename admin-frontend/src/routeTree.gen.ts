@@ -18,7 +18,6 @@ import { Route as EmailsRouteImport } from './routes/emails'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as MembershipsRouteImport } from './routes/memberships'
 import { Route as NotificationsRouteImport } from './routes/notifications'
-import { Route as PromotionsRouteImport } from './routes/promotions'
 import { Route as ReferralsRouteImport } from './routes/referrals'
 import { Route as ReviewsRouteImport } from './routes/reviews'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -42,6 +41,7 @@ import { Route as PartnersIndexRouteImport } from './routes/partners.index'
 import { Route as PartnersPartnerIdRouteImport } from './routes/partners.$partnerId'
 import { Route as PartnersB2bRouteImport } from './routes/partners.b2b'
 import { Route as PartnersRequestsRouteImport } from './routes/partners.requests'
+import { Route as PromotionsIndexRouteImport } from './routes/promotions.index'
 import { Route as RidersIndexRouteImport } from './routes/riders.index'
 import { Route as RidersRiderIdRouteImport } from './routes/riders.$riderId'
 import { Route as ServicesIndexRouteImport } from './routes/services.index'
@@ -56,6 +56,8 @@ import { Route as LeadsSourceCollectionLeadIdRouteImport } from './routes/leads.
 import { Route as LeadsKpiKpiKeyRouteImport } from './routes/leads.kpi.$kpiKey'
 import { Route as OrdersKpiKpiKeyRouteImport } from './routes/orders.kpi.$kpiKey'
 import { Route as PartnersKpiKpiKeyRouteImport } from './routes/partners.kpi.$kpiKey'
+import { Route as PromotionsJobJobIdRouteImport } from './routes/promotions.job.$jobId'
+import { Route as PromotionsPostPostIdRouteImport } from './routes/promotions.post.$postId'
 import { Route as RidersKpiKpiKeyRouteImport } from './routes/riders.kpi.$kpiKey'
 import { Route as ServicesKpiKpiKeyRouteImport } from './routes/services.kpi.$kpiKey'
 import { Route as SupportDeskIndexRouteImport } from './routes/support.$desk.index'
@@ -105,11 +107,6 @@ const MembershipsRoute = MembershipsRouteImport.update({
 const NotificationsRoute = NotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PromotionsRoute = PromotionsRouteImport.update({
-  id: '/promotions',
-  path: '/promotions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReferralsRoute = ReferralsRouteImport.update({
@@ -227,6 +224,11 @@ const PartnersRequestsRoute = PartnersRequestsRouteImport.update({
   path: '/partners/requests',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PromotionsIndexRoute = PromotionsIndexRouteImport.update({
+  id: '/promotions/',
+  path: '/promotions/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RidersIndexRoute = RidersIndexRouteImport.update({
   id: '/riders/',
   path: '/riders/',
@@ -298,6 +300,16 @@ const PartnersKpiKpiKeyRoute = PartnersKpiKpiKeyRouteImport.update({
   path: '/partners/kpi/$kpiKey',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PromotionsJobJobIdRoute = PromotionsJobJobIdRouteImport.update({
+  id: '/promotions/job/$jobId',
+  path: '/promotions/job/$jobId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PromotionsPostPostIdRoute = PromotionsPostPostIdRouteImport.update({
+  id: '/promotions/post/$postId',
+  path: '/promotions/post/$postId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RidersKpiKpiKeyRoute = RidersKpiKpiKeyRouteImport.update({
   id: '/riders/kpi/$kpiKey',
   path: '/riders/kpi/$kpiKey',
@@ -334,7 +346,6 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof ForgotPasswordRoute
   '/memberships': typeof MembershipsRoute
   '/notifications': typeof NotificationsRoute
-  '/promotions': typeof PromotionsRoute
   '/referrals': typeof ReferralsRoute
   '/reviews': typeof ReviewsRoute
   '/settings': typeof SettingsRoute
@@ -360,6 +371,7 @@ export interface FileRoutesByFullPath {
   '/leads/': typeof LeadsIndexRoute
   '/orders/': typeof OrdersIndexRoute
   '/partners/': typeof PartnersIndexRoute
+  '/promotions/': typeof PromotionsIndexRoute
   '/riders/': typeof RidersIndexRoute
   '/services/': typeof ServicesIndexRoute
   '/support/': typeof SupportIndexRoute
@@ -372,6 +384,8 @@ export interface FileRoutesByFullPath {
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
   '/partners/kpi/$kpiKey': typeof PartnersKpiKpiKeyRoute
+  '/promotions/job/$jobId': typeof PromotionsJobJobIdRoute
+  '/promotions/post/$postId': typeof PromotionsPostPostIdRoute
   '/riders/kpi/$kpiKey': typeof RidersKpiKpiKeyRoute
   '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
   '/support/ticket/$ticketId': typeof SupportTicketTicketIdRoute
@@ -388,7 +402,6 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
   '/memberships': typeof MembershipsRoute
   '/notifications': typeof NotificationsRoute
-  '/promotions': typeof PromotionsRoute
   '/referrals': typeof ReferralsRoute
   '/reviews': typeof ReviewsRoute
   '/settings': typeof SettingsRoute
@@ -414,6 +427,7 @@ export interface FileRoutesByTo {
   '/leads': typeof LeadsIndexRoute
   '/orders': typeof OrdersIndexRoute
   '/partners': typeof PartnersIndexRoute
+  '/promotions': typeof PromotionsIndexRoute
   '/riders': typeof RidersIndexRoute
   '/services': typeof ServicesIndexRoute
   '/support': typeof SupportIndexRoute
@@ -426,6 +440,8 @@ export interface FileRoutesByTo {
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
   '/partners/kpi/$kpiKey': typeof PartnersKpiKpiKeyRoute
+  '/promotions/job/$jobId': typeof PromotionsJobJobIdRoute
+  '/promotions/post/$postId': typeof PromotionsPostPostIdRoute
   '/riders/kpi/$kpiKey': typeof RidersKpiKpiKeyRoute
   '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
   '/support/ticket/$ticketId': typeof SupportTicketTicketIdRoute
@@ -443,7 +459,6 @@ export interface FileRoutesById {
   '/forgot-password': typeof ForgotPasswordRoute
   '/memberships': typeof MembershipsRoute
   '/notifications': typeof NotificationsRoute
-  '/promotions': typeof PromotionsRoute
   '/referrals': typeof ReferralsRoute
   '/reviews': typeof ReviewsRoute
   '/settings': typeof SettingsRoute
@@ -469,6 +484,7 @@ export interface FileRoutesById {
   '/leads/': typeof LeadsIndexRoute
   '/orders/': typeof OrdersIndexRoute
   '/partners/': typeof PartnersIndexRoute
+  '/promotions/': typeof PromotionsIndexRoute
   '/riders/': typeof RidersIndexRoute
   '/services/': typeof ServicesIndexRoute
   '/support/': typeof SupportIndexRoute
@@ -481,6 +497,8 @@ export interface FileRoutesById {
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
   '/partners/kpi/$kpiKey': typeof PartnersKpiKpiKeyRoute
+  '/promotions/job/$jobId': typeof PromotionsJobJobIdRoute
+  '/promotions/post/$postId': typeof PromotionsPostPostIdRoute
   '/riders/kpi/$kpiKey': typeof RidersKpiKpiKeyRoute
   '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
   '/support/ticket/$ticketId': typeof SupportTicketTicketIdRoute
@@ -499,7 +517,6 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/memberships'
     | '/notifications'
-    | '/promotions'
     | '/referrals'
     | '/reviews'
     | '/settings'
@@ -525,6 +542,7 @@ export interface FileRouteTypes {
     | '/leads/'
     | '/orders/'
     | '/partners/'
+    | '/promotions/'
     | '/riders/'
     | '/services/'
     | '/support/'
@@ -537,6 +555,8 @@ export interface FileRouteTypes {
     | '/leads/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
     | '/partners/kpi/$kpiKey'
+    | '/promotions/job/$jobId'
+    | '/promotions/post/$postId'
     | '/riders/kpi/$kpiKey'
     | '/services/kpi/$kpiKey'
     | '/support/ticket/$ticketId'
@@ -553,7 +573,6 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/memberships'
     | '/notifications'
-    | '/promotions'
     | '/referrals'
     | '/reviews'
     | '/settings'
@@ -579,6 +598,7 @@ export interface FileRouteTypes {
     | '/leads'
     | '/orders'
     | '/partners'
+    | '/promotions'
     | '/riders'
     | '/services'
     | '/support'
@@ -591,6 +611,8 @@ export interface FileRouteTypes {
     | '/leads/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
     | '/partners/kpi/$kpiKey'
+    | '/promotions/job/$jobId'
+    | '/promotions/post/$postId'
     | '/riders/kpi/$kpiKey'
     | '/services/kpi/$kpiKey'
     | '/support/ticket/$ticketId'
@@ -607,7 +629,6 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/memberships'
     | '/notifications'
-    | '/promotions'
     | '/referrals'
     | '/reviews'
     | '/settings'
@@ -633,6 +654,7 @@ export interface FileRouteTypes {
     | '/leads/'
     | '/orders/'
     | '/partners/'
+    | '/promotions/'
     | '/riders/'
     | '/services/'
     | '/support/'
@@ -645,6 +667,8 @@ export interface FileRouteTypes {
     | '/leads/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
     | '/partners/kpi/$kpiKey'
+    | '/promotions/job/$jobId'
+    | '/promotions/post/$postId'
     | '/riders/kpi/$kpiKey'
     | '/services/kpi/$kpiKey'
     | '/support/ticket/$ticketId'
@@ -662,7 +686,6 @@ export interface RootRouteChildren {
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   MembershipsRoute: typeof MembershipsRoute
   NotificationsRoute: typeof NotificationsRoute
-  PromotionsRoute: typeof PromotionsRoute
   ReferralsRoute: typeof ReferralsRoute
   ReviewsRoute: typeof ReviewsRoute
   SettingsRoute: typeof SettingsRoute
@@ -688,6 +711,7 @@ export interface RootRouteChildren {
   LeadsIndexRoute: typeof LeadsIndexRoute
   OrdersIndexRoute: typeof OrdersIndexRoute
   PartnersIndexRoute: typeof PartnersIndexRoute
+  PromotionsIndexRoute: typeof PromotionsIndexRoute
   RidersIndexRoute: typeof RidersIndexRoute
   ServicesIndexRoute: typeof ServicesIndexRoute
   SupportIndexRoute: typeof SupportIndexRoute
@@ -700,6 +724,8 @@ export interface RootRouteChildren {
   LeadsKpiKpiKeyRoute: typeof LeadsKpiKpiKeyRoute
   OrdersKpiKpiKeyRoute: typeof OrdersKpiKpiKeyRoute
   PartnersKpiKpiKeyRoute: typeof PartnersKpiKpiKeyRoute
+  PromotionsJobJobIdRoute: typeof PromotionsJobJobIdRoute
+  PromotionsPostPostIdRoute: typeof PromotionsPostPostIdRoute
   RidersKpiKpiKeyRoute: typeof RidersKpiKpiKeyRoute
   ServicesKpiKpiKeyRoute: typeof ServicesKpiKpiKeyRoute
   SupportTicketTicketIdRoute: typeof SupportTicketTicketIdRoute
@@ -770,13 +796,6 @@ declare module '@tanstack/react-router' {
       path: '/notifications'
       fullPath: '/notifications'
       preLoaderRoute: typeof NotificationsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/promotions': {
-      id: '/promotions'
-      path: '/promotions'
-      fullPath: '/promotions'
-      preLoaderRoute: typeof PromotionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/referrals': {
@@ -940,6 +959,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PartnersRequestsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/promotions/': {
+      id: '/promotions/'
+      path: '/promotions'
+      fullPath: '/promotions/'
+      preLoaderRoute: typeof PromotionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/riders/': {
       id: '/riders/'
       path: '/riders'
@@ -1038,6 +1064,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PartnersKpiKpiKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/promotions/job/$jobId': {
+      id: '/promotions/job/$jobId'
+      path: '/promotions/job/$jobId'
+      fullPath: '/promotions/job/$jobId'
+      preLoaderRoute: typeof PromotionsJobJobIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/promotions/post/$postId': {
+      id: '/promotions/post/$postId'
+      path: '/promotions/post/$postId'
+      fullPath: '/promotions/post/$postId'
+      preLoaderRoute: typeof PromotionsPostPostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/riders/kpi/$kpiKey': {
       id: '/riders/kpi/$kpiKey'
       path: '/riders/kpi/$kpiKey'
@@ -1086,7 +1126,6 @@ const rootRouteChildren: RootRouteChildren = {
   ForgotPasswordRoute: ForgotPasswordRoute,
   MembershipsRoute: MembershipsRoute,
   NotificationsRoute: NotificationsRoute,
-  PromotionsRoute: PromotionsRoute,
   ReferralsRoute: ReferralsRoute,
   ReviewsRoute: ReviewsRoute,
   SettingsRoute: SettingsRoute,
@@ -1112,6 +1151,7 @@ const rootRouteChildren: RootRouteChildren = {
   LeadsIndexRoute: LeadsIndexRoute,
   OrdersIndexRoute: OrdersIndexRoute,
   PartnersIndexRoute: PartnersIndexRoute,
+  PromotionsIndexRoute: PromotionsIndexRoute,
   RidersIndexRoute: RidersIndexRoute,
   ServicesIndexRoute: ServicesIndexRoute,
   SupportIndexRoute: SupportIndexRoute,
@@ -1124,6 +1164,8 @@ const rootRouteChildren: RootRouteChildren = {
   LeadsKpiKpiKeyRoute: LeadsKpiKpiKeyRoute,
   OrdersKpiKpiKeyRoute: OrdersKpiKpiKeyRoute,
   PartnersKpiKpiKeyRoute: PartnersKpiKpiKeyRoute,
+  PromotionsJobJobIdRoute: PromotionsJobJobIdRoute,
+  PromotionsPostPostIdRoute: PromotionsPostPostIdRoute,
   RidersKpiKpiKeyRoute: RidersKpiKpiKeyRoute,
   ServicesKpiKpiKeyRoute: ServicesKpiKpiKeyRoute,
   SupportTicketTicketIdRoute: SupportTicketTicketIdRoute,

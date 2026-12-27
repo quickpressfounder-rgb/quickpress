@@ -30,6 +30,46 @@ function getEmbedVideoUrl(rawUrl: string): string {
   return url;
 }
 
+function renderInlineRichText(text: string): React.ReactNode[] {
+  const tokens: React.ReactNode[] = [];
+  const pattern = /\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)\s]+)\)|\*\*([^*]+)\*\*/g;
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+  let keyIdx = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      tokens.push(text.slice(lastIdx, match.index));
+    }
+    if (match[1] && match[2]) {
+      const href = match[2];
+      const isExternal = /^https?:\/\//i.test(href);
+      tokens.push(
+        <a
+          key={`lnk-${keyIdx++}`}
+          href={href}
+          target={isExternal ? "_blank" : undefined}
+          rel={isExternal ? "noopener noreferrer" : undefined}
+          className="text-[#048A4C] font-semibold underline decoration-[#05AC5F]/50 underline-offset-4 hover:text-[#05AC5F] transition-colors"
+        >
+          {match[1]}
+        </a>
+      );
+    } else if (match[3]) {
+      tokens.push(
+        <strong key={`bld-${keyIdx++}`} className="font-bold text-[#0C0C0C]">
+          {match[3]}
+        </strong>
+      );
+    }
+    lastIdx = pattern.lastIndex;
+  }
+  if (lastIdx < text.length) {
+    tokens.push(text.slice(lastIdx));
+  }
+  return tokens.length > 0 ? tokens : [text];
+}
+
 function renderFormattedArticleBlocks(content: string) {
   return content
     .split(/\n\s*\n/)
@@ -39,7 +79,7 @@ function renderFormattedArticleBlocks(content: string) {
       if (block.startsWith("### ")) {
         return (
           <h3 key={idx} className="font-accent text-xl font-bold text-[#0C0C0C] pt-3 tracking-tight">
-            {block.slice(4).trim()}
+            {renderInlineRichText(block.slice(4).trim())}
           </h3>
         );
       }
@@ -47,7 +87,7 @@ function renderFormattedArticleBlocks(content: string) {
         const headingText = block.startsWith("## ") ? block.slice(3).trim() : block.slice(2).trim();
         return (
           <h2 key={idx} className="text-2xl font-bold text-[#0C0C0C] pt-4 tracking-tight">
-            {headingText}
+            {renderInlineRichText(headingText)}
           </h2>
         );
       }
@@ -56,14 +96,19 @@ function renderFormattedArticleBlocks(content: string) {
         return (
           <ul key={idx} className="list-disc pl-6 space-y-1.5 text-[#333333] text-base leading-relaxed">
             {lines.map((ln, lIdx) => (
-              <li key={lIdx}>{ln.slice(2).trim()}</li>
+              <li key={lIdx}>{renderInlineRichText(ln.slice(2).trim())}</li>
             ))}
           </ul>
         );
       }
       return (
         <p key={idx} className="text-base sm:text-[17px] text-[#333333] leading-relaxed whitespace-pre-line">
-          {block}
+          {block.split("\n").map((line, lIdx, arr) => (
+            <React.Fragment key={lIdx}>
+              {renderInlineRichText(line)}
+              {lIdx < arr.length - 1 ? <br /> : null}
+            </React.Fragment>
+          ))}
         </p>
       );
     });
@@ -381,6 +426,42 @@ export function BlogPage({
           <div className="space-y-5">
             {renderFormattedArticleBlocks(readingBlog.content || readingBlog.excerpt || "")}
           </div>
+
+          {/* Attached Reference Links & Custom Action CTA */}
+          {((readingBlog.links && readingBlog.links.length > 0) || readingBlog.ctaUrl) && (
+            <div className="rounded-2xl border border-[#DDE5ED] bg-[#F9FAFC] p-5 space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#666666]">
+                Links &amp; Related Actions
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {readingBlog.ctaUrl && (
+                  <a
+                    href={readingBlog.ctaUrl}
+                    target={readingBlog.ctaUrl.startsWith("http") ? "_blank" : undefined}
+                    rel={readingBlog.ctaUrl.startsWith("http") ? "noopener noreferrer" : undefined}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-4 py-2 text-xs font-bold text-white transition-colors"
+                  >
+                    <span>{readingBlog.ctaText || "Open Link"}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </a>
+                )}
+                {(readingBlog.links || [])
+                  .filter((lnk) => lnk && lnk.url)
+                  .map((lnk, lIdx) => (
+                    <a
+                      key={`${lnk.url}-${lIdx}`}
+                      href={lnk.url}
+                      target={lnk.url.startsWith("http") ? "_blank" : undefined}
+                      rel={lnk.url.startsWith("http") ? "noopener noreferrer" : undefined}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE5ED] bg-white hover:border-[#05AC5F] px-3.5 py-2 text-xs font-semibold text-[#0C0C0C] transition-colors"
+                    >
+                      <span>{lnk.label || lnk.url}</span>
+                      <ArrowRight className="w-3 h-3 text-[#05AC5F]" />
+                    </a>
+                  ))}
+              </div>
+            </div>
+          )}
 
           {/* Share Bar */}
           <div className="pt-6 border-t border-[#DDE5ED] flex flex-wrap items-center justify-between gap-4">
