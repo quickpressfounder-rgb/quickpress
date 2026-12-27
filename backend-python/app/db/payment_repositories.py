@@ -1198,10 +1198,66 @@ async def approve_settlement(settlement_id: str, utr: Optional[str], owner: Opti
         )
 
     at = now_iso()
+    final_utr = utr or f"UTR{uuid.uuid4().int % 900000 + 100000}"
     settlement["status"] = "settled"
-    settlement["utr"] = utr or f"UTR{uuid.uuid4().int % 900000 + 100000}"
+    settlement["utr"] = final_utr
     settlement["settledAt"] = at
     await database.collection(SETTLEMENTS).update_one({"_id": settlement_id}, {"$set": settlement})
+
+    # Sync with Finance Engine disbursals & order_settlements so Dashboard Pending Payouts decrements immediately
+    try:
+        from app.core.redis_cache import hybrid_cache
+        from app.services.settlement_engine import (
+            mark_partner_payout_disbursed,
+            mark_rider_payout_disbursed,
+        )
+
+        s_role = str(settlement.get("role") or (role_of(owner) if owner else "partner")).lower()
+        entity_id = str(
+            settlement.get("partnerId")
+            or settlement.get("accountId")
+            or (owner.id if owner else "")
+        ).strip()
+        net_amt = float(settlement.get("netAmount") or settlement.get("grossAmount") or 0.0)
+        order_ids = [str(settlement["orderId"])] if settlement.get("orderId") else None
+        if entity_id and net_amt > 0:
+            is_rider = s_role in {"rider", "captain", "driver"}
+            await database.insert_one(
+                "financial_payout_disbursals",
+                {
+                    "entityId": entity_id,
+                    "entityType": "rider" if is_rider else "partner",
+                    "amount": net_amt,
+                    "utr": final_utr,
+                    "mode": "IMPS",
+                    "notes": f"Wallet Settlement Approved ({settlement.get('periodLabel') or settlement_id})",
+                    "orderIds": order_ids or [],
+                    "status": "PAID",
+                    "paidBy": "super_admin",
+                    "paidAt": at,
+                    "createdAt": at,
+                },
+            )
+            if is_rider:
+                await mark_rider_payout_disbursed(
+                    entity_id,
+                    final_utr,
+                    at,
+                    paid_amount=net_amt,
+                    order_ids=order_ids,
+                )
+            else:
+                await mark_partner_payout_disbursed(
+                    entity_id,
+                    final_utr,
+                    at,
+                    paid_amount=net_amt,
+                    order_ids=order_ids,
+                )
+            await hybrid_cache.delete_pattern("finance:*")
+    except Exception:
+        pass
+
     return {"ok": True, "settlement": _payment_out(settlement)}
 
 

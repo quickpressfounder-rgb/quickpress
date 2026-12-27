@@ -389,59 +389,105 @@ async def get_finance_v2_kpi_drilldown(
             })
 
     elif key == "partner_payout":
-        formula_text = "Partner Net Share (Items + Pass-Through GST − Commission − Comm. GST − TDS − TCS + Own-Fleet Del.)"
+        formula_text = "Partner Net Share = Gross Items − Commission − Comm. GST − TDS − TCS + Own-Fleet Del. (Consolidated per Partner · Decreases on Settlement)"
         components = [
+            {"label": "Pending Settlement", "amount": kpi["pendingAmount"], "tone": "negative" if kpi["pendingAmount"] > 0 else "positive"},
             {"label": "Settled / Paid", "amount": kpi["settledAmount"], "tone": "positive"},
-            {"label": "Pending Settlement", "amount": kpi["pendingAmount"], "tone": "neutral"},
+            {"label": "Total Accrued", "amount": kpi["amount"], "tone": "neutral"},
             {"label": "Volume Bonuses", "amount": kpi["bonusAmount"], "tone": "positive"},
         ]
-        # Store-wise summary
         by_partner: Dict[str, Dict[str, Any]] = {}
         for eo in realized_orders:
             pid = eo["partnerId"] or eo["partnerName"]
-            g = by_partner.setdefault(pid, {"name": eo["partnerName"], "city": eo["city"], "orders": 0, "settled": 0.0, "pending": 0.0, "total": 0.0})
+            g = by_partner.setdefault(
+                pid,
+                {
+                    "partnerId": eo["partnerId"],
+                    "name": eo["partnerName"],
+                    "city": eo["city"],
+                    "usesOwnRiders": eo["usesOwnRiders"],
+                    "orders": 0,
+                    "gross": 0.0,
+                    "commission": 0.0,
+                    "deductions": 0.0,
+                    "settled": 0.0,
+                    "pending": 0.0,
+                    "total": 0.0,
+                    "minDate": eo["ymd"],
+                    "maxDate": eo["ymd"],
+                    "utrs": [],
+                    "orderCodes": [],
+                },
+            )
             g["orders"] += 1
             amt = eo["financials"]["partnerPayout"]
             _add_breakdown(eo["ymd"], eo["city"], amt, 1)
+            g["gross"] = round(g["gross"] + eo["financials"]["itemsSubtotal"], 2)
+            comm_val = float(eo["financials"]["platformCommission"] or 0.0)
+            tb = eo["taxBreakdown"]
+            deduct_val = round(comm_val + tb["commissionGst"] + tb["tcs"] + tb["tds"], 2)
+            g["commission"] = round(g["commission"] + comm_val, 2)
+            g["deductions"] = round(g["deductions"] + deduct_val, 2)
             g["total"] = round(g["total"] + amt, 2)
             g["settled"] = round(g["settled"] + eo["partnerSettledAmount"], 2)
             g["pending"] = round(g["pending"] + eo["partnerPendingAmount"], 2)
+            if eo["ymd"] and eo["ymd"] != "Unknown":
+                g["minDate"] = min(g["minDate"], eo["ymd"]) if g["minDate"] != "Unknown" else eo["ymd"]
+                g["maxDate"] = max(g["maxDate"], eo["ymd"]) if g["maxDate"] != "Unknown" else eo["ymd"]
+            if eo["settlementUtr"] and eo["settlementUtr"] not in g["utrs"]:
+                g["utrs"].append(eo["settlementUtr"])
+            if eo["orderCode"]:
+                g["orderCodes"].append(f"#{eo['orderCode']}")
+
         summary_groups = sorted(by_partner.values(), key=lambda x: x["total"], reverse=True)
         columns = [
-            {"key": "date", "label": "Date"},
-            {"key": "ref", "label": "Order"},
+            {"key": "date", "label": "Settlement Window"},
             {"key": "party", "label": "Partner Store"},
-            {"key": "commission", "label": "Commission Deducted"},
-            {"key": "status", "label": "Payout Status"},
-            {"key": "amount", "label": "Partner Share"},
+            {"key": "ordersLabel", "label": "Orders"},
+            {"key": "gross", "label": "Gross Sales"},
+            {"key": "deductions", "label": "Comm. & Tax"},
+            {"key": "settled", "label": "Settled / Paid"},
+            {"key": "pending", "label": "Pending Payout"},
+            {"key": "status", "label": "Status"},
         ]
-        for eo in realized_orders:
-            p_set = eo["partnerSettledAmount"]
-            p_pend = eo["partnerPendingAmount"]
-            if eo["partnerSettled"]:
-                st_str = f"Settled {eo['settlementUtr']}".strip()
+        for pid, g in by_partner.items():
+            p_set = g["settled"]
+            p_pend = g["pending"]
+            if g["total"] > 0 and p_pend <= 0.01:
+                st_str = f"Settled{' · ' + g['utrs'][0] if g['utrs'] else ''}"
             elif p_set > 0:
-                st_str = f"Partial ₹{p_set:,.0f} · Pending ₹{p_pend:,.0f}"
+                st_str = f"Partial (₹{p_set:,.0f} Paid)"
             else:
-                st_str = "Pending"
+                st_str = "Pending (Weekly)"
+            period_str = (
+                g["minDate"]
+                if g["minDate"] == g["maxDate"]
+                else f"{g['minDate']} → {g['maxDate']}"
+            )
+            orders_preview = ", ".join(g["orderCodes"][:3])
+            if len(g["orderCodes"]) > 3:
+                orders_preview += f" +{len(g['orderCodes']) - 3}"
             rows.append({
-                "id": eo["orderId"],
-                "orderId": eo["orderId"],
-                "orderCode": eo["orderCode"],
-                "partnerId": eo["partnerId"],
-                "date": eo["ymd"],
-                "ref": f"#{eo['orderCode']}",
-                "party": f"{eo['partnerName']}{' · Own Fleet' if eo['usesOwnRiders'] else ''}",
-                "commission": eo["financials"]["platformCommission"],
+                "id": f"prt-stl-{pid}",
+                "partnerId": g["partnerId"],
+                "date": g["maxDate"],
+                "period": period_str,
+                "party": f"{g['name']} · {g['city']}{' · Own Fleet' if g['usesOwnRiders'] else ''}",
+                "ordersLabel": f"{g['orders']} order{'s' if g['orders'] != 1 else ''}" + (f" ({orders_preview})" if orders_preview else ""),
+                "gross": g["gross"],
+                "deductions": g["deductions"],
+                "settled": p_set,
+                "pending": p_pend,
                 "status": st_str,
-                "amount": eo["financials"]["partnerPayout"],
+                "amount": p_pend,
             })
 
     elif key == "rider_payout":
-        formula_text = "Captain Trip Earnings (QuickPress Fleet Only — ₹0 on Partner Own-Fleet) + Incentives"
+        formula_text = "Captain Trip Earnings (QuickPress Fleet Only — ₹0 on Partner Own-Fleet, Consolidated per Captain)"
         components = [
+            {"label": "Pending Payable", "amount": kpi["pendingAmount"], "tone": "negative" if kpi["pendingAmount"] > 0 else "positive"},
             {"label": "Paid to Captains", "amount": kpi["settledAmount"], "tone": "positive"},
-            {"label": "Pending Payable", "amount": kpi["pendingAmount"], "tone": "neutral"},
+            {"label": "Total Accrued", "amount": kpi["amount"], "tone": "neutral"},
             {"label": "Target Bonuses", "amount": kpi["bonusAmount"], "tone": "positive"},
         ]
         by_rider: Dict[str, Dict[str, Any]] = {}
@@ -449,44 +495,63 @@ async def get_finance_v2_kpi_drilldown(
             if eo["usesOwnRiders"]:
                 continue
             rid = eo["riderId"] or eo["riderName"]
-            g = by_rider.setdefault(rid, {"name": eo["riderName"], "city": eo["city"], "orders": 0, "settled": 0.0, "pending": 0.0, "total": 0.0})
+            g = by_rider.setdefault(
+                rid,
+                {
+                    "riderId": eo["riderId"],
+                    "name": eo["riderName"],
+                    "city": eo["city"],
+                    "orders": 0,
+                    "settled": 0.0,
+                    "pending": 0.0,
+                    "total": 0.0,
+                    "minDate": eo["ymd"],
+                    "maxDate": eo["ymd"],
+                    "utrs": [],
+                },
+            )
             g["orders"] += 1
             amt = eo["financials"]["riderPayout"]
             _add_breakdown(eo["ymd"], eo["city"], amt, 1)
             g["total"] = round(g["total"] + amt, 2)
             g["settled"] = round(g["settled"] + eo["riderSettledAmount"], 2)
             g["pending"] = round(g["pending"] + eo["riderPendingAmount"], 2)
+            if eo["ymd"] and eo["ymd"] != "Unknown":
+                g["minDate"] = min(g["minDate"], eo["ymd"]) if g["minDate"] != "Unknown" else eo["ymd"]
+                g["maxDate"] = max(g["maxDate"], eo["ymd"]) if g["maxDate"] != "Unknown" else eo["ymd"]
+            utr_r = eo.get("riderSettlementUtr") or ""
+            if utr_r and utr_r not in g["utrs"]:
+                g["utrs"].append(utr_r)
         summary_groups = sorted(by_rider.values(), key=lambda x: x["total"], reverse=True)
         columns = [
-            {"key": "date", "label": "Date"},
-            {"key": "ref", "label": "Order"},
+            {"key": "date", "label": "Settlement Window"},
             {"key": "party", "label": "Delivery Captain"},
             {"key": "city", "label": "City"},
+            {"key": "ordersLabel", "label": "Trips"},
+            {"key": "settled", "label": "Paid"},
+            {"key": "pending", "label": "Pending Payable"},
             {"key": "status", "label": "Status"},
-            {"key": "amount", "label": "Rider Payout"},
         ]
-        for eo in realized_orders:
-            r_set = eo["riderSettledAmount"]
-            r_pend = eo["riderPendingAmount"]
-            if eo["usesOwnRiders"]:
-                r_st = "Own Fleet (₹0)"
-            elif eo["riderSettled"]:
-                r_st = f"Paid {eo.get('riderSettlementUtr') or ''}".strip()
+        for rid, g in by_rider.items():
+            r_set = g["settled"]
+            r_pend = g["pending"]
+            if g["total"] > 0 and r_pend <= 0.01:
+                r_st = f"Paid{' · ' + g['utrs'][0] if g['utrs'] else ''}"
             elif r_set > 0:
-                r_st = f"Partial ₹{r_set:,.0f} · Pending ₹{r_pend:,.0f}"
+                r_st = f"Partial (₹{r_set:,.0f} Paid)"
             else:
                 r_st = "Pending"
             rows.append({
-                "id": eo["orderId"],
-                "orderId": eo["orderId"],
-                "orderCode": eo["orderCode"],
-                "riderId": eo["riderId"],
-                "date": eo["ymd"],
-                "ref": f"#{eo['orderCode']}",
-                "party": eo["riderName"],
-                "city": eo["city"],
+                "id": f"rdr-stl-{rid}",
+                "riderId": g["riderId"],
+                "date": g["maxDate"],
+                "party": g["name"],
+                "city": g["city"],
+                "ordersLabel": f"{g['orders']} trip{'s' if g['orders'] != 1 else ''}",
+                "settled": r_set,
+                "pending": r_pend,
                 "status": r_st,
-                "amount": eo["financials"]["riderPayout"],
+                "amount": r_pend,
             })
 
     elif key == "tax":
@@ -750,11 +815,19 @@ async def get_finance_v2_kpi_drilldown(
     total_rows = len(rows)
     sliced_rows = rows[: max(1, min(limit, 500))]
 
+    headline_val = (
+        kpi.get("pendingAmount", kpi.get("amount", 0))
+        if key in ("partner_payout", "rider_payout")
+        else kpi.get("amount", kpi.get("count", 0))
+    )
     return {
         "ok": True,
         "kpiKey": key,
         "title": kpi["label"],
-        "headlineValue": kpi.get("amount", kpi.get("count", 0)),
+        "headlineValue": headline_val,
+        "totalAccruedValue": kpi.get("amount", 0),
+        "pendingValue": kpi.get("pendingAmount", 0),
+        "settledValue": kpi.get("settledAmount", 0),
         "isCountHeadline": "amount" not in kpi,
         "subtext": kpi.get("subtext", ""),
         "formulaText": formula_text,

@@ -54,6 +54,7 @@ export function PayoutsAndCashVaultView() {
       setDisburseTarget(null);
       setUtrInput("");
       void queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
     },
     onError: (err: any) => toast.error(err?.message || "Failed to disburse payout"),
   });
@@ -199,20 +200,29 @@ export function PayoutsAndCashVaultView() {
                     </td>
                   </tr>
                 ) : (
-                  partners.map((p) => (
+                  partners.map((p) => {
+                    const displayName = String(p.businessName || p.partnerName || p.name || "QuickPress Partner Store");
+                    const isSettled = p.status === "PAID" || p.status === "SETTLED";
+                    const grossSales = Number(p.grossRevenue ?? p.grossGmv ?? 0);
+                    const totalDeductions =
+                      Number(p.commissionDeducted ?? p.commission ?? 0) +
+                      Number(p.commissionGst ?? 0) +
+                      Number(p.tdsDeducted ?? p.tds ?? 0) +
+                      Number(p.tcsDeducted ?? p.tcs ?? 0);
+                    return (
                     <tr key={p.partnerId || p.id} className="hover:bg-card">
                       <td className="py-3 px-4">
-                        <p className="font-bold text-foreground">{p.partnerName || p.name}</p>
+                        <p className="font-bold text-foreground">{displayName}</p>
                         <p className="text-[11px] text-muted-foreground">{p.city}</p>
                       </td>
                       <td className="py-3 px-3 text-foreground/80">
-                        {p.gstType || p.taxType || "Unregistered"}
+                        {p.gstRegistrationType || p.gstType || p.taxType || "Unregistered"}
                         {p.usesOwnRiders ? " · Own Fleet" : ""}
                       </td>
                       <td className="py-3 px-3 text-right tabular-nums">{p.orderCount || 0}</td>
-                      <td className="py-3 px-3 text-right tabular-nums">{formatInr(p.grossGmv)}</td>
+                      <td className="py-3 px-3 text-right tabular-nums">{formatInr(grossSales)}</td>
                       <td className="py-3 px-3 text-right tabular-nums text-muted-foreground">
-                        {formatInr((p.commission || 0) + (p.tds || 0) + (p.tcs || 0))}
+                        {formatInr(totalDeductions)}
                       </td>
                       <td className="py-3 px-3 text-right tabular-nums font-black text-foreground">
                         {formatInr(p.netPayable)}
@@ -220,7 +230,7 @@ export function PayoutsAndCashVaultView() {
                       <td className="py-3 px-3">
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ${
-                            p.status === "PAID"
+                            isSettled
                               ? "bg-accent text-accent-foreground border-primary/25"
                               : "bg-amber-50 text-amber-800 border-amber-200"
                           }`}
@@ -230,14 +240,14 @@ export function PayoutsAndCashVaultView() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        {p.status !== "PAID" && Number(p.netPayable || 0) > 0 ? (
+                        {!isSettled && Number(p.netPayable || 0) > 0 ? (
                           <button
                             type="button"
                             onClick={() =>
                               setDisburseTarget({
                                 entityId: String(p.partnerId || p.id),
                                 entityType: "partner",
-                                name: String(p.partnerName || p.name),
+                                name: displayName,
                                 amount: Number(p.netPayable || 0),
                               })
                             }
@@ -253,7 +263,8 @@ export function PayoutsAndCashVaultView() {
                         )}
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -285,7 +296,9 @@ export function PayoutsAndCashVaultView() {
                     </td>
                   </tr>
                 ) : (
-                  riders.map((r) => (
+                  riders.map((r) => {
+                    const isSettled = r.status === "PAID" || r.status === "SETTLED";
+                    return (
                     <tr key={r.riderId || r.id} className="hover:bg-card">
                       <td className="py-3 px-4">
                         <p className="font-bold text-foreground">{r.riderName || r.name}</p>
@@ -302,7 +315,7 @@ export function PayoutsAndCashVaultView() {
                       <td className="py-3 px-3">
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ${
-                            r.status === "PAID"
+                            isSettled
                               ? "bg-accent text-accent-foreground border-primary/25"
                               : "bg-amber-50 text-amber-800 border-amber-200"
                           }`}
@@ -312,7 +325,7 @@ export function PayoutsAndCashVaultView() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        {r.status !== "PAID" && Number(r.netPayable || 0) > 0 ? (
+                        {!isSettled && Number(r.netPayable || 0) > 0 ? (
                           <button
                             type="button"
                             onClick={() =>
@@ -335,7 +348,8 @@ export function PayoutsAndCashVaultView() {
                         )}
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>

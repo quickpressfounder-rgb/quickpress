@@ -2041,6 +2041,46 @@ class SettlementEngine:
                 {"_id": s["_id"]},
                 {"$set": {"status": "settled", "utr": utr, "settledAt": now_iso}}
             )
+            entity_id = str(s.get("partnerId") or s.get("accountId") or "").strip()
+            s_role = str(s.get("role") or "partner").lower()
+            is_rider = s_role in {"rider", "captain", "driver"}
+            order_ids = [str(s["orderId"])] if s.get("orderId") else None
+            if entity_id and amt > 0:
+                try:
+                    await database.insert_one(
+                        "financial_payout_disbursals",
+                        {
+                            "entityId": entity_id,
+                            "entityType": "rider" if is_rider else "partner",
+                            "amount": amt,
+                            "utr": utr,
+                            "mode": "IMPS",
+                            "notes": f"Batch Wallet Disbursal ({s.get('periodLabel') or s.get('_id') or ''})",
+                            "orderIds": order_ids or [],
+                            "status": "PAID",
+                            "paidBy": "super_admin",
+                            "paidAt": now_iso,
+                            "createdAt": now_iso,
+                        },
+                    )
+                    if is_rider:
+                        await mark_rider_payout_disbursed(
+                            entity_id,
+                            utr,
+                            now_iso,
+                            paid_amount=amt,
+                            order_ids=order_ids,
+                        )
+                    else:
+                        await mark_partner_payout_disbursed(
+                            entity_id,
+                            utr,
+                            now_iso,
+                            paid_amount=amt,
+                            order_ids=order_ids,
+                        )
+                except Exception:
+                    pass
             # Dispatch payout notification to partner store
             if s.get("role") == "partner" and s.get("partnerId"):
                 try:
@@ -2067,10 +2107,37 @@ class SettlementEngine:
                 {"$set": {"status": "Approved", "utr": w_utr}}
             )
             if w.get("partnerId"):
+                pid_w = str(w["partnerId"]).strip()
+                if pid_w and w_amt > 0:
+                    try:
+                        await database.insert_one(
+                            "financial_payout_disbursals",
+                            {
+                                "entityId": pid_w,
+                                "entityType": "partner",
+                                "amount": w_amt,
+                                "utr": w_utr,
+                                "mode": "IMPS",
+                                "notes": "Batch Withdrawal Disbursal",
+                                "orderIds": [],
+                                "status": "PAID",
+                                "paidBy": "super_admin",
+                                "paidAt": now_iso,
+                                "createdAt": now_iso,
+                            },
+                        )
+                        await mark_partner_payout_disbursed(
+                            pid_w,
+                            w_utr,
+                            now_iso,
+                            paid_amount=w_amt,
+                        )
+                    except Exception:
+                        pass
                 try:
                     from app.services.order_notifications import send_partner_notification
                     await send_partner_notification(
-                        str(w["partnerId"]),
+                        pid_w,
                         title=f"Withdrawal Approved: ₹{w_amt:,.2f}",
                         description=f"Your withdrawal payout of ₹{w_amt:,.2f} has been approved and disbursed to your registered bank account. UTR: {w_utr}.",
                         kind="payout",
@@ -2078,6 +2145,12 @@ class SettlementEngine:
                     )
                 except Exception:
                     pass
+
+        try:
+            from app.core.redis_cache import hybrid_cache
+            await hybrid_cache.delete_pattern("finance:*")
+        except Exception:
+            pass
 
         return {
             "ok": True,

@@ -1,12 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
-  Calendar,
   Check,
   CreditCard,
   Download,
@@ -28,6 +27,7 @@ import {
 } from "../components/AdminCharts";
 import { StatusPill } from "../components/AdminUI";
 import { AnimatedCounter } from "../components/ui/AnimatedCounter";
+import { DateRangeControl } from "../components/ui/DateRangeControl";
 import {
   PanelCard,
   ScopedFilterBar,
@@ -138,8 +138,6 @@ export function DashboardPage() {
   const [dateFilter, setDateFilter] = useState<TimeframeOption>("today");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [datesPopoverOpen, setDatesPopoverOpen] = useState(false);
-  const datesPopoverRef = useRef<HTMLDivElement | null>(null);
 
   const [cityFilter, setCityFilter] = useState<string>("all");
   const [serviceFilter, setServiceFilter] = useState<string>("all");
@@ -162,17 +160,6 @@ export function DashboardPage() {
       return {};
     }
   });
-
-  useEffect(() => {
-    if (!datesPopoverOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (datesPopoverRef.current && !datesPopoverRef.current.contains(e.target as Node)) {
-        setDatesPopoverOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [datesPopoverOpen]);
 
   const hasCustomDates = Boolean(dateFrom || dateTo);
 
@@ -216,6 +203,8 @@ export function DashboardPage() {
     placeholderData: keepPreviousData,
     staleTime: 25000,
     refetchInterval: 20000,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const finSummaryQuery = useQuery({
@@ -224,6 +213,8 @@ export function DashboardPage() {
     placeholderData: keepPreviousData,
     staleTime: 25000,
     refetchInterval: 20000,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const finTrendQuery = useQuery({
@@ -258,10 +249,12 @@ export function DashboardPage() {
   });
 
   const latestOrdersQuery = useQuery({
-    queryKey: ["admin", "dashboard", "latest-order-rows"],
-    queryFn: fetchLatestOrderRows,
-    staleTime: 30000,
+    queryKey: ["admin", "dashboard", "latest-order-rows", cityFilter],
+    queryFn: () => fetchLatestOrderRows(cityFilter),
+    staleTime: 20000,
     refetchInterval: 25000,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const data = summaryQuery.data;
@@ -489,7 +482,6 @@ export function DashboardPage() {
     setCityFilter("all");
     setServiceFilter("all");
     setPaymentMode("all");
-    setDatesPopoverOpen(false);
     toast.info("Dashboard filters reset to Today");
   };
 
@@ -516,7 +508,7 @@ export function DashboardPage() {
       ["KPI", "Net Business Profit", "", String(netProfit), `Margin ${profitMarginPct}%`].join(","),
       ["KPI", "Total Money Received", "", String(receivedTotal), `UPI ₹${bankUpiIn} | Cash ₹${codIn}`].join(","),
       ["KPI", "Cash & Bank Position", "", String(cashAndBankTotal), `Bank ₹${bankEscrowTotal} | Float ₹${cashInHand}`].join(","),
-      ["KPI", "Partner & Captain Payouts", "", String(combinedPayoutsTotal), `Pending ₹${totalPendingPayouts}`].join(","),
+      ["KPI", "Pending Payouts & Settlements", "", String(totalPendingPayouts), `Total ₹${combinedPayoutsTotal} | Paid ₹${settledPayouts}`].join(","),
       ["KPI", "GST, TCS & TDS Tax", "", String(taxTotal), `Net Payable ₹${netTaxPayable}`].join(","),
       ["KPI", "Paid Refunds", String(refundsCount), String(paidRefunds), `Discounts ₹${discountBurn}`].join(","),
       ...(finData?.cityWise || []).map((c) =>
@@ -645,75 +637,19 @@ export function DashboardPage() {
             })}
           </div>
 
-          {/* Compact Custom Date Range Popover Button */}
-          <div ref={datesPopoverRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setDatesPopoverOpen((o) => !o)}
-              className={`inline-flex items-center gap-1.5 h-8 rounded-xl border px-2.5 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                hasCustomDates
-                  ? "border-primary bg-accent text-foreground"
-                  : "border-input bg-background text-foreground hover:bg-accent"
-              }`}
-            >
-              <Calendar className="size-3.5 text-muted-foreground shrink-0" />
-              <span>
-                {hasCustomDates
-                  ? `${dateFrom ? dateFrom.slice(5) : "Start"} → ${dateTo ? dateTo.slice(5) : "End"}`
-                  : "Dates"}
-              </span>
-            </button>
-
-            {datesPopoverOpen && (
-              <div className="absolute left-0 top-10 z-40 w-72 rounded-2xl border border-border bg-popover p-3.5 shadow-lg space-y-3">
-                <p className="text-xs font-black text-foreground">Custom Date Range (IST)</p>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                      From
-                    </label>
-                    <input
-                      type="date"
-                      value={dateFrom}
-                      onChange={(e) => setDateFrom(e.target.value)}
-                      className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs font-semibold text-foreground"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                      To
-                    </label>
-                    <input
-                      type="date"
-                      value={dateTo}
-                      onChange={(e) => setDateTo(e.target.value)}
-                      className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs font-semibold text-foreground"
-                    />
-                  </div>
-                </div>
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDateFrom("");
-                      setDateTo("");
-                      setDatesPopoverOpen(false);
-                    }}
-                    className="text-xs font-bold text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    Clear Dates
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDatesPopoverOpen(false)}
-                    className="h-7 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground cursor-pointer"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          {/* Portal-rendered Custom Date Range Picker (never clipped by overflow-x-auto) */}
+          <DateRangeControl
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onApply={(f, t) => {
+              setDateFrom(f);
+              setDateTo(t);
+            }}
+            onClear={() => {
+              setDateFrom("");
+              setDateTo("");
+            }}
+          />
 
           {/* Right Selectors pushed right on single horizontal row */}
           <div className="flex items-center gap-1.5 ml-auto shrink-0">
@@ -1012,22 +948,22 @@ export function DashboardPage() {
             );
           })()}
 
-          {/* 7. Partner & Captain Payouts */}
+          {/* 7. Pending Partner & Captain Payouts (decrements live as settled in Finance/Wallet) */}
           {(() => {
             const Icon = kpiMetaByKey["payouts"]!.icon;
             return (
               <TappableKpiTile
-                label="Partner & Captain Payouts"
-                value={<AnimatedCounter value={combinedPayoutsTotal} format="inr" />}
+                label="Pending Payouts & Settlements"
+                value={<AnimatedCounter value={totalPendingPayouts} format="inr" />}
                 icon={<Icon className="size-4" />}
                 onClick={() => openKpiPage("payouts")}
                 subtext={
                   <>
                     <span>
-                      Paid <strong className="text-emerald-700">{currency(settledPayouts)}</strong>
+                      Total <strong className="text-foreground">{currency(combinedPayoutsTotal)}</strong>
                     </span>
                     <span>
-                      Pending <strong className="text-amber-700">{currency(totalPendingPayouts)}</strong>
+                      Paid <strong className="text-emerald-700">{currency(settledPayouts)}</strong>
                     </span>
                   </>
                 }

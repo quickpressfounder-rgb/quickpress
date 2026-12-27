@@ -82,6 +82,8 @@ export interface FinanceDrilldownRow {
   id?: string;
   orderId?: string | null;
   orderCode?: string;
+  partnerId?: string;
+  riderId?: string;
   [k: string]: any;
 }
 
@@ -90,6 +92,9 @@ export interface FinanceDrilldownResponse {
   kpiKey: FinanceKpiKey;
   title: string;
   headlineValue: number;
+  totalAccruedValue?: number;
+  pendingValue?: number;
+  settledValue?: number;
   isCountHeadline: boolean;
   subtext: string;
   formulaText: string;

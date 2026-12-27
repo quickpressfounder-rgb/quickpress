@@ -1,9 +1,8 @@
 import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  Calendar,
   CreditCard,
   Download,
   ExternalLink,
@@ -20,6 +19,7 @@ import {
   RevenueAreaChart,
 } from "../components/AdminCharts";
 import { AnimatedCounter } from "../components/ui/AnimatedCounter";
+import { DateRangeControl } from "../components/ui/DateRangeControl";
 import { PanelCard, ScopedFilterBar } from "../components/layout/PagePrimitives";
 import { StatusPill } from "../components/AdminUI";
 import {
@@ -54,6 +54,10 @@ export const Route = createFileRoute("/dashboard/$kpiKey")({
 
 const MONEY_COLUMNS = new Set([
   "amount",
+  "gross",
+  "deductions",
+  "settled",
+  "pending",
   "gst",
   "statutory",
   "commission",
@@ -85,8 +89,6 @@ function DashboardKpiDetailPage() {
     paymentMode: (rawSearch["paymentMode"] as FinanceV2Filters["paymentMode"]) || "all",
   }));
 
-  const [datesPopoverOpen, setDatesPopoverOpen] = useState(false);
-  const datesRef = useRef<HTMLDivElement | null>(null);
   const [chartShape, setChartShape] = useState<"bar" | "ring">("ring");
   const [payoutTab, setPayoutTab] = useState<"partner" | "rider">("partner");
   const [supplyTab, setSupplyTab] = useState<"captains" | "stores">("captains");
@@ -103,17 +105,6 @@ function DashboardKpiDetailPage() {
     setDebouncedSearch("");
   }, [safeKey]);
 
-  useEffect(() => {
-    if (!datesPopoverOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (datesRef.current && !datesRef.current.contains(e.target as Node)) {
-        setDatesPopoverOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, [datesPopoverOpen]);
-
   const hasCustomDates = Boolean(filters.dateFrom || filters.dateTo);
 
   const isFinancialSingleKey =
@@ -123,6 +114,8 @@ function DashboardKpiDetailPage() {
     queryKey: ["finance-v2", "kpi-sub-overview", filters],
     queryFn: () => fetchFinanceV2Overview(filters),
     placeholderData: keepPreviousData,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const singleFinQuery = useQuery({
@@ -136,6 +129,8 @@ function DashboardKpiDetailPage() {
       ),
     enabled: isFinancialSingleKey,
     placeholderData: keepPreviousData,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const partnerPayoutQuery = useQuery({
@@ -144,6 +139,8 @@ function DashboardKpiDetailPage() {
       fetchFinanceV2KpiDetail("partner_payout", filters, debouncedSearch, 300),
     enabled: safeKey === "payouts",
     placeholderData: keepPreviousData,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const riderPayoutQuery = useQuery({
@@ -152,6 +149,8 @@ function DashboardKpiDetailPage() {
       fetchFinanceV2KpiDetail("rider_payout", filters, debouncedSearch, 300),
     enabled: safeKey === "payouts",
     placeholderData: keepPreviousData,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const dashSummaryQuery = useQuery({
@@ -509,67 +508,12 @@ function DashboardKpiDetailPage() {
             })}
           </div>
 
-          <div ref={datesRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setDatesPopoverOpen((o) => !o)}
-              className={`inline-flex items-center gap-1.5 h-8 rounded-xl border px-2.5 text-xs font-bold whitespace-nowrap cursor-pointer ${
-                hasCustomDates
-                  ? "border-primary bg-accent text-foreground"
-                  : "border-input bg-background text-foreground hover:bg-accent"
-              }`}
-            >
-              <Calendar className="size-3.5 text-muted-foreground" />
-              <span>
-                {hasCustomDates
-                  ? `${filters.dateFrom ? filters.dateFrom.slice(5) : "Start"} → ${filters.dateTo ? filters.dateTo.slice(5) : "End"}`
-                  : "Dates"}
-              </span>
-            </button>
-
-            {datesPopoverOpen && (
-              <div className="absolute left-0 top-10 z-40 w-72 rounded-2xl border border-border bg-popover p-3.5 shadow-lg space-y-3">
-                <p className="text-xs font-black text-foreground">Custom Date Range (IST)</p>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <input
-                    type="date"
-                    value={filters.dateFrom || ""}
-                    onChange={(e) =>
-                      updateFilters({ ...filters, dateFrom: e.target.value })
-                    }
-                    className="h-8 rounded-lg border border-input bg-background px-2 text-xs font-semibold"
-                  />
-                  <input
-                    type="date"
-                    value={filters.dateTo || ""}
-                    onChange={(e) =>
-                      updateFilters({ ...filters, dateTo: e.target.value })
-                    }
-                    className="h-8 rounded-lg border border-input bg-background px-2 text-xs font-semibold"
-                  />
-                </div>
-                <div className="flex justify-between text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      updateFilters({ ...filters, dateFrom: "", dateTo: "" });
-                      setDatesPopoverOpen(false);
-                    }}
-                    className="font-bold text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDatesPopoverOpen(false)}
-                    className="rounded-lg bg-primary px-3 py-1 font-bold text-primary-foreground cursor-pointer"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          <DateRangeControl
+            dateFrom={filters.dateFrom || ""}
+            dateTo={filters.dateTo || ""}
+            onApply={(f, t) => updateFilters({ ...filters, dateFrom: f, dateTo: t })}
+            onClear={() => updateFilters({ ...filters, dateFrom: "", dateTo: "" })}
+          />
 
           <div className="flex items-center gap-1.5 ml-auto shrink-0">
             <div className="flex items-center gap-1 h-8 rounded-xl border border-input bg-background px-2">
@@ -620,7 +564,7 @@ function DashboardKpiDetailPage() {
               </div>
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  {activeMeta.label}
+                  {safeKey === "payouts" ? "Pending Partner & Captain Payouts" : activeMeta.label}
                 </p>
                 <p className="mt-0.5 text-3xl sm:text-4xl font-black tracking-tight tabular-nums text-foreground">
                   <AnimatedCounter
@@ -630,7 +574,7 @@ function DashboardKpiDetailPage() {
                 </p>
                 <p className="mt-0.5 text-xs font-medium text-muted-foreground">
                   {safeKey === "payouts"
-                    ? `Partner Payout ${formatInr(partnerPayoutQuery.data?.headlineValue)} · Captain Payout ${formatInr(riderPayoutQuery.data?.headlineValue)}`
+                    ? `Pending Partner ${formatInr(partnerPayoutQuery.data?.pendingValue ?? partnerPayoutQuery.data?.headlineValue)} · Pending Captain ${formatInr(riderPayoutQuery.data?.pendingValue ?? riderPayoutQuery.data?.headlineValue)} · Paid ${formatInr((partnerPayoutQuery.data?.settledValue || 0) + (riderPayoutQuery.data?.settledValue || 0))} (Total ${formatInr((partnerPayoutQuery.data?.totalAccruedValue || 0) + (riderPayoutQuery.data?.totalAccruedValue || 0))})`
                     : safeKey === "fleet_stores"
                     ? `Online Captains across ${dashSummaryQuery.data?.activePartners ?? 0} Active Stores (${dashSummaryQuery.data?.pendingPartners ?? 0} Pending KYC)`
                     : activeFinData?.subtext || activeMeta.description}
@@ -668,18 +612,21 @@ function DashboardKpiDetailPage() {
 
               <button
                 type="button"
-                onClick={() =>
-                  void navigate({
-                    to:
-                      safeKey === "fleet_stores"
-                        ? adminRoutes.riders
-                        : safeKey === "payouts"
-                        ? ("/finance-engine?tab=settlements" as any)
-                        : safeKey === "tax"
-                        ? ("/finance-engine?tab=tax-center" as any)
-                        : (`/finance-engine/${safeKey}` as any),
-                  })
-                }
+                onClick={() => {
+                  if (safeKey === "fleet_stores") {
+                    void navigate({ to: adminRoutes.riders });
+                    return;
+                  }
+                  if (safeKey === "payouts") {
+                    void navigate({ to: "/finance-engine" as any, search: { tab: "settlements" } as any });
+                    return;
+                  }
+                  if (safeKey === "tax") {
+                    void navigate({ to: "/finance-engine" as any, search: { tab: "tax-center" } as any });
+                    return;
+                  }
+                  void navigate({ to: `/finance-engine/${safeKey}` as any });
+                }}
                 className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-border bg-background px-3.5 text-xs font-bold text-foreground hover:bg-accent cursor-pointer"
               >
                 <span>
@@ -1098,17 +1045,33 @@ function DashboardKpiDetailPage() {
               </div>
             )}
 
-            {/* Complete End-to-End Transaction Audit Table */}
+            {/* Complete End-to-End Transaction / Consolidated Weekly Settlement Audit Table */}
             <PanelCard
-              title="Complete Transaction Audit Trail"
-              description={`Showing ${activeFinData?.rows.length ?? 0} of ${activeFinData?.totalRows ?? 0} verified records`}
+              title={
+                safeKey === "payouts"
+                  ? payoutTab === "partner"
+                    ? "Partner Weekly Settlement Summary"
+                    : "Captain Weekly Payout Summary"
+                  : "Complete Transaction Audit Trail"
+              }
+              description={
+                safeKey === "payouts"
+                  ? `Showing ${activeFinData?.rows.length ?? 0} consolidated ${
+                      payoutTab === "partner" ? "partner stores" : "delivery captains"
+                    } (${activeFinData?.totalRows ?? 0} total)`
+                  : `Showing ${activeFinData?.rows.length ?? 0} of ${activeFinData?.totalRows ?? 0} verified records`
+              }
               actions={
                 <div className="relative">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
                   <input
                     value={searchText}
                     onChange={(e) => setSearchText(e.target.value)}
-                    placeholder="Search order, store, customer..."
+                    placeholder={
+                      safeKey === "payouts"
+                        ? "Search partner store, captain, city, status..."
+                        : "Search order, store, customer..."
+                    }
                     className="h-8 w-56 rounded-lg border border-input bg-background pl-8 pr-2.5 text-xs"
                   />
                 </div>
@@ -1133,7 +1096,9 @@ function DashboardKpiDetailPage() {
                             {col.label}
                           </th>
                         ))}
-                        <th className="py-2.5 px-4 text-right">Order 360°</th>
+                        <th className="py-2.5 px-4 text-right">
+                          {safeKey === "payouts" ? "Action" : "Order 360°"}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
@@ -1170,6 +1135,20 @@ function DashboardKpiDetailPage() {
                                 className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold hover:bg-accent cursor-pointer"
                               >
                                 <span>Inspect</span>
+                                <ExternalLink className="size-3" />
+                              </button>
+                            ) : row.partnerId || row.riderId ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void navigate({
+                                    to: "/finance-engine" as any,
+                                    search: { tab: "settlements" } as any,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-accent cursor-pointer"
+                              >
+                                <span>Settle in Finance</span>
                                 <ExternalLink className="size-3" />
                               </button>
                             ) : (

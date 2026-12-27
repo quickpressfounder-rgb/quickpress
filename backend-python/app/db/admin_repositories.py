@@ -5156,9 +5156,63 @@ class AdminDashboardRepository:
                 )
         return results
 
-    async def latest_orders(self) -> List[Dict[str, Any]]:
-        orders = await database.find_sorted("customer_orders", sort=[("updatedAt", -1)], limit=8)
-        return [to_admin_order_row(o) for o in orders]
+    async def latest_orders(self, city: Optional[str] = None, limit: int = 8) -> List[Dict[str, Any]]:
+        """Return truly newest orders sorted descending by creation timestamp (never NULLS-first updatedAt)."""
+        raw_orders, fin_docs, stl_docs, partner_docs = await asyncio.gather(
+            database.find_many("customer_orders"),
+            database.find_many("order_financials"),
+            database.find_many("order_settlements"),
+            database.find_many("partner_profiles"),
+        )
+        fin_by_oid = {str(f.get("orderId") or f.get("_id") or ""): f for f in (fin_docs or []) if f.get("orderId") or f.get("_id")}
+        stl_by_oid = {str(s.get("orderId") or ""): s for s in (stl_docs or []) if s.get("orderId")}
+        prt_by_id: Dict[str, Dict[str, Any]] = {}
+        for p in partner_docs or []:
+            for k in (p.get("_id"), p.get("partnerId"), p.get("id")):
+                if k:
+                    prt_by_id[str(k)] = p
+
+        def _placed_epoch(o: Dict[str, Any]) -> float:
+            raw = o.get("createdAt") or o.get("created_at") or o.get("placedAt") or o.get("updatedAt")
+            if isinstance(raw, datetime):
+                dt = raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+                return dt.timestamp()
+            if isinstance(raw, str) and raw.strip():
+                try:
+                    dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    return dt.timestamp()
+                except Exception:
+                    return 0.0
+            return 0.0
+
+        valid_orders: List[Dict[str, Any]] = []
+        for o in raw_orders or []:
+            c_name = str((o.get("customer") or {}).get("name") or o.get("customerName") or "").strip()
+            o_code = str(o.get("orderNumber") or o.get("code") or o.get("_id") or "").strip()
+            if c_name == "Test Customer" or o_code == "QP-8BD3":
+                continue
+            if city and city.lower() not in ("all", "") and not _match_city(o, city):
+                continue
+            valid_orders.append(o)
+
+        valid_orders.sort(key=lambda o: (_placed_epoch(o), str(o.get("code") or o.get("_id") or "")), reverse=True)
+        top_orders = valid_orders[: max(1, min(limit, 50))]
+
+        rows = []
+        for o in top_orders:
+            oid = str(o.get("_id") or o.get("id") or "")
+            pid = str((o.get("partner") or {}).get("id") or o.get("partnerId") or o.get("partner_id") or "")
+            rows.append(
+                to_admin_order_row(
+                    o,
+                    fin_doc=fin_by_oid.get(oid),
+                    settlement_doc=stl_by_oid.get(oid),
+                    partner_doc=prt_by_id.get(pid),
+                )
+            )
+        return rows
 
     async def _series(
         self,

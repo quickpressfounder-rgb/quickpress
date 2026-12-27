@@ -27,6 +27,10 @@ const VALID_KPI_KEYS = new Set<string>(KPI_LIST.map((k) => k.key));
 
 const MONEY_COLUMNS = new Set([
   "amount",
+  "gross",
+  "deductions",
+  "settled",
+  "pending",
   "gst",
   "statutory",
   "commission",
@@ -258,7 +262,9 @@ export function KpiDetailPageView({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Reconciled KPI Total
+              {kpiKey === "partner_payout" || kpiKey === "rider_payout"
+                ? "Pending Settlement"
+                : "Reconciled KPI Total"}
             </p>
             <p className="mt-1 text-3xl sm:text-4xl font-black tracking-tight tabular-nums text-foreground">
               {detailQuery.isLoading && !data
@@ -572,7 +578,11 @@ export function KpiDetailPageView({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-5 py-3.5">
           <div>
             <h2 className="text-sm font-black text-foreground">
-              Complete End-to-End Transaction Trail
+              {kpiKey === "partner_payout"
+                ? "Partner Weekly Settlement Summary"
+                : kpiKey === "rider_payout"
+                ? "Captain Weekly Payout Summary"
+                : "Complete End-to-End Transaction Trail"}
             </h2>
             <p className="text-[11px] text-muted-foreground">
               Showing {data?.rows.length ?? 0} of {data?.totalRows ?? 0} verified records
@@ -613,7 +623,9 @@ export function KpiDetailPageView({
                       {col.label}
                     </th>
                   ))}
-                  <th className="py-2.5 px-4 text-right">Order 360°</th>
+                  <th className="py-2.5 px-4 text-right">
+                    {kpiKey === "partner_payout" || kpiKey === "rider_payout" ? "Action" : "Order 360°"}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -652,6 +664,20 @@ export function KpiDetailPageView({
                           className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-accent cursor-pointer"
                         >
                           <span>Inspect</span>
+                          <ExternalLink className="size-3" />
+                        </button>
+                      ) : row.partnerId || row.riderId ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void navigate({
+                              to: "/finance-engine" as any,
+                              search: { tab: "settlements" } as any,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-accent cursor-pointer"
+                        >
+                          <span>Settle in Finance</span>
                           <ExternalLink className="size-3" />
                         </button>
                       ) : (

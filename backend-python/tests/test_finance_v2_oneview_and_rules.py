@@ -368,3 +368,94 @@ async def test_finance_v2_oneview_all_13_kpis_drilldowns_and_filters():
         assert ak2["partner_payout"]["pendingAmount"] == pytest.approx(411.5, abs=0.05)
         assert ak2["cash_bank"]["bankEscrowNet"] == pytest.approx(167.9, abs=0.05)
 
+
+@pytest.mark.asyncio
+async def test_partner_payout_consolidated_rows_and_wallet_settlement_sync():
+    """Verify partner_payout drilldown returns 1 consolidated row per Partner Store,
+    sets headlineValue to pendingAmount, and decrements when Wallet settlement is approved.
+    """
+    from app.db.payment_repositories import approve_settlement
+
+    now_dt = datetime.now(IST)
+    today_iso = now_dt.isoformat()
+    headers = await _create_admin_headers()
+
+    await database.insert_one("partner_profiles", {
+        "_id": "prt-cons-1",
+        "businessName": "Mathura Royal Wash",
+        "ownerName": "Suresh",
+        "city": "Mathura",
+        "gstRegistrationType": "unregistered",
+    })
+
+    for idx, (oid, code, amt, comm) in enumerate([
+        ("ord-cons-1", "QPC101", 316.17, 110.45),
+        ("ord-cons-2", "QPC102", 78.03, 27.26),
+    ], start=1):
+        await database.insert_one("customer_orders", {
+            "_id": oid,
+            "code": code,
+            "status": "delivered",
+            "createdAt": today_iso,
+            "customerName": f"Customer {idx}",
+            "city": "Mathura",
+            "partnerId": "prt-cons-1",
+            "partner": {"id": "prt-cons-1", "name": "Mathura Royal Wash", "city": "Mathura"},
+            "paymentMode": "upi",
+            "payment": {"mode": "upi", "status": "paid", "paid": True},
+            "totals": {"itemsTotal": round(amt + comm, 2), "grandTotal": round(amt + comm + 15.0, 2)},
+            "financialSnapshot": {
+                "itemsSubtotal": round(amt + comm, 2),
+                "platformFee": 15.0,
+                "commission": comm,
+                "partnerAmount": amt,
+                "grandTotal": round(amt + comm + 15.0, 2),
+            },
+        })
+
+    # Seed matching Wallet settlement record so /wallet approval can settle one order
+    await database.insert_one("settlements", {
+        "_id": "stl-wallet-1",
+        "accountId": "prt-cons-1",
+        "partnerId": "prt-cons-1",
+        "orderId": "ord-cons-1",
+        "role": "partner",
+        "periodLabel": "Weekly Mathura Cycle",
+        "grossAmount": 426.62,
+        "netAmount": 316.17,
+        "status": "pending",
+        "createdAt": today_iso,
+    })
+
+    app = create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        dr_before = await client.get("/api/finance-v2/kpi/partner_payout?timeframe=today&city=Mathura", headers=headers)
+        assert dr_before.status_code == 200
+        body_before = dr_before.json()
+        # Consolidated into 1 row even with 2 delivered orders for prt-cons-1
+        assert len(body_before["rows"]) == 1
+        row0 = body_before["rows"][0]
+        assert row0["partnerId"] == "prt-cons-1"
+        assert row0["ordersLabel"].startswith("2 orders")
+        assert "#QPC101" in row0["ordersLabel"]
+        assert "#QPC102" in row0["ordersLabel"]
+        assert row0["pending"] == pytest.approx(394.2, abs=0.05)
+        assert row0["settled"] == pytest.approx(0.0, abs=0.01)
+        assert row0["status"] == "Pending (Weekly)"
+        assert body_before["headlineValue"] == pytest.approx(394.2, abs=0.05)
+
+        # Approve settlement via Wallet endpoint repository -> syncs disbursal & order_settlements
+        res_app = await approve_settlement("stl-wallet-1", "UTR-WALLET-316", owner=None)
+        assert res_app["ok"] is True
+
+        dr_after = await client.get("/api/finance-v2/kpi/partner_payout?timeframe=today&city=Mathura", headers=headers)
+        assert dr_after.status_code == 200
+        body_after = dr_after.json()
+        assert len(body_after["rows"]) == 1
+        row1 = body_after["rows"][0]
+        assert row1["settled"] == pytest.approx(316.17, abs=0.05)
+        assert row1["pending"] == pytest.approx(78.03, abs=0.05)
+        assert row1["status"].startswith("Partial")
+        assert body_after["headlineValue"] == pytest.approx(78.03, abs=0.05)
+
+

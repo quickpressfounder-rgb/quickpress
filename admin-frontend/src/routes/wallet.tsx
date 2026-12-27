@@ -192,6 +192,8 @@ export function WalletPage() {
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "withdrawals"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "kpis"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "all-wallets"] });
+      queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
     },
     onError: () => toast.error("Failed to update withdrawal status."),
   });
@@ -204,6 +206,8 @@ export function WalletPage() {
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "withdrawals"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "kpis"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "all-wallets"] });
+      queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
     },
     onError: () => toast.error("Failed to execute batch settlement."),
   });
@@ -214,6 +218,8 @@ export function WalletPage() {
       toast.success("Settlement payout marked as completed with bank UTR!");
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "settlements-overview"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "withdrawals"] });
+      queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
     },
     onError: () => toast.error("Failed to approve settlement."),
   });

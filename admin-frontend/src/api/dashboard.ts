@@ -283,8 +283,11 @@ export async function fetchRecentActivity(): Promise<BackendActivity[]> {
 }
 
 /** GET /api/admin/dashboard/latest-orders (raw typed rows for interactive dashboard table) */
-export async function fetchLatestOrderRows(): Promise<BackendLatestOrderRow[]> {
-  return apiGetJson<BackendLatestOrderRow[]>("/api/admin/dashboard/latest-orders");
+export async function fetchLatestOrderRows(city?: string): Promise<BackendLatestOrderRow[]> {
+  const params = new URLSearchParams();
+  if (city && city !== "all") params.set("city", city);
+  const qs = params.toString();
+  return apiGetJson<BackendLatestOrderRow[]>(`/api/admin/dashboard/latest-orders${qs ? `?${qs}` : ""}`);
 }
 
 /** GET /api/admin/dashboard/latest-orders */

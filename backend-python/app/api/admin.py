@@ -134,8 +134,12 @@ async def dashboard_activity(user: User = Depends(current_user)):
 
 
 @router.get("/dashboard/latest-orders")
-async def dashboard_latest_orders(user: User = Depends(current_user)):
-    return await admin_dashboard_repository.latest_orders()
+async def dashboard_latest_orders(
+    city: Optional[str] = Query(None),
+    limit: int = Query(default=8, ge=1, le=50),
+    user: User = Depends(current_user),
+):
+    return await admin_dashboard_repository.latest_orders(city=city, limit=limit)
 
 
 @router.get("/dashboard/revenue-series")
