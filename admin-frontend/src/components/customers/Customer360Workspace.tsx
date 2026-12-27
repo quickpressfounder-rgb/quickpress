@@ -896,32 +896,37 @@ export function Customer360Workspace({ customerId }: { customerId: string }) {
                               </td>
                             </tr>
                           ) : (
-                            (data.wallet?.ledger || []).map((tx, idx) => (
-                              <tr key={tx.id || tx._id || idx}>
-                                <td>
-                                  <StatusPill status={tx.type || "Transaction"} />
-                                </td>
-                                <td
-                                  className={`font-semibold tabular-nums ${
-                                    Number(tx.amount || 0) >= 0 &&
-                                    !String(tx.type || "").toLowerCase().includes("debit")
-                                      ? "text-[#248b53]"
-                                      : "text-[#eb4137]"
-                                  }`}
-                                >
-                                  ₹{Math.abs(Number(tx.amount || 0)).toLocaleString("en-IN")}
-                                </td>
-                                <td className="tabular-nums text-[#717680]">
-                                  {tx.balanceAfter !== undefined
-                                    ? `₹${Number(tx.balanceAfter).toLocaleString("en-IN")}`
-                                    : "—"}
-                                </td>
-                                <td className="text-xs text-[#171717]">{tx.reason || "—"}</td>
-                                <td className="text-xs text-[#717680]">
-                                  {formatCustDateTime(tx.createdAt)}
-                                </td>
-                              </tr>
-                            ))
+                            (data.wallet?.ledger || []).map((tx, idx) => {
+                              const typeStr = String(tx.type || "").toLowerCase();
+                              const isDebit =
+                                Number(tx.amount || 0) < 0 ||
+                                typeStr.includes("debit") ||
+                                typeStr.includes("order-payment");
+                              return (
+                                <tr key={tx.id || tx._id || idx}>
+                                  <td>
+                                    <StatusPill status={tx.type || "Transaction"} />
+                                  </td>
+                                  <td
+                                    className={`font-semibold tabular-nums ${
+                                      !isDebit ? "text-[#248b53]" : "text-[#eb4137]"
+                                    }`}
+                                  >
+                                    {isDebit ? "-" : "+"}₹
+                                    {Math.abs(Number(tx.amount || 0)).toLocaleString("en-IN")}
+                                  </td>
+                                  <td className="tabular-nums text-[#717680]">
+                                    {tx.balanceAfter !== undefined && tx.balanceAfter !== null
+                                      ? `₹${Number(tx.balanceAfter).toLocaleString("en-IN")}`
+                                      : "—"}
+                                  </td>
+                                  <td className="text-xs text-[#171717]">{tx.reason || "—"}</td>
+                                  <td className="text-xs text-[#717680]">
+                                    {formatCustDateTime(tx.createdAt)}
+                                  </td>
+                                </tr>
+                              );
+                            })
                           )}
                         </tbody>
                       </table>
@@ -933,9 +938,16 @@ export function Customer360Workspace({ customerId }: { customerId: string }) {
                 <PanelCard
                   title="Loyalty Points, Tier & (+/-) Adjustments"
                   actions={
-                    <span className="text-sm font-bold tabular-nums text-[#286cf0]">
-                      {Number(data.loyalty?.points || 0).toLocaleString("en-IN")} pts
-                    </span>
+                    <div className="text-right">
+                      <span className="text-sm font-bold tabular-nums text-[#286cf0]">
+                        {Number(data.loyalty?.points || 0).toLocaleString("en-IN")} pts
+                      </span>
+                      {(data.loyalty?.pendingPoints || 0) > 0 ? (
+                        <p className="text-[11px] font-medium text-[#717680]">
+                          +{data.loyalty?.pendingPoints} pending delivery unlock
+                        </p>
+                      ) : null}
+                    </div>
                   }
                 >
                   <div className="space-y-4">

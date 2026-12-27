@@ -278,6 +278,7 @@ export type Customer360Data = {
   loyalty: {
     points: number;
     availablePoints: number;
+    pendingPoints?: number;
     level: string;
     nextLevel: string;
     progressPercent: number;

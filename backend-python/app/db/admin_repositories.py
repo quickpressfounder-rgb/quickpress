@@ -1199,8 +1199,10 @@ class AdminCustomerRepository:
             all_users,
             db_customers,
             all_orders,
-            all_wallets,
-            all_loyalty,
+            all_user_wallets,
+            all_app_wallets,
+            all_user_loyalty,
+            all_loyalty_accounts,
             all_memberships,
             all_addresses,
         ) = await asyncio.gather(
@@ -1208,7 +1210,9 @@ class AdminCustomerRepository:
             database.find_many("customers"),
             database.find_many("customer_orders"),
             database.find_many("user_wallets"),
+            database.find_many("wallets"),
             database.find_many("user_loyalty"),
+            database.find_many("loyalty_accounts"),
             database.find_many("memberships"),
             database.find_many("customer_addresses"),
         )
@@ -1219,8 +1223,28 @@ class AdminCustomerRepository:
             if uid:
                 orders_by_user[uid].append(o)
 
-        wallets_by_user = {str(w.get("_id")): w for w in (all_wallets or []) if w.get("_id")}
-        loyalty_by_user = {str(l.get("_id")): l for l in (all_loyalty or []) if l.get("_id")}
+        wallets_by_user: Dict[str, Dict[str, Any]] = {}
+        for w in (all_user_wallets or []):
+            wid = str(w.get("userId") or w.get("_id") or "")
+            if wid:
+                wallets_by_user[wid] = {"balance": float(w.get("balance") or 0.0)}
+        for w in (all_app_wallets or []):
+            wid = str(w.get("user_id") or "").strip() or str(w.get("_id") or "").removeprefix("wlt-")
+            if wid and w.get("balance") is not None:
+                wallets_by_user[wid] = {"balance": float(w.get("balance") or 0.0)}
+
+        loyalty_by_user: Dict[str, Dict[str, Any]] = {}
+        for l in (all_user_loyalty or []):
+            lid = str(l.get("userId") or l.get("_id") or "")
+            if lid:
+                loyalty_by_user[lid] = {"points": int(l.get("points") or 0), "level": l.get("level")}
+        for l in (all_loyalty_accounts or []):
+            lid = str(l.get("userId") or l.get("_id") or "")
+            if lid and l.get("pointsBalance") is not None:
+                loyalty_by_user[lid] = {
+                    "points": int(l.get("pointsBalance") or 0),
+                    "pendingPoints": int(l.get("pendingPoints") or 0),
+                }
         memberships_by_user: Dict[str, Any] = {}
         for m in (all_memberships or []):
             uid = str(m.get("userId") or m.get("user_id") or m.get("_id") or "")
@@ -1437,9 +1461,13 @@ class AdminCustomerRepository:
         (
             raw_user,
             orders,
-            wallet,
-            wallet_ledger,
+            user_wallet,
+            app_wallet,
+            admin_wallet_ledger,
+            app_wallet_ledger,
             loyalty,
+            loyalty_acct,
+            app_loyalty_ledger,
             membership,
             addresses,
             tickets,
@@ -1453,8 +1481,12 @@ class AdminCustomerRepository:
             database.find_one(self.collection, {"_id": customer_id}),
             database.find_many("customer_orders", {"$or": [{"userId": customer_id}, {"user_id": customer_id}, {"customer.id": customer_id}]}),
             database.find_one("user_wallets", {"_id": customer_id}),
+            database.find_one("wallets", {"$or": [{"_id": f"wlt-{customer_id}"}, {"user_id": customer_id}]}),
             database.find_many("admin_wallet_transactions", {"$or": [{"userId": customer_id}, {"accountId": customer_id}, {"targetId": customer_id}]}),
+            database.find_many("wallet_transactions", {"user_id": customer_id}),
             database.find_one("user_loyalty", {"_id": customer_id}),
+            database.find_one("loyalty_accounts", {"$or": [{"_id": customer_id}, {"userId": customer_id}]}),
+            database.find_many("loyalty_ledger", {"userId": customer_id}),
             database.find_one("memberships", {"$or": [{"userId": customer_id}, {"user_id": customer_id}]}),
             database.find_many("customer_addresses", {"userId": customer_id}),
             database.find_many("admin_support_tickets", {"userId": customer_id}),
@@ -1469,9 +1501,53 @@ class AdminCustomerRepository:
         raw_user = raw_user or {}
         orders = list(orders or [])
         orders.sort(key=lambda o: str(o.get("createdAt") or o.get("placedAt") or ""), reverse=True)
-        wallet = wallet or {}
-        wallet_ledger = sorted(list(wallet_ledger or []), key=lambda x: str(x.get("createdAt") or ""), reverse=True)
+        user_wallet = user_wallet or {}
+        app_wallet = app_wallet or {}
+        if app_wallet.get("balance") is not None:
+            resolved_wallet_bal = float(app_wallet.get("balance") or 0.0)
+        else:
+            resolved_wallet_bal = float(user_wallet.get("balance") or 0.0)
+        wallet = {
+            "balance": resolved_wallet_bal,
+            "totalCashback": float(app_wallet.get("reward_balance") or user_wallet.get("totalCashback") or 0.0),
+            "totalRefund": float(user_wallet.get("totalRefund") or 0.0),
+            "referralRewards": float(user_wallet.get("referralRewards") or 0.0),
+        }
+
+        seen_wallet_refs = set()
+        merged_wallet_ledger: List[Dict[str, Any]] = []
+        for wt in (app_wallet_ledger or []):
+            ref = str(wt.get("reference") or "")
+            if ref:
+                seen_wallet_refs.add(ref)
+            direction = str(wt.get("direction") or "credit").lower()
+            merged_wallet_ledger.append({
+                "_id": str(wt.get("_id") or wt.get("id")),
+                "id": str(wt.get("_id") or wt.get("id")),
+                "type": f"{wt.get('kind') or 'wallet'} ({direction})",
+                "amount": float(wt.get("amount") or 0.0),
+                "balanceAfter": wt.get("balance_after") if wt.get("balance_after") is not None else wt.get("balanceAfter"),
+                "reason": str(wt.get("description") or wt.get("title") or "Wallet transaction"),
+                "createdAt": str(wt.get("created_at") or wt.get("createdAt") or ""),
+            })
+        for at in (admin_wallet_ledger or []):
+            atid = str(at.get("_id") or at.get("id") or "")
+            if atid and atid in seen_wallet_refs:
+                continue
+            merged_wallet_ledger.append({
+                "_id": atid,
+                "id": atid,
+                "type": str(at.get("kind") or at.get("type") or "admin_adjustment"),
+                "amount": float(at.get("amount") or 0.0),
+                "balanceBefore": at.get("balanceBefore"),
+                "balanceAfter": at.get("balanceAfter"),
+                "reason": str(at.get("reason") or "Admin adjustment"),
+                "createdAt": str(at.get("createdAt") or ""),
+                "adminId": at.get("adminId"),
+            })
+        wallet_ledger = sorted(merged_wallet_ledger, key=lambda x: str(x.get("createdAt") or ""), reverse=True)
         loyalty = loyalty or {}
+        loyalty_acct = loyalty_acct or {}
         membership = membership or {}
 
         # Financial & Order summary
@@ -1519,8 +1595,14 @@ class AdminCustomerRepository:
         fav_service = max(service_freq, key=service_freq.get) if service_freq else "—"
         fav_partner = max(partner_freq, key=partner_freq.get) if partner_freq else "—"
 
-        # Loyalty points & real history
-        loy_pts = int(loyalty.get("points") if loyalty.get("points") is not None else (raw_user.get("loyaltyPoints") or 0))
+        # Loyalty points & real history (prefer Customer App loyalty_accounts, mirror user_loyalty)
+        if loyalty_acct.get("pointsBalance") is not None:
+            loy_pts = int(loyalty_acct.get("pointsBalance") or 0)
+        elif loyalty.get("points") is not None:
+            loy_pts = int(loyalty.get("points") or 0)
+        else:
+            loy_pts = int(raw_user.get("loyaltyPoints") or 0)
+        pending_loy_pts = int(loyalty_acct.get("pendingPoints") or 0)
         loy_level = str(
             loyalty.get("level")
             or raw_user.get("loyaltyLevel")
@@ -1528,19 +1610,36 @@ class AdminCustomerRepository:
         )
         next_target = 200 if loy_pts < 200 else (500 if loy_pts < 500 else 1000)
         next_label = "Silver Tier (200 pts)" if loy_pts < 200 else ("Gold Tier (500 pts)" if loy_pts < 500 else "Platinum Tier (1000 pts)")
-        loyalty_ledger = [
-            {
-                "id": str(a.get("id") or a.get("_id")),
-                "action": str(a.get("action") or "loyalty_adjust"),
-                "points": int(a.get("pointsDelta") or (a.get("meta") or {}).get("points") or 0),
-                "newPoints": int(a.get("newPoints") or loy_pts),
-                "reason": str(a.get("reason") or (a.get("meta") or {}).get("reason") or "Points adjustment"),
-                "actor": str(a.get("adminName") or a.get("actor") or "Admin"),
-                "createdAt": str(a.get("createdAt") or ""),
-            }
-            for a in (audit_docs or [])
-            if "loyalty" in str(a.get("action") or "").lower()
-        ]
+        loyalty_ledger: List[Dict[str, Any]] = []
+        seen_loy_sigs = set()
+        for lg in (app_loyalty_ledger or []):
+            pts_val = int(lg.get("points") or 0)
+            cat_ts = str(lg.get("createdAt") or "")
+            seen_loy_sigs.add((cat_ts[:19], pts_val))
+            loyalty_ledger.append({
+                "id": str(lg.get("id") or lg.get("_id")),
+                "action": str(lg.get("kind") or "loyalty_event"),
+                "points": pts_val,
+                "newPoints": int(lg.get("newPoints") if lg.get("newPoints") is not None else loy_pts),
+                "reason": str(lg.get("reason") or lg.get("description") or "Loyalty points update"),
+                "actor": str(lg.get("actor") or "Customer App"),
+                "createdAt": cat_ts,
+            })
+        for a in (audit_docs or []):
+            if "loyalty" in str(a.get("action") or "").lower():
+                pts_val = int(a.get("pointsDelta") or (a.get("meta") or {}).get("points") or 0)
+                cat_ts = str(a.get("createdAt") or "")
+                if (cat_ts[:19], pts_val) in seen_loy_sigs:
+                    continue
+                loyalty_ledger.append({
+                    "id": str(a.get("id") or a.get("_id")),
+                    "action": str(a.get("action") or "loyalty_adjust"),
+                    "points": pts_val,
+                    "newPoints": int(a.get("newPoints") or loy_pts),
+                    "reason": str(a.get("reason") or (a.get("meta") or {}).get("reason") or "Points adjustment"),
+                    "actor": str(a.get("adminName") or a.get("actor") or "Admin"),
+                    "createdAt": cat_ts,
+                })
         loyalty_ledger.sort(key=lambda x: x["createdAt"], reverse=True)
 
         if not addresses and orders:
@@ -1662,6 +1761,7 @@ class AdminCustomerRepository:
             "loyalty": {
                 "points": loy_pts,
                 "availablePoints": loy_pts,
+                "pendingPoints": pending_loy_pts,
                 "level": loy_level,
                 "nextLevel": next_label,
                 "progressPercent": min(100, int((loy_pts / max(1, next_target)) * 100)),
@@ -1698,37 +1798,31 @@ class AdminCustomerRepository:
         }
 
     async def adjust_wallet(self, customer_id: str, amount: float, reason: str, admin_id: str) -> Dict[str, Any]:
-        wallet = await database.find_one("user_wallets", {"_id": customer_id}) or {"_id": customer_id, "balance": 0.0}
-        old_bal = float(wallet.get("balance", 0.0))
-        new_bal = old_bal + amount
-        if new_bal < 0:
-            raise ValueError("Insufficient wallet balance for deduction")
+        from app.services.crm_sync_service import sync_wallet_adjustment
 
-        now = now_iso()
-        await database.update("user_wallets", {"_id": customer_id}, {"balance": new_bal, "updatedAt": now}, upsert=True)
-        
-        tx_doc = {
-            "_id": new_id("wtx"),
-            "userId": customer_id,
-            "type": "admin_adjustment",
-            "amount": amount,
-            "balanceBefore": old_bal,
-            "balanceAfter": new_bal,
-            "reason": reason,
-            "adminId": admin_id,
-            "createdAt": now,
-        }
-        await database.insert("admin_wallet_transactions", tx_doc)
-        return {"ok": True, "newBalance": new_bal}
+        tx_type = "credit" if float(amount) >= 0 else "debit"
+        res = await sync_wallet_adjustment(
+            "customer",
+            customer_id,
+            abs(float(amount)),
+            tx_type,
+            reason,
+            admin_id=admin_id,
+            admin_name=admin_id,
+        )
+        return {"ok": True, "newBalance": res.get("newBalance", 0.0)}
 
     async def adjust_loyalty(self, customer_id: str, points: int, reason: str, admin_id: str) -> Dict[str, Any]:
-        loyalty = await database.find_one("user_loyalty", {"_id": customer_id}) or {"_id": customer_id, "points": 0}
-        old_pts = int(loyalty.get("points", 0))
-        new_pts = max(0, old_pts + points)
-        
-        now = now_iso()
-        await database.update("user_loyalty", {"_id": customer_id}, {"points": new_pts, "updatedAt": now}, upsert=True)
-        return {"ok": True, "newPoints": new_pts}
+        from app.services.crm_sync_service import sync_loyalty_adjustment
+
+        res = await sync_loyalty_adjustment(
+            customer_id,
+            int(points),
+            reason,
+            admin_id=admin_id,
+            admin_name=admin_id,
+        )
+        return {"ok": True, "newPoints": res.get("newPoints", 0)}
 
     async def add_note(self, customer_id: str, note: str, author: str) -> Dict[str, Any]:
         user = await database.find_one(self.collection, {"_id": customer_id})
@@ -6554,22 +6648,33 @@ class AdminWalletRepository:
         return await database.update("admin_payouts", {"_id": withdrawal_id}, {"status": status, "updatedAt": now_iso()})
 
     async def adjust_wallet(self, account_id: str, role: str, amount: float, kind: str, reason: str, admin_id: str) -> Dict[str, Any]:
+        if role == "customer":
+            from app.services.crm_sync_service import sync_wallet_adjustment
+
+            res = await sync_wallet_adjustment(
+                "customer",
+                account_id,
+                abs(float(amount)),
+                kind,
+                reason,
+                admin_id=admin_id,
+                admin_name=admin_id,
+                tx_kind="refund" if "refund" in (reason or "").lower() else None,
+            )
+            return {
+                "accountId": res.get("entityId", account_id),
+                "previousBalance": res.get("previousBalance", 0.0),
+                "newBalance": res.get("newBalance", 0.0),
+                "adjusted": amount,
+            }
+
         coll_name = f"{role}_wallets" if role in ("customer", "partner", "rider") else "admin_wallets"
         doc = await database.find_one(coll_name, {"_id": account_id}) or await database.find_one(coll_name, {"userId": account_id}) or await database.find_one(coll_name, {"partnerId": account_id}) or await database.find_one(coll_name, {"riderId": account_id})
-        if not doc and role == "customer":
-            doc = await database.find_one("user_wallets", {"_id": account_id}) or await database.find_one("user_wallets", {"userId": account_id})
         prev_bal = float((doc or {}).get("balance", 0.0))
         new_bal = round(prev_bal + amount if kind == "credit" else max(0.0, prev_bal - amount), 2)
         now = now_iso()
 
         await database.update_one(coll_name, {"_id": account_id}, {"$set": {"balance": new_bal, "updatedAt": now}}, upsert=True)
-        if role == "customer":
-            await database.update_one(
-                "user_wallets",
-                {"_id": account_id},
-                {"$set": {"_id": account_id, "userId": account_id, "balance": new_bal, "updatedAt": now}},
-                upsert=True,
-            )
 
         txn = {
             "_id": new_id("TXN"),
@@ -6763,14 +6868,17 @@ class AdminRefundRepository:
                 admin_id=admin_actor,
             )
 
-        # 2. Insert into refunds collection
+        # 2. Insert into refunds collection (dual camelCase + snake_case keys for Admin & Customer /api/refunds)
+        short_code = ref_id.replace("REF-", "").upper()[:6]
         refund_doc = {
             "_id": ref_id,
             "id": ref_id,
-            "refundNumber": f"REF-{ref_id[:4].upper()}",
+            "refundNumber": f"REF-{short_code}",
             "orderId": order_id,
+            "order_id": order_id,
             "orderNumber": order_id[-6:].upper() if order_id else "QP1001",
             "userId": user_id,
+            "user_id": user_id,
             "customerName": customer_name,
             "customerPhone": customer_phone,
             "amount": amount,
@@ -6782,7 +6890,9 @@ class AdminRefundRepository:
             "notes": notes,
             "processedBy": admin_actor,
             "createdAt": now,
+            "created_at": now,
             "processedAt": now if method == "wallet" else None,
+            "processed_at": now if method == "wallet" else None,
         }
         await database.insert(self.collection, refund_doc)
 

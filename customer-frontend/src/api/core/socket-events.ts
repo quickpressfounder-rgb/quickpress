@@ -25,6 +25,7 @@ export const SOCKET_EVENTS = {
   orderDelivered: "order.delivered",
   locationUpdated: "location.updated",
   walletUpdated: "wallet.updated",
+  loyaltyUpdated: "loyalty.updated",
   notificationCreated: "notification.created",
   chatMessage: "chat.message",
 } as const;
@@ -58,6 +59,7 @@ export const ORDER_EVENT_LABELS: Record<string, string> = {
   [SOCKET_EVENTS.orderDelivered]: "Delivered",
   [SOCKET_EVENTS.locationUpdated]: "Rider location updated",
   [SOCKET_EVENTS.walletUpdated]: "Wallet updated",
+  [SOCKET_EVENTS.loyaltyUpdated]: "Loyalty points updated",
   [SOCKET_EVENTS.notificationCreated]: "New notification",
   [SOCKET_EVENTS.chatMessage]: "New message",
 };

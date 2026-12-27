@@ -257,7 +257,7 @@ export function CheckoutPage() {
       try {
         const [addrList, walletData, profileData, rulesData] = await Promise.all([
           fetchAddresses().catch(() => []),
-          fetchWallet().catch(() => null),
+          fetchWallet({ forceRefresh: true }).catch(() => null),
           fetchProfile().catch(() => null),
           fetchFinanceRules().catch(() => DEFAULT_FINANCIAL_RULES),
         ]);

@@ -1021,15 +1021,18 @@ async def adjust_customer_loyalty(customer_id: str, payload: AdjustCustomerLoyal
     from app.services.crm_sync_service import sync_loyalty_adjustment
 
     actor = await _actor(user)
-    res = await sync_loyalty_adjustment(
-        customer_id,
-        int(payload.points),
-        payload.reason,
-        admin_id=user.id,
-        admin_name=actor,
-    )
-    await audit_repository.log(actor, "customer.loyalty_adjust", customer_id, {"points": payload.points, "reason": payload.reason})
-    return res
+    try:
+        res = await sync_loyalty_adjustment(
+            customer_id,
+            int(payload.points),
+            payload.reason,
+            admin_id=user.id,
+            admin_name=actor,
+        )
+        await audit_repository.log(actor, "customer.loyalty_adjust", customer_id, {"points": payload.points, "reason": payload.reason})
+        return res
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
 
 
 @router.post("/customers/{customer_id}/notes")

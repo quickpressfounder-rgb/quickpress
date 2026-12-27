@@ -338,6 +338,33 @@ class LoyaltyRepository:
             doc["pendingPoints"] = 0
         return doc
 
+    async def _mirror_admin_loyalty(self, user_id: str, points_balance: int, updated_at: str) -> None:
+        """Keep Admin/CRM loyalty views in sync with canonical Customer App `loyalty_accounts`."""
+        pts = max(0, int(points_balance))
+        level = (
+            "Platinum Tier"
+            if pts >= 1000
+            else ("Gold Tier" if pts >= 500 else ("Silver Tier" if pts >= 200 else "Bronze Tier"))
+        )
+        await asyncio.gather(
+            database.update(
+                "user_loyalty",
+                {"_id": user_id},
+                {"_id": user_id, "userId": user_id, "points": pts, "level": level, "updatedAt": updated_at},
+                upsert=True,
+            ),
+            database.update(
+                "users",
+                {"_id": user_id},
+                {"loyaltyPoints": pts, "loyaltyLevel": level, "updatedAt": updated_at},
+            ),
+            database.update(
+                "customers",
+                {"_id": user_id},
+                {"loyaltyPoints": pts, "loyaltyLevel": level, "updatedAt": updated_at},
+            ),
+        )
+
     def _order_amount(self, order: Dict[str, Any]) -> float:
         totals = order.get("totals") or {}
         snap = order.get("financialSnapshot") or {}
@@ -701,6 +728,10 @@ class LoyaltyRepository:
             updated_account = await self.get_or_create_account(clean_uid)
             avail = int(updated_account.get("pointsBalance") or 0)
             pend = int(updated_account.get("pendingPoints") or 0)
+            try:
+                await self._mirror_admin_loyalty(clean_uid, avail, now)
+            except Exception:
+                pass
 
             return {
                 "ok": True,
@@ -842,6 +873,7 @@ class LoyaltyRepository:
             )
 
             if prev_status == "scratched" and uid and pts > 0:
+                new_pts_after = None
                 async with self._user_lock(uid):
                     account = await self.get_or_create_account(uid)
                     if not was_unlocked:
@@ -859,6 +891,7 @@ class LoyaltyRepository:
                                 {"_id": uid},
                                 {"$inc": {"pointsBalance": -deduct, "lifetimeEarned": -deduct}, "$set": {"updatedAt": now}},
                             )
+                            new_pts_after = max(0, avail - deduct)
 
                     await database.collection(LOYALTY_LEDGER).insert_one(
                         {
@@ -874,6 +907,11 @@ class LoyaltyRepository:
                             "createdAt": now,
                         }
                     )
+                if new_pts_after is not None:
+                    try:
+                        await self._mirror_admin_loyalty(uid, new_pts_after, now)
+                    except Exception:
+                        pass
 
     async def redeem_points_to_wallet(self, user: User, points: int) -> Dict[str, Any]:
         """Atomically convert customer loyalty points to QuickPress Wallet Cash at Admin-configured rate."""
@@ -960,6 +998,10 @@ class LoyaltyRepository:
         updated_account = await self.get_or_create_account(user_id)
         points_left = int(updated_account.get("pointsBalance") or 0)
         pending_left = int(updated_account.get("pendingPoints") or 0)
+        try:
+            await self._mirror_admin_loyalty(user_id, points_left, now)
+        except Exception:
+            pass
         new_worth = _points_worth_rupees(points_left, rate)
         new_wallet_bal = float(wallet_doc.get("balance") or 0.0)
 

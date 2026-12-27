@@ -49,8 +49,14 @@ async def _seed_customers():
         "customer_orders",
         "memberships",
         "customer_addresses",
+        "wallets",
+        "wallet_transactions",
+        "wallet_ledger",
+        "customer_wallets",
         "user_wallets",
         "user_loyalty",
+        "loyalty_accounts",
+        "loyalty_ledger",
         "refunds",
         "notifications",
         "customer_notices",
@@ -226,19 +232,70 @@ async def test_customer_360_actions_push_whatsapp_email_refund_loyalty_notice(mo
         )
         assert r_kyc.status_code == 200
 
-        # 6. Verify enriched Customer 360 + Export History reflect every real number
+        # 6. Verify Customer App canonical endpoints see EVERY change immediately!
+        cust_token, _ = create_access_token("cust-vip-1", Role.customer.value)
+        cust_headers = {"Authorization": f"Bearer {cust_token}"}
+
+        cw_app = await client.get("/api/wallet", headers=cust_headers)
+        assert cw_app.status_code == 200
+        assert cw_app.json()["balances"]["currentBalance"] == 300.0
+
+        ch_app = await client.get("/api/wallet/history", headers=cust_headers)
+        assert ch_app.status_code == 200
+        tx_kinds = [t["kind"] for t in ch_app.json()["items"]]
+        assert "refund" in tx_kinds
+        assert "admin-adjustment" in tx_kinds
+
+        cr_app = await client.get("/api/refunds", headers=cust_headers)
+        assert cr_app.status_code == 200
+        assert cr_app.json()["totalAmount"] == 50.0
+
+        cl_app = await client.get("/api/loyalty/dashboard", headers=cust_headers)
+        assert cl_app.status_code == 200
+        assert cl_app.json()["pointsBalance"] == 520
+
+        # 7. Test (-) Deductions for BOTH Wallet & Loyalty + Overdraft Guard
+        r_wal_deb = await client.post(
+            "/api/admin/customers/cust-vip-1/wallet/adjust",
+            json={"amount": -75, "reason": "Manual settlement reversal"},
+            headers=headers,
+        )
+        assert r_wal_deb.status_code == 200
+        assert r_wal_deb.json()["newBalance"] == 225.0
+
+        r_wal_over = await client.post(
+            "/api/admin/customers/cust-vip-1/wallet/adjust",
+            json={"amount": -9999, "reason": "Invalid overdraft"},
+            headers=headers,
+        )
+        assert r_wal_over.status_code == 400
+
+        r_loy_deb = await client.post(
+            "/api/admin/customers/cust-vip-1/loyalty/adjust",
+            json={"points": -120, "reason": "Points correction"},
+            headers=headers,
+        )
+        assert r_loy_deb.status_code == 200
+        assert r_loy_deb.json()["newPoints"] == 400
+
+        cw_app2 = await client.get("/api/wallet", headers=cust_headers)
+        assert cw_app2.json()["balances"]["currentBalance"] == 225.0
+        cl_app2 = await client.get("/api/loyalty/dashboard", headers=cust_headers)
+        assert cl_app2.json()["pointsBalance"] == 400
+
+        # 8. Verify enriched Customer 360 + Export History reflect every real number
         r_360 = await client.get("/api/admin/customers/cust-vip-1/360", headers=headers)
         assert r_360.status_code == 200
         d360 = r_360.json()
         assert d360["overview"]["totalSpent"] == 750.0
         assert d360["overview"]["totalDiscountClaimed"] == 80.0
-        assert d360["wallet"]["balance"] == 300.0
-        assert d360["loyalty"]["points"] == 520
+        assert d360["wallet"]["balance"] == 225.0
+        assert d360["loyalty"]["points"] == 400
         assert d360["kyc"]["kycStatus"] == "verified"
         assert len(d360["refunds"]) == 1
         assert len(d360["notices"]) == 1
 
-        # 7. Suspend customer
+        # 9. Suspend customer
         r_susp = await client.post(
             "/api/admin/customers/cust-vip-1/suspend",
             json={"reason": "Verification hold"},

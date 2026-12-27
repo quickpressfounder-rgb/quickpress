@@ -152,13 +152,29 @@ class WalletRepository:
         await self._ensure_default_methods(user)
         return document
 
+    async def _mirror_admin_customer_wallets(self, user_id: str, balance: float, updated_at: str) -> None:
+        """Keep Admin/CRM wallet mirrors in sync with canonical Customer App `wallets`."""
+        bal = _money(balance)
+        payload = {"_id": user_id, "userId": user_id, "balance": bal, "updatedAt": updated_at}
+        await asyncio.gather(
+            database.update_one("user_wallets", {"_id": user_id}, {"$set": payload}, upsert=True),
+            database.update_one("customer_wallets", {"_id": user_id}, {"$set": payload}, upsert=True),
+        )
+
     async def _save_wallet(self, document: Dict[str, Any]) -> None:
-        document["updated_at"] = _iso(utcnow())
+        now = _iso(utcnow()) or ""
+        document["updated_at"] = now
         await database.collection(WALLETS).update_one(
             {"_id": document["_id"]},
             {"$set": {k: v for k, v in document.items() if k != "_id"}},
             upsert=True,
         )
+        uid = str(document.get("user_id") or "")
+        if uid:
+            try:
+                await self._mirror_admin_customer_wallets(uid, _money(document.get("balance")), now)
+            except Exception:
+                pass
 
     def _balances(self, document: Dict[str, Any]) -> WalletBalances:
         return WalletBalances(
@@ -455,6 +471,13 @@ class WalletRepository:
                     amount=amount,
                     note=description or title,
                     reference=reference or transaction.id,
+                )
+            except Exception:
+                pass
+
+            try:
+                await self._mirror_admin_customer_wallets(
+                    user.id, new_balance, str(refreshed.get("updated_at") or _iso(utcnow()) or "")
                 )
             except Exception:
                 pass
@@ -896,15 +919,24 @@ class WalletRepository:
     # ------------------------------------------------------------ refunds
 
     def _to_refund(self, document: Dict[str, Any]) -> Refund:
+        raw_st = str(document.get("status") or "requested").strip().lower()
+        if raw_st in ("completed", "success", "paid", "settled", "approved"):
+            norm_st = "completed"
+        elif raw_st in ("processing", "pending", "initiated"):
+            norm_st = "processing"
+        elif raw_st in ("rejected", "failed", "cancelled", "canceled"):
+            norm_st = "rejected"
+        else:
+            norm_st = "requested"
         return Refund(
-            id=str(document.get("_id")),
-            paymentId=document.get("payment_id"),
-            orderId=document.get("order_id"),
+            id=str(document.get("_id") or document.get("id")),
+            paymentId=document.get("payment_id") or document.get("paymentId"),
+            orderId=document.get("order_id") or document.get("orderId"),
             amount=_money(document.get("amount")),
             reason=document.get("reason") or "",
-            status=document.get("status") or "requested",
-            createdAt=_iso(document.get("created_at")) or "",
-            processedAt=_iso(document.get("processed_at")),
+            status=norm_st,  # type: ignore[arg-type]
+            createdAt=_iso(document.get("created_at") or document.get("createdAt")) or "",
+            processedAt=_iso(document.get("processed_at") or document.get("processedAt")),
         )
 
     async def refunds(self, user: User) -> RefundsResponse:

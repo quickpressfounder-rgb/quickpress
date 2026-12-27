@@ -43,6 +43,7 @@ import { Toaster } from "@/shared/ui/sonner";
 import {
   fetchWallet,
   fetchWalletHistory,
+  invalidateWalletCache,
   formatAmount,
   type TransactionKind,
   type TransactionStatus,
@@ -314,25 +315,43 @@ function WalletScreen() {
   }, []);
 
   useEffect(() => {
-    void load();
+    void load(true);
   }, [load]);
 
-  // Real-time wallet update listener via Socket.IO
+  // Real-time wallet & loyalty update listeners via Socket.IO
   useEffect(() => {
-    const unsub = onRealtimeEvent("wallet.updated", (payload: any) => {
+    const unsubWallet = onRealtimeEvent("wallet.updated", (payload: any) => {
+      invalidateWalletCache();
       if (payload) {
         setWallet((prev) => (prev ? { ...prev, ...payload, fromCache: false } : prev));
-        void load(true);
       }
+      void load(true);
     });
-    return unsub;
+    const unsubLoyalty = onRealtimeEvent("loyalty.updated" as any, () => {
+      void load(true);
+    });
+    return () => {
+      unsubWallet();
+      unsubLoyalty();
+    };
   }, [load]);
 
-  // Online auto-sync
+  // Online & focus auto-sync so Admin credits/refunds appear immediately
   useEffect(() => {
-    const onOnline = () => void load(true);
-    window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+    const refreshLive = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        invalidateWalletCache();
+        void load(true);
+      }
+    };
+    window.addEventListener("online", refreshLive);
+    window.addEventListener("focus", refreshLive);
+    document.addEventListener("visibilitychange", refreshLive);
+    return () => {
+      window.removeEventListener("online", refreshLive);
+      window.removeEventListener("focus", refreshLive);
+      document.removeEventListener("visibilitychange", refreshLive);
+    };
   }, [load]);
 
   /* ------------------- Real Payment Gateway Top-up ------------------- */

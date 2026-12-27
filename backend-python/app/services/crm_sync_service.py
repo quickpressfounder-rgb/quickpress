@@ -772,6 +772,8 @@ async def sync_wallet_adjustment(
     *,
     admin_id: str,
     admin_name: str,
+    tx_kind: Optional[str] = None,
+    tx_title: Optional[str] = None,
 ) -> Dict[str, Any]:
     if amount <= 0:
         raise HTTPException(status_code=400, detail="Adjustment amount must be positive.")
@@ -784,9 +786,25 @@ async def sync_wallet_adjustment(
 
     uw = await database.find_one("user_wallets", {"$or": [{"_id": {"$in": id_set}}, {"userId": {"$in": id_set}}]}) or {}
     rw = await database.find_one(role_coll, {"$or": [{"_id": {"$in": id_set}}, {"userId": {"$in": id_set}}, {"partnerId": {"$in": id_set}}, {"riderId": {"$in": id_set}}]}) or {}
-    current_balance = float(rw.get("balance") if rw.get("balance") is not None else (uw.get("balance") or 0.0))
+    app_wallet = None
+    if e_type == "customer":
+        wlt_ids = [f"wlt-{x}" for x in id_set] + id_set
+        app_wallet = await database.find_one(
+            "wallets",
+            {"$or": [{"_id": {"$in": wlt_ids}}, {"user_id": {"$in": id_set}}]},
+        )
+
+    if e_type == "customer" and app_wallet is not None and app_wallet.get("balance") is not None:
+        current_balance = round(float(app_wallet.get("balance") or 0.0), 2)
+    elif rw.get("balance") is not None:
+        current_balance = round(float(rw.get("balance") or 0.0), 2)
+    else:
+        current_balance = round(float(uw.get("balance") or 0.0), 2)
 
     t_low = tx_type.lower().strip()
+    if t_low != "credit" and abs(float(amount)) > current_balance:
+        raise ValueError(f"Insufficient customer wallet balance (available ₹{current_balance:,.2f})")
+
     delta = float(amount) if t_low == "credit" else -abs(float(amount))
     new_balance = round(max(0.0, current_balance + delta), 2)
 
@@ -804,6 +822,65 @@ async def sync_wallet_adjustment(
             {"_id": cid, role_key: cid, "balance": new_balance, "updatedAt": now},
             upsert=True,
         )
+
+    tx_id = f"tx_crm_{uuid.uuid4().hex[:10]}"
+
+    if e_type == "customer":
+        wlt_doc_id = str((app_wallet or {}).get("_id") or f"wlt-{cid}")
+        await database.update(
+            "wallets",
+            {"_id": wlt_doc_id},
+            {
+                "_id": wlt_doc_id,
+                "user_id": cid,
+                "balance": new_balance,
+                "pending_balance": float((app_wallet or {}).get("pending_balance") or 0.0),
+                "reward_balance": float((app_wallet or {}).get("reward_balance") or 0.0),
+                "membership_credits": float((app_wallet or {}).get("membership_credits") or 0.0),
+                "currency": str((app_wallet or {}).get("currency") or "INR"),
+                "created_at": str((app_wallet or {}).get("created_at") or now),
+                "updated_at": now,
+            },
+            upsert=True,
+        )
+        cust_kind = tx_kind or ("refund" if "refund" in (reason or "").lower() else "admin-adjustment")
+        cust_title = tx_title or (
+            "Refund Credited"
+            if cust_kind == "refund"
+            else ("Wallet Credited by QuickPress" if t_low == "credit" else "Wallet Debited by QuickPress")
+        )
+        await database.insert_one(
+            "wallet_transactions",
+            {
+                "_id": f"wtx-{uuid.uuid4().hex[:12]}",
+                "user_id": cid,
+                "kind": cust_kind,
+                "title": cust_title,
+                "description": reason or cust_title,
+                "amount": round(abs(float(amount)), 2),
+                "direction": "credit" if t_low == "credit" else "debit",
+                "status": "success",
+                "balance_after": new_balance,
+                "method": "wallet",
+                "reference": tx_id,
+                "created_at": now,
+            },
+        )
+        try:
+            from app.services import wallet_ledger as ledger
+
+            await ledger.append_entry(
+                account_id=cid,
+                role="customer",
+                direction="credit" if t_low == "credit" else "debit",
+                reason="refund" if cust_kind == "refund" else "wallet-topup",
+                amount=round(abs(float(amount)), 2),
+                note=reason or cust_title,
+                reference=tx_id,
+                status="success",
+            )
+        except Exception:
+            pass
 
     if e_type == "rider":
         await database.update(
@@ -826,7 +903,6 @@ async def sync_wallet_adjustment(
             },
         )
 
-    tx_id = f"tx_crm_{uuid.uuid4().hex[:10]}"
     await database.insert_one(
         "admin_wallet_transactions",
         {
@@ -864,6 +940,18 @@ async def sync_wallet_adjustment(
         },
     )
 
+    if e_type == "customer":
+        try:
+            from app.services.socket_service import broadcast_wallet_event
+
+            for target_uid in id_set:
+                await broadcast_wallet_event(
+                    target_uid,
+                    {"totalBalance": new_balance, "updatedAt": now},
+                )
+        except Exception:
+            pass
+
     await invalidate_crm_and_admin_caches(cid)
     return {
         "status": "ok",
@@ -887,13 +975,64 @@ async def sync_loyalty_adjustment(
         raise HTTPException(status_code=404, detail="Customer not found")
 
     now = now_iso()
+    id_set = list({cid, customer_id, *linked_uids})
+    loy_acct = await database.find_one(
+        "loyalty_accounts",
+        {"$or": [{"_id": {"$in": id_set}}, {"userId": {"$in": id_set}}]},
+    )
     loy = await database.find_one("user_loyalty", {"_id": cid}) or {}
-    old_pts = int(loy.get("points") if loy.get("points") is not None else (existing.get("loyaltyPoints") or 0))
+    if loy_acct is not None and loy_acct.get("pointsBalance") is not None:
+        old_pts = int(loy_acct.get("pointsBalance") or 0)
+    elif loy.get("points") is not None:
+        old_pts = int(loy.get("points") or 0)
+    else:
+        old_pts = int(existing.get("loyaltyPoints") or 0)
+
+    if points_delta < 0 and abs(int(points_delta)) > old_pts:
+        raise ValueError(f"Insufficient loyalty points (available {old_pts} pts)")
+
     new_pts = max(0, old_pts + int(points_delta))
+    effective_delta = new_pts - old_pts
     level = (
         "Platinum Tier"
         if new_pts >= 1000
         else ("Gold Tier" if new_pts >= 500 else ("Silver Tier" if new_pts >= 200 else "Bronze Tier"))
+    )
+
+    acct_id = str((loy_acct or {}).get("_id") or cid)
+    prev_earned = int((loy_acct or {}).get("lifetimeEarned") or 0)
+    prev_redeemed = int((loy_acct or {}).get("lifetimeRedeemed") or 0)
+    await database.update(
+        "loyalty_accounts",
+        {"_id": acct_id},
+        {
+            "_id": acct_id,
+            "userId": cid,
+            "pointsBalance": new_pts,
+            "pendingPoints": int((loy_acct or {}).get("pendingPoints") or 0),
+            "lifetimeEarned": prev_earned + max(0, effective_delta),
+            "lifetimeRedeemed": prev_redeemed + max(0, -effective_delta),
+            "createdAt": str((loy_acct or {}).get("createdAt") or now),
+            "updatedAt": now,
+        },
+        upsert=True,
+    )
+    await database.insert_one(
+        "loyalty_ledger",
+        {
+            "_id": f"lgt-{uuid.uuid4().hex[:12]}",
+            "userId": cid,
+            "kind": "admin_adjustment",
+            "points": effective_delta,
+            "newPoints": new_pts,
+            "reason": reason or "Admin Loyalty Adjustment",
+            "actor": admin_name,
+            "description": (
+                f"{'Credited' if effective_delta >= 0 else 'Deducted'} {abs(effective_delta)} loyalty points"
+                + (f": {reason}" if reason else "")
+            ),
+            "createdAt": now,
+        },
     )
 
     await database.update(
@@ -902,7 +1041,6 @@ async def sync_loyalty_adjustment(
         {"_id": cid, "userId": cid, "points": new_pts, "level": level, "updatedAt": now},
         upsert=True,
     )
-    id_set = list({cid, *linked_uids})
     await database.update("users", {"_id": {"$in": id_set}}, {"loyaltyPoints": new_pts, "loyaltyLevel": level, "updatedAt": now})
     await database.update("customers", {"_id": {"$in": id_set}}, {"loyaltyPoints": new_pts, "loyaltyLevel": level, "updatedAt": now})
     await database.insert_one(
@@ -914,12 +1052,17 @@ async def sync_loyalty_adjustment(
             "adminName": admin_name,
             "entityType": "customer",
             "entityId": cid,
-            "pointsDelta": points_delta,
+            "pointsDelta": effective_delta,
             "newPoints": new_pts,
             "reason": reason,
             "createdAt": now,
         },
     )
+
+    for target_uid in id_set:
+        await _emit_socket_safe("loyalty.updated", {"pointsBalance": new_pts, "updatedAt": now}, room=f"user:{target_uid}")
+        await _emit_socket_safe("loyalty.updated", {"pointsBalance": new_pts, "updatedAt": now}, room=f"customer:{target_uid}")
+
     await invalidate_crm_and_admin_caches(cid)
     return {"ok": True, "entityId": cid, "previousPoints": old_pts, "newPoints": new_pts, "level": level}
 
