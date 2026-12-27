@@ -609,6 +609,10 @@ async def sync_rider_profile(
     for k in (
         "fullName",
         "name",
+        "fatherName",
+        "dob",
+        "gender",
+        "address",
         "city",
         "state",
         "pincode",
@@ -618,6 +622,11 @@ async def sync_rider_profile(
         "vehicle",
         "plate",
         "dlNumber",
+        "dlExpiry",
+        "rcNumber",
+        "insuranceNumber",
+        "insuranceValidTill",
+        "pollutionExpiry",
         "emergencyContact",
         "emergencyContactName",
         "emergencyContactPhone",
@@ -631,6 +640,8 @@ async def sync_rider_profile(
         "upiId",
         "kycStatus",
         "deliveryFleetMode",
+        "riderType",
+        "employerPartnerId",
         "partnerId",
     ):
         if k in patch and patch[k] is not None:

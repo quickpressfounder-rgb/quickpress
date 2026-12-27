@@ -42,6 +42,7 @@ from app.models.admin import (
     AssignPartnerPayload,
     AssignRiderPayload,
     BlockPartnerPayload,
+    BlockRiderPayload,
     BroadcastPayload,
     BulkServiceActionPayload,
     CancelOrderPayload,
@@ -72,6 +73,7 @@ from app.models.admin import (
     UpdatePartnerCommissionPayload,
     UpdatePartnerKycPayload,
     UpdatePartnerTagsPayload,
+    RiderChangeRequestDecisionPayload,
     VerifyRiderDocumentPayload,
 )
 from app.models.user import Role, User
@@ -1270,6 +1272,104 @@ async def send_partner_notification(partner_id: str, payload: SendPartnerNotific
 
 
 # -------------------------------------------------------------------- riders
+@router.get("/riders/command")
+async def get_riders_command(
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    dateFrom: Optional[str] = Query(None),
+    dateTo: Optional[str] = Query(None),
+    city: str = Query("all"),
+    pincode: str = Query("all"),
+    fleet: str = Query("all"),
+    employer_partner_id: str = Query("all"),
+    employerPartnerId: str = Query("all"),
+    vehicle: str = Query("all"),
+    live_state: str = Query("all"),
+    liveState: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    kyc_status: str = Query("all", alias="kycStatus"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.riders_analytics_service import build_riders_command_dataset
+
+    return await build_riders_command_dataset(
+        timeframe=timeframe,
+        date_from=date_from or dateFrom,
+        date_to=date_to or dateTo,
+        city=city,
+        pincode=pincode,
+        fleet=fleet,
+        employer_partner_id=employer_partner_id if employer_partner_id != "all" else employerPartnerId,
+        vehicle=vehicle,
+        live_state=live_state if live_state != "all" else liveState,
+        status_filter=status_filter,
+        kyc_status=kyc_status,
+        q=q,
+    )
+
+
+@router.get("/riders/kpi/{kpi_key}")
+async def get_riders_kpi(
+    kpi_key: str,
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    dateFrom: Optional[str] = Query(None),
+    dateTo: Optional[str] = Query(None),
+    city: str = Query("all"),
+    pincode: str = Query("all"),
+    fleet: str = Query("all"),
+    employer_partner_id: str = Query("all"),
+    employerPartnerId: str = Query("all"),
+    vehicle: str = Query("all"),
+    live_state: str = Query("all"),
+    liveState: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    kyc_status: str = Query("all", alias="kycStatus"),
+    search: str = Query(""),
+    limit: int = Query(300, ge=1, le=500),
+    user: User = Depends(current_user),
+):
+    from app.services.riders_analytics_service import get_riders_kpi_drilldown
+
+    return await get_riders_kpi_drilldown(
+        kpi_key,
+        timeframe=timeframe,
+        date_from=date_from or dateFrom,
+        date_to=date_to or dateTo,
+        city=city,
+        pincode=pincode,
+        fleet=fleet,
+        employer_partner_id=employer_partner_id if employer_partner_id != "all" else employerPartnerId,
+        vehicle=vehicle,
+        live_state=live_state if live_state != "all" else liveState,
+        status_filter=status_filter,
+        kyc_status=kyc_status,
+        search=search,
+        limit=limit,
+    )
+
+
+@router.get("/riders/requests-history")
+async def get_rider_requests_history_route(
+    status_filter: str = Query("all", alias="status"),
+    fleet: str = Query("all"),
+    rider_id: Optional[str] = Query(None, alias="riderId"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.riders_analytics_service import get_rider_requests_history
+
+    return await get_rider_requests_history(
+        status_filter=status_filter,
+        fleet_filter=fleet,
+        rider_id=rider_id,
+        q=q,
+    )
+
+
 @router.get("/riders/stats")
 async def rider_stats(user: User = Depends(current_user)):
     return await admin_rider_repository.dashboard_stats()
@@ -1317,14 +1417,17 @@ async def get_rider_360(rider_id: str, user: User = Depends(current_user)):
 
 @router.post("/riders/{rider_id}/wallet/adjust")
 async def adjust_rider_wallet(rider_id: str, payload: AdjustRiderWalletPayload, user: User = Depends(current_user)):
+    signed_amt = float(payload.amount)
+    if str(payload.type or "credit").lower() == "debit" and signed_amt > 0 and not payload.isCodSettlement:
+        signed_amt = -signed_amt
     res = await admin_rider_repository.adjust_wallet(
         rider_id,
-        payload.amount,
+        signed_amt,
         payload.reason,
         admin_id=user.id,
         is_cod_settlement=bool(payload.isCodSettlement),
     )
-    await audit_repository.log(await _actor(user), "rider.wallet_adjust", rider_id, {"amount": payload.amount, "reason": payload.reason})
+    await audit_repository.log(await _actor(user), "rider.wallet_adjust", rider_id, {"amount": signed_amt, "reason": payload.reason, "isCodSettlement": bool(payload.isCodSettlement)})
     return res
 
 
@@ -1443,6 +1546,23 @@ async def approve_rider(rider_id: str, user: User = Depends(current_user)):
     except Exception:
         pass
 
+    await database.insert_one("rider_approval_requests", {
+        "_id": f"req-appr-{rid_clean}-{uuid.uuid4().hex[:6]}",
+        "riderId": rid_clean,
+        "riderName": str(profile.get("fullName") or profile.get("name") or "Captain"),
+        "phone": str(profile.get("phone") or ""),
+        "city": str(profile.get("city") or "Kasganj"),
+        "riderType": str(profile.get("riderType") or "quickpress_fleet"),
+        "employerPartnerId": str(profile.get("employerPartnerId") or ""),
+        "requestType": "onboarding_kyc",
+        "label": "Captain Onboarding & KYC Approved",
+        "status": "approved",
+        "reviewedBy": admin_name,
+        "submittedAt": str(profile.get("createdAt") or now_iso),
+        "reviewedAt": now_iso,
+        "createdAt": now_iso,
+    })
+
     return await _rider_transition(rid_clean, "active", "approve", user)
 
 
@@ -1515,7 +1635,7 @@ async def activate_rider(rider_id: str, user: User = Depends(current_user)):
 async def reject_rider(rider_id: str, body: dict | None = None, user: User = Depends(current_user)):
     reason = (body or {}).get("reason") or "Documents verification failed"
     rejected_docs = (body or {}).get("rejectedDocuments") or []
-    return await _rider_transition(
+    res = await _rider_transition(
         rider_id,
         "rejected",
         "reject",
@@ -1523,6 +1643,144 @@ async def reject_rider(rider_id: str, body: dict | None = None, user: User = Dep
         reason=reason,
         rejected_docs=rejected_docs,
     )
+    now_str = datetime.now(timezone.utc).isoformat()
+    await database.insert_one("rider_approval_requests", {
+        "_id": f"req-rej-{rider_id}-{uuid.uuid4().hex[:6]}",
+        "riderId": rider_id,
+        "riderName": str((res or {}).get("name") or "Captain"),
+        "phone": str((res or {}).get("phone") or ""),
+        "city": str((res or {}).get("city") or "Kasganj"),
+        "riderType": str((res or {}).get("riderType") or "quickpress_fleet"),
+        "requestType": "kyc_decision",
+        "label": "Captain KYC / Application Rejected",
+        "status": "rejected",
+        "rejectionReason": reason,
+        "rejectedDocuments": rejected_docs,
+        "reason": reason,
+        "reviewedBy": await _actor(user),
+        "submittedAt": now_str,
+        "reviewedAt": now_str,
+        "createdAt": now_str,
+    })
+    return res
+
+
+@router.post("/riders/{rider_id}/block")
+async def block_rider(rider_id: str, payload: BlockRiderPayload, user: User = Depends(current_user)):
+    from app.services.crm_sync_service import revoke_entity_sessions
+
+    actor = await _actor(user)
+    now_str = datetime.now(timezone.utc).isoformat()
+    reason = payload.reason or "Permanent compliance or safety block"
+    await database.update("rider_profiles", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}, {"blockReason": reason, "blockedAt": now_str})
+    res = await _rider_transition(rider_id, "blocked", "block", user, reason=reason)
+    await revoke_entity_sessions("rider", rider_id, admin_id=user.id, admin_name=actor)
+    await database.insert_one("rider_approval_requests", {
+        "_id": f"req-blk-{rider_id}-{uuid.uuid4().hex[:6]}",
+        "riderId": rider_id,
+        "riderName": str((res or {}).get("name") or "Captain"),
+        "riderType": str((res or {}).get("riderType") or "quickpress_fleet"),
+        "requestType": "fleet_block",
+        "label": "Rider Permanently Blocked",
+        "status": "rejected",
+        "rejectionReason": reason,
+        "reason": reason,
+        "reviewedBy": actor,
+        "submittedAt": now_str,
+        "reviewedAt": now_str,
+        "createdAt": now_str,
+    })
+    return res
+
+
+@router.post("/riders/{rider_id}/unblock")
+async def unblock_rider(rider_id: str, user: User = Depends(current_user)):
+    actor = await _actor(user)
+    now_str = datetime.now(timezone.utc).isoformat()
+    await database.update(
+        "rider_profiles",
+        {"$or": [{"_id": rider_id}, {"riderId": rider_id}]},
+        {"blockReason": None, "suspensionReason": None, "blockedAt": None, "suspendedAt": None, "unblockedAt": now_str},
+    )
+    res = await _rider_transition(rider_id, "active", "unblock", user)
+    await database.insert_one("rider_approval_requests", {
+        "_id": f"req-unblk-{rider_id}-{uuid.uuid4().hex[:6]}",
+        "riderId": rider_id,
+        "riderName": str((res or {}).get("name") or "Captain"),
+        "riderType": str((res or {}).get("riderType") or "quickpress_fleet"),
+        "requestType": "fleet_unblock",
+        "label": "Rider Unblocked & Restored",
+        "status": "approved",
+        "reviewedBy": actor,
+        "submittedAt": now_str,
+        "reviewedAt": now_str,
+        "createdAt": now_str,
+    })
+    return res
+
+
+@router.post("/riders/{rider_id}/change-request/approve")
+async def admin_approve_rider_change_request(rider_id: str, user: User = Depends(current_user)):
+    actor = await _actor(user)
+    now_str = datetime.now(timezone.utc).isoformat()
+    id_query = {"$or": [{"_id": rider_id}, {"id": rider_id}, {"riderId": rider_id}]}
+    profile = await database.find_one("rider_profiles", id_query)
+    if not profile:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rider profile not found")
+
+    canon_id = str(profile.get("_id") or rider_id)
+    pcr = profile.get("pendingChangeRequest")
+    bcr = profile.get("pendingBankChangeRequest")
+    applied: Dict[str, Any] = {}
+    prev_vals: Dict[str, Any] = {}
+
+    if isinstance(pcr, dict) and pcr.get("requestedValues"):
+        for k, v in pcr["requestedValues"].items():
+            prev_vals[k] = profile.get(k)
+            applied[k] = v
+        await database.update("rider_profiles", {"_id": canon_id}, {**applied, "pendingChangeRequest": None, "updatedAt": now_str})
+        await database.update("admin_riders", {"_id": canon_id}, applied)
+        if pcr.get("id"):
+            await database.update_one("rider_approval_requests", {"_id": str(pcr["id"])}, {"$set": {"status": "approved", "reviewedAt": now_str, "reviewedBy": actor}}, upsert=False)
+
+    if isinstance(bcr, dict) and bcr.get("requestedValues"):
+        bank_vals = bcr["requestedValues"]
+        for k, v in bank_vals.items():
+            prev_vals[k] = profile.get(k)
+            applied[k] = v
+        await database.update("rider_bank_accounts", {"_id": canon_id}, {**bank_vals, "updatedAt": now_str}, upsert=True)
+        await database.update("rider_profiles", {"_id": canon_id}, {**bank_vals, "pendingBankChangeRequest": None, "updatedAt": now_str})
+        if bcr.get("id"):
+            await database.update_one("rider_approval_requests", {"_id": str(bcr["id"])}, {"$set": {"status": "approved", "reviewedAt": now_str, "reviewedBy": actor}}, upsert=False)
+
+    await audit_repository.log(actor, "rider.change_request_approve", canon_id, {"requestedChanges": applied, "previousValues": prev_vals})
+    return {"ok": True, "riderId": canon_id, "applied": applied}
+
+
+@router.post("/riders/{rider_id}/change-request/reject")
+async def admin_reject_rider_change_request(rider_id: str, payload: RiderChangeRequestDecisionPayload, user: User = Depends(current_user)):
+    actor = await _actor(user)
+    now_str = datetime.now(timezone.utc).isoformat()
+    reason = payload.reason or "Change request rejected by Admin"
+    id_query = {"$or": [{"_id": rider_id}, {"id": rider_id}, {"riderId": rider_id}]}
+    profile = await database.find_one("rider_profiles", id_query)
+    if not profile:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rider profile not found")
+
+    canon_id = str(profile.get("_id") or rider_id)
+    for cr_key in ("pendingChangeRequest", "pendingBankChangeRequest"):
+        cr = profile.get(cr_key)
+        if isinstance(cr, dict) and cr.get("id"):
+            await database.update_one("rider_approval_requests", {"_id": str(cr["id"])}, {"$set": {"status": "rejected", "rejectionReason": reason, "reviewedAt": now_str, "reviewedBy": actor}}, upsert=False)
+
+    await database.update("rider_profiles", {"_id": canon_id}, {
+        "pendingChangeRequest": None,
+        "pendingBankChangeRequest": None,
+        "changeRequestRejectionReason": reason,
+        "updatedAt": now_str,
+    })
+    await audit_repository.log(actor, "rider.change_request_reject", canon_id, {"reason": reason})
+    return {"ok": True, "riderId": canon_id, "reason": reason}
 
 
 @router.delete("/riders/{rider_id}")

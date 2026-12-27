@@ -2424,6 +2424,31 @@ async def create_partner_own_rider(
         upsert=True,
     )
 
+    # Persist Own-Fleet enrollment entry in rider_approval_requests audit history
+    req_id = f"req-own-{rider_id}-{uuid.uuid4().hex[:6]}"
+    await database.insert_one("rider_approval_requests", {
+        "_id": req_id,
+        "id": req_id,
+        "requestId": req_id,
+        "riderId": rider_id,
+        "riderName": clean_name,
+        "phone": norm_phone,
+        "city": partner_city,
+        "riderType": "partner_own_fleet",
+        "employerPartnerId": partner_id,
+        "employerPartnerName": partner_name,
+        "requestType": "own_fleet_enrollment",
+        "label": f"Own-Fleet Store Rider Added ({partner_name})",
+        "status": "approved",
+        "summary": f"{clean_vehicle} · {clean_plate} · Partner Store Staff",
+        "requestedChanges": {"name": clean_name, "phone": norm_phone, "vehicle": clean_vehicle, "plate": clean_plate},
+        "previousValues": {},
+        "reviewedBy": partner_name,
+        "submittedAt": now_iso,
+        "reviewedAt": now_iso,
+        "createdAt": now_iso,
+    })
+
     return {
         "ok": True,
         "rider": {
@@ -2481,6 +2506,30 @@ async def update_partner_own_rider(
             user_updates["logged_out_at"] = datetime.now(timezone.utc)
 
     await database.collection("rider_profiles").update_one({"_id": canonical_rid}, {"$set": updates})
+
+    if updates:
+        req_id = f"req-ownupd-{canonical_rid}-{uuid.uuid4().hex[:6]}"
+        await database.insert_one("rider_approval_requests", {
+            "_id": req_id,
+            "id": req_id,
+            "requestId": req_id,
+            "riderId": canonical_rid,
+            "riderName": updates.get("name") or prof.get("name") or "",
+            "phone": prof.get("phone") or "",
+            "city": prof.get("city") or "",
+            "riderType": "partner_own_fleet",
+            "employerPartnerId": partner_id,
+            "employerPartnerName": prof.get("employerPartnerName") or partner_id,
+            "requestType": "own_fleet_update",
+            "label": "Own-Fleet Store Staff Updated",
+            "status": "rejected" if payload.isActive is False else "approved",
+            "requestedChanges": {k: v for k, v in updates.items() if k != "updatedAt"},
+            "previousValues": {"status": prof.get("status"), "name": prof.get("name")},
+            "reviewedBy": prof.get("employerPartnerName") or partner_id,
+            "submittedAt": now_iso,
+            "reviewedAt": now_iso,
+            "createdAt": now_iso,
+        })
 
     user_id = str(prof.get("userId") or "")
     if user_id:

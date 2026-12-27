@@ -3441,6 +3441,26 @@ async def update_profile(body: dict, user: User = Depends(current_user)) -> dict
 
         updated = await rider_profile_repository.update(rider_id, safe_changes)
 
+        # Persist immutable request history
+        await database.insert("rider_approval_requests", {
+            "_id": change_req["id"],
+            "id": change_req["id"],
+            "requestId": change_req["id"],
+            "riderId": rider_id,
+            "riderName": existing.get("fullName") or existing.get("name") or "",
+            "phone": existing.get("phone", ""),
+            "city": existing.get("city", ""),
+            "riderType": existing.get("riderType") or "quickpress_fleet",
+            "requestType": "profile_change",
+            "label": "Locked KYC / Plate Change Request",
+            "status": "pending",
+            "previousValues": change_req["currentValues"],
+            "requestedChanges": requested_critical_changes,
+            "reason": change_req["reason"],
+            "submittedAt": change_req["requestedAt"],
+            "createdAt": change_req["requestedAt"],
+        })
+
         # Notify Admin Panel
         await database.insert("admin_notifications", {
             "type": "rider_profile_change_request",
@@ -3476,6 +3496,7 @@ async def approve_rider_change_request(body: dict) -> dict:
     pcr = profile.get("pendingChangeRequest")
     bcr = profile.get("pendingBankChangeRequest")
     applied = {}
+    now_str = datetime.now(timezone.utc).isoformat()
 
     if pcr and pcr.get("requestedValues"):
         for k, v in pcr["requestedValues"].items():
@@ -3483,21 +3504,35 @@ async def approve_rider_change_request(body: dict) -> dict:
         await database.update("rider_profiles", {"_id": rider_id}, {
             **applied,
             "pendingChangeRequest": None,
-            "updatedAt": datetime.now(timezone.utc).isoformat(),
+            "updatedAt": now_str,
         })
         await database.update("admin_riders", {"_id": rider_id}, applied)
+        if pcr.get("id"):
+            await database.update_one(
+                "rider_approval_requests",
+                {"_id": str(pcr["id"])},
+                {"$set": {"status": "approved", "reviewedAt": now_str, "reviewedBy": "Operations Admin"}},
+                upsert=False,
+            )
 
     if bcr and bcr.get("requestedValues"):
         bank_vals = bcr["requestedValues"]
         await database.update("rider_bank_accounts", {"_id": rider_id}, {
             **bank_vals,
-            "updatedAt": datetime.now(timezone.utc).isoformat(),
+            "updatedAt": now_str,
         }, upsert=True)
         await database.update("rider_profiles", {"_id": rider_id}, {
             **bank_vals,
             "pendingBankChangeRequest": None,
-            "updatedAt": datetime.now(timezone.utc).isoformat(),
+            "updatedAt": now_str,
         })
+        if bcr.get("id"):
+            await database.update_one(
+                "rider_approval_requests",
+                {"_id": str(bcr["id"])},
+                {"$set": {"status": "approved", "reviewedAt": now_str, "reviewedBy": "Operations Admin"}},
+                upsert=False,
+            )
 
     return {"ok": True, "message": f"Changes approved for Rider {rider_id}", "applied": applied}
 
@@ -3510,12 +3545,23 @@ async def reject_rider_change_request(body: dict) -> dict:
     if not rider_id:
         raise HTTPException(status_code=400, detail="riderId is required")
 
+    existing_p = await database.find_one("rider_profiles", {"_id": rider_id}) or {}
+    now_str = datetime.now(timezone.utc).isoformat()
     await database.update("rider_profiles", {"_id": rider_id}, {
         "pendingChangeRequest": None,
         "pendingBankChangeRequest": None,
         "changeRequestRejectionReason": reason,
-        "updatedAt": datetime.now(timezone.utc).isoformat(),
+        "updatedAt": now_str,
     })
+    for cr_key in ("pendingChangeRequest", "pendingBankChangeRequest"):
+        cr = existing_p.get(cr_key)
+        if isinstance(cr, dict) and cr.get("id"):
+            await database.update_one(
+                "rider_approval_requests",
+                {"_id": str(cr["id"])},
+                {"$set": {"status": "rejected", "rejectionReason": reason, "reviewedAt": now_str, "reviewedBy": "Operations Admin"}},
+                upsert=False,
+            )
     return {"ok": True, "message": f"Change request rejected for Rider {rider_id}"}
 
 
@@ -7397,6 +7443,23 @@ async def update_rider_bank(body: dict, user: User = Depends(current_user)) -> d
             await database.update("rider_profiles", {"_id": rider_id}, {"upiId": body.get("upiId")})
 
         await database.update("rider_profiles", {"_id": rider_id}, {"pendingBankChangeRequest": change_req})
+        await database.insert("rider_approval_requests", {
+            "_id": change_req["id"],
+            "id": change_req["id"],
+            "requestId": change_req["id"],
+            "riderId": rider_id,
+            "riderName": existing_profile.get("fullName") or existing_profile.get("name") or "",
+            "phone": existing_profile.get("phone", ""),
+            "city": existing_profile.get("city", ""),
+            "riderType": existing_profile.get("riderType") or "quickpress_fleet",
+            "requestType": "bank_change",
+            "label": "Bank & UPI Payout Vault Change Request",
+            "status": "pending",
+            "previousValues": change_req["currentValues"],
+            "requestedChanges": requested_bank_changes,
+            "submittedAt": change_req["requestedAt"],
+            "createdAt": change_req["requestedAt"],
+        })
         await database.insert("admin_notifications", {
             "type": "rider_bank_change_request",
             "title": f"Bank Change Request: {existing_profile.get('fullName')}",

@@ -209,22 +209,56 @@ class AdminRiderUpdatePayload(BaseModel):
     phone: Optional[str] = None
     email: Optional[str] = None
     city: Optional[str] = None
+    state: Optional[str] = None
+    pincode: Optional[str] = None
+    zone: Optional[str] = None
+    fatherName: Optional[str] = None
+    dob: Optional[str] = None
+    gender: Optional[str] = None
+    address: Optional[str] = None
+    emergencyContactName: Optional[str] = None
+    emergencyContactPhone: Optional[str] = None
     vehicleType: Optional[str] = None
     vehicleNumber: Optional[str] = None
     vehicle: Optional[str] = None
     plate: Optional[str] = None
+    dlNumber: Optional[str] = None
+    dlExpiry: Optional[str] = None
+    rcNumber: Optional[str] = None
+    insuranceNumber: Optional[str] = None
+    insuranceValidTill: Optional[str] = None
+    pollutionExpiry: Optional[str] = None
+    aadhaar: Optional[str] = None
+    pan: Optional[str] = None
+    accountHolder: Optional[str] = None
     bankName: Optional[str] = None
+    accountNumber: Optional[str] = None
     accountLast4: Optional[str] = None
     ifsc: Optional[str] = None
+    upiId: Optional[str] = None
+    codLimit: Optional[float] = None
+    riderType: Optional[str] = None
+    employerPartnerId: Optional[str] = None
+    assignedPincodes: Optional[List[str]] = None
     status: Optional[str] = None
     kycStatus: Optional[str] = None
     isOnline: Optional[bool] = None
+    model_config = {"extra": "allow"}
 
 
 class AdjustRiderWalletPayload(BaseModel):
     amount: float
     reason: str
     isCodSettlement: Optional[bool] = False
+    type: Optional[str] = "credit"
+
+
+class BlockRiderPayload(BaseModel):
+    reason: Optional[str] = "Permanent compliance or safety block"
+
+
+class RiderChangeRequestDecisionPayload(BaseModel):
+    reason: Optional[str] = None
 
 
 class VerifyRiderDocumentPayload(BaseModel):

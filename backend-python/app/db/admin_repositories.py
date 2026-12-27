@@ -28,10 +28,11 @@ code works against MongoDB Atlas and the in-memory preview store.
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from app.db.client import database
 from app.core.identifiers import format_captain_id, format_partner_id
@@ -4213,55 +4214,179 @@ class AdminRiderRepository:
             profile_doc,
             admin_rider_doc,
             rider_doc,
-            orders,
+            orders_all,
+            fin_raw,
+            stl_raw,
+            earnings_ledger_raw,
             wallet_doc,
             bank_account_doc,
             wallet_ledger,
+            rider_wtx_raw,
+            admin_wtx_raw,
             shifts,
             payouts,
+            disbursals_raw,
             sessions,
+            rider_reviews_raw,
+            order_reviews_raw,
+            rider_tkts_raw,
+            support_tkts_raw,
+            admin_tkts_raw,
+            delivery_kits_raw,
+            partners_raw,
+            rides_raw,
         ) = await asyncio.gather(
             database.find_one("users", {"$or": [{"_id": id_filter}, {"id": id_filter}, {"phone": doc.get("phone")}]}),
             database.find_one("rider_profiles", {"$or": [{"_id": id_filter}, {"userId": id_filter}, {"riderId": id_filter}, {"phone": doc.get("phone")}]}),
             database.find_one("admin_riders", {"$or": [{"_id": id_filter}, {"riderId": id_filter}]}),
             database.find_one("riders", {"$or": [{"_id": id_filter}, {"id": id_filter}, {"rider_id": id_filter}, {"user_id": id_filter}]}),
-            database.find_many("customer_orders", {"$or": [{"rider.id": id_filter}, {"riderId": id_filter}, {"rider_id": id_filter}, {"rider.phone": doc.get("phone")}]}),
+            database.find_sorted("customer_orders", {}, sort=[("createdAt", -1)]),
+            database.find_many("order_financials"),
+            database.find_many("order_settlements"),
+            database.find_many("rider_earnings_ledger"),
             database.find_one("rider_wallets", {"$or": [{"_id": id_filter}, {"riderId": id_filter}, {"userId": id_filter}]}),
             database.find_one("rider_bank_accounts", {"$or": [{"_id": id_filter}, {"riderId": id_filter}, {"userId": id_filter}]}),
             database.find_many("wallet_ledger", {"$or": [{"userId": id_filter}, {"riderId": id_filter}]}),
+            database.find_many("rider_wallet_transactions", {"$or": [{"riderId": id_filter}, {"rider_id": id_filter}]}),
+            database.find_many("admin_wallet_transactions", {"$or": [{"accountId": id_filter}]}),
             database.find_many("rider_shifts", {"$or": [{"riderId": id_filter}, {"userId": id_filter}]}),
             database.find_many("rider_payouts", {"$or": [{"riderId": id_filter}, {"userId": id_filter}]}),
+            database.find_many("financial_payout_disbursals"),
             database.find_many("user_sessions", {"$or": [{"userId": id_filter}, {"user_id": id_filter}]}),
+            database.find_many("rider_reviews"),
+            database.find_many("order_reviews"),
+            database.find_many("rider_support_tickets"),
+            database.find_many("support_tickets"),
+            database.find_many("admin_support_tickets"),
+            database.find_many("rider_delivery_kits"),
+            database.find_many("partner_profiles"),
+            database.find_many("rides"),
         )
 
-        completed_trips = [o for o in (orders or []) if o.get("status") == "delivered"]
-        active_trip = next((o for o in (orders or []) if o.get("status") in ("rider_assigned", "picked_up", "out_for_delivery")), None)
+        clean_ph10 = re.sub(r"\D+", "", str(doc.get("phone") or ""))[-10:]
+        cand_lower = {str(x).strip().lower() for x in candidate_ids if x}
+        if clean_ph10:
+            cand_lower.add(clean_ph10)
+            cand_lower.add(f"+91{clean_ph10}")
 
+        fin_by_oid = {str(f.get("orderId") or f.get("_id")): f for f in (fin_raw or []) if (f.get("orderId") or f.get("_id"))}
+        stl_by_oid = {str(s.get("orderId")): s for s in (stl_raw or []) if s.get("orderId")}
+        partners_map = {str(pt.get("_id") or pt.get("id") or pt.get("partnerId")): pt for pt in (partners_raw or [])}
+
+        # Map rides & earnings ledger entries to this rider
+        ride_order_hits: Set[str] = set()
+        for rd in (rides_raw or []):
+            r_cands = {
+                str(rd.get("riderId") or "").lower(),
+                str(rd.get("driverId") or "").lower(),
+                str((rd.get("rider") or {}).get("id") or "").lower(),
+            }
+            if r_cands & cand_lower:
+                if rd.get("orderId"):
+                    ride_order_hits.add(str(rd["orderId"]))
+                if rd.get("orderCode"):
+                    ride_order_hits.add(str(rd["orderCode"]))
+
+        ledger_by_oid: Dict[str, float] = {}
+        sla_deductions_total = 0.0
+        for rel in (earnings_ledger_raw or []):
+            r_key = str(rel.get("rider_id") or rel.get("riderId") or "").lower()
+            if r_key in cand_lower:
+                oid_k = str(rel.get("order_id") or rel.get("orderId") or "")
+                ledger_by_oid[oid_k] = round(ledger_by_oid.get(oid_k, 0.0) + float(rel.get("final_earning") or rel.get("amount") or 0.0), 2)
+                sla_deductions_total = round(sla_deductions_total + float(rel.get("deduction") or 0.0), 2)
+
+        ist_tz = timezone(timedelta(hours=5, minutes=30))
+        today_ymd = datetime.now(ist_tz).strftime("%Y-%m-%d")
+        rider_type_val = str((profile_doc or {}).get("riderType") or (rider_doc or {}).get("riderType") or doc.get("riderType") or "quickpress_fleet").lower()
+        is_own_fleet = rider_type_val == "partner_own_fleet"
+
+        matched_orders: List[Tuple[Dict[str, Any], Dict[str, Any], str, float]] = []
+        for o in (orders_all or []):
+            cname = str((o.get("customer") or {}).get("name") or o.get("customerName") or "")
+            ocode = str(o.get("code") or o.get("_id") or "")
+            if cname == "Test Customer" or ocode == "QP-8BD3":
+                continue
+            oid = str(o.get("_id") or o.get("id") or ocode)
+            own_st = resolve_own_rider_staff(o) or {}
+            ord_tokens = {
+                str((o.get("rider") or {}).get("id") or "").lower(),
+                str((o.get("pickupRider") or {}).get("id") or "").lower(),
+                str((o.get("deliveryRider") or {}).get("id") or "").lower(),
+                str(o.get("riderId") or "").lower(),
+                str(o.get("rider_id") or "").lower(),
+                str(o.get("pickupRiderId") or "").lower(),
+                str(o.get("deliveryRiderId") or "").lower(),
+                str(o.get("assignedRiderId") or "").lower(),
+                str(o.get("ownRiderCashCollectedBy") or "").lower(),
+                str(own_st.get("id") or "").lower(),
+                re.sub(r"\D+", "", str((o.get("rider") or {}).get("phone") or ""))[-10:],
+                re.sub(r"\D+", "", str(own_st.get("phone") or ""))[-10:],
+            }
+            if not (ord_tokens & cand_lower) and oid not in ride_order_hits and ocode not in ride_order_hits:
+                continue
+
+            pid_o = str((o.get("partner") or {}).get("id") or o.get("partnerId") or "")
+            rf = _compute_real_order_financials(
+                o,
+                fin_doc=fin_by_oid.get(oid),
+                settlement_doc=stl_by_oid.get(oid),
+                partner_doc=partners_map.get(pid_o),
+            )
+            created_raw = str(o.get("createdAt") or o.get("created_at") or "")
+            ymd = ""
+            if created_raw:
+                try:
+                    dt_o = datetime.fromisoformat(created_raw.replace("Z", "+00:00"))
+                    if dt_o.tzinfo is None:
+                        dt_o = dt_o.replace(tzinfo=timezone.utc)
+                    ymd = dt_o.astimezone(ist_tz).strftime("%Y-%m-%d")
+                except Exception:
+                    ymd = created_raw[:10]
+
+            ord_earn = 0.0
+            if not is_own_fleet and rf.get("isRealizedRevenue"):
+                ord_earn = ledger_by_oid.get(oid, float(rf.get("riderPayout") or 0.0))
+            matched_orders.append((o, rf, ymd, round(ord_earn, 2)))
+
+        completed_trips = [x for x in matched_orders if str(x[0].get("status") or "").lower() in ("delivered", "delivery_otp_verified")]
+        cancelled_trips = [x for x in matched_orders if x[1].get("isCancelled")]
         wallet_bal = float((wallet_doc or {}).get("balance", doc.get("walletRaw", 0.0)))
-        cod_cash = float((wallet_doc or {}).get("codCashInHand", doc.get("codCashRaw", 0.0)))
+        cod_cash = float((wallet_doc or {}).get("codCashInHand", (profile_doc or {}).get("floatingCash", doc.get("codCashRaw", 0.0))))
 
-        # Real Trips list
+        # Real Trips list reconciled with _compute_real_order_financials & rider_earnings_ledger
         trips_list = [
             {
                 "id": str(o.get("_id") or o.get("id")),
                 "orderCode": o.get("code") or f"QP{str(o.get('_id', ''))[:4].upper()}",
-                "service": o.get("service") or o.get("serviceLabel") or "Wash & Fold",
-                "partner": (o.get("partner") or {}).get("name") or "Store Partner",
-                "customer": (o.get("customer") or {}).get("name") or "Customer",
+                "service": sanitize_service_label(order=o),
+                "partner": (o.get("partner") or {}).get("name") or o.get("partnerName") or "Store Partner",
+                "customer": (o.get("customer") or {}).get("name") or o.get("customerName") or "Customer",
                 "pickupAddress": ((o.get("partner") or {}).get("address") or {}).get("formatted") or "Partner Store",
-                "dropAddress": (o.get("address") or {}).get("formatted") or (o.get("address") or {}).get("addressLine") or "Customer Address",
+                "dropAddress": (o.get("address") or {}).get("formatted") or (o.get("address") or {}).get("addressLine") or (o.get("pickupAddress") or {}).get("line") or "Customer Address",
                 "distanceKm": float(o.get("distanceKm") or 0.0),
-                "earning": float((o.get("riderEarnings") or round((o.get("totals") or {}).get("grandTotal", 0) * 0.12, 2)) or 0.0),
+                "earning": ord_earn,
                 "tip": float(o.get("tip") or 0.0),
                 "rating": float(o.get("riderRating") or 5.0),
                 "status": o.get("status", "delivered"),
                 "placedAt": o.get("createdAt") or o.get("created_at") or doc.get("registrationTimestamp"),
                 "deliveredAt": o.get("updatedAt") or o.get("updated_at") or doc.get("lastLoginTimestamp"),
+                "ymd": ymd,
             }
-            for o in (orders or [])
+            for o, _, ymd, ord_earn in matched_orders
         ]
 
-        tot_earnings = sum(float(t["earning"]) for t in trips_list) or wallet_bal
+        tot_earnings = 0.0 if is_own_fleet else round(sum(float(t["earning"]) for t in trips_list), 2)
+        today_trips_cnt = sum(1 for t in trips_list if t["ymd"] == today_ymd)
+        today_earnings_val = 0.0 if is_own_fleet else round(sum(float(t["earning"]) for t in trips_list if t["ymd"] == today_ymd), 2)
+        today_distance_val = round(sum(float(t["distanceKm"]) for t in trips_list if t["ymd"] == today_ymd), 2)
+
+        settled_payout_val = 0.0 if is_own_fleet else round(
+            sum(float(po.get("amount") or 0.0) for po in (payouts or []) if str(po.get("status") or "").lower() not in ("rejected", "failed", "cancelled"))
+            + sum(float(ds.get("amount") or 0.0) for ds in (disbursals_raw or []) if str(ds.get("role") or "").lower() in ("rider", "captain") and str(ds.get("accountId") or ds.get("riderId") or "").lower() in cand_lower and str(ds.get("status") or "").upper() != "FAILED"),
+            2,
+        )
+        pending_payout_val = 0.0 if is_own_fleet else round(max(0.0, tot_earnings - settled_payout_val), 2)
 
         pdoc = {**(admin_rider_doc or {}), **(profile_doc or {})}
         if bank_account_doc:
@@ -4326,19 +4451,107 @@ class AdminRiderRepository:
 
         kyc_docs = list(doc_map.values())
 
-        # Real Wallet Ledger
-        ledger_list = [
+        # Real Merged Wallet Ledger (wallet_ledger + rider_wallet_transactions + admin_wallet_transactions)
+        ledger_list: List[Dict[str, Any]] = []
+        seen_tx: Set[str] = set()
+        for tx in list(wallet_ledger or []) + list(rider_wtx_raw or []) + list(admin_wtx_raw or []):
+            tx_id = str(tx.get("_id") or tx.get("id") or "")
+            if tx_id and tx_id in seen_tx:
+                continue
+            if tx_id:
+                seen_tx.add(tx_id)
+            amt_v = float(tx.get("amount") or 0.0)
+            if str(tx.get("direction") or tx.get("type") or "").lower() == "debit" and amt_v > 0:
+                amt_v = -amt_v
+            ledger_list.append({
+                "id": tx_id or f"tx-{len(ledger_list)}",
+                "type": tx.get("type") or tx.get("kind") or "earning",
+                "amount": amt_v,
+                "balanceBefore": float(tx.get("balanceBefore") or 0.0),
+                "balanceAfter": float(tx.get("balanceAfter") or 0.0),
+                "reason": tx.get("reason") or tx.get("title") or tx.get("description") or "Wallet activity",
+                "createdAt": tx.get("createdAt") or tx.get("created_at") or tx.get("date") or doc.get("lastLoginTimestamp"),
+            })
+        ledger_list.sort(key=lambda x: str(x.get("createdAt") or ""), reverse=True)
+
+        # Reviews merged from rider_reviews + order_reviews
+        reviews_out: List[Dict[str, Any]] = []
+        rating_dist = {5: 0, 4: 0, 3: 0, 2: 0, 1: 0}
+        seen_rv: Set[str] = set()
+        for rv in list(rider_reviews_raw or []) + list(order_reviews_raw or []):
+            rk = str(rv.get("riderId") or rv.get("rider_id") or "").lower()
+            if rk not in cand_lower:
+                continue
+            rv_id = str(rv.get("_id") or rv.get("id") or "")
+            if rv_id and rv_id in seen_rv:
+                continue
+            val = rv.get("rating") or rv.get("riderRating") or rv.get("customerRating")
+            if val is None:
+                continue
+            if rv_id:
+                seen_rv.add(rv_id)
+            stars = min(5, max(1, int(round(float(val)))))
+            rating_dist[stars] += 1
+            reviews_out.append({
+                "id": rv_id,
+                "orderCode": str(rv.get("orderCode") or rv.get("orderId") or "—"),
+                "rating": float(val),
+                "comment": str(rv.get("comment") or rv.get("customerFeedback") or rv.get("storeFeedback") or ""),
+                "tags": list(rv.get("tags") or rv.get("customerTags") or []),
+                "tipAmount": float(rv.get("tipAmount") or 0.0),
+                "author": str(rv.get("authorName") or "Verified Customer"),
+                "createdAt": str(rv.get("createdAt") or ""),
+            })
+        reviews_out.sort(key=lambda x: x["createdAt"], reverse=True)
+
+        # Complaints / Support Tickets
+        complaints_out: List[Dict[str, Any]] = []
+        seen_tk: Set[str] = set()
+        for tk in list(rider_tkts_raw or []) + list(support_tkts_raw or []) + list(admin_tkts_raw or []):
+            tid = str(tk.get("_id") or tk.get("id") or tk.get("ticketId") or "")
+            if tid and tid in seen_tk:
+                continue
+            trid = str(tk.get("riderId") or tk.get("userId") or "").lower()
+            tph = re.sub(r"\D+", "", str(tk.get("phone") or ""))[-10:]
+            if trid not in cand_lower and (not tph or tph not in cand_lower):
+                continue
+            if tid:
+                seen_tk.add(tid)
+            complaints_out.append({
+                "id": tid,
+                "subject": str(tk.get("subject") or "Support Ticket"),
+                "category": str(tk.get("categoryLabel") or tk.get("category") or "Dispatch"),
+                "priority": str(tk.get("priority") or "medium"),
+                "status": str(tk.get("status") or "Open"),
+                "orderCode": str(tk.get("orderCode") or tk.get("refOrder") or "—"),
+                "description": str(tk.get("description") or ""),
+                "resolutionNotes": str(tk.get("resolutionNotes") or ""),
+                "createdAt": str(tk.get("createdAt") or ""),
+            })
+        complaints_out.sort(key=lambda x: x["createdAt"], reverse=True)
+
+        # Delivery Kits
+        kits_out = [
             {
-                "id": str(tx.get("_id") or tx.get("id")),
-                "type": tx.get("type", "earning"),
-                "amount": float(tx.get("amount", 0.0)),
-                "balanceBefore": float(tx.get("balanceBefore", 0.0)),
-                "balanceAfter": float(tx.get("balanceAfter", 0.0)),
-                "reason": tx.get("reason") or tx.get("description") or "Wallet activity",
-                "createdAt": tx.get("createdAt") or tx.get("created_at") or doc.get("lastLoginTimestamp"),
+                "id": str(dk.get("_id") or dk.get("id") or ""),
+                "kitId": str(dk.get("kitId") or "kit"),
+                "kitName": str(dk.get("kitName") or "Starter Kit"),
+                "city": str(dk.get("city") or doc.get("city") or "Kasganj"),
+                "status": str((dk.get("payment") or {}).get("status") or dk.get("status") or "ACTIVE"),
+                "paidAt": str((dk.get("payment") or {}).get("paidAt") or dk.get("createdAt") or ""),
             }
-            for tx in (wallet_ledger or [])
+            for dk in (delivery_kits_raw or [])
+            if str(dk.get("riderId") or dk.get("userId") or "").lower() in cand_lower
         ]
+
+        # Chronological request history
+        from app.services.riders_analytics_service import get_rider_requests_history
+        req_hist_res = await get_rider_requests_history(rider_id=raw_uid)
+        approval_requests = req_hist_res.get("items") or []
+
+        emp_pid = str((profile_doc or {}).get("employerPartnerId") or (rider_doc or {}).get("employerPartnerId") or doc.get("employerPartnerId") or "")
+        emp_doc = partners_map.get(emp_pid) or {}
+        emp_pname = str((profile_doc or {}).get("employerPartnerName") or emp_doc.get("businessName") or emp_doc.get("name") or "")
 
         # Real Payouts
         payouts_list = [
@@ -4477,7 +4690,15 @@ class AdminRiderRepository:
                 doc_item["status"] = "Submitted"
 
         return {
-            "profile": merged_profile,
+            "profile": {
+                **merged_profile,
+                "riderType": rider_type_val,
+                "employerPartnerId": format_partner_id(emp_pid) if emp_pid and not emp_pid.startswith("PRT-") else emp_pid,
+                "employerPartnerName": emp_pname,
+                "codLimit": float(pdoc.get("codLimit") or 3000.0),
+                "assignedPincodes": list(pdoc.get("assignedPincodes") or []),
+                "activeSessionId": (user_doc or {}).get("active_session_id") or "",
+            },
             "personal": {
                 "fullName": merged_profile.get("fullName", "—"),
                 "phone": merged_profile.get("phone", "—"),
@@ -4505,14 +4726,22 @@ class AdminRiderRepository:
                 "approvedBy": str(app_by) if app_by else ("Operations Admin" if app_at else ""),
                 "totalTrips": len(completed_trips) or int(doc.get("trips") or 0),
                 "completedDeliveries": len(completed_trips),
-                "cancelledDeliveries": 0,
-                "onTimeDeliveryRate": 100.0 if completed_trips else 0.0,
-                "acceptanceRate": 100.0 if completed_trips else 0.0,
-                "averageRating": float(doc.get("rating", 5.0)),
-                "totalKmCovered": sum(float(t.get("distanceKm", 0.0)) for t in trips_list),
+                "cancelledDeliveries": len(cancelled_trips),
+                "todayTrips": today_trips_cnt,
+                "todayEarnings": today_earnings_val,
+                "todayDistanceKm": today_distance_val,
+                "lifetimeTrips": len(trips_list),
+                "lifetimeEarnings": tot_earnings,
+                "settledPayout": settled_payout_val,
+                "pendingPayout": pending_payout_val,
+                "slaDeductionTotal": sla_deductions_total,
+                "onTimeDeliveryRate": round((len(completed_trips) / max(1, len(trips_list))) * 100.0, 1) if trips_list else 100.0,
+                "acceptanceRate": round(((len(trips_list) - len(cancelled_trips)) / max(1, len(trips_list))) * 100.0, 1) if trips_list else 100.0,
+                "averageRating": round(sum(r["rating"] for r in reviews_out) / len(reviews_out), 2) if reviews_out else float(doc.get("rating", 5.0)),
+                "totalKmCovered": round(sum(float(t.get("distanceKm", 0.0)) for t in trips_list), 2),
                 "avgDeliveryTimeMins": 20 if completed_trips else 0,
-                "assignedHub": (profile_doc or {}).get("hub") or "QuickPress Kasganj Main Hub",
-                "serviceZone": (profile_doc or {}).get("zone") or doc.get("zone") or "Kasganj City Center (0-12 km)",
+                "assignedHub": (profile_doc or {}).get("hub") or emp_pname or "QuickPress Main Hub",
+                "serviceZone": (profile_doc or {}).get("zone") or doc.get("zone") or f"{merged_profile.get('city', 'Kasganj')} Zone",
                 "batteryLevel": int((profile_doc or {}).get("batteryLevel") or 95),
             },
             "vehicle": {
@@ -4536,7 +4765,7 @@ class AdminRiderRepository:
                 "pollutionExpiry": merged_profile.get("pollutionExpiry", "—"),
             },
             "kyc": {
-                "status": "Verified" if doc.get("status") == "Active" else ("Rejected" if pdoc.get("status") == "rejected" else "Pending"),
+                "status": "Verified" if doc.get("status") == "Active" else ("Rejected" if pdoc.get("status") in ("rejected", "blocked") else "Pending"),
                 "verifiedAt": doc.get("registrationTimestamp"),
                 "rejectionReason": pdoc.get("rejectionReason") or pdoc.get("kycReason") or None,
                 "rejectedDocuments": pdoc.get("rejectedDocuments") or [],
@@ -4554,9 +4783,12 @@ class AdminRiderRepository:
             "wallet": {
                 "balance": wallet_bal,
                 "codCashInHand": cod_cash,
+                "codLimit": float(pdoc.get("codLimit") or 3000.0),
                 "totalEarnings": tot_earnings,
+                "settledPayout": settled_payout_val,
+                "pendingPayout": pending_payout_val,
                 "incentiveBonus": float((wallet_doc or {}).get("incentiveBonus", 0.0)),
-                "tipsEarned": sum(float(t.get("tip", 0.0)) for t in trips_list),
+                "tipsEarned": round(sum(float(t.get("tip", 0.0)) for t in trips_list), 2),
                 "ledger": ledger_list,
             },
             "payouts": {
@@ -4570,6 +4802,11 @@ class AdminRiderRepository:
                 "payoutHistory": payouts_list,
             },
             "shifts": shifts_list,
+            "reviews": reviews_out,
+            "ratingDistribution": rating_dist,
+            "complaints": complaints_out,
+            "deliveryKits": kits_out,
+            "approvalRequests": approval_requests,
             "security": {
                 "status": doc.get("status", "Active"),
                 "registrationTimestamp": doc.get("registrationTimestamp"),
@@ -4578,6 +4815,7 @@ class AdminRiderRepository:
                 "appVersion": (user_doc or {}).get("appVersion") or "QuickPress Captain v1.0.0",
                 "ipAddress": (user_doc or {}).get("lastIp") or "—",
                 "activeSessions": max(1, len(sessions)),
+                "singleDeviceLocked": bool((user_doc or {}).get("active_session_id")),
                 "loginHistory": login_history,
             },
         }
@@ -4590,7 +4828,7 @@ class AdminRiderRepository:
         rejected_documents: Optional[List[str]] = None,
     ) -> Optional[Dict[str, Any]]:
         is_active = status in ("active", "approved")
-        is_rejected = status in ("rejected", "suspended")
+        is_rejected = status in ("rejected", "suspended", "blocked")
         now_iso = datetime.now(timezone.utc).isoformat()
 
         # Lookup existing profile to find userId and phone
@@ -4610,14 +4848,14 @@ class AdminRiderRepository:
             "isVerified": is_active,
             "isApproved": is_active,
             "isOnboarded": True,
-            "isOnline": is_active,
-            "is_available": is_active,
+            "isOnline": False if not is_active else True,
+            "is_available": False if not is_active else True,
             "kycStatus": "verified" if is_active else ("rejected" if is_rejected else "pending"),
             "updatedAt": now_iso,
         }
 
         if is_rejected:
-            eff_reason = reason or "Documents verification failed. Please re-upload valid documents."
+            eff_reason = reason or ("Permanently blocked by Admin." if status == "blocked" else "Documents verification failed or suspended.")
             changes["rejectionReason"] = eff_reason
             changes["kycReason"] = eff_reason
             changes["rejectedDocuments"] = rejected_documents or []
@@ -4724,7 +4962,9 @@ class AdminRiderRepository:
 
     async def adjust_wallet(self, rider_id: str, amount: float, reason: str, admin_id: str = "admin", is_cod_settlement: bool = False) -> Dict[str, Any]:
         now = datetime.now(timezone.utc).isoformat()
-        w_doc = await database.find_one("rider_wallets", {"_id": rider_id}) or {}
+        w_query = {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"userId": rider_id}]}
+        w_doc = await database.find_one("rider_wallets", w_query) or {}
+        target_w_id = str(w_doc.get("_id") or rider_id)
         curr_bal = float(w_doc.get("balance", 0.0))
         curr_cod = float(w_doc.get("codCashInHand", 0.0))
 
@@ -4732,24 +4972,61 @@ class AdminRiderRepository:
             new_cod = max(0.0, curr_cod - abs(amount))
             new_bal = curr_bal
         else:
-            new_bal = curr_bal + amount
+            new_bal = round(curr_bal + amount, 2)
             new_cod = curr_cod
 
-        await database.update("rider_wallets", {"_id": rider_id}, {"balance": new_bal, "codCashInHand": new_cod, "updatedAt": now}, upsert=True)
-        
-        # Record into real wallet_ledger
+        await database.update("rider_wallets", {"_id": target_w_id}, {"balance": new_bal, "codCashInHand": new_cod, "updatedAt": now}, upsert=True)
+        if is_cod_settlement:
+            await database.update("rider_profiles", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}, {"floatingCash": new_cod, "cashInHand": new_cod, "updatedAt": now})
+
+        tx_id = f"tx_rdr_{uuid.uuid4().hex[:8]}"
+        tx_reason = reason or ("Admin Wallet Adjustment" if not is_cod_settlement else "COD Cash Handed Over")
         tx_doc = {
-            "_id": f"tx_rdr_{uuid.uuid4().hex[:8]}",
+            "_id": tx_id,
             "userId": rider_id,
             "riderId": rider_id,
             "type": "admin_adjustment" if not is_cod_settlement else "cod_settlement",
             "amount": amount,
             "balanceBefore": curr_bal,
             "balanceAfter": new_bal,
-            "reason": reason or ("Admin Wallet Adjustment" if not is_cod_settlement else "COD Cash Handed Over"),
+            "reason": tx_reason,
             "createdAt": now,
         }
         await database.insert_one("wallet_ledger", tx_doc)
+        await database.insert_one("rider_wallet_transactions", {
+            "_id": f"rwtx-{rider_id}-{uuid.uuid4().hex[:6]}",
+            "id": f"rwtx-{rider_id}-{uuid.uuid4().hex[:6]}",
+            "riderId": rider_id,
+            "rider_id": rider_id,
+            "kind": "settlement" if is_cod_settlement else "adjustment",
+            "type": "COD_SETTLEMENT" if is_cod_settlement else ("CREDIT" if amount >= 0 else "DEBIT"),
+            "direction": "debit" if (amount < 0 or is_cod_settlement) else "credit",
+            "amount": abs(amount),
+            "title": tx_reason,
+            "reason": tx_reason,
+            "status": "success",
+            "date": now,
+        })
+        await database.insert_one("admin_wallet_transactions", {
+            "_id": f"TXN-{uuid.uuid4().hex[:8]}",
+            "role": "rider",
+            "accountId": rider_id,
+            "adminId": admin_id,
+            "kind": "COD Settlement" if is_cod_settlement else ("Manual Credit" if amount >= 0 else "Manual Debit"),
+            "type": "debit" if (amount < 0 or is_cod_settlement) else "credit",
+            "amount": abs(amount),
+            "balanceAfter": new_bal,
+            "reason": tx_reason,
+            "status": "Completed",
+            "createdAt": now,
+        })
+
+        try:
+            from app.services.socket_service import sio
+            await sio.emit("rider.wallet_updated", {"riderId": rider_id, "balance": new_bal, "codCashInHand": new_cod}, room=f"rider:{rider_id}")
+            await sio.emit("rider.wallet_updated", {"riderId": rider_id, "balance": new_bal, "codCashInHand": new_cod}, room="admins")
+        except Exception:
+            pass
 
         return {"ok": True, "newBalance": new_bal, "newCodCash": new_cod}
 

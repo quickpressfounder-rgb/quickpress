@@ -58,13 +58,228 @@ export type RiderStats = {
   fleetUtilization: number;
 };
 
+export type RidersTimeframe = "today" | "yesterday" | "7d" | "30d" | "this_month" | "all";
+
+export type RidersFilters = {
+  timeframe: RidersTimeframe;
+  dateFrom?: string;
+  dateTo?: string;
+  city: string;
+  pincode: string;
+  fleet: string;
+  employerPartnerId: string;
+  vehicle: string;
+  liveState: string;
+  status: string;
+  kycStatus: string;
+  q: string;
+};
+
+export const DEFAULT_RIDERS_FILTERS: RidersFilters = {
+  timeframe: "all",
+  dateFrom: "",
+  dateTo: "",
+  city: "all",
+  pincode: "all",
+  fleet: "all",
+  employerPartnerId: "all",
+  vehicle: "all",
+  liveState: "all",
+  status: "all",
+  kycStatus: "all",
+  q: "",
+};
+
+export type RiderCommandRow = {
+  id: string;
+  rawId: string;
+  riderId: string;
+  riderType: "quickpress_fleet" | "partner_own_fleet" | string;
+  fleetLabel: string;
+  employerPartnerId: string;
+  employerPartnerName: string;
+  name: string;
+  phone: string;
+  email: string;
+  city: string;
+  pincode: string;
+  zone: string;
+  vehicle: string;
+  plate: string;
+  profilePhoto: string;
+  status: string;
+  kycStatus: string;
+  liveState: "Online" | "On delivery" | "Offline" | string;
+  isOnline: boolean;
+  trips: number;
+  completedTrips: number;
+  todayTrips: number;
+  lifetimeTrips: number;
+  todayEarnings: number;
+  lifetimeEarnings: number;
+  settledPayout: number;
+  pendingPayout: number;
+  walletBalance: number;
+  codCashInHand: number;
+  codLimit: number;
+  codOverLimit: boolean;
+  rating: number;
+  reviewsCount: number;
+  openTicketsCount: number;
+  totalTicketsCount: number;
+  slaDeductionsCount: number;
+  slaDeductionAmount: number;
+  deliveryKitsCount: number;
+  pendingRequestsCount: number;
+  hasPendingChangeRequest: boolean;
+  riskFlags: string[];
+  distanceKm: number;
+  joinedAt: string;
+  lastActive: string;
+  resubmittedAt?: string;
+};
+
+export type RidersCohortBucket = {
+  key: string;
+  label: string;
+  count: number;
+  activeCount: number;
+  onlineCount: number;
+  onDeliveryCount: number;
+  trips: number;
+  lifetimeEarnings: number;
+  todayEarnings: number;
+  codCashInHand: number;
+  settledPayout: number;
+  pendingPayout: number;
+  avgRating: number;
+};
+
+export type RidersCommandDataset = {
+  ok: boolean;
+  filtersApplied: Record<string, string>;
+  summary: {
+    totalRiders: number;
+    captainsCount: number;
+    ownFleetCount: number;
+    onlineCount: number;
+    onDeliveryCount: number;
+    pendingReviewCount: number;
+    totalTrips: number;
+    completedTrips: number;
+    totalDistanceKm: number;
+    lifetimePayout: number;
+    settledPayout: number;
+    pendingPayout: number;
+    walletTotal: number;
+    todayEarnings: number;
+    todayTrips: number;
+    codCashInHand: number;
+    requestsTotal: number;
+    requestsPending: number;
+    requestsApproved: number;
+    requestsRejected: number;
+    slaWatchCount: number;
+    codOverLimitCount: number;
+    openTicketsCount: number;
+    restrictedCount: number;
+  };
+  cohorts: {
+    fleetComparison: RidersCohortBucket[];
+    vehicleComparison: RidersCohortBucket[];
+    liveComparison: RidersCohortBucket[];
+  };
+  charts: {
+    dailyTrend: Array<{ date: string; orders: number; revenue: number; todayTrips?: number }>;
+    cityBreakdown: Array<{ city: string; riders: number; online: number; trips: number; earnings: number; codCash: number }>;
+    vehicleBreakdown: Array<{ label: string; value: number; trips: number }>;
+  };
+  riders: RiderCommandRow[];
+  requestsSummary: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+    ownFleetCount: number;
+    captainCount: number;
+  };
+  facets: {
+    cities: string[];
+    pincodes: string[];
+    employerPartners: Array<{ id: string; name: string }>;
+  };
+};
+
+export type RiderApprovalHistoryItem = {
+  id: string;
+  source: string;
+  riderId: string;
+  rawRiderId: string;
+  name: string;
+  phone: string;
+  city: string;
+  riderType: string;
+  employerPartnerId: string;
+  employerPartnerName: string;
+  requestType: string;
+  label: string;
+  status: "pending" | "approved" | "rejected";
+  summary: string;
+  requestedChanges: Record<string, any>;
+  previousValues: Record<string, any>;
+  reason: string;
+  rejectionReason: string;
+  rejectedDocuments: string[];
+  reviewedBy: string;
+  submittedAt: string;
+  reviewedAt: string;
+  timestamp: string;
+  isPendingChangeRequest: boolean;
+};
+
+export type RiderRequestsHistoryResponse = {
+  ok: boolean;
+  counts: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+    ownFleetCount: number;
+    captainCount: number;
+  };
+  items: RiderApprovalHistoryItem[];
+};
+
+export type RidersKpiDrilldownResponse = {
+  ok: boolean;
+  kpiKey: string;
+  meta: { title: string; formula: string; isCount: boolean };
+  filtersApplied: Record<string, string>;
+  headlineValue: number;
+  headlineLabel: string;
+  isCountHeadline: boolean;
+  subStats: Array<{ label: string; value: string | number }>;
+  components: Array<{ label: string; value: number }>;
+  summaryGroups: Array<{ group: string; count: number; amount: number }>;
+  dayBreakdown: Array<{ date: string; count: number; amount: number }>;
+  cityBreakdown: Array<{ group: string; count: number; amount: number }>;
+  rows: Array<any>;
+  facets: RidersCommandDataset["facets"];
+};
+
 export type Rider360Profile = AdminRider & {
   fullName?: string;
   fatherName?: string;
   dob?: string;
   gender?: string;
+  address?: string;
+  state?: string;
   emergencyContact?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
   pincode?: string;
+  aadhaarNumber?: string;
+  panNumber?: string;
   vehicleNumber?: string;
   vehicleBrand?: string;
   vehicleModel?: string;
@@ -73,6 +288,10 @@ export type Rider360Profile = AdminRider & {
   drivingLicenseNumber?: string;
   accountNumber?: string;
   accountHolder?: string;
+  codLimit?: number;
+  assignedPincodes?: string[];
+  activeSessionId?: string;
+  internalNotes?: Array<{ id: string; note: string; author: string; at: string }>;
 };
 
 export type Rider360Data = {
@@ -90,6 +309,8 @@ export type Rider360Data = {
     registeredAt: string;
     emergencyContactName: string;
     emergencyContactPhone: string;
+    aadhaarNumber?: string;
+    panNumber?: string;
   };
   agreement?: {
     isSigned: boolean;
@@ -103,6 +324,14 @@ export type Rider360Data = {
     firstLoginAt: string;
     lastLoginAt: string;
     registrationTimestamp: string;
+    todayTrips?: number;
+    todayEarnings?: number;
+    todayDistanceKm?: number;
+    lifetimeTrips?: number;
+    lifetimeEarnings?: number;
+    settledPayout?: number;
+    pendingPayout?: number;
+    slaDeductionTotal?: number;
     totalTrips: number;
     completedDeliveries: number;
     cancelledDeliveries: number;
@@ -122,6 +351,7 @@ export type Rider360Data = {
     vehicleNumber: string;
     vehiclePlate?: string;
     drivingLicenseNumber: string;
+    dlExpiry?: string;
     rcNumber: string;
     fuelType?: string;
     vehicleColor?: string;
@@ -164,6 +394,7 @@ export type Rider360Data = {
     balance: number;
     codCashInHand: number;
     totalEarnings: number;
+    codLimit?: number;
     incentiveBonus: number;
     tipsEarned: number;
     ledger: Array<{
@@ -199,6 +430,37 @@ export type Rider360Data = {
     ordersCompleted: number;
     status: string;
   }>;
+  reviews?: Array<{
+    id: string;
+    orderCode: string;
+    rating: number;
+    comment: string;
+    tags: string[];
+    tipAmount: number;
+    author: string;
+    createdAt: string;
+  }>;
+  ratingDistribution?: Record<number, number>;
+  complaints?: Array<{
+    id: string;
+    subject: string;
+    category: string;
+    priority: string;
+    status: string;
+    orderCode: string;
+    description: string;
+    resolutionNotes: string;
+    createdAt: string;
+  }>;
+  deliveryKits?: Array<{
+    id: string;
+    kitId: string;
+    kitName: string;
+    city: string;
+    status: string;
+    paidAt: string;
+  }>;
+  approvalRequests?: RiderApprovalHistoryItem[];
   security: {
     status: string;
     registrationTimestamp: string;
@@ -207,6 +469,7 @@ export type Rider360Data = {
     appVersion: string;
     ipAddress: string;
     activeSessions: number;
+    singleDeviceLocked?: boolean;
     loginHistory: Array<{
       device: string;
       ip: string;
@@ -377,6 +640,78 @@ export async function fetchRider360(id: string): Promise<Rider360Data> {
   return await apiGetJson<Rider360Data>(`/api/admin/riders/${encodeURIComponent(id)}/360`);
 }
 
+function buildRidersQueryParams(filters?: Partial<RidersFilters>, extra?: Record<string, string | number | undefined>): string {
+  const q = new URLSearchParams();
+  if (filters?.timeframe) q.set("timeframe", filters.timeframe);
+  if (filters?.dateFrom) q.set("dateFrom", filters.dateFrom);
+  if (filters?.dateTo) q.set("dateTo", filters.dateTo);
+  if (filters?.city && filters.city !== "all") q.set("city", filters.city);
+  if (filters?.pincode && filters.pincode !== "all") q.set("pincode", filters.pincode);
+  if (filters?.fleet && filters.fleet !== "all") q.set("fleet", filters.fleet);
+  if (filters?.employerPartnerId && filters.employerPartnerId !== "all") q.set("employerPartnerId", filters.employerPartnerId);
+  if (filters?.vehicle && filters.vehicle !== "all") q.set("vehicle", filters.vehicle);
+  if (filters?.liveState && filters.liveState !== "all") q.set("liveState", filters.liveState);
+  if (filters?.status && filters.status !== "all") q.set("status", filters.status);
+  if (filters?.kycStatus && filters.kycStatus !== "all") q.set("kycStatus", filters.kycStatus);
+  if (filters?.q && filters.q.trim()) q.set("q", filters.q.trim());
+  for (const [k, v] of Object.entries(extra || {})) {
+    if (v !== undefined && v !== "") q.set(k, String(v));
+  }
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+/** GET /api/admin/riders/command */
+export async function fetchRidersCommand(filters?: Partial<RidersFilters>): Promise<RidersCommandDataset> {
+  return await apiGetJson<RidersCommandDataset>(`/api/admin/riders/command${buildRidersQueryParams(filters)}`);
+}
+
+/** GET /api/admin/riders/kpi/{kpiKey} */
+export async function fetchRidersKpiDetail(
+  kpiKey: string,
+  filters?: Partial<RidersFilters>,
+  search?: string,
+  limit: number = 300,
+): Promise<RidersKpiDrilldownResponse> {
+  return await apiGetJson<RidersKpiDrilldownResponse>(
+    `/api/admin/riders/kpi/${encodeURIComponent(kpiKey)}${buildRidersQueryParams(filters, { search, limit })}`
+  );
+}
+
+/** GET /api/admin/riders/requests-history */
+export async function fetchRiderRequestsHistory(params?: {
+  status?: string;
+  fleet?: string;
+  riderId?: string;
+  q?: string;
+}): Promise<RiderRequestsHistoryResponse> {
+  const q = new URLSearchParams();
+  if (params?.status) q.set("status", params.status);
+  if (params?.fleet) q.set("fleet", params.fleet);
+  if (params?.riderId) q.set("riderId", params.riderId);
+  if (params?.q) q.set("q", params.q);
+  const qs = q.toString();
+  return await apiGetJson<RiderRequestsHistoryResponse>(`/api/admin/riders/requests-history${qs ? `?${qs}` : ""}`);
+}
+
+/** POST /api/admin/riders/{id}/block */
+export async function blockRider(id: string, reason: string) {
+  return apiPostJson<{ id: string; status: string }>(`/api/admin/riders/${encodeURIComponent(id)}/block`, { reason });
+}
+
+/** POST /api/admin/riders/{id}/unblock */
+export async function unblockRider(id: string) {
+  return apiPostJson<{ id: string; status: string }>(`/api/admin/riders/${encodeURIComponent(id)}/unblock`, {});
+}
+
+/** POST /api/admin/riders/{id}/change-request/approve | reject */
+export async function decideRiderChangeRequest(id: string, decision: "approve" | "reject", reason?: string) {
+  return apiPostJson<{ ok: boolean; riderId: string }>(
+    `/api/admin/riders/${encodeURIComponent(id)}/change-request/${decision}`,
+    decision === "reject" ? { reason: reason || "Rejected by Admin" } : {},
+  );
+}
+
 /** POST /api/admin/riders/{id}/approve|reject|suspend|activate */
 export async function setRiderStatus(
   id: string,
@@ -391,11 +726,18 @@ export async function setRiderStatus(
 }
 
 /** POST /api/admin/riders/{id}/wallet/adjust */
-export async function adjustRiderWallet(id: string, amount: number, reason: string, isCodSettlement = false) {
+export async function adjustRiderWallet(
+  id: string,
+  amount: number,
+  reason: string,
+  isCodSettlement = false,
+  type: "credit" | "debit" = "credit",
+) {
   return apiPostJson<{ ok: boolean; newBalance: number; newCodCash: number }>(`/api/admin/riders/${encodeURIComponent(id)}/wallet/adjust`, {
     amount,
     reason,
     isCodSettlement,
+    type,
   });
 }
 
