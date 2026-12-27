@@ -90,6 +90,8 @@ class UpdatePartnerCommissionPayload(BaseModel):
 class AdjustPartnerWalletPayload(BaseModel):
     amount: float
     reason: str
+    type: Optional[str] = "credit"
+    kind: Optional[str] = None
 
 
 class AddPartnerNotePayload(BaseModel):

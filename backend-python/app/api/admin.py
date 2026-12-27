@@ -959,6 +959,86 @@ async def logout_customer_sessions(customer_id: str, user: User = Depends(curren
 
 
 # ------------------------------------------------------------------ partners
+@router.get("/partners/command")
+async def get_partners_command(
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    city: str = Query("all"),
+    pincode: str = Query("all"),
+    track: str = Query("all"),
+    gst_type: str = Query("all"),
+    fleet: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    kyc_status: str = Query("all", alias="kycStatus"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.partners_analytics_service import build_partners_command_dataset
+
+    return await build_partners_command_dataset(
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        city=city,
+        pincode=pincode,
+        track=track,
+        gst_type=gst_type,
+        fleet=fleet,
+        status_filter=status_filter,
+        kyc_status=kyc_status,
+        q=q,
+    )
+
+
+@router.get("/partners/kpi/{kpi_key}")
+async def get_partners_kpi(
+    kpi_key: str,
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    city: str = Query("all"),
+    pincode: str = Query("all"),
+    track: str = Query("all"),
+    gst_type: str = Query("all"),
+    fleet: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    kyc_status: str = Query("all", alias="kycStatus"),
+    search: str = Query(""),
+    limit: int = Query(300, ge=1, le=500),
+    user: User = Depends(current_user),
+):
+    from app.services.partners_analytics_service import get_partners_kpi_drilldown
+
+    return await get_partners_kpi_drilldown(
+        kpi_key,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        city=city,
+        pincode=pincode,
+        track=track,
+        gst_type=gst_type,
+        fleet=fleet,
+        status_filter=status_filter,
+        kyc_status=kyc_status,
+        search=search,
+        limit=limit,
+    )
+
+
+@router.get("/partners/requests-history")
+async def get_partner_requests_and_audit_history(
+    status_filter: str = Query("all", alias="status"),
+    partner_id: Optional[str] = Query(None),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.partners_analytics_service import get_partner_requests_history
+
+    return await get_partner_requests_history(status_filter=status_filter, partner_id=partner_id, q=q)
+
+
 @router.get("/partners/stats")
 async def get_partner_stats(user: User = Depends(current_user)):
     return await admin_partner_repository.dashboard_stats()
@@ -1032,12 +1112,19 @@ async def get_partner(partner_id: str, user: User = Depends(current_user)):
 
 
 @router.post("/partners/{partner_id}/approve")
-async def approve_partner(partner_id: str, user: User = Depends(current_user)):
+async def approve_partner(partner_id: str, body: Optional[Dict[str, Any]] = None, user: User = Depends(current_user)):
+    pan_override = (body or {}).get("pan") if isinstance(body, dict) else None
     try:
-        res = await admin_partner_repository.approve(partner_id, user.id)
+        res = await admin_partner_repository.approve(partner_id, user.id, pan_override=pan_override)
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
-    await audit_repository.log(await _actor(user), "partner.approve", partner_id)
+    try:
+        from app.core.redis_cache import hybrid_cache
+        await hybrid_cache.delete_pattern("finance:*")
+        await hybrid_cache.delete_pattern("crm:*")
+    except Exception:
+        pass
+    await audit_repository.log(await _actor(user), "partner.approve", partner_id, {"panProvided": bool(pan_override)})
     return res
 
 
@@ -1151,7 +1238,10 @@ async def update_partner_commission(partner_id: str, payload: UpdatePartnerCommi
 
 @router.post("/partners/{partner_id}/wallet/adjust")
 async def adjust_partner_wallet(partner_id: str, payload: AdjustPartnerWalletPayload, user: User = Depends(current_user)):
-    res = await admin_partner_repository.adjust_wallet(partner_id, payload.amount, payload.type or "credit", payload.reason, user.id)
+    try:
+        res = await admin_partner_repository.adjust_wallet(partner_id, payload.amount, payload.type or "credit", payload.reason, user.id)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
     await audit_repository.log(await _actor(user), "partner.adjust_wallet", partner_id, {"amount": payload.amount, "reason": payload.reason})
     return res
 

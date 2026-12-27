@@ -94,6 +94,19 @@ class PartnerApprovalEngine:
         changes = req.get("requestedChanges") or {}
         now_iso = datetime.now(timezone.utc).isoformat()
 
+        # Snapshot current live values BEFORE applying changes so Admin Audit History shows previous -> approved diff
+        existing_profile = (
+            await database.find_one(PROFILES_COLLECTION, {"_id": partner_id})
+            or await database.find_one(PROFILES_COLLECTION, {"partnerId": partner_id})
+            or await database.find_one(ADMIN_PARTNERS_COLLECTION, {"_id": partner_id})
+            or {}
+        )
+        previous_values = {
+            k: existing_profile.get(k)
+            for k in changes.keys()
+            if k in existing_profile and not k.endswith("Photo") and not k.endswith("Card") and not k.startswith("aadhaarFront") and not k.startswith("aadhaarBack")
+        }
+
         # 1. Profile / Store Name / Owner Name Update
         if req_type in ("profile_update", "name_update"):
             profile_patch = {
@@ -101,11 +114,16 @@ class PartnerApprovalEngine:
                 if k in ("businessName", "storeName", "ownerName", "phone", "email", "city", "area", "address")
             }
             if profile_patch:
+                if profile_patch.get("businessName"):
+                    profile_patch.setdefault("storeName", profile_patch["businessName"])
+                    profile_patch.setdefault("name", profile_patch["businessName"])
                 profile_patch["updatedAt"] = now_iso
                 await database.update(PROFILES_COLLECTION, {"_id": partner_id}, profile_patch, upsert=True)
                 await database.update(PROFILES_COLLECTION, {"partnerId": partner_id}, profile_patch)
                 await database.update(ADMIN_PARTNERS_COLLECTION, {"_id": partner_id}, profile_patch, upsert=True)
                 await database.update(ADMIN_PARTNERS_COLLECTION, {"partnerId": partner_id}, profile_patch)
+                await database.update("partners", {"_id": partner_id}, profile_patch)
+                await database.update("catalog_partners", {"_id": partner_id}, profile_patch)
 
         # 2. Bank Account Update
         elif req_type == "bank_update":
@@ -275,11 +293,27 @@ class PartnerApprovalEngine:
         # Update Request Status in DB
         update_result = {
             "status": "approved",
+            "previousValues": previous_values,
             "reviewedAt": now_iso,
             "reviewedBy": admin_name,
             "updatedAt": now_iso,
         }
         await database.update(REQUESTS_COLLECTION, {"_id": req["_id"]}, update_result)
+
+        try:
+            from app.core.redis_cache import hybrid_cache
+            await hybrid_cache.delete_pattern("crm:*")
+            await hybrid_cache.delete_pattern("finance:*")
+        except Exception:
+            pass
+        try:
+            from app.services.socket_service import sio, _get_partner_room_variants
+            await sio.emit("admin:request_updated", {"type": "partner_request", "requestId": str(req.get("requestId") or req["_id"]), "partnerId": partner_id, "action": "approve"}, room="admins")
+            await sio.emit("partner.status_changed", {"partnerId": partner_id, "id": partner_id, "updated": req_type}, room="admins")
+            for rm in _get_partner_room_variants(partner_id):
+                await sio.emit("partner.status_changed", {"partnerId": partner_id, "id": partner_id, "updated": req_type}, room=rm)
+        except Exception:
+            pass
 
         # Send in-app notification to partner
         await database.insert("notifications", {
@@ -331,6 +365,13 @@ class PartnerApprovalEngine:
             "updatedAt": now_iso,
         }
         await database.update(REQUESTS_COLLECTION, {"_id": req["_id"]}, update_result)
+        try:
+            from app.services.socket_service import sio, _get_partner_room_variants
+            await sio.emit("admin:request_updated", {"type": "partner_request", "requestId": str(req.get("requestId") or req["_id"]), "partnerId": partner_id, "action": "reject"}, room="admins")
+            for rm in _get_partner_room_variants(partner_id):
+                await sio.emit("partner.status_changed", {"partnerId": partner_id, "id": partner_id, "rejectedRequest": req_type, "reason": reason}, room=rm)
+        except Exception:
+            pass
 
         # Send in-app notification to partner
         await database.insert("notifications", {

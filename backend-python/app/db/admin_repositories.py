@@ -1958,11 +1958,29 @@ class AdminPartnerRepository:
         }
 
     async def get_partner_360(self, partner_id: str) -> Dict[str, Any]:
-        doc1 = await database.find_one(self.collection, {"$or": [{"_id": partner_id}, {"id": partner_id}, {"partnerId": partner_id}, {"userId": partner_id}, {"code": partner_id}]}) or {}
-        doc2 = await database.find_one("partner_profiles", {"$or": [{"_id": partner_id}, {"id": partner_id}, {"partnerId": partner_id}, {"userId": partner_id}, {"code": partner_id}]}) or {}
-        doc3 = await database.find_one("catalog_partners", {"$or": [{"_id": partner_id}, {"id": partner_id}, {"partnerId": partner_id}, {"code": partner_id}]}) or {}
-        doc4 = await database.find_one("partners", {"$or": [{"_id": partner_id}, {"id": partner_id}, {"partnerId": partner_id}, {"code": partner_id}]}) or {}
-        doc5 = await database.find_one("users", {"$or": [{"_id": partner_id}, {"id": partner_id}], "role": "partner"}) or {}
+        from datetime import timedelta, timezone as _tz
+        from app.services.marketplace_tax_service import (
+            current_indian_fy_window,
+            evaluate_fy_gmv_threshold,
+            resolve_partner_effective_mov,
+            resolve_partner_tax_profile,
+        )
+        from app.services.finance_v2_overview import resolve_partner_track, to_ist_date_str
+
+        raw_req = str(partner_id or "").strip()
+        id_cands = [raw_req]
+        if raw_req.upper().startswith("PRT-"):
+            id_cands.append(raw_req[4:])
+        else:
+            id_cands.append(format_partner_id(raw_req))
+        cand_in = {"$in": list(dict.fromkeys(c for c in id_cands if c))}
+        or_q = [{"_id": cand_in}, {"id": cand_in}, {"partnerId": cand_in}, {"userId": cand_in}, {"code": cand_in}]
+
+        doc1 = await database.find_one(self.collection, {"$or": or_q}) or {}
+        doc2 = await database.find_one("partner_profiles", {"$or": or_q}) or {}
+        doc3 = await database.find_one("catalog_partners", {"$or": or_q[:-2] + or_q[-1:]}) or {}
+        doc4 = await database.find_one("partners", {"$or": or_q}) or {}
+        doc5 = await database.find_one("users", {"$or": [{"_id": cand_in}, {"id": cand_in}], "role": "partner"}) or {}
 
         doc = {}
         for d in [doc5, doc4, doc3, doc2, doc1]:
@@ -1975,70 +1993,252 @@ class AdminPartnerRepository:
             for r in raw_all:
                 pid_cand = str(r.get("_id") or r.get("id") or r.get("partnerId") or "")
                 cand_code = format_partner_id(pid_cand).upper()
-                if cand_code == partner_id.upper() or partner_id.upper() in pid_cand.upper() or pid_cand.upper() in partner_id.upper() or partner_id.upper() in str(r.get("businessName") or "").upper():
+                if cand_code == raw_req.upper() or raw_req.upper() in pid_cand.upper() or pid_cand.upper() in raw_req.upper() or raw_req.upper() in str(r.get("businessName") or "").upper():
                     doc = dict(r)
                     partner_id = pid_cand
                     break
 
-        pid = str(doc.get("_id") or doc.get("id") or doc.get("partnerId") or partner_id)
+        pid = str(doc.get("_id") or doc.get("id") or doc.get("partnerId") or raw_req)
+        var_set = set()
+        for c in (
+            pid,
+            raw_req,
+            format_partner_id(pid),
+            doc.get("partnerId"),
+            doc.get("_id"),
+            doc.get("id"),
+            doc.get("userId"),
+            doc.get("code"),
+        ):
+            if c and str(c).strip():
+                cs = str(c).strip()
+                var_set.update({cs, cs.upper(), cs.lower()})
+                if cs.upper().startswith("PRT-"):
+                    var_set.update({cs[4:], cs[4:].upper(), cs[4:].lower()})
 
-        all_orders = await database.find_many("customer_orders")
-        p_orders = [o for o in all_orders if str((o.get("partner") or {}).get("id") or o.get("partnerId") or "") == pid]
+        (
+            all_orders,
+            fin_raw,
+            stl_raw,
+            payouts_all,
+            admin_tickets,
+            partner_tickets,
+            support_tickets,
+            audits_all,
+            p_activities_all,
+            penalties_all,
+            order_reviews_all,
+            partner_reviews_all,
+            db_services,
+            partner_services_all,
+            partner_wallets_all,
+            user_wallets_all,
+            partner_wtx_all,
+            admin_wtx_all,
+            approval_reqs_all,
+            rider_profiles_all,
+        ) = await asyncio.gather(
+            database.find_sorted("customer_orders", {}, sort=[("createdAt", -1)]),
+            database.find_many("order_financials"),
+            database.find_many("order_settlements"),
+            database.find_many("admin_payouts"),
+            database.find_many("admin_support_tickets"),
+            database.find_many("partner_support_tickets"),
+            database.find_many("support_tickets"),
+            database.find_many("admin_audit_logs"),
+            database.find_many("partner_activity_logs"),
+            database.find_many("partner_penalties"),
+            database.find_many("order_reviews"),
+            database.find_many("partner_reviews"),
+            database.find_many("services"),
+            database.find_many("partner_services"),
+            database.find_many("partner_wallets"),
+            database.find_many("user_wallets"),
+            database.find_many("partner_wallet_transactions"),
+            database.find_many("admin_wallet_transactions"),
+            database.find_many("partner_approval_requests"),
+            database.find_many("rider_profiles"),
+        )
 
-        deliv = [o for o in p_orders if o.get("status") == "delivered"]
-        canc = [o for o in p_orders if o.get("status") == "cancelled"]
-        active = [o for o in p_orders if o.get("status") not in ("delivered", "cancelled")]
+        fin_by_oid = {str(f.get("orderId") or f.get("_id")): f for f in (fin_raw or []) if (f.get("orderId") or f.get("_id"))}
+        stl_by_oid = {str(s.get("orderId")): s for s in (stl_raw or []) if s.get("orderId")}
 
-        tot_rev = round(sum((o.get("totals") or {}).get("grandTotal", 0) for o in deliv), 2)
+        p_orders: List[Dict[str, Any]] = []
+        p_orders_fin: List[Tuple[Dict[str, Any], Dict[str, Any], str]] = []
+        p_order_ids: set[str] = set()
+        for o in (all_orders or []):
+            cust_nm = str((o.get("customer") or {}).get("name") or o.get("customerName") or "").strip()
+            o_code = str(o.get("code") or o.get("_id") or "").strip()
+            if cust_nm == "Test Customer" or o_code == "QP-8BD3":
+                continue
+            opid = str((o.get("partner") or {}).get("id") or o.get("partnerId") or o.get("partner_id") or "").strip()
+            if not opid or opid not in var_set:
+                continue
+            oid = str(o.get("_id") or o.get("id") or o_code)
+            p_orders.append(o)
+            p_order_ids.update({oid, o_code})
+            rf = _compute_real_order_financials(
+                o,
+                fin_doc=fin_by_oid.get(oid),
+                settlement_doc=stl_by_oid.get(oid),
+                partner_doc=doc,
+            )
+            ymd = to_ist_date_str(o.get("createdAt") or o.get("created_at") or o.get("placedAt")) or ""
+            p_orders_fin.append((o, rf, ymd))
+
+        ist_tz = _tz(timedelta(hours=5, minutes=30))
+        today_ymd = datetime.now(ist_tz).strftime("%Y-%m-%d")
+
+        realized = [(o, rf, ymd) for (o, rf, ymd) in p_orders_fin if rf.get("isRealizedRevenue")]
+        today_realized = [(o, rf, ymd) for (o, rf, ymd) in realized if ymd == today_ymd]
+        deliv = [o for o, rf, _ in p_orders_fin if str(o.get("status") or "").lower() in ("delivered", "delivery_otp_verified")]
+        canc = [o for o, rf, _ in p_orders_fin if rf.get("isCancelled")]
+        active = [
+            o for o, rf, _ in p_orders_fin
+            if not rf.get("isCancelled") and not rf.get("isRefunded") and str(o.get("status") or "").lower() not in ("delivered", "delivery_otp_verified")
+        ]
+
+        p_track, uses_own = resolve_partner_track(doc, doc)
         raw_p_comm = doc.get("commissionRate")
         eff_p_comm = (
             (float(raw_p_comm) / 100.0 if float(raw_p_comm) > 1.0 else float(raw_p_comm))
             if raw_p_comm is not None
-            else 0.25
+            else (0.15 if p_track == "franchise_collab" else (0.18 if p_track == "regional_chain" else 0.25))
         )
-        tot_comm = round(
-            sum(
-                float(
-                    (o.get("financialSnapshot") or {}).get("platformEstimatedCommission")
-                    or (o.get("financialSnapshot") or {}).get("commission")
-                    or round(
-                        float(
-                            (o.get("financialSnapshot") or {}).get("itemsSubtotal")
-                            or (o.get("totals") or {}).get("itemsTotal")
-                            or (o.get("totals") or {}).get("grandTotal")
-                            or 0.0
-                        )
-                        * eff_p_comm,
-                        2,
-                    )
-                )
-                for o in deliv
-            ),
-            2,
-        )
-        tot_earn = round(
-            sum(
-                float(
-                    (o.get("financialSnapshot") or {}).get("partnerEstimatedEarnings")
-                    or (o.get("financialSnapshot") or {}).get("partnerAmount")
-                    or 0.0
-                )
-                for o in deliv
-            )
-            or max(0.0, tot_rev - tot_comm),
-            2,
-        )
+        comm_pct = round(eff_p_comm * 100.0, 2)
+        partner_share_pct = round(max(0.0, 100.0 - comm_pct), 2)
+
+        tot_rev = round(sum(float(rf.get("grandTotal") or 0.0) for _, rf, _ in realized), 2)
+        tot_comm = round(sum(float(rf.get("platformCommission") or 0.0) for _, rf, _ in realized), 2)
+        tot_earn = round(sum(float(rf.get("partnerPayout") or 0.0) for _, rf, _ in realized), 2)
+
+        today_orders_count = sum(1 for _, _, ymd in p_orders_fin if ymd == today_ymd)
+        today_gmv = round(sum(float(rf.get("grandTotal") or 0.0) for _, rf, _ in today_realized), 2)
+        today_earn = round(sum(float(rf.get("partnerPayout") or 0.0) for _, rf, _ in today_realized), 2)
+        today_comm = round(sum(float(rf.get("platformCommission") or 0.0) for _, rf, _ in today_realized), 2)
 
         name = doc.get("businessName") or doc.get("name") or doc.get("storeName") or f"Partner Store #{pid[:6].upper()}"
         owner = doc.get("ownerName") or doc.get("fullName") or "Authorized Partner"
 
-        payouts = await database.find_many("admin_payouts", {"$or": [{"partnerId": pid}, {"partner_id": pid}]})
-        tickets = await database.find_many("admin_support_tickets", {"$or": [{"partnerId": pid}, {"partner_id": pid}]})
-        audits = await database.find_many("admin_audit_logs", {"$or": [{"entityId": pid}, {"partnerId": pid}]})
-        p_activities = await database.find_many("partner_activity_logs", {"$or": [{"partnerId": pid}, {"partner_id": pid}]})
-        penalties_data = await database.find_many("partner_penalties", {"$or": [{"partnerId": pid}, {"partner_id": pid}]})
-        real_reviews = await database.find_many("order_reviews", {"$or": [{"partnerId": pid}, {"partner_id": pid}]})
-        db_services = await database.find_many("services")
+        payouts = [p for p in (payouts_all or []) if str(p.get("partnerId") or p.get("partner_id") or "") in var_set]
+        audits = [a for a in (audits_all or []) if str(a.get("entityId") or a.get("partnerId") or "") in var_set]
+        p_activities = [a for a in (p_activities_all or []) if str(a.get("partnerId") or a.get("partner_id") or "") in var_set]
+        penalties_data = [p for p in (penalties_all or []) if str(p.get("partnerId") or p.get("partner_id") or "") in var_set]
+
+        # Deduplicated complaints across admin_support_tickets, partner_support_tickets & support_tickets
+        tickets = []
+        seen_tkt_ids: set[str] = set()
+        for t in list(admin_tickets or []) + list(partner_tickets or []) + list(support_tickets or []):
+            t_pid = str(t.get("partnerId") or t.get("partner_id") or "").strip()
+            t_oid = str(t.get("orderId") or t.get("orderCode") or "").strip()
+            if t_pid not in var_set and (not t_oid or t_oid not in p_order_ids):
+                continue
+            tid = str(t.get("_id") or t.get("id") or t.get("ticketId") or "")
+            if tid and tid in seen_tkt_ids:
+                continue
+            if tid:
+                seen_tkt_ids.add(tid)
+            tickets.append(t)
+
+        # Merged reviews across partner_reviews & order_reviews
+        reviews_merged = []
+        seen_rev_keys: set[str] = set()
+        for rv in list(partner_reviews_all or []) + list(order_reviews_all or []):
+            r_pid = str(rv.get("partnerId") or rv.get("partner_id") or "").strip()
+            r_oid = str(rv.get("orderId") or rv.get("orderCode") or "").strip()
+            if r_pid not in var_set and (not r_oid or r_oid not in p_order_ids):
+                continue
+            rk = str(rv.get("_id") or rv.get("id") or f"{r_oid}-{rv.get('customerName')}-{rv.get('comment')}")
+            if rk in seen_rev_keys:
+                continue
+            seen_rev_keys.add(rk)
+            reviews_merged.append(rv)
+        reviews_merged.sort(key=lambda x: str(x.get("createdAt") or x.get("date") or ""), reverse=True)
+
+        # Real live wallet & transactions
+        pw_doc = next(
+            (w for w in (partner_wallets_all or []) if any(str(w.get(k) or "") in var_set for k in ("_id", "partnerId", "accountId"))),
+            {},
+        )
+        uw_doc = next(
+            (w for w in (user_wallets_all or []) if any(str(w.get(k) or "") in var_set for k in ("_id", "userId"))),
+            {},
+        )
+        settled_payout = round(
+            sum(
+                float(rf.get("partnerPayout") or 0.0)
+                for _, rf, _ in realized
+                if str(rf.get("settlementStatus") or "").lower() in ("settled", "paid", "completed")
+            ),
+            2,
+        )
+        settled_from_payouts = round(
+            sum(float(p.get("amount") or 0.0) for p in payouts if str(p.get("status") or "").lower() in ("completed", "paid", "settled")),
+            2,
+        )
+        settled_payout = round(max(settled_payout, settled_from_payouts), 2)
+        pending_settlement = round(max(0.0, tot_earn - settled_payout), 2)
+
+        raw_wal_bal = pw_doc.get("balance")
+        if raw_wal_bal is None:
+            raw_wal_bal = uw_doc.get("balance")
+        live_wallet_balance = round(float(raw_wal_bal if raw_wal_bal is not None else 0.0), 2)
+
+        wallet_tx_rows: List[Dict[str, Any]] = []
+        for wtx in (partner_wtx_all or []):
+            if str(wtx.get("accountId") or wtx.get("partnerId") or "") in var_set:
+                wallet_tx_rows.append({
+                    "id": str(wtx.get("_id") or wtx.get("id") or "WTX"),
+                    "type": str(wtx.get("type") or ("Credit" if float(wtx.get("amount") or 0) >= 0 else "Debit")).capitalize(),
+                    "amount": float(wtx.get("amount") or 0.0),
+                    "ref": wtx.get("title") or wtx.get("reason") or wtx.get("referenceId") or "Partner Wallet Ledger",
+                    "date": str(wtx.get("date") or wtx.get("createdAt") or now_iso())[:16].replace("T", " "),
+                })
+        for atx in (admin_wtx_all or []):
+            if str(atx.get("targetId") or atx.get("accountId") or atx.get("userId") or "") in var_set:
+                wallet_tx_rows.append({
+                    "id": str(atx.get("id") or atx.get("_id") or "ATX"),
+                    "type": str(atx.get("kind") or atx.get("type") or "Adjustment").capitalize(),
+                    "amount": float(atx.get("amount") or 0.0),
+                    "ref": atx.get("reason") or "Admin Wallet Adjustment",
+                    "date": str(atx.get("createdAt") or now_iso())[:16].replace("T", " "),
+                })
+        wallet_tx_rows.sort(key=lambda x: str(x.get("date") or ""), reverse=True)
+
+        # Own Fleet Staff & Approval Requests History
+        own_fleet_staff = [
+            {
+                "id": str(r.get("riderId") or r.get("_id") or ""),
+                "name": r.get("fullName") or r.get("name") or "Store Rider",
+                "phone": r.get("phone") or "",
+                "vehicle": r.get("vehicleType") or "Store Bike",
+                "plate": r.get("vehicleNumber") or "Own Fleet",
+                "status": str(r.get("status") or "active"),
+                "isOnline": bool(r.get("isOnline")),
+                "trips": int(r.get("trips") or r.get("totalTrips") or 0),
+                "cashOnHand": float(r.get("codCashWithRider") or 0.0),
+            }
+            for r in (rider_profiles_all or [])
+            if str(r.get("employerPartnerId") or "") in var_set
+        ]
+
+        partner_approval_history = [
+            {
+                "id": str(ar.get("requestId") or ar.get("_id") or ""),
+                "requestType": str(ar.get("requestType") or "profile_update"),
+                "status": str(ar.get("status") or "pending").lower(),
+                "reason": ar.get("reason") or "",
+                "rejectionReason": ar.get("rejectionReason") or "",
+                "reviewedBy": ar.get("reviewedBy") or "",
+                "requestedChanges": ar.get("requestedChanges") or {},
+                "previousValues": ar.get("previousValues") or {},
+                "submittedAt": str(ar.get("submittedAt") or ar.get("createdAt") or ""),
+                "reviewedAt": str(ar.get("reviewedAt") or ""),
+            }
+            for ar in (approval_reqs_all or [])
+            if str(ar.get("partnerId") or "") in var_set
+        ]
+        partner_approval_history.sort(key=lambda x: str(x.get("submittedAt") or ""), reverse=True)
 
         raw_status = str(doc.get("status") or "active").upper()
 
@@ -2122,15 +2322,18 @@ class AdminPartnerRepository:
 
         turnaround_hrs = int(doc.get("turnaroundHours") or 24)
 
-        # Real reviews & rating computation
+        # Real reviews & rating computation across partner_reviews + order_reviews
         reviews_list = [
             {
-                "customer": r.get("customerName") or r.get("userName") or "Customer",
-                "date": (r.get("createdAt") or now_iso())[:10],
+                "id": str(r.get("_id") or r.get("id") or idx),
+                "orderCode": r.get("orderCode") or r.get("orderId") or "",
+                "customer": r.get("customerName") or r.get("userName") or r.get("authorName") or "Customer",
+                "authorRole": r.get("authorRole") or "customer",
+                "date": str(r.get("createdAt") or r.get("date") or now_iso())[:10],
                 "rating": float(r.get("rating") or 5.0),
-                "comment": r.get("comment") or r.get("review") or "Good service",
+                "comment": r.get("comment") or r.get("review") or "Rated QuickPress Store",
             }
-            for r in real_reviews
+            for idx, r in enumerate(reviews_merged, 1)
         ]
         calc_rating = round(sum(r["rating"] for r in reviews_list) / len(reviews_list), 1) if reviews_list else float(doc.get("rating") or 5.0)
 
@@ -2144,9 +2347,27 @@ class AdminPartnerRepository:
         repeat_cust_count = sum(1 for c in cust_order_freq.values() if c > 1)
         repeat_rate_pct = round(repeat_cust_count / max(1, len(unique_cust_ids)) * 100, 1) if unique_cust_ids else 0.0
 
-        # Real services
+        # Real services (partner-specific partner_services preferred over catalog defaults)
+        p_svcs = [s for s in (partner_services_all or []) if str(s.get("partnerId") or "") in var_set]
         services_list = []
-        if db_services:
+        if p_svcs:
+            for s in p_svcs:
+                s_name = s.get("name") or s.get("serviceName") or s.get("title") or "Laundry Service"
+                s_price = s.get("price") or s.get("regularPrice") or s.get("basePrice") or 69
+                s_unit = s.get("unit") or "kg"
+                services_list.append({
+                    "id": str(s.get("_id") or s.get("id") or s_name),
+                    "name": s_name,
+                    "category": s.get("category") or "laundry",
+                    "enabled": bool(s.get("enabled", s.get("isActive", True))),
+                    "orders": sum(1 for o in p_orders if o.get("serviceLabel") == s_name or o.get("serviceId") == str(s.get("_id"))),
+                    "price": s_price,
+                    "unit": s_unit,
+                    "turnaroundHours": int(s.get("turnaroundHours") or s.get("regularSlaHours") or 24),
+                    "expressAvailable": bool(s.get("expressAvailable", False)),
+                    "expressPrice": s.get("expressPrice"),
+                })
+        elif db_services:
             for s in db_services:
                 s_name = s.get("name") or s.get("title") or "Laundry Service"
                 s_price = s.get("price") or s.get("basePrice") or 69
@@ -2197,29 +2418,36 @@ class AdminPartnerRepository:
         complaint_rate_str = f"{round(len(tickets) / max(1, len(p_orders)) * 100, 1)}%" if p_orders else "0.0%"
         csat_str = f"{round(min(100.0, calc_rating / 5.0 * 100), 1)}%"
 
-        from app.services.marketplace_tax_service import current_indian_fy_window, evaluate_fy_gmv_threshold, resolve_partner_tax_profile
-
         p_tax = resolve_partner_tax_profile(doc)
         _, fy_start, fy_end = current_indian_fy_window()
-        fy_gmv = sum(
-            float((o.get("financialSnapshot") or {}).get("itemsSubtotal") or (o.get("totals") or {}).get("itemsTotal") or 0.0)
-            for o in deliv
-            if not str(o.get("deliveredAt") or o.get("createdAt") or "")[:10]
-            or (fy_start <= str(o.get("deliveredAt") or o.get("createdAt") or "")[:10] <= fy_end)
+        fy_gmv = round(
+            sum(
+                float(rf.get("itemsSubtotal") or 0.0)
+                for _, rf, ymd in realized
+                if not ymd or (fy_start <= ymd <= fy_end)
+            ),
+            2,
         )
         gmv_alert = evaluate_fy_gmv_threshold(fy_gmv, p_tax["gstRegistrationType"])
+        eff_mov = resolve_partner_effective_mov(doc)
 
         return {
             "header": {
-                "id": pid,
+                "id": format_partner_id(pid),
+                "rawId": pid,
                 "businessName": name,
                 "ownerName": owner,
                 "phone": doc.get("phone") or doc.get("ownerPhone") or doc.get("mobile") or "",
                 "email": doc.get("email") or "",
                 "city": doc.get("city") or "Operating Territory",
                 "zone": doc.get("zone") or "",
-                "status": raw_status,
-                "kycStatus": "Verified" if doc.get("isVerified") else "Pending",
+                "status": _normalize_p_status(raw_status) if False else (
+                    "PENDING_APPROVAL" if raw_status in ("PENDING_VERIFICATION", "PENDING", "UNDER_REVIEW")
+                    else ("TEMPORARILY_SUSPENDED" if raw_status in ("SUSPENDED", "TEMPORARILY_SUSPENDED")
+                    else ("PERMANENTLY_BLOCKED" if raw_status in ("BLOCKED", "PERMANENTLY_BLOCKED")
+                    else raw_status))
+                ),
+                "kycStatus": "Verified" if doc.get("isVerified") else ("Rejected" if str(doc.get("kycStatus") or "").lower() == "rejected" else "Pending"),
                 "rating": calc_rating,
                 "joinedDate": (doc.get("createdAt") or doc.get("created_at") or now_iso())[:10],
                 "registrationTimestamp": doc.get("createdAt") or doc.get("created_at") or now_iso(),
@@ -2235,27 +2463,18 @@ class AdminPartnerRepository:
                 "operationalHours": doc.get("operationalHours") or "09:00 AM - 09:00 PM",
                 "turnaroundHours": turnaround_hrs,
                 "deliveryRadiusKm": doc.get("deliveryRadiusKm") or 10,
-                "deliveryFleetMode": (
-                    "partner_own_fleet"
-                    if (doc.get("deliveryFleetMode") == "partner_own_fleet" or doc.get("usesOwnRiders") is True)
-                    else "quickpress_fleet"
-                ),
-                "usesOwnRiders": bool(
-                    doc.get("deliveryFleetMode") == "partner_own_fleet"
-                    or doc.get("usesOwnRiders") is True
-                ),
-                "partnerType": str(doc.get("partnerType") or "independent").lower(),
+                "deliveryFleetMode": "partner_own_fleet" if uses_own else "quickpress_fleet",
+                "usesOwnRiders": uses_own,
+                "partnerType": p_track,
                 "parentBrandName": doc.get("parentBrandName") or None,
                 "franchiseNocUrl": doc.get("franchiseNocUrl") or None,
                 "franchiseNocVerified": bool(doc.get("franchiseNocVerified", False)),
                 "tumbleDryerVerified": bool(doc.get("tumbleDryerVerified", False)),
-                "minimumOrderValue": float(doc.get("minimumOrderValue") or doc.get("minOrderValue") or 0.0),
+                "minimumOrderValue": eff_mov,
                 "deliverySubsidyOwner": str(doc.get("deliverySubsidyOwner") or "partner").lower(),
-                "commissionRate": (
-                    float(doc["commissionRate"]) / 100.0
-                    if doc.get("commissionRate") is not None and float(doc["commissionRate"]) > 1.0
-                    else float(doc.get("commissionRate") or 0.25)
-                ),
+                "commissionRate": eff_p_comm,
+                "commissionRatePct": comm_pct,
+                "partnerSharePct": partner_share_pct,
                 "resubmitted": bool(doc.get("resubmitted")),
                 "resubmittedAt": doc.get("resubmittedAt") or "",
                 "resubmissionCount": int(doc.get("resubmissionCount") or 0),
@@ -2263,6 +2482,7 @@ class AdminPartnerRepository:
                 "logo": doc.get("logo") or doc.get("ownerPhoto") or "",
                 "ownerPhoto": doc.get("ownerPhoto") or doc.get("logo") or "",
                 "banner": doc.get("banner") or "",
+                "gallery": doc.get("gallery") or [],
                 "address": doc.get("address") or "",
                 "pincode": doc.get("pincode") or "",
                 "area": doc.get("area") or "",
@@ -2276,7 +2496,7 @@ class AdminPartnerRepository:
                 "isGstRegistered": p_tax["isGstRegistered"],
                 "tdsRatePct": round(float(p_tax["tdsRate"]) * 100.0, 2),
                 "tcsRatePct": round(float(p_tax["tcsRate"]) * 100.0, 2),
-                "fyGmv": gmv_alert["fyGmv"],
+                "fyGmv": fy_gmv,
                 "fyGmvUtilizationPct": gmv_alert["utilizationPercent"],
                 "gstThresholdAlertLevel": gmv_alert["alertLevel"],
                 "gstThresholdAlertMessage": gmv_alert["alertMessage"],
@@ -2295,6 +2515,10 @@ class AdminPartnerRepository:
                 "openingTime": doc.get("openingTime") or "08:00",
                 "closingTime": doc.get("closingTime") or "21:00",
                 "servicePincodes": doc.get("servicePincodes") or ([doc.get("pincode")] if doc.get("pincode") else []),
+                "agreementStatus": doc.get("agreementStatus") or ("APPROVED" if doc.get("isVerified") else "PENDING_SIGNATURE"),
+                "agreementApproved": bool(doc.get("agreementApproved") or doc.get("isVerified")),
+                "agreementSignedAt": doc.get("agreementSignedAt") or doc.get("signedAt"),
+                "agreementToken": doc.get("agreementToken") or "",
             },
             "overview": {
                 "totalOrders": len(p_orders),
@@ -2309,9 +2533,18 @@ class AdminPartnerRepository:
                 "partnerEarnings": tot_earn,
                 "commission": tot_comm,
                 "commissionEarned": tot_comm,
-                "pendingPayout": round(tot_earn * 0.2, 2),
-                "aov": round(tot_rev / len(deliv), 2) if deliv else 0.0,
-                "averageOrderValue": round(tot_rev / len(deliv), 2) if deliv else 0.0,
+                "pendingPayout": pending_settlement,
+                "settledPayout": settled_payout,
+                "todayOrders": today_orders_count,
+                "todayGmv": today_gmv,
+                "todayEarnings": today_earn,
+                "todayCommission": today_comm,
+                "lifetimeOrders": len(p_orders),
+                "lifetimeGmv": tot_rev,
+                "lifetimeEarnings": tot_earn,
+                "lifetimeCommission": tot_comm,
+                "aov": round(tot_rev / len(realized), 2) if realized else 0.0,
+                "averageOrderValue": round(tot_rev / len(realized), 2) if realized else 0.0,
                 "avgProcessingTime": f"{turnaround_hrs}h",
                 "rating": calc_rating,
                 "complaintRate": complaint_rate_str,
@@ -2322,38 +2555,22 @@ class AdminPartnerRepository:
             "orders": [
                 {
                     "id": o.get("code") or str(o.get("_id")),
-                    "orderId": o.get("code") or str(o.get("_id")),
-                    "customer": (o.get("customer") or {}).get("name") or "QuickPress Customer",
-                    "customerName": (o.get("customer") or {}).get("name") or "QuickPress Customer",
+                    "orderId": str(o.get("_id") or o.get("code")),
+                    "customer": (o.get("customer") or {}).get("name") or o.get("customerName") or "QuickPress Customer",
+                    "customerName": (o.get("customer") or {}).get("name") or o.get("customerName") or "QuickPress Customer",
                     "services": o.get("serviceLabel") or "Laundry Service",
-                    "itemsCount": len(o.get("items") or [1, 2, 3]),
-                    "amount": (o.get("totals") or {}).get("grandTotal", 0),
-                    "totalAmount": (o.get("totals") or {}).get("grandTotal", 0),
-                    "partnerEarnings": float(
-                        (o.get("financialSnapshot") or {}).get("partnerEstimatedEarnings")
-                        or (o.get("financialSnapshot") or {}).get("partnerAmount")
-                        or round(((o.get("totals") or {}).get("grandTotal", 0) or 0.0) * (1.0 - eff_p_comm), 2)
-                    ),
-                    "commission": float(
-                        (o.get("financialSnapshot") or {}).get("platformEstimatedCommission")
-                        or (o.get("financialSnapshot") or {}).get("commission")
-                        or round(
-                            float(
-                                (o.get("financialSnapshot") or {}).get("itemsSubtotal")
-                                or (o.get("totals") or {}).get("itemsTotal")
-                                or (o.get("totals") or {}).get("grandTotal", 0)
-                                or 0.0
-                            )
-                            * eff_p_comm,
-                            2,
-                        )
-                    ),
-                    "rider": (o.get("rider") or {}).get("name") or "Auto-Assigned",
+                    "itemsCount": len(o.get("items") or []) or 1,
+                    "amount": float(rf.get("grandTotal") or 0.0),
+                    "totalAmount": float(rf.get("grandTotal") or 0.0),
+                    "partnerEarnings": float(rf.get("partnerPayout") or 0.0),
+                    "commission": float(rf.get("platformCommission") or 0.0),
+                    "rider": (o.get("deliveryRider") or {}).get("name") or (o.get("rider") or {}).get("name") or ("Own Store Fleet" if rf.get("usesOwnRiders") else "Unassigned"),
                     "status": o.get("status") or "placed",
-                    "paymentStatus": o.get("paymentStatus") or "Paid",
-                    "createdAt": (o.get("createdAt") or now_iso())[:16],
+                    "paymentStatus": "Paid" if rf.get("paymentReceived") else (o.get("paymentStatus") or "Pending"),
+                    "paymentMode": str(o.get("paymentMode") or "cod").upper(),
+                    "createdAt": (o.get("createdAt") or now_iso())[:16].replace("T", " "),
                 }
-                for o in p_orders[:50]
+                for o, rf, _ in p_orders_fin[:150]
             ],
             "deliveries": {
                 "totalOrdersReceived": len(p_orders),
@@ -2372,56 +2589,53 @@ class AdminPartnerRepository:
                 "grossAmount": tot_rev,
                 "commissionDeducted": tot_comm,
                 "netEarning": tot_earn,
+                "todayGmv": today_gmv,
+                "todayEarning": today_earn,
+                "lifetimeGmv": tot_rev,
+                "lifetimeEarning": tot_earn,
+                "settledPayout": settled_payout,
+                "pendingSettlement": pending_settlement,
                 "history": [
                     {
-                        "id": f"ERN-{i}",
+                        "id": str(o.get("_id") or f"ERN-{i}"),
                         "orderCode": o.get("code") or f"QP{1000+i}",
                         "service": o.get("serviceLabel") or "Laundry Service",
-                        "grossAmount": (o.get("totals") or {}).get("grandTotal", 0),
-                        "commission": float(
-                            (o.get("financialSnapshot") or {}).get("platformEstimatedCommission")
-                            or (o.get("financialSnapshot") or {}).get("commission")
-                            or round(
-                                float(
-                                    (o.get("financialSnapshot") or {}).get("itemsSubtotal")
-                                    or (o.get("totals") or {}).get("itemsTotal")
-                                    or (o.get("totals") or {}).get("grandTotal", 0)
-                                    or 0.0
-                                )
-                                * eff_p_comm,
-                                2,
-                            )
-                        ),
-                        "partnerEarning": float(
-                            (o.get("financialSnapshot") or {}).get("partnerEstimatedEarnings")
-                            or (o.get("financialSnapshot") or {}).get("partnerAmount")
-                            or round(((o.get("totals") or {}).get("grandTotal", 0) or 0.0) * (1.0 - eff_p_comm), 2)
-                        ),
-                        "status": "Payable" if o.get("status") == "delivered" else "Pending",
-                        "date": (o.get("createdAt") or now_iso())[:10],
+                        "grossAmount": float(rf.get("grandTotal") or 0.0),
+                        "commission": float(rf.get("platformCommission") or 0.0),
+                        "partnerEarning": float(rf.get("partnerPayout") or 0.0),
+                        "status": str(rf.get("settlementStatus") or ("Payable" if o.get("status") == "delivered" else "Pending")).capitalize(),
+                        "date": ymd or (o.get("createdAt") or now_iso())[:10],
                     }
-                    for i, o in enumerate(p_orders[:20], 1)
+                    for i, (o, rf, ymd) in enumerate(p_orders_fin[:50], 1)
                 ],
             },
             "commission": {
-                "currentRate": round(eff_p_comm * 100.0, 2),
-                "activeRate": round(eff_p_comm * 100.0, 2),
-                "tier": f"{str(doc.get('partnerType') or 'independent').replace('_', ' ').title()} Agreement",
-                "hierarchy": f"PARTNER OVERRIDE ({round(eff_p_comm * 100.0, 1)}%) -> TRACK/TIER -> GLOBAL (25%)",
+                "currentRate": comm_pct,
+                "activeRate": comm_pct,
+                "partnerSharePct": partner_share_pct,
+                "tier": f"{p_track.replace('_', ' ').title()} Agreement",
+                "hierarchy": f"PARTNER OVERRIDE ({comm_pct:.1f}%) -> TRACK/TIER -> GLOBAL (25%)",
                 "history": [
-                    {"rate": f"{round(eff_p_comm * 100.0, 2)}%", "reason": "Active agreement rate", "admin": "System", "date": (doc.get("createdAt") or now_iso())[:10]}
+                    {"rate": f"{comm_pct}%", "reason": "Active agreement rate", "admin": "System", "date": (doc.get("createdAt") or now_iso())[:10]}
                 ],
             },
             "wallet": {
-                "balance": tot_earn,
-                "currentBalance": tot_earn,
-                "pendingEarnings": round(tot_earn * 0.2, 2),
-                "availableBalance": round(tot_earn * 0.8, 2),
-                "paidAmount": round(tot_earn * 0.8, 2),
-                "totalPaidOut": round(tot_earn * 0.8, 2),
-                "transactions": [
-                    {"id": f"TX-{i}", "type": "Credit", "amount": round((o.get("totals") or {}).get("grandTotal", 0) * 0.82, 2), "ref": o.get("code"), "date": (o.get("createdAt") or now_iso())[:10]}
-                    for i, o in enumerate(deliv[:10], 1)
+                "balance": live_wallet_balance,
+                "currentBalance": live_wallet_balance,
+                "pendingEarnings": pending_settlement,
+                "availableBalance": live_wallet_balance,
+                "paidAmount": settled_payout,
+                "totalPaidOut": settled_payout,
+                "totalDisbursed": settled_payout,
+                "transactions": wallet_tx_rows or [
+                    {
+                        "id": str(o.get("code") or o.get("_id")),
+                        "type": "Order Credit",
+                        "amount": float(rf.get("partnerPayout") or 0.0),
+                        "ref": o.get("code") or str(o.get("_id")),
+                        "date": ymd or (o.get("createdAt") or now_iso())[:10],
+                    }
+                    for o, rf, ymd in realized[:15]
                 ],
             },
             "settlements": settlements_list,
@@ -2512,19 +2726,22 @@ class AdminPartnerRepository:
             },
             "complaints": {
                 "totalCount": len(tickets),
-                "resolvedCount": len(tickets),
-                "openCount": 0,
+                "resolvedCount": sum(1 for t in tickets if str(t.get("status") or "").lower() in ("resolved", "closed", "completed")),
+                "openCount": sum(1 for t in tickets if str(t.get("status") or "").lower() not in ("resolved", "closed", "completed")),
                 "list": [
                     {
-                        "id": f"TKT-{t.get('_id') or i}",
-                        "subject": t.get("subject") or "Packaging Query",
+                        "id": str(t.get("_id") or t.get("ticketId") or f"TKT-{i}"),
+                        "subject": t.get("subject") or t.get("title") or "Store Complaint",
                         "priority": t.get("priority") or "Normal",
-                        "status": t.get("status") or "Resolved",
-                        "date": (t.get("createdAt") or now_iso())[:10],
+                        "status": str(t.get("status") or "Open").capitalize(),
+                        "orderId": t.get("orderId") or t.get("orderCode") or "",
+                        "date": str(t.get("createdAt") or t.get("created_at") or now_iso())[:10],
                     }
                     for i, t in enumerate(tickets, 1)
                 ],
             },
+            "ownFleetStaff": own_fleet_staff,
+            "approvalRequests": partner_approval_history,
             "customers": {
                 "uniqueCount": len(unique_cust_ids),
                 "uniqueCustomers": len(unique_cust_ids),
@@ -2582,20 +2799,32 @@ class AdminPartnerRepository:
             activities = [a for a in activities if a.get("category") == category]
         return activities[:limit]
 
-    async def approve(self, partner_id: str, admin_id: str) -> Dict[str, Any]:
-        now = now_iso()
-        pid_clean = str(partner_id).strip()
-        query = {"$or": [{"_id": pid_clean}, {"partnerId": pid_clean}, {"id": pid_clean}]}
-
-        existing_doc = (
-            await database.find_one("partner_profiles", query)
-            or await database.find_one("admin_partners", query)
-            or await database.find_one("partners", query)
+    async def _resolve_canon_pid(self, partner_id: str) -> tuple[str, Dict[str, Any]]:
+        raw = str(partner_id or "").strip()
+        cands = [raw]
+        if raw.upper().startswith("PRT-"):
+            cands.append(raw[4:])
+        else:
+            cands.append(format_partner_id(raw))
+        cand_in = {"$in": list(dict.fromkeys(c for c in cands if c))}
+        or_q = [{"_id": cand_in}, {"partnerId": cand_in}, {"id": cand_in}, {"code": cand_in}]
+        existing = (
+            await database.find_one("partner_profiles", {"$or": or_q})
+            or await database.find_one("admin_partners", {"$or": or_q})
+            or await database.find_one("partners", {"$or": or_q})
             or {}
         )
+        canon = str(existing.get("_id") or existing.get("partnerId") or existing.get("id") or raw)
+        return canon, existing
+
+    async def approve(self, partner_id: str, admin_id: str, pan_override: Optional[str] = None) -> Dict[str, Any]:
+        now = now_iso()
+        pid_clean, existing_doc = await self._resolve_canon_pid(partner_id)
+        query = {"$or": [{"_id": pid_clean}, {"partnerId": pid_clean}, {"id": pid_clean}, {"_id": partner_id}, {"partnerId": partner_id}]}
+
         from app.services.marketplace_tax_service import extract_pan_from_gstin, is_valid_pan
 
-        candidate_pan = str(existing_doc.get("pan") or existing_doc.get("panNumber") or "").strip().upper()
+        candidate_pan = str(pan_override or existing_doc.get("pan") or existing_doc.get("panNumber") or "").strip().upper()
         if not candidate_pan and existing_doc.get("gstin"):
             candidate_pan = extract_pan_from_gstin(existing_doc.get("gstin"))
         if not is_valid_pan(candidate_pan):
@@ -2609,6 +2838,14 @@ class AdminPartnerRepository:
             "isVerified": True,
             "isOnboarded": True,
             "isApproved": True,
+            "kycStatus": "verified",
+            "pan": candidate_pan,
+            "panNumber": candidate_pan,
+            "panVerified": True,
+            "rejectionReason": None,
+            "blockReason": None,
+            "suspensionReason": None,
+            "resubmitted": False,
             "approvalStatus": "approved",
             "agreementStatus": "APPROVED",
             "agreementApproved": True,
@@ -2618,16 +2855,18 @@ class AdminPartnerRepository:
             "updated_at": now,
         }
 
-        # 1. Update partner_profiles, admin_partners, and partners
+        # 1. Update partner_profiles, admin_partners, catalog_partners, and partners
         await database.update(self.collection, {"_id": pid_clean}, updates, upsert=True)
         await database.update("partner_profiles", {"_id": pid_clean}, updates, upsert=True)
         await database.update("admin_partners", {"_id": pid_clean}, updates, upsert=True)
         await database.update("partners", {"_id": pid_clean}, updates, upsert=True)
+        await database.update("catalog_partners", {"_id": pid_clean}, updates)
 
         # In case documents were keyed by partnerId
         await database.update("partner_profiles", {"partnerId": pid_clean}, updates)
         await database.update("admin_partners", {"partnerId": pid_clean}, updates)
         await database.update("partners", {"partnerId": pid_clean}, updates)
+        await database.update("catalog_partners", {"partnerId": pid_clean}, updates)
 
         # 2. Update partner_verifications
         await database.update(
@@ -2745,16 +2984,20 @@ class AdminPartnerRepository:
 
     async def suspend(self, partner_id: str, reason: str, start_date: str, end_date: str, internal_note: str, admin_id: str) -> Dict[str, Any]:
         now = now_iso()
+        pid_clean, p_doc = await self._resolve_canon_pid(partner_id)
         all_orders = await database.find_many("customer_orders")
         active_orders = [
             o for o in all_orders
-            if str((o.get("partner") or {}).get("id") or o.get("partnerId") or "") == partner_id
+            if str((o.get("partner") or {}).get("id") or o.get("partnerId") or "") in (pid_clean, partner_id)
             and o.get("status") not in ("delivered", "cancelled")
         ]
 
         changes = {
             "status": "suspended",
             "isOnline": False,
+            "isOpen": False,
+            "isStoreOpen": False,
+            "acceptingNewOrders": False,
             "suspensionReason": reason,
             "suspensionStartDate": start_date,
             "suspensionEndDate": end_date,
@@ -2762,11 +3005,19 @@ class AdminPartnerRepository:
             "suspendedAt": now,
             "updatedAt": now,
         }
-        await database.update(self.collection, {"_id": partner_id}, changes, upsert=True)
-        await database.update("partners", {"_id": partner_id}, changes, upsert=True)
+        await database.update(self.collection, {"_id": pid_clean}, changes, upsert=True)
+        await database.update("partner_profiles", {"_id": pid_clean}, changes, upsert=True)
+        await database.update("partner_profiles", {"partnerId": pid_clean}, changes)
+        await database.update("admin_partners", {"_id": pid_clean}, changes, upsert=True)
+        await database.update("partners", {"_id": pid_clean}, changes, upsert=True)
+        await database.update("catalog_partners", {"_id": pid_clean}, changes)
+        uid = p_doc.get("userId") or p_doc.get("user_id")
+        if uid:
+            await database.update("users", {"_id": uid}, {"status": "suspended", "updated_at": now})
+
         try:
             from app.db.partner_repositories import partner_repository
-            await partner_repository.toggle_status(partner_id, False, reason=reason or "Partner suspended", source="admin")
+            await partner_repository.toggle_status(pid_clean, False, reason=reason or "Partner suspended", source="admin")
         except Exception:
             pass
 
@@ -2774,7 +3025,7 @@ class AdminPartnerRepository:
             "id": new_id("audit"),
             "adminId": admin_id,
             "entityType": "partner",
-            "entityId": partner_id,
+            "entityId": pid_clean,
             "action": "PARTNER_TEMPORARILY_SUSPENDED",
             "reason": reason,
             "startDate": start_date,
@@ -2783,30 +3034,54 @@ class AdminPartnerRepository:
             "activeOrdersAffected": len(active_orders),
             "createdAt": now,
         })
+        try:
+            from app.services.socket_service import notify_partner_status_changed, sio
+            await notify_partner_status_changed(
+                partner_id=pid_clean,
+                is_online=False,
+                store_open=False,
+                accepting=False,
+                extra={"status": "TEMPORARILY_SUSPENDED", "reason": reason},
+            )
+            await sio.emit("admin:request_updated", {"type": "partner", "id": pid_clean, "action": "suspend"}, room="admins")
+        except Exception:
+            pass
         return {"ok": True, "status": "TEMPORARILY_SUSPENDED", "activeOrdersCount": len(active_orders)}
 
     async def block(self, partner_id: str, reason: str, internal_note: str, admin_id: str) -> Dict[str, Any]:
         now = now_iso()
+        pid_clean, p_doc = await self._resolve_canon_pid(partner_id)
         all_orders = await database.find_many("customer_orders")
         active_orders = [
             o for o in all_orders
-            if str((o.get("partner") or {}).get("id") or o.get("partnerId") or "") == partner_id
+            if str((o.get("partner") or {}).get("id") or o.get("partnerId") or "") in (pid_clean, partner_id)
             and o.get("status") not in ("delivered", "cancelled")
         ]
 
         changes = {
             "status": "blocked",
             "isOnline": False,
+            "isOpen": False,
+            "isStoreOpen": False,
+            "acceptingNewOrders": False,
             "blockReason": reason,
             "blockInternalNote": internal_note,
             "blockedAt": now,
             "updatedAt": now,
         }
-        await database.update(self.collection, {"_id": partner_id}, changes, upsert=True)
-        await database.update("partners", {"_id": partner_id}, changes, upsert=True)
+        await database.update(self.collection, {"_id": pid_clean}, changes, upsert=True)
+        await database.update("partner_profiles", {"_id": pid_clean}, changes, upsert=True)
+        await database.update("partner_profiles", {"partnerId": pid_clean}, changes)
+        await database.update("admin_partners", {"_id": pid_clean}, changes, upsert=True)
+        await database.update("partners", {"_id": pid_clean}, changes, upsert=True)
+        await database.update("catalog_partners", {"_id": pid_clean}, changes)
+        uid = p_doc.get("userId") or p_doc.get("user_id")
+        if uid:
+            await database.update("users", {"_id": uid}, {"status": "blocked", "updated_at": now})
+
         try:
             from app.db.partner_repositories import partner_repository
-            await partner_repository.toggle_status(partner_id, False, reason=reason or "Partner blocked", source="admin")
+            await partner_repository.toggle_status(pid_clean, False, reason=reason or "Partner blocked", source="admin")
         except Exception:
             pass
 
@@ -2814,32 +3089,55 @@ class AdminPartnerRepository:
             "id": new_id("audit"),
             "adminId": admin_id,
             "entityType": "partner",
-            "entityId": partner_id,
+            "entityId": pid_clean,
             "action": "PARTNER_PERMANENTLY_BLOCKED",
             "reason": reason,
             "internalNote": internal_note,
             "activeOrdersAffected": len(active_orders),
             "createdAt": now,
         })
+        try:
+            from app.services.socket_service import notify_partner_status_changed, sio
+            await notify_partner_status_changed(
+                partner_id=pid_clean,
+                is_online=False,
+                store_open=False,
+                accepting=False,
+                extra={"status": "PERMANENTLY_BLOCKED", "reason": reason},
+            )
+            await sio.emit("admin:request_updated", {"type": "partner", "id": pid_clean, "action": "block"}, room="admins")
+        except Exception:
+            pass
         return {"ok": True, "status": "PERMANENTLY_BLOCKED", "activeOrdersCount": len(active_orders)}
 
     async def unblock(self, partner_id: str, reason: str, admin_id: str) -> Dict[str, Any]:
         now = now_iso()
+        pid_clean, p_doc = await self._resolve_canon_pid(partner_id)
         changes = {
             "status": "active",
             "isVerified": True,
             "blockReason": None,
             "suspensionReason": None,
+            "rejectionReason": None,
             "unblockedAt": now,
             "updatedAt": now,
         }
-        await database.update(self.collection, {"_id": partner_id}, changes, upsert=True)
-        await database.update("partner_profiles", {"_id": partner_id}, changes, upsert=True)
-        await database.update("admin_partners", {"_id": partner_id}, changes, upsert=True)
-        await database.update("partners", {"_id": partner_id}, changes, upsert=True)
+        await database.update(self.collection, {"_id": pid_clean}, changes, upsert=True)
+        await database.update("partner_profiles", {"_id": pid_clean}, changes, upsert=True)
+        await database.update("partner_profiles", {"partnerId": pid_clean}, changes)
+        await database.update("admin_partners", {"_id": pid_clean}, changes, upsert=True)
+        await database.update("partners", {"_id": pid_clean}, changes, upsert=True)
+        await database.update("catalog_partners", {"_id": pid_clean}, changes)
+        uid = p_doc.get("userId") or p_doc.get("user_id")
+        if uid:
+            await database.update("users", {"_id": uid}, {"status": "active", "updated_at": now})
+
+        synced_online = True
         try:
             from app.db.partner_repositories import partner_repository
-            await partner_repository.sync_store_status_consistency(partner_id, force_initial_eval=True)
+            res_sync = await partner_repository.sync_store_status_consistency(pid_clean, force_initial_eval=True)
+            if res_sync is not None:
+                synced_online = bool(res_sync)
         except Exception:
             pass
 
@@ -2847,15 +3145,29 @@ class AdminPartnerRepository:
             "id": new_id("audit"),
             "adminId": admin_id,
             "entityType": "partner",
-            "entityId": partner_id,
+            "entityId": pid_clean,
             "action": "PARTNER_UNBLOCKED",
             "reason": reason,
             "createdAt": now,
         })
+        try:
+            from app.services.socket_service import notify_partner_status_changed, sio
+            await notify_partner_status_changed(
+                partner_id=pid_clean,
+                is_online=synced_online,
+                store_open=synced_online,
+                accepting=synced_online,
+                extra={"status": "ACTIVE"},
+            )
+            await sio.emit("admin:request_updated", {"type": "partner", "id": pid_clean, "action": "unblock"}, room="admins")
+        except Exception:
+            pass
         return {"ok": True, "status": "ACTIVE"}
 
     async def update_kyc(self, partner_id: str, status: str, reason: Optional[str], admin_id: str) -> Dict[str, Any]:
         now = now_iso()
+        pid_clean, _ = await self._resolve_canon_pid(partner_id)
+        partner_id = pid_clean
         is_ver = str(status).lower() == "verified"
         is_rej = str(status).lower() in ("rejected", "rejected_kyc")
         changes = {
@@ -2987,35 +3299,89 @@ class AdminPartnerRepository:
 
     async def adjust_wallet(self, partner_id: str, amount: float, tx_type: str, reason: str, admin_id: str) -> Dict[str, Any]:
         now = now_iso()
-        wal = await database.find_one("user_wallets", {"_id": partner_id}) or {"_id": partner_id, "balance": 0.0}
-        old_bal = float(wal.get("balance", 0.0))
-        adj_amount = amount if tx_type == "credit" else -abs(amount)
-        new_bal = old_bal + adj_amount
+        pid_clean, _ = await self._resolve_canon_pid(partner_id)
+        if float(amount or 0.0) <= 0:
+            raise ValueError("Wallet adjustment amount must be greater than zero.")
 
-        await database.update("user_wallets", {"_id": partner_id}, {"balance": new_bal, "updatedAt": now}, upsert=True)
+        pw = (
+            await database.find_one("partner_wallets", {"$or": [{"_id": pid_clean}, {"partnerId": pid_clean}, {"accountId": pid_clean}]})
+            or {}
+        )
+        uw = await database.find_one("user_wallets", {"_id": pid_clean}) or {"_id": pid_clean, "balance": 0.0}
+        old_bal = float(pw.get("balance") if pw.get("balance") is not None else uw.get("balance", 0.0))
+        t_low = str(tx_type or "credit").strip().lower()
+        adj_amount = abs(float(amount)) if t_low == "credit" else -abs(float(amount))
+        new_bal = round(max(0.0, old_bal + adj_amount), 2)
 
-        await database.insert("admin_wallet_transactions", {
-            "id": new_id("tx"),
-            "targetId": partner_id,
-            "targetRole": "partner",
+        await database.update("user_wallets", {"_id": pid_clean}, {"_id": pid_clean, "userId": pid_clean, "balance": new_bal, "updatedAt": now}, upsert=True)
+        await database.update(
+            "partner_wallets",
+            {"_id": pid_clean},
+            {"_id": pid_clean, "partnerId": pid_clean, "accountId": pid_clean, "balance": new_bal, "currentBalance": new_bal, "currency": "INR", "updatedAt": now},
+            upsert=True,
+        )
+        await database.update(
+            "partner_profiles",
+            {"$or": [{"_id": pid_clean}, {"partnerId": pid_clean}]},
+            {"walletBalance": new_bal, "updatedAt": now},
+        )
+
+        tx_id = new_id("wtx")
+        await database.insert("partner_wallet_transactions", {
+            "_id": tx_id,
+            "id": tx_id,
+            "accountId": pid_clean,
+            "partnerId": pid_clean,
+            "title": reason or f"Admin Wallet {t_low.capitalize()}",
+            "reason": reason or f"Admin Wallet {t_low.capitalize()}",
+            "type": t_low,
             "amount": adj_amount,
-            "type": tx_type,
-            "reason": reason,
-            "adminId": admin_id,
+            "balanceBefore": old_bal,
+            "balanceAfter": new_bal,
+            "date": now,
             "createdAt": now,
         })
-
+        await database.insert("admin_wallet_transactions", {
+            "id": new_id("tx"),
+            "targetId": pid_clean,
+            "accountId": pid_clean,
+            "targetRole": "partner",
+            "kind": f"Admin {t_low.capitalize()}",
+            "amount": adj_amount,
+            "type": t_low,
+            "reason": reason or f"Admin Wallet {t_low.capitalize()}",
+            "adminId": admin_id,
+            "balanceBefore": old_bal,
+            "balanceAfter": new_bal,
+            "createdAt": now,
+        })
         await database.insert("admin_audit_logs", {
             "id": new_id("audit"),
             "adminId": admin_id,
             "entityType": "partner",
-            "entityId": partner_id,
+            "entityId": pid_clean,
             "action": "PARTNER_WALLET_ADJUSTED",
             "amount": adj_amount,
-            "reason": reason,
+            "reason": reason or f"Admin Wallet {t_low.capitalize()}",
             "createdAt": now,
         })
-        return {"ok": True, "newBalance": new_bal}
+        try:
+            from app.core.redis_cache import hybrid_cache
+            await hybrid_cache.delete_pattern("finance:*")
+            await hybrid_cache.delete_pattern("crm:*")
+        except Exception:
+            pass
+        try:
+            from app.services.socket_service import sio, _get_partner_room_variants
+            evt = {"partnerId": pid_clean, "newBalance": new_bal, "amount": adj_amount, "type": t_low, "reason": reason}
+            await sio.emit("partner.status_changed", evt, room="admins")
+            await sio.emit("partner.wallet_updated", evt, room="admins")
+            for rm in _get_partner_room_variants(pid_clean):
+                await sio.emit("partner.wallet_updated", evt, room=rm)
+                await sio.emit("partner.status_changed", evt, room=rm)
+        except Exception:
+            pass
+        return {"ok": True, "newBalance": new_bal, "previousBalance": old_bal, "delta": adj_amount}
 
     async def add_note(self, partner_id: str, note: str, author: str) -> Dict[str, Any]:
         doc = await database.find_one(self.collection, {"_id": partner_id}) or {"_id": partner_id}

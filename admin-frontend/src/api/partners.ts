@@ -188,6 +188,7 @@ export type Partner360Data = {
     gender?: string;
     openingTime?: string;
     closingTime?: string;
+    gallery?: string[];
     servicePincodes?: string[];
     category?: string;
     signedAt?: string;
@@ -195,6 +196,8 @@ export type Partner360Data = {
     agreementApproved?: boolean;
     agreementSignedAt?: string;
     agreementToken?: string;
+    commissionRatePct?: number;
+    partnerSharePct?: number;
   };
   overview: {
     totalOrders: number;
@@ -210,6 +213,15 @@ export type Partner360Data = {
     commission: number;
     commissionEarned: number;
     pendingPayout: number;
+    settledPayout?: number;
+    todayOrders?: number;
+    todayGmv?: number;
+    todayEarnings?: number;
+    todayCommission?: number;
+    lifetimeOrders?: number;
+    lifetimeGmv?: number;
+    lifetimeEarnings?: number;
+    lifetimeCommission?: number;
     aov: number;
     averageOrderValue: number;
     avgProcessingTime: string;
@@ -327,6 +339,7 @@ export type Partner360Data = {
   }>;
   kyc: {
     status: string;
+    gstRegistrationType?: string;
     gstin: string;
     pan: string;
     bankName: string;
@@ -460,6 +473,29 @@ export type Partner360Data = {
     author: string;
     at: string;
   }>;
+  ownFleetStaff?: Array<{
+    id: string;
+    name: string;
+    phone: string;
+    vehicle: string;
+    plate: string;
+    status: string;
+    isOnline: boolean;
+    trips: number;
+    cashOnHand: number;
+  }>;
+  approvalRequests?: Array<{
+    id: string;
+    requestType: string;
+    status: string;
+    reason?: string;
+    rejectionReason?: string;
+    reviewedBy?: string;
+    requestedChanges?: Record<string, any>;
+    previousValues?: Record<string, any>;
+    submittedAt?: string;
+    reviewedAt?: string;
+  }>;
 };
 
 /** GET /api/admin/partners/stats */
@@ -546,8 +582,11 @@ export async function fetchPartner360(id: string): Promise<Partner360Data> {
 }
 
 /** POST /api/admin/partners/{id}/approve */
-export async function approvePartner(id: string) {
-  return apiPostJson<{ ok: boolean; status: string }>(`/api/admin/partners/${encodeURIComponent(id)}/approve`);
+export async function approvePartner(id: string, pan?: string) {
+  return apiPostJson<{ ok: boolean; status: string }>(
+    `/api/admin/partners/${encodeURIComponent(id)}/approve`,
+    pan ? { pan: pan.trim().toUpperCase() } : {},
+  );
 }
 
 /** POST /api/admin/partners/{id}/resend-agreement */
@@ -670,5 +709,232 @@ export async function fetchPartnerActivities(id: string, category?: string, limi
   let url = `/api/admin/partners/${encodeURIComponent(id)}/activities?limit=${limit}`;
   if (category && category !== "all") url += `&category=${encodeURIComponent(category)}`;
   return apiGetJson<PartnerActivityItem[]>(url);
+}
+
+// =========================================================================
+// Partners Command Center, Separated Cohorts, KPI Drilldowns & Request History
+// =========================================================================
+
+export type PartnersTimeframe = "today" | "yesterday" | "7d" | "30d" | "this_month" | "all";
+
+export interface PartnersFilters {
+  timeframe: PartnersTimeframe;
+  dateFrom?: string;
+  dateTo?: string;
+  city: string;
+  pincode: string;
+  track: string;
+  gstType: string;
+  fleet: string;
+  status: string;
+  kycStatus: string;
+  q: string;
+}
+
+export const DEFAULT_PARTNERS_FILTERS: PartnersFilters = {
+  timeframe: "all",
+  dateFrom: "",
+  dateTo: "",
+  city: "all",
+  pincode: "all",
+  track: "all",
+  gstType: "all",
+  fleet: "all",
+  status: "all",
+  kycStatus: "all",
+  q: "",
+};
+
+export interface PartnerCohortBucket {
+  key: string;
+  label: string;
+  count: number;
+  activeCount: number;
+  onlineCount: number;
+  orders: number;
+  gmv: number;
+  lifetimeEarnings: number;
+  todayEarnings: number;
+  commission: number;
+  walletBalance: number;
+  pendingSettlement: number;
+  avgCommissionPct: number;
+}
+
+export interface PartnerCommandRow extends BackendPartnerItem {
+  area: string;
+  pincode: string;
+  servicePincodes: string[];
+  partnerType: "independent" | "regional_chain" | "franchise_collab" | string;
+  parentBrandName: string;
+  franchiseNocVerified: boolean;
+  tumbleDryerVerified: boolean;
+  deliveryFleetMode: "partner_own_fleet" | "quickpress_fleet" | string;
+  usesOwnRiders: boolean;
+  deliverySubsidyOwner: string;
+  gstRegistrationType: "unregistered" | "regular" | string;
+  isGstRegistered: boolean;
+  gstin: string;
+  pan: string;
+  entityType: string;
+  commissionRate: number;
+  commissionRatePct: number;
+  minimumOrderValue: number;
+  lifetimeOrders: number;
+  lifetimeGmv: number;
+  lifetimeEarnings: number;
+  lifetimeCommission: number;
+  todayOrders: number;
+  todayGmv: number;
+  todayEarnings: number;
+  walletBalance: number;
+  settledPayout: number;
+  pendingSettlement: number;
+  reviewsCount: number;
+  complaintsCount: number;
+  openComplaintsCount: number;
+  ownFleetStaffCount: number;
+  pendingRequestsCount: number;
+  fyGmv: number;
+  fyGmvUtilizationPct: number;
+  gstThresholdAlertLevel: string;
+  gstThresholdAlertMessage: string;
+  isSlaWatch: boolean;
+}
+
+export interface PartnersCommandDataset {
+  filtersApplied: Record<string, any>;
+  facets: {
+    cities: string[];
+    pincodes: string[];
+  };
+  kpis: {
+    total_partners: { value: number; isCount: boolean; active: number; online: number; pending: number };
+    partner_gmv: { value: number; isCount: boolean; commission: number; orders: number };
+    partner_lifetime_payout: { value: number; isCount: boolean; settled: number; pendingSettlement: number; walletTotal: number };
+    partner_today_earnings: { value: number; isCount: boolean; todayOrders: number; todayGmv: number };
+    partner_requests_queue: { value: number; isCount: boolean; pendingRequests: number; pendingOnboarding: number; approvedHistory: number; rejectedHistory: number };
+    partner_sla_compliance: { value: number; isCount: boolean; openComplaints: number; gstAlerts: number; suspendedOrBlocked: number };
+  };
+  cohorts: {
+    gstComparison: PartnerCohortBucket[];
+    trackComparison: PartnerCohortBucket[];
+    fleetComparison: PartnerCohortBucket[];
+  };
+  charts: {
+    dailyTrend: Array<{ date: string; gmv: number; earnings: number; commission: number; orders: number }>;
+    segmentComparison: Array<{ segment: string; gmv: number; earnings: number; stores: number }>;
+    cityShare: Array<{ label: string; value: number; count: number }>;
+  };
+  requestsSummary: {
+    pendingChangeRequests: number;
+    approvedChangeRequests: number;
+    rejectedChangeRequests: number;
+    totalChangeRequests: number;
+    recentAuditApprovals: number;
+  };
+  partners: PartnerCommandRow[];
+}
+
+export interface PartnersKpiDrilldownResponse {
+  ok: boolean;
+  kpiKey: string;
+  title: string;
+  headlineValue: number;
+  isCountHeadline: boolean;
+  formulaText: string;
+  components: Array<{
+    label: string;
+    amount: number;
+    isCount?: boolean;
+    tone: "positive" | "negative" | "neutral";
+  }>;
+  dayBreakdown: Array<{ date: string; count: number; amount: number }>;
+  cityBreakdown: Array<{ city: string; count: number; amount: number }>;
+  columns: Array<{ key: string; label: string }>;
+  rows: Array<Record<string, any>>;
+  totalRows: number;
+}
+
+export interface PartnerApprovalHistoryItem {
+  id: string;
+  source: "change_request" | "admin_audit" | string;
+  partnerId: string;
+  rawPartnerId: string;
+  businessName: string;
+  requestType: string;
+  label: string;
+  status: "pending" | "approved" | "rejected" | string;
+  summary: string;
+  requestedChanges: Record<string, any>;
+  previousValues: Record<string, any>;
+  reason: string;
+  rejectionReason: string;
+  reviewedBy: string;
+  submittedAt: string;
+  reviewedAt: string;
+  timestamp: string;
+}
+
+export interface PartnerRequestsHistoryResponse {
+  ok: boolean;
+  counts: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
+  items: PartnerApprovalHistoryItem[];
+}
+
+function buildPartnersParams(filters: Partial<PartnersFilters>): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (filters.timeframe) params["timeframe"] = filters.timeframe;
+  if (filters.dateFrom) params["date_from"] = filters.dateFrom;
+  if (filters.dateTo) params["date_to"] = filters.dateTo;
+  if (filters.city && filters.city !== "all") params["city"] = filters.city;
+  if (filters.pincode && filters.pincode !== "all") params["pincode"] = filters.pincode;
+  if (filters.track && filters.track !== "all") params["track"] = filters.track;
+  if (filters.gstType && filters.gstType !== "all") params["gst_type"] = filters.gstType;
+  if (filters.fleet && filters.fleet !== "all") params["fleet"] = filters.fleet;
+  if (filters.status && filters.status !== "all") params["status"] = filters.status;
+  if (filters.kycStatus && filters.kycStatus !== "all") params["kycStatus"] = filters.kycStatus;
+  if (filters.q && filters.q.trim()) params["q"] = filters.q.trim();
+  return params;
+}
+
+export async function fetchPartnersCommand(filters: Partial<PartnersFilters> = {}): Promise<PartnersCommandDataset> {
+  return apiGetJson<PartnersCommandDataset>("/api/admin/partners/command", {
+    params: buildPartnersParams(filters),
+  });
+}
+
+export async function fetchPartnersKpiDetail(
+  kpiKey: string,
+  filters: Partial<PartnersFilters> = {},
+  search = "",
+  limit = 300,
+): Promise<PartnersKpiDrilldownResponse> {
+  return apiGetJson<PartnersKpiDrilldownResponse>(`/api/admin/partners/kpi/${encodeURIComponent(kpiKey)}`, {
+    params: {
+      ...buildPartnersParams(filters),
+      ...(search.trim() ? { search: search.trim() } : {}),
+      limit,
+    },
+  });
+}
+
+export async function fetchPartnerRequestsHistory(opts: {
+  status?: string;
+  partnerId?: string;
+  q?: string;
+} = {}): Promise<PartnerRequestsHistoryResponse> {
+  return apiGetJson<PartnerRequestsHistoryResponse>("/api/admin/partners/requests-history", {
+    params: {
+      ...(opts.status && opts.status !== "all" ? { status: opts.status } : {}),
+      ...(opts.partnerId ? { partner_id: opts.partnerId } : {}),
+      ...(opts.q && opts.q.trim() ? { q: opts.q.trim() } : {}),
+    },
+  });
 }
 
