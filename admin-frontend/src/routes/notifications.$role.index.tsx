@@ -17,9 +17,12 @@ function resolveRole(raw?: string): CommunicationRoleKey {
 }
 
 export const Route = createFileRoute("/notifications/$role/")({
-  validateSearch: (search: Record<string, unknown>): { channel?: "message" | "email" } => ({
-    channel: search["channel"] === "email" ? "email" : "message",
-  }),
+  validateSearch: (search: Record<string, unknown>): { channel?: "message" | "email" } =>
+    search["channel"] === "email"
+      ? { channel: "email" }
+      : search["channel"] === "message"
+      ? { channel: "message" }
+      : {},
   beforeLoad: ({ params }) => {
     requireAdminSession();
     const raw = String(params.role || "").toLowerCase();
