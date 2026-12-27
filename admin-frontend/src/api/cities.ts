@@ -185,19 +185,7 @@ export async function fetchCitiesIntelligence(): Promise<CityIntelligence[]> {
 
 /** GET /api/admin/cities/stats */
 export async function fetchCityStats(): Promise<CityStats> {
-  try {
-    return await apiGetJson<CityStats>("/api/admin/cities/stats");
-  } catch {
-    return {
-      totalCities: 1,
-      totalZones: 4,
-      totalGeoRevenue: 366,
-      totalCityCustomers: 19,
-      totalPartnerHubs: 8,
-      totalActiveCaptains: 17,
-      avgDeliveryRadius: 15.0,
-    };
-  }
+  return await apiGetJson<CityStats>("/api/admin/cities/stats");
 }
 
 /** GET /api/admin/cities/{id}/360 */
@@ -311,8 +299,20 @@ export async function fetchStates(): Promise<AdminState[]> {
   }
 }
 
-export async function saveState(payload: { state: string; capital?: string; tier?: string }) {
-  return await apiPostJson<AdminState>("/api/admin/states", payload);
+export async function saveState(payload: {
+  state: string;
+  code?: string;
+  region?: string;
+  capital?: string;
+  tier?: string;
+  status?: string;
+  initialCity?: string;
+}) {
+  return await apiPostJson<AdminState & { id?: string; code?: string; region?: string; capital?: string; status?: string; pincodesCount?: number }>("/api/admin/states", payload);
+}
+
+export async function deleteState(stateId: string) {
+  return await apiDeleteJson<{ deleted: boolean; stateId: string }>(`/api/admin/states/${encodeURIComponent(stateId)}`);
 }
 
 export async function fetchAreas(cityId?: string): Promise<AdminArea[]> {
@@ -342,10 +342,14 @@ export async function saveCity(payload: {
   city: string;
   name?: string;
   state: string;
+  district?: string;
   country?: string;
   pickupRadius?: string;
   deliveryRadiusKm?: number;
   baseDeliveryFee?: number;
+  perKmFee?: number;
+  freeDeliveryAbove?: number;
+  minOrderValue?: number;
   surgeMultiplier?: number;
   pincodes?: string[];
   tier?: string;
@@ -355,14 +359,38 @@ export async function saveCity(payload: {
     city: payload.city,
     name: payload.name || payload.city,
     state: payload.state || "Uttar Pradesh",
+    ...(payload.district ? { district: payload.district } : {}),
     country: payload.country || "India",
-    deliveryRadiusKm: payload.deliveryRadiusKm || 15.0,
-    baseDeliveryFee: payload.baseDeliveryFee || 20.0,
-    surgeMultiplier: payload.surgeMultiplier || 1.0,
+    deliveryRadiusKm: payload.deliveryRadiusKm ?? 15.0,
+    baseDeliveryFee: payload.baseDeliveryFee ?? 20.0,
+    ...(payload.perKmFee !== undefined ? { perKmFee: payload.perKmFee } : {}),
+    ...(payload.freeDeliveryAbove !== undefined ? { freeDeliveryAbove: payload.freeDeliveryAbove } : {}),
+    ...(payload.minOrderValue !== undefined ? { minOrderValue: payload.minOrderValue } : {}),
+    surgeMultiplier: payload.surgeMultiplier ?? 1.0,
     pincodes: payload.pincodes || [],
     tier: payload.tier || "Tier-2",
     status: payload.status || "Live",
   });
+}
+
+export async function updateCity(
+  cityId: string,
+  payload: {
+    city?: string;
+    name?: string;
+    state?: string;
+    district?: string;
+    tier?: string;
+    status?: string;
+    deliveryRadiusKm?: number;
+    baseDeliveryFee?: number;
+    perKmFee?: number;
+    freeDeliveryAbove?: number;
+    minOrderValue?: number;
+    surgeMultiplier?: number;
+  },
+) {
+  return await apiPutJson<CityIntelligence>(`/api/admin/cities/${encodeURIComponent(cityId)}`, payload);
 }
 
 export async function deleteCity(cityId: string) {
@@ -475,9 +503,32 @@ export async function fetchCityPincodesIntelligence(cityId: string): Promise<Cit
 
 export async function addCityPincode(
   cityId: string,
-  payload: { pincode: string; areaName?: string; baseFee?: number; surgeMultiplier?: number; status?: string },
+  payload: {
+    pincode: string;
+    areaName?: string;
+    district?: string;
+    baseFee?: number;
+    surgeMultiplier?: number;
+    status?: string;
+    reassignFromCity?: boolean;
+  },
 ) {
   return await apiPostJson<CityIntelligence>(`/api/admin/cities/${encodeURIComponent(cityId)}/pincodes`, payload);
+}
+
+export async function addBatchCityPincodes(
+  cityId: string,
+  payload: {
+    pincodes?: string[];
+    items?: Array<{ pincode: string; areaName?: string; district?: string; baseFee?: number; surgeMultiplier?: number; status?: string }>;
+    areaName?: string;
+    baseFee?: number;
+    surgeMultiplier?: number;
+    status?: string;
+    reassignFromCity?: boolean;
+  },
+) {
+  return await apiPostJson<CityIntelligence>(`/api/admin/cities/${encodeURIComponent(cityId)}/pincodes/batch`, payload);
 }
 
 export async function updateCityPincode(
@@ -546,5 +597,321 @@ export async function updateDispatchConfig(payload: Partial<ZomatoDispatchConfig
 
 export async function fetchLiveWaves(): Promise<LiveWavesResponse> {
   return await apiGetJson<LiveWavesResponse>("/api/admin/dispatch/live-waves");
+}
+
+// =========================================================================
+// Hierarchical State -> City -> Pincode Analytics & Command Center V2 API
+// =========================================================================
+
+export type CitiesTimeframe = "today" | "yesterday" | "7d" | "30d" | "this_month" | "all";
+
+export interface CitiesFilters {
+  timeframe: CitiesTimeframe;
+  dateFrom?: string;
+  dateTo?: string;
+  state: string;
+  tier: string;
+  status: string;
+  q: string;
+}
+
+export const DEFAULT_CITIES_FILTERS: CitiesFilters = {
+  timeframe: "all",
+  dateFrom: "",
+  dateTo: "",
+  state: "all",
+  tier: "all",
+  status: "all",
+  q: "",
+};
+
+export interface StateHierarchySummary {
+  id: string;
+  state: string;
+  code: string;
+  region: string;
+  tier: string;
+  status: string;
+  capital: string;
+  citiesCount: number;
+  liveCities: number;
+  pincodesCount: number;
+  partners: number;
+  riders: number;
+  customers: number;
+  orders: number;
+  deliveredOrders: number;
+  gmv: number;
+  commission: number;
+  partnerPayout: number;
+  riderPayout: number;
+}
+
+export interface CityLeaderboardPartner {
+  rank: number;
+  id: string;
+  name: string;
+  city: string;
+  state: string;
+  pincode: string;
+  servicePincodes: string[];
+  phone: string;
+  rating: number;
+  partnerTrack: string;
+  usesOwnRiders: boolean;
+  gmv: number;
+  payout: number;
+  orders: number;
+  cancellationRate: number;
+}
+
+export interface CityLeaderboardCaptain {
+  rank: number;
+  id: string;
+  riderId: string;
+  name: string;
+  city: string;
+  state: string;
+  pincode: string;
+  pincodes: string[];
+  phone: string;
+  vehicle: string;
+  plate: string;
+  liveState: string;
+  rating: number;
+  deliveries: number;
+  earnings: number;
+}
+
+export interface CityLeaderboardCustomer {
+  rank: number;
+  id: string;
+  name: string;
+  phone: string;
+  city: string;
+  state: string;
+  pincode: string;
+  spend: number;
+  orders: number;
+  isVip: boolean;
+}
+
+export interface PincodeHierarchyRow {
+  pincode: string;
+  areaName: string;
+  district: string;
+  cityId: string;
+  city: string;
+  state: string;
+  tier: string;
+  status: string;
+  baseFee: number;
+  surgeMultiplier: number;
+  partnersCount: number;
+  ridersCount: number;
+  onlineRidersCount: number;
+  customersCount: number;
+  orders: number;
+  delivered: number;
+  gmv: number;
+  topPartner: CityLeaderboardPartner | null;
+  topRider: CityLeaderboardCaptain | null;
+  topCustomer: CityLeaderboardCustomer | null;
+}
+
+export type CityCommandEntry = Omit<
+  CityIntelligence,
+  "financials" | "topPartners" | "topRiders" | "topCustomers" | "recentOrders"
+> & {
+  district?: string;
+  pincodeDetails?: Array<{
+    pincode: string;
+    areaName?: string;
+    district?: string;
+    status?: string;
+    baseFee?: number;
+    surgeMultiplier?: number;
+  }>;
+  financials: CityFinancials & {
+    netProfit: number;
+    platformFees: number;
+    refundsAmount: number;
+    refundCount: number;
+  };
+  topPartners: CityLeaderboardPartner[];
+  topRiders: CityLeaderboardCaptain[];
+  topCustomers: CityLeaderboardCustomer[];
+  partnerList: CityPartner[];
+  riderList: CityCaptain[];
+  customerList: Array<CityCustomer & { state?: string; pincode?: string; isVip?: boolean }>;
+  recentOrders: Array<{
+    id: string;
+    code: string;
+    customer: string;
+    partner: string;
+    rider: string;
+    amount: number;
+    status: string;
+    placedAt: string;
+  }>;
+};
+
+export interface CitiesCommandDataset {
+  filtersApplied: {
+    timeframe: string;
+    dateFrom: string | null;
+    dateTo: string | null;
+    state: string;
+    tier: string;
+    status: string;
+    q: string;
+  };
+  kpis: {
+    operating_states_cities: { value: number; isCount: boolean; statesCount: number; liveCities: number };
+    serviceable_pincodes: { value: number; isCount: boolean; activePincodes: number };
+    city_gmv: { value: number; isCount: boolean; orders: number; delivered: number };
+    city_margin: { value: number; isCount: boolean; netProfit: number };
+    city_partners: { value: number; isCount: boolean; activePartners: number };
+    city_fleet: { value: number; isCount: boolean; onlineRiders: number };
+  };
+  states: StateHierarchySummary[];
+  cities: CityCommandEntry[];
+  pincodeHierarchy: PincodeHierarchyRow[];
+  charts: {
+    cityComparison: Array<{
+      id: string;
+      city: string;
+      state: string;
+      gmv: number;
+      commission: number;
+      orders: number;
+      delivered: number;
+      pincodes: number;
+    }>;
+    dailyTrend: Array<{
+      date: string;
+      sales: number;
+      commission: number;
+      orders: number;
+      delivered: number;
+    }>;
+    stateShare: Array<{
+      label: string;
+      value: number;
+      orders: number;
+    }>;
+  };
+  leaderboards: {
+    partners: CityLeaderboardPartner[];
+    riders: CityLeaderboardCaptain[];
+    customers: CityLeaderboardCustomer[];
+  };
+}
+
+export interface CityDeepDashboard {
+  city: CityCommandEntry;
+  pincodes: PincodeHierarchyRow[];
+  charts: {
+    dailyTrend: Array<{
+      date: string;
+      sales: number;
+      commission: number;
+      orders: number;
+      delivered: number;
+    }>;
+    pincodeComparison: Array<{
+      pincode: string;
+      areaName: string;
+      gmv: number;
+      orders: number;
+      stores: number;
+      riders: number;
+    }>;
+  };
+  leaderboards: {
+    partners: CityLeaderboardPartner[];
+    riders: CityLeaderboardCaptain[];
+    customers: CityLeaderboardCustomer[];
+  };
+}
+
+export interface PincodeLookupResponse extends Partial<PincodeHierarchyRow> {
+  found: boolean;
+  pincode: string;
+  message?: string;
+}
+
+export interface CitiesKpiDrilldownResponse {
+  ok: boolean;
+  kpiKey: string;
+  title: string;
+  headlineValue: number;
+  isCountHeadline: boolean;
+  formulaText: string;
+  components: Array<{
+    label: string;
+    amount: number;
+    isCount?: boolean;
+    tone: "positive" | "negative" | "neutral";
+  }>;
+  dayBreakdown: Array<{
+    date: string;
+    count: number;
+    amount: number;
+  }>;
+  cityBreakdown: Array<{
+    city: string;
+    count: number;
+    amount: number;
+  }>;
+  columns: Array<{ key: string; label: string }>;
+  rows: Array<Record<string, any>>;
+  totalRows: number;
+}
+
+function buildCitiesQueryParams(filters: Partial<CitiesFilters>): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (filters.timeframe) params["timeframe"] = filters.timeframe;
+  if (filters.dateFrom) params["date_from"] = filters.dateFrom;
+  if (filters.dateTo) params["date_to"] = filters.dateTo;
+  if (filters.state && filters.state !== "all") params["state"] = filters.state;
+  if (filters.tier && filters.tier !== "all") params["tier"] = filters.tier;
+  if (filters.status && filters.status !== "all") params["status"] = filters.status;
+  if (filters.q && filters.q.trim()) params["q"] = filters.q.trim();
+  return params;
+}
+
+export async function fetchCitiesCommand(filters: Partial<CitiesFilters> = {}): Promise<CitiesCommandDataset> {
+  return await apiGetJson<CitiesCommandDataset>("/api/admin/cities/command", {
+    params: buildCitiesQueryParams(filters),
+  });
+}
+
+export async function fetchCityDeepDashboard(
+  cityId: string,
+  filters: Partial<Pick<CitiesFilters, "timeframe" | "dateFrom" | "dateTo">> = {},
+): Promise<CityDeepDashboard> {
+  return await apiGetJson<CityDeepDashboard>(`/api/admin/cities/${encodeURIComponent(cityId)}/360`, {
+    params: buildCitiesQueryParams(filters),
+  });
+}
+
+export async function fetchCitiesKpiDetail(
+  kpiKey: string,
+  filters: Partial<CitiesFilters> = {},
+  search = "",
+  limit = 300,
+): Promise<CitiesKpiDrilldownResponse> {
+  return await apiGetJson<CitiesKpiDrilldownResponse>(`/api/admin/cities/kpi/${encodeURIComponent(kpiKey)}`, {
+    params: {
+      ...buildCitiesQueryParams(filters),
+      ...(search.trim() ? { search: search.trim() } : {}),
+      limit,
+    },
+  });
+}
+
+export async function lookupPincodeHierarchy(pincode: string): Promise<PincodeLookupResponse> {
+  return await apiGetJson<PincodeLookupResponse>(`/api/admin/cities/lookup-pincode/${encodeURIComponent(pincode.trim())}`);
 }
 

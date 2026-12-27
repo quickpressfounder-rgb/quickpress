@@ -94,6 +94,7 @@ from app.db.admin_repositories import (
     notification_repository,
     service_repository,
     staff_repository,
+    state_repository,
     support_repository,
 )
 
@@ -1484,6 +1485,65 @@ async def export_analytics_report(
 
 
 # --------------------------------------------------------------------- cities
+@router.get("/cities/command")
+async def get_cities_command(
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    state: str = Query("all"),
+    tier: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.cities_analytics_service import build_cities_command_dataset
+
+    return await build_cities_command_dataset(
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        state=state,
+        tier=tier,
+        status_filter=status_filter,
+        q=q,
+    )
+
+
+@router.get("/cities/kpi/{kpi_key}")
+async def get_cities_kpi_detail(
+    kpi_key: str,
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    state: str = Query("all"),
+    tier: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    search: str = Query(""),
+    limit: int = Query(300, ge=1, le=500),
+    user: User = Depends(current_user),
+):
+    from app.services.cities_analytics_service import get_cities_kpi_drilldown
+
+    return await get_cities_kpi_drilldown(
+        kpi_key,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        state=state,
+        tier=tier,
+        status_filter=status_filter,
+        search=search,
+        limit=limit,
+    )
+
+
+@router.get("/cities/lookup-pincode/{pincode}")
+async def lookup_pincode_route(pincode: str, user: User = Depends(current_user)):
+    from app.services.cities_analytics_service import lookup_pincode_hierarchy
+
+    return await lookup_pincode_hierarchy(pincode)
+
+
 @router.get("/cities/stats")
 async def city_stats(user: User = Depends(current_user)):
     return await city_repository.dashboard_stats()
@@ -1500,9 +1560,22 @@ async def list_cities(user: User = Depends(current_user)):
 
 
 @router.get("/cities/{city_id}/360")
-async def get_city_360(city_id: str, user: User = Depends(current_user)):
+async def get_city_360(
+    city_id: str,
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    user: User = Depends(current_user),
+):
+    from app.services.cities_analytics_service import get_city_deep_dashboard
+
     try:
-        return await city_repository.get_city_360(city_id)
+        return await get_city_deep_dashboard(
+            city_id,
+            timeframe=timeframe,
+            date_from=date_from,
+            date_to=date_to,
+        )
     except LookupError as err:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err))
 
@@ -1570,10 +1643,59 @@ async def city_pincodes_intelligence(city_id: str, user: User = Depends(current_
 
 @router.post("/cities/{city_id}/pincodes")
 async def add_city_pincode(city_id: str, payload: dict, user: User = Depends(current_user)):
-    city = await city_repository.add_pincode(city_id, payload)
+    pin = str(payload.get("pincode") or "").strip()
+    if len(pin) != 6 or not pin.isdigit():
+        raise HTTPException(status_code=400, detail="Valid 6-digit pincode is required.")
+    reassign = bool(payload.get("reassignFromCity"))
+    if not reassign:
+        conflicts = await city_repository.check_pincode_conflicts([pin], exclude_city_id=city_id)
+        if conflicts:
+            c0 = conflicts[0]
+            raise HTTPException(
+                status_code=409,
+                detail=f"Pincode {pin} is already mapped to {c0['city']} ({c0['state']}). Confirm reassignment to move it.",
+            )
+    city = await city_repository.add_batch_pincodes(city_id, [payload], reassign_conflicts=reassign)
     if city is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="City not found")
     await audit_repository.log(await _actor(user), "city.add_pincode", city_id, payload)
+    return city
+
+
+@router.post("/cities/{city_id}/pincodes/batch")
+async def add_batch_city_pincodes(city_id: str, payload: dict, user: User = Depends(current_user)):
+    raw_items = payload.get("items") or payload.get("pincodes") or []
+    items: List[Dict[str, Any]] = []
+    for it in raw_items:
+        if isinstance(it, dict):
+            pin = str(it.get("pincode") or "").strip()
+            if len(pin) == 6 and pin.isdigit():
+                items.append(it)
+        else:
+            pin = str(it or "").strip()
+            if len(pin) == 6 and pin.isdigit():
+                items.append({
+                    "pincode": pin,
+                    "areaName": payload.get("areaName") or "",
+                    "baseFee": float(payload.get("baseFee") or 20.0),
+                    "surgeMultiplier": float(payload.get("surgeMultiplier") or 1.0),
+                    "status": payload.get("status") or "Active",
+                })
+    if not items:
+        raise HTTPException(status_code=400, detail="Provide at least one valid 6-digit pincode.")
+    reassign = bool(payload.get("reassignFromCity"))
+    if not reassign:
+        conflicts = await city_repository.check_pincode_conflicts([i["pincode"] for i in items], exclude_city_id=city_id)
+        if conflicts:
+            summary = ", ".join(f"{c['pincode']} ({c['city']}/{c['state']})" for c in conflicts[:4])
+            raise HTTPException(
+                status_code=409,
+                detail=f"Pincode conflict detected: {summary}. Enable reassignFromCity to move.",
+            )
+    city = await city_repository.add_batch_pincodes(city_id, items, reassign_conflicts=reassign)
+    if city is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="City not found")
+    await audit_repository.log(await _actor(user), "city.add_batch_pincodes", city_id, {"count": len(items)})
     return city
 
 
@@ -1759,60 +1881,62 @@ async def delete_area(area_id: str, user: User = Depends(current_user)):
 
 @router.get("/states")
 async def list_states(user: User = Depends(current_user)):
-    cities = await city_repository.list()
-    state_map: dict = {}
-    for c in cities:
-        s_name = c.get("state", "Uttar Pradesh")
-        entry = state_map.setdefault(s_name, {
-            "state": s_name,
-            "citiesCount": 0,
-            "partners": 0,
-            "riders": 0,
-            "customers": 0,
-            "orders": 0,
-            "sales": 0,
-            "liveCities": 0,
-        })
-        entry["citiesCount"] += 1
-        entry["partners"] += c.get("totalPartners", c.get("partners", 0))
-        entry["riders"] += c.get("totalRiders", c.get("riders", 0))
-        entry["customers"] += c.get("totalCustomers", c.get("customers", 0))
-        financials = c.get("financials") or {}
-        entry["orders"] += financials.get("totalOrders", c.get("orders", 0))
-        entry["sales"] += financials.get("grossRevenue", c.get("sales", 0))
-        if c.get("status") == "Live":
-            entry["liveCities"] += 1
-    return list(state_map.values())
+    from app.services.cities_analytics_service import build_cities_command_dataset
+
+    ds = await build_cities_command_dataset()
+    return ds["states"]
 
 
 @router.post("/states")
 async def create_state(payload: Dict[str, Any], user: User = Depends(current_user)):
-    state_name = payload.get("state") or payload.get("name")
+    state_name = str(payload.get("state") or payload.get("name") or "").strip()
     if not state_name:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="State name is required")
-    # Save a placeholder hub or register state
-    city_name = payload.get("capital") or payload.get("city") or f"{state_name} Central"
-    new_city = await city_repository.create({
-        "city": city_name,
-        "name": city_name,
+    saved_state = await state_repository.upsert({
         "state": state_name,
+        "code": str(payload.get("code") or "").strip().upper(),
+        "region": str(payload.get("region") or "India").strip(),
         "tier": payload.get("tier", "Tier-2"),
+        "capital": str(payload.get("capital") or "").strip(),
         "status": payload.get("status", "Live"),
-        "deliveryRadiusKm": 15.0,
-        "baseDeliveryFee": 25.0,
     })
+    created_city = None
+    first_city = str(payload.get("city") or payload.get("initialCity") or "").strip()
+    if first_city:
+        created_city = await city_repository.create({
+            "city": first_city,
+            "name": first_city,
+            "state": state_name,
+            "tier": payload.get("tier", "Tier-2"),
+            "status": payload.get("status", "Live"),
+            "deliveryRadiusKm": float(payload.get("deliveryRadiusKm") or 15.0),
+            "baseDeliveryFee": float(payload.get("baseDeliveryFee") or 25.0),
+            "pincodes": [str(p).strip() for p in (payload.get("pincodes") or []) if len(str(p).strip()) == 6],
+        })
     await audit_repository.log(await _actor(user), "state.create", state_name)
     return {
-        "state": state_name,
-        "citiesCount": 1,
-        "liveCities": 1,
+        **saved_state,
+        "citiesCount": 1 if created_city else 0,
+        "liveCities": 1 if created_city else 0,
         "partners": 0,
         "riders": 0,
         "customers": 0,
         "orders": 0,
         "sales": 0,
-        "city": new_city,
+        **({"city": created_city} if created_city else {}),
     }
+
+
+@router.delete("/states/{state_id}")
+async def delete_state_route(state_id: str, user: User = Depends(current_user)):
+    try:
+        removed = await state_repository.delete(state_id)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+    if not removed:
+        raise HTTPException(status_code=404, detail="State not found")
+    await audit_repository.log(await _actor(user), "state.delete", state_id)
+    return {"deleted": True, "stateId": state_id}
 
 
 # ------------------------------------------------------------------- services

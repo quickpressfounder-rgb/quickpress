@@ -6666,6 +6666,7 @@ class AdminCityRepository:
             await hybrid_cache.delete("admin:cities:dashboard_stats")
             await hybrid_cache.delete("crm:locations")
             await hybrid_cache.delete_pattern("admin:cities:pincodes:*")
+            await hybrid_cache.delete_pattern("admin:states:*")
             await hybrid_cache.delete_pattern("crm:geopulse:*")
             await hybrid_cache.delete_pattern("crm:leaderboard:*")
         except Exception:
@@ -6681,10 +6682,9 @@ class AdminCityRepository:
         if not doc:
             import re
             clean_name = str(entity_id).replace("city-", "").strip()
-            regex = {"$regex": f"^{re.escape(clean_name)}$", "$options": "i"}
-            doc = await database.find_one(self.collection, {"$or": [{"city": regex}, {"name": regex}, {"slug": regex}]})
-        if not doc:
-            doc = await database.find_one(self.collection, {})
+            if clean_name:
+                regex = {"$regex": f"^{re.escape(clean_name)}$", "$options": "i"}
+                doc = await database.find_one(self.collection, {"$or": [{"city": regex}, {"name": regex}, {"slug": regex}]})
         return doc
 
     async def create(self, document: Dict[str, Any]) -> Dict[str, Any]:
@@ -6877,6 +6877,7 @@ class AdminCityRepository:
         new_detail = {
             "pincode": pin,
             "areaName": pincode_data.get("areaName") or f"{existing.get('city', 'City')} Sector",
+            "district": pincode_data.get("district") or existing.get("district") or existing.get("city", ""),
             "status": pincode_data.get("status", "Active"),
             "baseFee": float(pincode_data.get("baseFee", 20.0)),
             "surgeMultiplier": float(pincode_data.get("surgeMultiplier", 1.0)),
@@ -6893,6 +6894,43 @@ class AdminCityRepository:
             {"pincodes": current_pins, "pincodeDetails": details, "updatedAt": now_iso()},
         )
         await self._invalidate_cache()
+        return res
+
+    async def check_pincode_conflicts(self, pincodes: List[str], exclude_city_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        clean_pins = {str(p).strip() for p in pincodes if str(p).strip()}
+        if not clean_pins:
+            return []
+        all_cities = await database.find_many(self.collection) or []
+        conflicts: List[Dict[str, Any]] = []
+        for c in all_cities:
+            cid = str(c.get("_id") or c.get("id") or "")
+            if exclude_city_id and cid == exclude_city_id:
+                continue
+            for p in (c.get("pincodes") or []):
+                ps = str(p).strip()
+                if ps in clean_pins:
+                    conflicts.append({
+                        "pincode": ps,
+                        "cityId": cid,
+                        "city": c.get("city") or c.get("name") or "",
+                        "state": c.get("state") or "",
+                    })
+        return conflicts
+
+    async def add_batch_pincodes(self, entity_id: str, items: List[Dict[str, Any]], *, reassign_conflicts: bool = False) -> Optional[Dict[str, Any]]:
+        existing = await self.get(entity_id)
+        if existing is None:
+            return None
+        pins = [str(it.get("pincode") or "").strip() for it in items if str(it.get("pincode") or "").strip()]
+        if reassign_conflicts and pins:
+            conflicts = await self.check_pincode_conflicts(pins, exclude_city_id=str(existing["_id"]))
+            for conf in conflicts:
+                await self.delete_pincode(conf["cityId"], conf["pincode"])
+        res = existing
+        for it in items:
+            pin = str(it.get("pincode") or "").strip()
+            if pin:
+                res = await self.add_pincode(str(existing["_id"]), it) or res
         return res
 
     async def update_pincode(self, entity_id: str, pincode: str, pincode_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -7152,21 +7190,27 @@ class AdminCityRepository:
             base_fee = float((detail.get("baseFee") if detail else None) or existing.get("baseDeliveryFee", 20.0))
             surge = float((detail.get("surgeMultiplier") if detail else None) or 1.0)
 
-            # Match orders
+            # Match orders (exclude synthetic test orders)
             pin_orders = [
                 o for o in (orders or [])
-                if str(pin) in str(o.get("address") or "")
-                or str(pin) in str((o.get("pickupAddress") or {}).get("pincode") or "")
-                or str(pin) in str((o.get("deliveryAddress") or {}).get("pincode") or "")
-                or str(pin) in str(o.get("pincode") or "")
+                if str((o.get("customer") or {}).get("name") or o.get("customerName") or "").strip() != "Test Customer"
+                and str(o.get("code") or o.get("_id") or "").strip() != "QP-8BD3"
+                and (
+                    str(pin) in str(o.get("address") or "")
+                    or str(pin) in str((o.get("pickupAddress") or {}).get("pincode") or "")
+                    or str(pin) in str((o.get("deliveryAddress") or {}).get("pincode") or "")
+                    or str(pin) in str(o.get("pincode") or "")
+                )
             ]
 
-            delivered = [o for o in pin_orders if o.get("status") == "delivered"]
-            gross_gmv = sum((o.get("totals") or {}).get("grandTotal", 0) for o in delivered)
-            comm = round(gross_gmv * 0.18, 2)
-            p_payout = round(gross_gmv * 0.70, 2)
-            r_payout = round(gross_gmv * 0.12, 2)
-            aov = round(gross_gmv / len(delivered), 2) if delivered else 0.0
+            pin_rfs = [_compute_real_order_financials(o) for o in pin_orders]
+            delivered = [o for o in pin_orders if str(o.get("status") or "").lower() in ("delivered", "delivery_otp_verified")]
+            realized_rfs = [rf for rf in pin_rfs if rf.get("isRealizedRevenue")]
+            gross_gmv = round(sum(float(rf.get("grandTotal") or 0.0) for rf in realized_rfs), 2)
+            comm = round(sum(float(rf.get("platformCommission") or 0.0) for rf in realized_rfs), 2)
+            p_payout = round(sum(float(rf.get("partnerPayout") or 0.0) for rf in realized_rfs), 2)
+            r_payout = round(sum(float(rf.get("riderPayout") or 0.0) for rf in realized_rfs), 2)
+            aov = round(gross_gmv / len(realized_rfs), 2) if realized_rfs else 0.0
 
             # Matching partners
             matching_partners = [
@@ -7389,22 +7433,28 @@ class AdminCityRepository:
             radius_km = float(c.get("deliveryRadiusKm") or c.get("radiusKm") or 15.0)
             c_pins = [str(p).strip() for p in (c.get("pincodes") or []) if str(p).strip()]
 
-            # Match orders by city name or configured pincodes
+            # Match orders by city name or configured pincodes (exclude synthetic test orders)
             city_orders = [
                 o for o in (orders or [])
-                if c_name_lower in str((o.get("partner") or {}).get("city") or (o.get("address") if isinstance(o.get("address"), str) else (o.get("address") or {}).get("city")) or o.get("city") or "").lower()
-                or any(p in str(o.get("address") or "") or p in str((o.get("pickupAddress") or {}).get("pincode") or "") or p in str((o.get("deliveryAddress") or {}).get("pincode") or "") for p in c_pins)
+                if str((o.get("customer") or {}).get("name") or o.get("customerName") or "").strip() != "Test Customer"
+                and str(o.get("code") or o.get("_id") or "").strip() != "QP-8BD3"
+                and (
+                    c_name_lower in str((o.get("partner") or {}).get("city") or (o.get("address") if isinstance(o.get("address"), str) else (o.get("address") or {}).get("city")) or o.get("city") or "").lower()
+                    or any(p in str(o.get("address") or "") or p in str((o.get("pickupAddress") or {}).get("pincode") or "") or p in str((o.get("deliveryAddress") or {}).get("pincode") or "") for p in c_pins)
+                )
             ]
 
-            delivered_orders = [o for o in city_orders if o.get("status") == "delivered"]
-            live_orders = [o for o in city_orders if o.get("status") not in ("delivered", "cancelled")]
-            cancelled_orders = [o for o in city_orders if o.get("status") == "cancelled"]
+            city_rfs = [_compute_real_order_financials(o) for o in city_orders]
+            realized_rfs = [rf for rf in city_rfs if rf.get("isRealizedRevenue")]
+            delivered_orders = [o for o in city_orders if str(o.get("status") or "").lower() in ("delivered", "delivery_otp_verified")]
+            live_orders = [o for o in city_orders if str(o.get("status") or "").lower() not in ("delivered", "delivery_otp_verified", "cancelled", "canceled", "rejected", "refunded")]
+            cancelled_orders = [o for o in city_orders if str(o.get("status") or "").lower() in ("cancelled", "canceled", "rejected")]
 
-            gross_rev = sum((o.get("totals") or {}).get("grandTotal", 0) for o in delivered_orders)
-            platform_comm = round(gross_rev * 0.18, 2)
-            partner_payout = round(gross_rev * 0.70, 2)
-            rider_payout = round(gross_rev * 0.12, 2)
-            aov = round(gross_rev / len(delivered_orders), 2) if delivered_orders else 0.0
+            gross_rev = round(sum(float(rf.get("grandTotal") or 0.0) for rf in realized_rfs), 2)
+            platform_comm = round(sum(float(rf.get("platformCommission") or 0.0) for rf in realized_rfs), 2)
+            partner_payout = round(sum(float(rf.get("partnerPayout") or 0.0) for rf in realized_rfs), 2)
+            rider_payout = round(sum(float(rf.get("riderPayout") or 0.0) for rf in realized_rfs), 2)
+            aov = round(gross_rev / len(realized_rfs), 2) if realized_rfs else 0.0
 
             # Match partner stores
             city_partners = []
@@ -7557,6 +7607,78 @@ class AdminCityRepository:
 
 
 city_repository = AdminCityRepository()
+
+
+class AdminStateRepository:
+    collection = "admin_states"
+
+    async def _invalidate_cache(self) -> None:
+        await city_repository._invalidate_cache()
+
+    async def list(self) -> List[Dict[str, Any]]:
+        docs = await database.find_many(self.collection) or []
+        return sorted(docs, key=lambda d: str(d.get("state") or d.get("name") or ""))
+
+    async def get(self, state_id_or_name: str) -> Optional[Dict[str, Any]]:
+        clean = str(state_id_or_name or "").strip()
+        if not clean:
+            return None
+        doc = await database.find_one(self.collection, {"_id": clean})
+        if doc:
+            return doc
+        import re
+        regex = {"$regex": f"^{re.escape(clean)}$", "$options": "i"}
+        return await database.find_one(self.collection, {"$or": [{"state": regex}, {"name": regex}]})
+
+    async def upsert(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        s_name = str(payload.get("state") or payload.get("name") or "").strip()
+        existing = await self.get(s_name)
+        now = now_iso()
+        if existing:
+            changes = {
+                "state": s_name,
+                "name": s_name,
+                "code": payload.get("code", existing.get("code", "")),
+                "region": payload.get("region", existing.get("region", "India")),
+                "tier": payload.get("tier", existing.get("tier", "Tier-2")),
+                "capital": payload.get("capital", existing.get("capital", "")),
+                "status": payload.get("status", existing.get("status", "Live")),
+                "updatedAt": now,
+            }
+            updated = await database.update(self.collection, {"_id": existing["_id"]}, changes)
+            await self._invalidate_cache()
+            return updated or {**existing, **changes}
+        doc = {
+            "_id": new_id("ST"),
+            "state": s_name,
+            "name": s_name,
+            "code": payload.get("code", ""),
+            "region": payload.get("region", "India"),
+            "tier": payload.get("tier", "Tier-2"),
+            "capital": payload.get("capital", ""),
+            "status": payload.get("status", "Live"),
+            "createdAt": now,
+            "updatedAt": now,
+        }
+        await database.insert(self.collection, doc)
+        await self._invalidate_cache()
+        return doc
+
+    async def delete(self, state_id_or_name: str) -> bool:
+        existing = await self.get(state_id_or_name)
+        if not existing:
+            return False
+        s_name = str(existing.get("state") or "").strip().lower()
+        all_cities = await database.find_many(city_repository.collection) or []
+        linked = [c for c in all_cities if str(c.get("state") or "").strip().lower() == s_name]
+        if linked:
+            raise ValueError(f"Cannot delete state '{existing.get('state')}': {len(linked)} operational cities are still mapped to it.")
+        removed = bool(await database.delete_one(self.collection, {"_id": existing["_id"]}))
+        await self._invalidate_cache()
+        return removed
+
+
+state_repository = AdminStateRepository()
 
 
 class AdminAreaRepository:
