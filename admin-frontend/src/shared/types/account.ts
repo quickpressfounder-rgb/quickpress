@@ -27,6 +27,7 @@ export type Account = {
   allCities?: boolean;
   allowedCities?: string[];
   allowedPincodes?: string[];
+  isSuperAdmin?: boolean;
   [key: string]: any;
 };
 

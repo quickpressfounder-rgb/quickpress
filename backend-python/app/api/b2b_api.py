@@ -1112,6 +1112,9 @@ async def download_b2b_invoice_pdf(invoice_id: str) -> Response:
     if inv.get("b2bId"):
         client = await database.find_one(B2B_CLIENTS_COL, {"$or": [{"_id": inv["b2bId"]}, {"b2bId": inv["b2bId"]}]})
 
+    from app.db.admin_repositories import admin_settings_repository
+
+    await admin_settings_repository.get_company_profile()
     pdf_bytes = generate_b2b_invoice_pdf(inv, client)
     filename = f"Tax-Invoice-{inv.get('invoiceNumber', invoice_id)}.pdf"
 

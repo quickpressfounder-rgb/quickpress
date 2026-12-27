@@ -89,6 +89,7 @@ class AccountResponse(BaseModel):
     allCities: Optional[bool] = True
     allowedCities: Optional[List[str]] = None
     allowedPincodes: Optional[List[str]] = None
+    isSuperAdmin: Optional[bool] = False
     isNewUser: Optional[bool] = False
 
     @classmethod

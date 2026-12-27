@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   Lock,
+  Mail,
   MapPin,
   Pencil,
   Plus,
@@ -36,6 +37,7 @@ import {
   deleteStaff,
   fetchActivityLogs,
   fetchStaffCommand,
+  sendStaffInvite,
   updateStaffStatus,
   type ActivityLog,
   type StaffMember,
@@ -232,6 +234,19 @@ function StaffCommandPage() {
       void queryClient.invalidateQueries({ queryKey: ["staff-audit-logs"] });
     },
     onError: (err: any) => toast.error(err?.message || "Failed to remove operator"),
+  });
+
+  const inviteMutation = useMutation({
+    mutationFn: (id: string) => sendStaffInvite(id),
+    onSuccess: (res) => {
+      if (res?.ok) {
+        toast.success("Staff email sign-in invite sent.");
+      } else {
+        toast.error(res?.error || "Could not dispatch invite email");
+      }
+      void queryClient.invalidateQueries({ queryKey: ["staff-audit-logs"] });
+    },
+    onError: (err: any) => toast.error(err?.message || "Failed to send invite email"),
   });
 
   const hasDirectoryFilters =
@@ -674,6 +689,15 @@ function StaffCommandPage() {
                               </button>
                               {allowEditStaff && !lockPrivileged ? (
                                 <>
+                                  <button
+                                    type="button"
+                                    disabled={inviteMutation.isPending}
+                                    onClick={() => inviteMutation.mutate(member.id)}
+                                    title="Send Email Sign-In Invite"
+                                    className="inline-flex items-center justify-center size-7 rounded-md border border-[#d5d7da] bg-white text-[#286cf0] hover:bg-[#fafafa] cursor-pointer disabled:opacity-50"
+                                  >
+                                    <Mail className="size-3" />
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => {

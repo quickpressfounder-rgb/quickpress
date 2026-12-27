@@ -287,6 +287,7 @@ class StaffPayload(BaseModel):
     allowedPincodes: Optional[List[str]] = None
     permissions: Optional[List[str]] = None
     status: Optional[str] = None
+    sendInviteEmail: Optional[bool] = True
 
 
 class StaffPermissionsPayload(BaseModel):

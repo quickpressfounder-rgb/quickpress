@@ -3453,6 +3453,51 @@ async def list_staff(user: User = Depends(current_user)):
     return [_normalize_staff_out(m) for m in members]
 
 
+async def _send_staff_access_email(member_doc: dict) -> dict:
+    try:
+        from app.core.email_service import _render_base_email, dispatch_email
+
+        email = str(member_doc.get("email") or "").strip().lower()
+        name = str(member_doc.get("name") or "Team Member")
+        role_label = str(member_doc.get("role") or "Operations Admin")
+        scope_label = str(member_doc.get("scope") or "All India Cities")
+        if not email or "@" not in email:
+            return {"ok": False, "error": "Missing email"}
+        console_url = os.getenv("ADMIN_CONSOLE_URL", "https://ops.withquickpress.com").strip().rstrip("/")
+        html = _render_base_email(
+            preheader_text=f"Your QuickPress Operations Console access ({role_label}) is ready.",
+            badge_label="QuickPress Staff Access",
+            headline="Welcome to QuickPress Operations",
+            subheadline=f"{role_label} · {scope_label}",
+            content_html=f"""
+              <p style="font-size:15px;color:#171717;margin-top:0;">Hello <strong>{name}</strong>,</p>
+              <p style="font-size:14px;color:#475569;line-height:1.6;">
+                Your staff access on the QuickPress Operations Console has been activated with your registered email <strong>{email}</strong>.
+              </p>
+              <div style="background:#fafafa;border:1px solid #e5e5e5;border-radius:10px;padding:16px;margin:18px 0;">
+                <p style="margin:4px 0;font-size:13px;color:#171717;"><strong>Role:</strong> {role_label}</p>
+                <p style="margin:4px 0;font-size:13px;color:#171717;"><strong>Territory Scope:</strong> {scope_label}</p>
+                <p style="margin:4px 0;font-size:13px;color:#171717;"><strong>Sign-In Method:</strong> Enter <code>{email}</code> on the login screen and verify with Email OTP (or Google Sign-In / password if configured).</p>
+              </div>
+              <p style="margin-top:16px;">
+                <a href="{console_url}" style="display:inline-block;background:#286cf0;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 18px;border-radius:8px;">Open Operations Console</a>
+              </p>
+            """,
+        )
+        return await dispatch_email(
+            to=email,
+            subject=f"QuickPress Staff Console Access Ready — {role_label}",
+            html=html,
+            text=f"Hello {name}, sign in at {console_url} using {email} via Email OTP.",
+            recipient_name=name,
+            audience="admin",
+            category="staff_invite",
+            metadata={"role": role_label, "scope": scope_label},
+        )
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 @router.post("/staff", status_code=status.HTTP_201_CREATED)
 async def create_staff(payload: StaffPayload, user: User = Depends(current_user)):
     import re
@@ -3512,6 +3557,7 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
     }
     await database.update_one("admin_staff", {"_id": staff_id}, {"$set": member_doc}, upsert=True)
 
+    assigned_user_role = Role.super_admin.value if "super" in str(member_doc["role"]).lower() else Role.admin.value
     await database.update_one(
         "users",
         {"email": email},
@@ -3521,7 +3567,7 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
                 "phone": member_doc["phone"],
                 "email": email,
                 "display_name": name,
-                "role": Role.admin.value,
+                "role": assigned_user_role,
                 "password_hash": pwd_hash,
                 "status": "active" if member_doc["status"] == "Active" else "suspended",
                 "is_verified": True,
@@ -3531,6 +3577,10 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
         },
         upsert=True,
     )
+
+    if payload.sendInviteEmail is not False and str(member_doc["status"]).lower() == "active" and not os.getenv("PYTEST_CURRENT_TEST"):
+        import asyncio
+        asyncio.create_task(_send_staff_access_email(member_doc))
 
     await audit_repository.log(
         await _actor(user),
@@ -3593,11 +3643,19 @@ async def update_staff(staff_id: str, payload: StaffPayload, user: User = Depend
     sync_user: dict = {}
     if "name" in update_dict:
         sync_user["display_name"] = update_dict["name"]
+    if "role" in update_dict:
+        sync_user["role"] = Role.super_admin.value if "super" in str(update_dict["role"]).lower() else Role.admin.value
     if "status" in update_dict:
-        sync_user["status"] = "active" if update_dict["status"] == "Active" else "suspended"
+        sync_user["status"] = "active" if str(update_dict["status"]).lower() == "active" else "suspended"
     if sync_user:
         sync_user["updated_at"] = now_iso()
         await database.update_one("users", {"_id": target_id}, {"$set": sync_user})
+        if sync_user.get("status") == "suspended":
+            try:
+                from app.db.repositories import refresh_tokens
+                await refresh_tokens.revoke_all_for_user(str(target_id))
+            except Exception:
+                pass
 
     audit_meta = {k: v for k, v in update_dict.items() if k != "passwordHash"}
     audit_meta["permissionType"] = "rbac"
@@ -3692,6 +3750,12 @@ async def update_staff_status(staff_id: str, payload: StaffStatusPayload, user: 
     )
     user_status = "active" if new_status.lower() in ("active", "approved") else "suspended"
     await database.update_one("users", {"_id": target_id}, {"$set": {"status": user_status, "updated_at": now}})
+    if user_status != "active":
+        try:
+            from app.db.repositories import refresh_tokens
+            await refresh_tokens.revoke_all_for_user(str(target_id))
+        except Exception:
+            pass
 
     await audit_repository.log(
         await _actor(user),
@@ -3721,6 +3785,11 @@ async def delete_staff(staff_id: str, user: User = Depends(current_user)):
     target_id = existing.get("_id") or existing.get("id") or staff_id
     await database.delete_many("admin_staff", {"_id": target_id})
     await database.update_one("users", {"_id": target_id}, {"$set": {"status": "blocked"}})
+    try:
+        from app.db.repositories import refresh_tokens
+        await refresh_tokens.revoke_all_for_user(str(target_id))
+    except Exception:
+        pass
     await audit_repository.log(
         await _actor(user),
         "staff.delete",
@@ -3728,6 +3797,23 @@ async def delete_staff(staff_id: str, user: User = Depends(current_user)):
         meta={"staffName": existing.get("name"), "email": existing.get("email"), "permissionType": "rbac"},
     )
     return {"ok": True}
+
+
+@router.post("/staff/{staff_id}/send-invite")
+async def send_staff_invite_email(staff_id: str, user: User = Depends(current_user)):
+    from app.db.client import database
+
+    existing = await database.find_one("admin_staff", {"_id": staff_id}) or await database.find_one("admin_staff", {"id": staff_id})
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff member not found")
+    res = await _send_staff_access_email(existing)
+    await audit_repository.log(
+        await _actor(user),
+        "staff.send_invite",
+        staff_id,
+        meta={"email": existing.get("email"), "staffName": existing.get("name"), "permissionType": "rbac"},
+    )
+    return {"ok": True, **res}
 
 
 @router.get("/staff/roles")
@@ -4122,13 +4208,43 @@ async def update_settings(
     city_id: Optional[str] = Query(default=None, alias="cityId"),
     user: User = Depends(current_user),
 ):
+    from app.core.rbac_guard import get_active_staff_context, has_action_permission
+
+    company_patch = payload.get("company") if isinstance(payload.get("company"), dict) else {}
+    bank_keys = {"bankAccountName", "bankName", "bankAccountNumber", "bankIfsc", "bankBranch", "corporateUpiId"}
+    touches_bank = False
+    if company_patch and any(k in company_patch for k in bank_keys):
+        prev_company = await admin_settings_repository.get_company_profile()
+        touches_bank = any(
+            str(company_patch.get(k) or "") != str(prev_company.get(k) or "")
+            for k in bank_keys
+            if k in company_patch
+        )
+    if touches_bank:
+        ctx = get_active_staff_context() or {}
+        is_super = user.role.value == "super_admin" or bool(ctx.get("isSuperAdmin"))
+        perms = list(ctx.get("permissions") or [])
+        if not is_super and not (
+            has_action_permission(perms, "settings", "payment")
+            or has_action_permission(perms, "finance-engine", "payment")
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied: updating corporate bank/UPI remittance details requires 'settings:payment' or Super Admin.",
+            )
+
     target = f"city:{city_id}" if scope == "city" and city_id else "platform"
     settings_doc = await admin_settings_repository.update(
         payload,
         scope=scope,
         city_id=city_id,
     )
-    await audit_repository.log(await _actor(user), "settings.update", target)
+    await audit_repository.log(
+        await _actor(user),
+        "settings.update",
+        target,
+        meta={"permissionType": "payment" if touches_bank else "edit", "city": city_id or "global"},
+    )
     return settings_doc
 
 
@@ -4144,9 +4260,63 @@ async def update_company_profile_endpoint(
     user: User = Depends(current_user),
 ):
     """PUT /api/admin/settings/company-profile — Updates company legal profile, GSTIN, CIN, PAN, address, and statutory details."""
+    from app.core.rbac_guard import get_active_staff_context, has_action_permission
+
+    bank_keys = {"bankAccountName", "bankName", "bankAccountNumber", "bankIfsc", "bankBranch", "corporateUpiId"}
+    prev_company = await admin_settings_repository.get_company_profile()
+    touches_bank = any(
+        str(payload.get(k) or "") != str(prev_company.get(k) or "")
+        for k in bank_keys
+        if k in payload
+    )
+    if touches_bank:
+        ctx = get_active_staff_context() or {}
+        is_super = user.role.value == "super_admin" or bool(ctx.get("isSuperAdmin"))
+        perms = list(ctx.get("permissions") or [])
+        if not is_super and not (
+            has_action_permission(perms, "settings", "payment")
+            or has_action_permission(perms, "finance-engine", "payment")
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied: updating corporate bank/UPI remittance details requires 'settings:payment' or Super Admin.",
+            )
+
     settings_doc = await admin_settings_repository.update({"company": payload}, scope="global")
-    await audit_repository.log(await _actor(user), "company_profile.update", "platform", payload)
+    await audit_repository.log(
+        await _actor(user),
+        "company_profile.update",
+        "platform",
+        meta={"permissionType": "payment" if touches_bank else "edit", "city": "global", **payload},
+    )
     return settings_doc.get("company", payload)
+
+
+@router.post("/settings/upload-asset")
+async def upload_settings_asset(
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(current_user),
+):
+    """Upload company seal, authorized signature, or statutory PDF/image certificate."""
+    from app.core.cloudinary import upload_image
+
+    file_data = str(payload.get("fileData") or payload.get("image") or "").strip()
+    kind = str(payload.get("kind") or "company_legal").strip().lower()
+    if not file_data:
+        raise HTTPException(status_code=422, detail="No file data provided")
+    url = await upload_image(
+        file_data,
+        kind="company_legal",
+        public_id=f"qp-{kind}-{uuid.uuid4().hex[:8]}",
+        resource_type="auto",
+    )
+    await audit_repository.log(
+        await _actor(user),
+        "company_profile.upload_asset",
+        kind,
+        meta={"permissionType": "edit", "city": "global", "kind": kind},
+    )
+    return {"ok": True, "url": url, "kind": kind}
 
 
 # --------------------------------------------------------------------- wallet

@@ -1,7 +1,7 @@
 /** Authentication API client for QuickPress Admin & Staff Console. */
-import type { AuthSession } from "@/shared/types";
+import type { Account, AuthSession } from "@/shared/types";
 import { apiGetJson, apiPostJson } from "@/api/core/transport";
-import { clearSession, writeSession } from "@/api/core/session-store";
+import { clearSession, readSession, writeSession } from "@/api/core/session-store";
 
 import {
   adminLoginWithGoogle,
@@ -57,13 +57,54 @@ export async function adminEmailPasswordLogin(input: {
   );
 }
 
-/**
- * Step 2: Verify 2FA OTP Challenge and establish session.
- */
+export type StaffEmailOtpResponse = {
+  ok: boolean;
+  email: string;
+  emailMasked: string;
+  expiresInSeconds: number;
+  channel: string;
+  message: string;
+  debugOtp?: string;
+};
+
+/** Step 1 (Passwordless Staff OTP): Request 6-digit login code sent to registered staff email. */
+export async function sendStaffEmailOtp(email: string): Promise<StaffEmailOtpResponse> {
+  return apiPostJson<StaffEmailOtpResponse>(
+    "/api/auth/staff/email/send-otp",
+    { email: email.trim().toLowerCase() },
+    { anonymous: true },
+  );
+}
+
+/** Step 2 (Passwordless Staff OTP): Verify 6-digit OTP and store scoped admin session. */
+export async function verifyStaffEmailOtpCode(input: {
+  email: string;
+  otp: string;
+}): Promise<AuthSession> {
+  const session = await apiPostJson<AuthSession>(
+    "/api/auth/staff/email/verify",
+    { email: input.email.trim().toLowerCase(), otp: input.otp.trim() },
+    { anonymous: true },
+  );
+  writeSession(session, "admin");
+  return session;
+}
+
+/** Refresh live logged-in staff account details (/api/auth/me). */
+export async function fetchMyAdminAccount(): Promise<Account | null> {
+  const account = await apiGetJson<Account>("/api/auth/me");
+  const current = readSession("admin");
+  if (current && account) {
+    writeSession({ ...current, account }, "admin");
+  }
+  return account;
+}
+
+/** POST /api/auth/admin/2fa — Verify 2FA OTP Challenge and establish session. */
 export async function verifyAdminTwoFactor(input: {
   challengeId: string;
   otp: string;
-}): Promise<AdminSession> {
+}): Promise<AdminSession & { account?: Account }> {
   const session = await apiPostJson<AuthSession>(
     "/api/auth/admin/2fa",
     { challengeId: input.challengeId, otp: input.otp.trim() },
@@ -76,6 +117,7 @@ export async function verifyAdminTwoFactor(input: {
     name: session.account?.name || "Super Admin",
     role: session.account?.departmentRole || session.account?.role || "Super Administrator",
     twoFactorRequired: false,
+    ...(session.account ? { account: session.account } : {}),
   };
 }
 

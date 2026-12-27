@@ -176,7 +176,7 @@ def generate_partner_agreement_pdf(data: Dict[str, Any]) -> bytes:
     comp_partner_agreement = ""
     try:
         from app.db.admin_repositories import admin_settings_repository
-        comp = admin_settings_repository.default_settings.get("company", {})
+        comp = admin_settings_repository.get_cached_company_profile()
         if comp:
             company_name = comp.get("legalName") or company_name
             signatory_name = comp.get("authorizedSignatoryName") or signatory_name
@@ -191,6 +191,7 @@ def generate_partner_agreement_pdf(data: Dict[str, Any]) -> bytes:
         pass
 
     company_name = company_name or "QuickPress"
+    comp_address = comp_address or "Registered Office Address"
     signatory_name = signatory_name or "Authorized Signatory"
     signatory_designation = signatory_designation or "Platform Authorized Signatory"
 
@@ -255,8 +256,8 @@ def generate_partner_agreement_pdf(data: Dict[str, Any]) -> bytes:
 
     intro_text = (
         f"This <b>Master Laundry Merchant Franchise & Service Level Agreement</b> (\"Agreement\") is entered into on "
-        f"<b>{signed_at[:11]}</b> by and between <b>{company_name}</b>, having its registered corporate office at Pioneer Tech Park, "
-        f"Kasganj, Uttar Pradesh, India (hereinafter referred to as the <b>\"Platform\"</b> or <b>\"QuickPress\"</b>, which expression shall "
+        f"<b>{signed_at[:11]}</b> by and between <b>{company_name}</b>, having its registered corporate office at {comp_address} "
+        f"(hereinafter referred to as the <b>\"Platform\"</b> or <b>\"QuickPress\"</b>, which expression shall "
         f"unless repugnant to the context include its successors and assigns), represented by <b>{signatory_name}</b>, Director / Authorized Signatory, "
         f"AND <b>{store_name}</b>, owned and operated by <b>{owner_name}</b>, having its business place at {store_address}, {city} - {pincode} "
         f"(hereinafter referred to as the <b>\"Merchant Partner\"</b> or <b>\"Laundromat Partner\"</b>). "

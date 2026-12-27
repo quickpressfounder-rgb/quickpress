@@ -36,7 +36,7 @@ import {
 } from "@/shared/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/shared/ui/sheet";
 import { adminNavItems, adminRoutes } from "../navigation/admin-routes";
-import { adminLogout } from "../api/auth";
+import { adminLogout, fetchMyAdminAccount } from "../api/auth";
 import { clearSession, readSession, subscribeSession } from "../api/core/session-store";
 import { joinRoom, onRealtimeEvent } from "../api/core/socket-client";
 import { fetchOrder, fetchOrders, type AdminOrder, type OrderDetail } from "../api/orders";
@@ -46,6 +46,7 @@ import { CommandPalette } from "./CommandPalette";
 import {
   canPerformAction,
   getAreaScope,
+  getDefaultRouteForAccount,
   isSuperAdminAccount as rbacIsSuperAdmin,
   resolveModuleFromPathname,
 } from "../lib/rbac";
@@ -634,7 +635,7 @@ export function AdminShell({
     });
   };
 
-  // Active Session and RBAC identity
+  // Active Session and RBAC identity (live-synced against /api/auth/me on mount & focus)
   const [session, setSession] = useState<AuthSession | null>(null);
   useEffect(() => {
     setSession(readSession("admin"));
@@ -642,6 +643,30 @@ export function AdminShell({
       setSession(readSession("admin"));
     });
     return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let cancelled = false;
+    const syncMe = () => {
+      const cur = readSession("admin");
+      if (!cur?.token) return;
+      fetchMyAdminAccount().catch((err: any) => {
+        if (cancelled) return;
+        const st = Number(err?.status || 0);
+        if (st === 401 || st === 403) {
+          clearSession("admin");
+          window.location.href = "/";
+        }
+      });
+    };
+    syncMe();
+    const onFocus = () => syncMe();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", onFocus);
+    };
   }, []);
 
   const account = session?.account;
@@ -1350,10 +1375,10 @@ export function AdminShell({
                     </p>
                     <div className="mt-6 flex justify-center">
                       <Button
-                        onClick={() => navigate({ to: adminRoutes.dashboard })}
+                        onClick={() => navigate({ to: getDefaultRouteForAccount(account) as any })}
                         className="rounded-lg bg-[#286cf0] px-5 text-xs font-semibold text-white hover:bg-[#1f56c0]"
                       >
-                        Return to Dashboard
+                        Go to My Workspace
                       </Button>
                     </div>
                   </div>

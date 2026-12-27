@@ -14,6 +14,7 @@ const MODULE_ALIASES: Record<string, string[]> = {
 
 export function isSuperAdminAccount(account?: Account | null): boolean {
   if (!account) return true;
+  if (account.isSuperAdmin === true) return true;
   const role = String(account.role || "").toLowerCase();
   const dept = String(account.departmentRole || "").toLowerCase();
   const perms = account.permissions || [];
@@ -28,9 +29,48 @@ export function isSuperAdminAccount(account?: Account | null): boolean {
   ) {
     return true;
   }
+  if (account.isSuperAdmin === false) return false;
   // Empty permissions array on an enrolled admin defaults only when no departmentRole exists
   if (perms.length === 0 && !dept) return true;
   return false;
+}
+
+const ORDERED_MODULE_ROUTES: Array<{ moduleId: string; route: string }> = [
+  { moduleId: "dashboard", route: "/dashboard" },
+  { moduleId: "orders", route: "/orders" },
+  { moduleId: "customers", route: "/customers" },
+  { moduleId: "partners", route: "/partners" },
+  { moduleId: "b2b", route: "/b2b" },
+  { moduleId: "riders", route: "/riders" },
+  { moduleId: "delivery-kits", route: "/delivery-kits" },
+  { moduleId: "services", route: "/services" },
+  { moduleId: "cities", route: "/cities" },
+  { moduleId: "support", route: "/support/customer" },
+  { moduleId: "finance-engine", route: "/finance-engine" },
+  { moduleId: "wallet", route: "/wallet" },
+  { moduleId: "analytics", route: "/analytics" },
+  { moduleId: "crm", route: "/crm" },
+  { moduleId: "leads", route: "/leads" },
+  { moduleId: "reviews", route: "/reviews" },
+  { moduleId: "promotions", route: "/promotions" },
+  { moduleId: "notifications", route: "/notifications/customer" },
+  { moduleId: "coupons", route: "/coupons" },
+  { moduleId: "referrals", route: "/referrals" },
+  { moduleId: "memberships", route: "/memberships" },
+  { moduleId: "staff", route: "/staff" },
+  { moduleId: "settings", route: "/settings" },
+];
+
+export function getDefaultRouteForAccount(account?: Account | null): string {
+  if (!account || isSuperAdminAccount(account)) {
+    return "/dashboard";
+  }
+  for (const item of ORDERED_MODULE_ROUTES) {
+    if (canPerformAction(item.moduleId, "read", account)) {
+      return item.route;
+    }
+  }
+  return "/dashboard";
 }
 
 export function canPerformAction(

@@ -25,6 +25,7 @@ FOLDERS = {
     "rider_photo": "quickpress/riders/profile",
     "rider_document": "quickpress/riders/documents",
     "defect_photo": "quickpress/orders/defects",
+    "company_legal": "quickpress/company/legal",
 }
 
 
@@ -48,7 +49,7 @@ def is_cloudinary_configured() -> bool:
     return get_settings().cloudinary_configured
 
 
-def _upload_sync(source: str, folder: str, public_id: str) -> str:
+def _upload_sync(source: str, folder: str, public_id: str, resource_type: str = "image") -> str:
     _configured()
     from cloudinary import uploader
 
@@ -57,7 +58,7 @@ def _upload_sync(source: str, folder: str, public_id: str) -> str:
         folder=folder,
         public_id=public_id,
         overwrite=True,
-        resource_type="image",
+        resource_type=resource_type,
         invalidate=True,
     )
     url = result.get("secure_url")
@@ -66,7 +67,9 @@ def _upload_sync(source: str, folder: str, public_id: str) -> str:
     return str(url)
 
 
-async def upload_image(source: str, *, kind: str, public_id: str) -> str:
+async def upload_image(
+    source: str, *, kind: str, public_id: str, resource_type: str = "image"
+) -> str:
     """Upload a data URL / remote URL and return the Cloudinary secure URL.
 
     An already-hosted Cloudinary URL is returned untouched, and when Cloudinary
@@ -78,23 +81,24 @@ async def upload_image(source: str, *, kind: str, public_id: str) -> str:
         raise HTTPException(status_code=422, detail="No image provided")
     if "res.cloudinary.com" in value:
         return value
+    is_supported_data = value.startswith("http") or value.startswith("data:image/") or value.startswith("data:application/pdf")
     if not is_cloudinary_configured():
-        if value.startswith("http") or value.startswith("data:image/"):
+        if is_supported_data:
             return value
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Cloudinary is not configured on this server",
         )
 
-    folder = FOLDERS.get(kind, "quickpress/misc")
+    folder = FOLDERS.get(kind, FOLDERS.get("company_legal", "quickpress/misc") if kind.startswith("company_") else "quickpress/misc")
     try:
-        return await anyio.to_thread.run_sync(lambda: _upload_sync(value, folder, public_id))
+        return await anyio.to_thread.run_sync(lambda: _upload_sync(value, folder, public_id, resource_type))
     except HTTPException:
         raise
     except Exception as exc:  # network / invalid image / rejected credentials
         import logging
         logging.getLogger(__name__).warning(f"Cloudinary upload failed ({exc}), falling back to direct image payload")
-        if value.startswith("data:image/") or value.startswith("http"):
+        if is_supported_data:
             return value
         raise HTTPException(status_code=502, detail=f"Cloudinary upload failed: {exc}") from exc
 

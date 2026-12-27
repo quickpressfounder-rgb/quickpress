@@ -121,26 +121,62 @@ export type OmniChannelSettings = {
   deliveryOtpSms?: boolean;
 };
 
+export type DirectorEntry = {
+  name: string;
+  din: string;
+};
+
 export type CompanyLegalSettings = {
   brandName: string;
   tagline: string;
   legalName: string;
+  entityType?: string;
+  incorporationDate?: string;
   cin: string;
   pan: string;
   gstin: string;
+  gstRegistrationType?: string;
+  tan?: string;
+  sacCode?: string;
+  udyamNumber?: string;
+  dpiitNumber?: string;
+  shopEstNumber?: string;
+  trademarkNumber?: string;
+  jurisdictionCity?: string;
   registeredAddress: string;
   operatingAddress: string;
+  officePincode?: string;
   supportEmail: string;
   corporateEmail: string;
   legalEmail: string;
+  billingEmail?: string;
   supportPhone: string;
   tollFreePhone: string;
+  whatsappNumber?: string;
+  supportHours?: string;
   grievanceOfficerName: string;
+  grievanceOfficerEmail?: string;
   grievanceOfficerPhone: string;
+  grievanceOfficerDesignation?: string;
+  grievanceSlaText?: string;
+  nodalOfficerName?: string;
+  nodalOfficerEmail?: string;
+  nodalOfficerPhone?: string;
+  dpoEmail?: string;
+  directors?: DirectorEntry[];
   authorizedSignatoryName: string;
   authorizedSignatoryDesignation: string;
   digitalSignatureUrl?: string;
   companySealUrl?: string;
+  bankAccountName?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankIfsc?: string;
+  bankBranch?: string;
+  corporateUpiId?: string;
+  invoicePrefix?: string;
+  invoiceTerms?: string;
+  invoiceFooterNote?: string;
   state: string;
   stateCode: string;
   websiteUrl: string;
@@ -151,12 +187,20 @@ export type CompanyLegalSettings = {
   coiDocUrl?: string;
   gstCertDocUrl?: string;
   panCardDocUrl?: string;
+  tanDocUrl?: string;
   msmeDocUrl?: string;
+  dpiitDocUrl?: string;
+  shopEstDocUrl?: string;
+  cancelledChequeDocUrl?: string;
+  documentExpiries?: Record<string, string>;
   riderAgreement?: string;
   partnerAgreement?: string;
   termsAndConditions?: string;
   privacyPolicy?: string;
   refundPolicy?: string;
+  garmentCarePolicy?: string;
+  cookiePolicy?: string;
+  legalUpdatedAt?: string;
 };
 
 export type AdminSettings = {
@@ -210,39 +254,81 @@ const DEFAULTS: AdminSettings = {
   company: {
     brandName: "QuickPress",
     tagline: "Hyperlocal On-Demand Laundry & Garment Care Platform",
-    legalName: "",
-    cin: "",
-    pan: "",
-    gstin: "",
+    legalName: "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+    entityType: "Private Limited Company",
+    incorporationDate: "2026-01-15",
+    cin: "U96010UW2026PTC259787",
+    pan: "AABCQ3390H",
+    gstin: "09AABCQ3390H1ZA",
+    gstRegistrationType: "Regular",
+    tan: "AGRQ10114G",
+    sacCode: "9997",
+    udyamNumber: "",
+    dpiitNumber: "",
+    shopEstNumber: "",
+    trademarkNumber: "",
+    jurisdictionCity: "Kasganj, Uttar Pradesh",
     registeredAddress: "",
     operatingAddress: "",
+    officePincode: "207123",
     supportEmail: "official.quickpress@gmail.com",
-    corporateEmail: "",
-    legalEmail: "",
-    supportPhone: "",
-    tollFreePhone: "",
-    grievanceOfficerName: "",
-    grievanceOfficerPhone: "",
-    authorizedSignatoryName: "",
-    authorizedSignatoryDesignation: "",
-    digitalSignatureUrl: "",
+    corporateEmail: "info@withquickpress.com",
+    legalEmail: "official.quickpress@gmail.com",
+    billingEmail: "info@withquickpress.com",
+    supportPhone: "+91 9258730561",
+    tollFreePhone: "+91 9258730561",
+    whatsappNumber: "+91 9258730561",
+    supportHours: "Mon–Sun · 08:00 AM – 10:00 PM IST",
+    grievanceOfficerName: "Himanshu Pal",
+    grievanceOfficerEmail: "official.quickpress@gmail.com",
+    grievanceOfficerPhone: "+91 9258730561",
+    grievanceOfficerDesignation: "Grievance Redressal Officer",
+    grievanceSlaText: "Acknowledge within 48 hours · Resolve within 30 days",
+    nodalOfficerName: "Himanshu Pal",
+    nodalOfficerEmail: "info@withquickpress.com",
+    nodalOfficerPhone: "+91 9258730561",
+    dpoEmail: "official.quickpress@gmail.com",
+    directors: [
+      { name: "Dhani Ram", din: "" },
+      { name: "Saroj Kumari", din: "" },
+    ],
+    authorizedSignatoryName: "Himanshu Pal",
+    authorizedSignatoryDesignation: "Founder & Director",
+    digitalSignatureUrl: "/images/authorized_signature.png",
     companySealUrl: "",
+    bankAccountName: "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+    bankName: "",
+    bankAccountNumber: "",
+    bankIfsc: "",
+    bankBranch: "",
+    corporateUpiId: "",
+    invoicePrefix: "QP/26-27/",
+    invoiceTerms: "Net 7 Days",
+    invoiceFooterNote: "This is a computer-generated GST tax invoice issued under Section 31 of CGST Act, 2017.",
     state: "Uttar Pradesh",
     stateCode: "09",
-    websiteUrl: "",
-    privacyPolicyUrl: "",
-    termsUrl: "",
-    grievanceUrl: "",
-    refundPolicyUrl: "",
+    websiteUrl: "https://withquickpress.com",
+    privacyPolicyUrl: "https://withquickpress.com/legal/privacy-policy",
+    termsUrl: "https://withquickpress.com/legal/terms-of-service",
+    grievanceUrl: "https://withquickpress.com/legal/grievance-redressal",
+    refundPolicyUrl: "https://withquickpress.com/legal/cancellation-refund-policy",
     coiDocUrl: "",
     gstCertDocUrl: "",
     panCardDocUrl: "",
+    tanDocUrl: "",
     msmeDocUrl: "",
+    dpiitDocUrl: "",
+    shopEstDocUrl: "",
+    cancelledChequeDocUrl: "",
+    documentExpiries: {},
     riderAgreement: "",
     partnerAgreement: "",
     termsAndConditions: "",
     privacyPolicy: "",
     refundPolicy: "",
+    garmentCarePolicy: "",
+    cookiePolicy: "",
+    legalUpdatedAt: "",
   },
   platform: {
     platformName: "QuickPress",
@@ -403,6 +489,16 @@ export async function saveCompanyProfile(profile: CompanyLegalSettings): Promise
     await saveSettings({ settings: full, scope: "global" });
     return profile;
   }
+}
+
+export async function uploadCompanyLegalAsset(input: {
+  fileData: string;
+  kind: string;
+}): Promise<{ ok: boolean; url: string; kind: string }> {
+  return await apiPostJson<{ ok: boolean; url: string; kind: string }>(
+    "/api/admin/settings/upload-asset",
+    input
+  );
 }
 
 export async function fetchSecurityEvents(): Promise<SecurityEventsResponse> {

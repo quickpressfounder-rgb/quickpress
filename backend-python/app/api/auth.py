@@ -41,14 +41,105 @@ from app.models.user import Role, User, UserStatus
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+_ADMIN_ROLES = (Role.admin, Role.super_admin, Role.operations, Role.support, Role.finance)
+
+
+async def _find_staff_doc_by_email(
+    email: str, *, allow_owner_bootstrap: bool = True
+) -> dict | None:
+    clean_email = str(email or "").strip().lower()
+    if not clean_email or "@" not in clean_email:
+        return None
+    staff_doc = await database.find_one(
+        "admin_staff",
+        {"$or": [{"email": clean_email}, {"email": {"$regex": f"^{re.escape(clean_email)}$", "$options": "i"}}]},
+    )
+    if allow_owner_bootstrap:
+        admin_env_raw = os.getenv("ADMIN_EMAILS", os.getenv("ADMIN_EMAIL", "")).strip().lower()
+        owner_emails = {e.strip() for e in re.split(r"[,\s;]+", admin_env_raw) if e.strip()}
+        if owner_emails and clean_email in owner_emails:
+            if not staff_doc or staff_doc.get("status") != "Active" or not staff_doc.get("permissions"):
+                from app.core.admin_security import ensure_super_admin_seed
+                staff_doc = await ensure_super_admin_seed()
+                if not staff_doc or str(staff_doc.get("email") or "").lower() != clean_email:
+                    now = datetime.now(timezone.utc).isoformat()
+                    staff_doc = {
+                        "_id": (staff_doc or {}).get("_id") or f"stf_owner_{uuid.uuid4().hex[:6]}",
+                        "name": clean_email.split("@")[0].replace(".", " ").title() or "Super Admin",
+                        "email": clean_email,
+                        "phone": os.getenv("ADMIN_PHONE", "+91 92587 30561"),
+                        "role": "Super Admin",
+                        "scope": "All India Cities",
+                        "allCities": True,
+                        "allowedCities": [],
+                        "allowedPincodes": [],
+                        "permissions": ["all", "*"],
+                        "status": "Active",
+                        "isVerified": True,
+                        "lastActive": "Active now",
+                        "createdAt": now,
+                        "updatedAt": now,
+                    }
+                    await database.update_one("admin_staff", {"email": clean_email}, {"$set": staff_doc}, upsert=True)
+    return staff_doc
+
+
+async def _sync_user_for_staff(staff_doc: dict, clean_email: str) -> User:
+    staff_role_lower = str(staff_doc.get("role") or "Staff").strip().lower()
+    assigned_role = Role.super_admin if "super" in staff_role_lower else Role.admin
+    user = (
+        await users.by_email(clean_email, Role.admin)
+        or await users.by_email(clean_email, Role.super_admin)
+        or await users.by_email(clean_email, Role.operations)
+        or await users.by_email(clean_email, Role.support)
+        or await users.by_email(clean_email, Role.finance)
+        or await users.by_email(clean_email)
+    )
+    if user:
+        updates: dict = {}
+        if user.role != assigned_role:
+            user.role = assigned_role
+            updates["role"] = assigned_role.value
+        if user.status != UserStatus.active:
+            user.status = UserStatus.active
+            updates["status"] = UserStatus.active.value
+        if not user.is_verified:
+            user.is_verified = True
+            updates["is_verified"] = True
+        if not user.is_onboarded:
+            user.is_onboarded = True
+            updates["is_onboarded"] = True
+        if staff_doc.get("name") and user.display_name != staff_doc.get("name"):
+            user.display_name = str(staff_doc["name"])
+            updates["display_name"] = user.display_name
+        if updates:
+            updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+            await users.update(user.id, updates)
+        return user
+
+    staff_id = str(staff_doc.get("_id") or staff_doc.get("id") or f"usr_stf_{uuid.uuid4().hex[:8]}")
+    return await users.create(
+        User(
+            id=staff_id,
+            email=clean_email,
+            phone=str(staff_doc.get("phone") or ""),
+            display_name=str(staff_doc.get("name") or "Staff Operator"),
+            role=assigned_role,
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+        )
+    )
+
+
 async def _enrich_account(account: AccountResponse, user: User) -> AccountResponse:
     # Attach Staff RBAC Permissions & Department Profile
-    if user.role in (Role.admin, Role.super_admin, Role.operations, Role.support, Role.finance):
+    if user.role in _ADMIN_ROLES:
         staff_doc = None
         if user.email:
-            staff_doc = await database.find_one("admin_staff", {"email": user.email.lower()})
+            staff_doc = await _find_staff_doc_by_email(user.email, allow_owner_bootstrap=False)
         if not staff_doc and user.id:
-            staff_doc = await database.find_one("admin_staff", {"_id": user.id})
+            staff_doc = await database.find_one("admin_staff", {"_id": user.id}) or await database.find_one("admin_staff", {"id": user.id})
 
         if staff_doc:
             from app.core.rbac_guard import normalize_area_fields
@@ -59,14 +150,25 @@ async def _enrich_account(account: AccountResponse, user: User) -> AccountRespon
                 allowed_pincodes=staff_doc.get("allowedPincodes"),
                 scope=staff_doc.get("scope"),
             )
-            account.name = staff_doc.get("name") or account.name
-            account.departmentRole = staff_doc.get("role") or "Operations Staff"
-            account.permissions = staff_doc.get("permissions") or []
-            account.scope = scope_label
-            account.allCities = True if "super" in str(account.departmentRole).lower() or "all" in account.permissions else all_cities
+            account.name = str(staff_doc.get("name") or account.name)
+            account.departmentRole = str(staff_doc.get("role") or "Operations Staff")
+            perms = list(staff_doc.get("permissions") or [])
+            account.permissions = perms
+            is_super = (
+                user.role == Role.super_admin
+                or "super" in account.departmentRole.lower()
+                or "all" in perms
+                or "*" in perms
+            )
+            account.isSuperAdmin = bool(is_super)
+            account.scope = "All India Cities" if is_super else scope_label
+            account.allCities = True if is_super else all_cities
             account.allowedCities = [] if account.allCities else allowed_cities
             account.allowedPincodes = [] if account.allCities else allowed_pins
+            account.isVerified = True
+            account.isOnboarded = True
         else:
+            account.isSuperAdmin = True
             account.permissions = [
                 "all", "orders", "customers", "partners", "riders", "services",
                 "finance", "finance-engine", "wallet", "cities", "coupons", "memberships",
@@ -470,28 +572,29 @@ async def _login_with_firebase(
             raise HTTPException(status_code=400, detail=f"Expected a {provider} sign-in")
 
     # Guard: Public Firebase authentication must never self-provision unvetted admin accounts
-    if role in (Role.admin, Role.super_admin, Role.operations, Role.support, Role.finance):
-        phone_val = identity.get("phone") or ""
-        email_val = identity.get("email") or ""
-        existing_admin = None
-        if phone_val:
-            existing_admin = await users.by_phone(phone_val, role)
-        if not existing_admin and email_val:
-            existing_admin = await users.by_email(email_val, role)
-        if not existing_admin and identity.get("uid"):
-            existing_admin = await users.by_firebase_uid(identity["uid"], role)
-
-        if not existing_admin:
-            staff_doc = None
-            if email_val:
-                staff_doc = await database.find_one("admin_staff", {"email": email_val.lower()})
-            if not staff_doc and phone_val:
-                staff_doc = await database.find_one("admin_staff", {"phone": phone_val})
-            if not staff_doc:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Admin account not found for this identity. Contact Super Admin for staff authorization.",
-                )
+    staff_doc_for_admin: dict | None = None
+    if role in _ADMIN_ROLES:
+        phone_val = str(identity.get("phone") or "").strip()
+        email_val = str(identity.get("email") or "").strip().lower()
+        if email_val:
+            staff_doc_for_admin = await _find_staff_doc_by_email(email_val, allow_owner_bootstrap=True)
+        if not staff_doc_for_admin and phone_val:
+            staff_doc_for_admin = await database.find_one("admin_staff", {"phone": phone_val})
+        if not staff_doc_for_admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access Denied: Your email is not enrolled in the QuickPress Staff Directory. Contact Super Admin.",
+            )
+        st = str(staff_doc_for_admin.get("status") or "").strip().lower()
+        if st != "active":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access Denied: Your staff account status is '{staff_doc_for_admin.get('status') or 'inactive'}'. Only Active staff may sign in.",
+            )
+        if "super" in str(staff_doc_for_admin.get("role") or "").lower():
+            role = Role.super_admin
+        else:
+            role = Role.admin
 
     try:
         user, is_new = await users.upsert_from_firebase_with_status(
@@ -514,6 +617,19 @@ async def _login_with_firebase(
             asyncio.create_task(_apply_referral_bg())
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if staff_doc_for_admin and user.email:
+        now = datetime.now(timezone.utc).isoformat()
+        await database.update_one("admin_staff", {"_id": staff_doc_for_admin.get("_id")}, {"$set": {"lastActive": now, "updatedAt": now}})
+        try:
+            from app.db.admin_repositories import audit_repository
+            await audit_repository.log(
+                str(staff_doc_for_admin.get("name") or user.email),
+                "staff.google_login",
+                user.id,
+                meta={"email": user.email, "role": staff_doc_for_admin.get("role"), "scope": staff_doc_for_admin.get("scope"), "permissionType": "rbac"},
+            )
+        except Exception:
+            pass
     return await _issue_session(user, is_new=is_new)
 
 
@@ -874,6 +990,13 @@ async def apple_login(payload: SocialLoginRequest, request: Request) -> AuthSess
 async def get_me(user: User = Depends(current_user)) -> AccountResponse:
     latest_user = await users.by_id(user.id)
     u = latest_user or user
+    if u.role in _ADMIN_ROLES and u.email:
+        staff_doc = await _find_staff_doc_by_email(u.email, allow_owner_bootstrap=False)
+        if staff_doc and str(staff_doc.get("status") or "").strip().lower() != "active":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access Denied: Your staff access is suspended or inactive.",
+            )
     try:
         await users._ensure_role_profile(u)
     except Exception as exc:
@@ -937,6 +1060,11 @@ async def refresh(payload: RefreshRequest) -> AuthSessionResponse:
 
     if user.status in (UserStatus.suspended, UserStatus.blocked):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account has been suspended or blocked")
+
+    if user.role in _ADMIN_ROLES and user.email:
+        staff_doc = await _find_staff_doc_by_email(user.email, allow_owner_bootstrap=False)
+        if staff_doc and str(staff_doc.get("status") or "").strip().lower() != "active":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Staff account has been suspended or deactivated")
 
     # Instant session termination: reject tokens issued before user's last logout (with 10-second grace tolerance)
     iat = claims.get("iat", 0)
@@ -1021,57 +1149,31 @@ async def admin_login(payload: dict, request: Request) -> dict:
             detail="Email and password are required.",
         )
 
-    # 2. Lookup Admin / Staff user by email
-    staff_doc = await database.find_one("admin_staff", {"email": email})
+    # 2. Lookup Staff Member strictly from admin_staff directory (with owner bootstrap fallback)
+    staff_doc = await _find_staff_doc_by_email(email, allow_owner_bootstrap=True)
+    user = (
+        await users.by_email(email, Role.admin)
+        or await users.by_email(email, Role.super_admin)
+        or await users.by_email(email, Role.operations)
+        or await users.by_email(email, Role.support)
+        or await users.by_email(email, Role.finance)
+    )
 
-    user = await users.by_email(email, Role.admin)
-    if not user:
-        user = await users.by_email(email, Role.super_admin)
-    if not user:
-        user = await users.by_email(email, Role.operations)
-    if not user:
-        user = await users.by_email(email, Role.support)
-    if not user:
-        user = await users.by_email(email, Role.finance)
-
-    # Allow bootstrap from ADMIN_EMAILS environment variable if configured
-    admin_env_raw = os.getenv("ADMIN_EMAILS", os.getenv("ADMIN_EMAIL", "admin@quickpress.online")).strip().lower()
-    owner_emails = {e.strip() for e in re.split(r"[,\s;]+", admin_env_raw) if e.strip()}
-    if (not staff_doc or not user) and owner_emails and email in owner_emails:
-        from app.core.admin_security import ensure_super_admin_seed
-        staff_doc = await ensure_super_admin_seed()
-        user = await users.by_email(email, Role.admin) or await users.by_email(email, Role.super_admin)
-
-    # If email does NOT exist in staff directory or admin collection -> Deny login immediately
-    if not staff_doc and not user:
+    if not staff_doc:
         failed_count = await record_failed_attempt(client_ip, email, user_agent)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access Denied: This email is not registered in the Staff Directory. Only authorized QuickPress staff members can log in.",
         )
 
-    # If found in admin_staff but user record missing, sync user
-    if not user and staff_doc:
-        user = await users.create(
-            User(
-                id=staff_doc.get("_id") or f"usr-staff-{uuid.uuid4().hex[:8]}",
-                phone=staff_doc.get("phone", ""),
-                email=email,
-                display_name=staff_doc.get("name", "Staff Member"),
-                role=Role.admin,
-                status=UserStatus.active if str(staff_doc.get("status", "")).lower() == "active" else UserStatus.pending_verification,
-                is_verified=staff_doc.get("isVerified", True),
-                is_onboarded=True,
-            )
-        )
-
-    # 3. Check if staff account is active
-    staff_status = str(staff_doc.get("status") if staff_doc else user.status.value if hasattr(user.status, "value") else user.status).lower()
-    if staff_status in ("suspended", "blocked", "inactive"):
+    staff_status = str(staff_doc.get("status") or "").strip().lower()
+    if staff_status != "active":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access Denied: Your staff account is suspended or inactive. Please contact Super Admin.",
+            detail=f"Access Denied: Your staff account status is '{staff_doc.get('status') or 'Inactive'}'. Contact Super Admin.",
         )
+
+    user = await _sync_user_for_staff(staff_doc, email)
 
     # 4. Strictly Verify Password against stored PBKDF2 database hash
     stored_hash = (staff_doc.get("passwordHash") if staff_doc else None) or (user.model_dump().get("password_hash") if hasattr(user, "model_dump") else None)
@@ -1136,7 +1238,169 @@ async def admin_2fa_verify(payload: dict, request: Request) -> AuthSessionRespon
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
+    staff_doc = await _find_staff_doc_by_email(email, allow_owner_bootstrap=True)
+    if not staff_doc or str(staff_doc.get("status") or "").strip().lower() != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access Denied: Staff account is inactive, suspended, or removed.",
+        )
+    user = await _sync_user_for_staff(staff_doc, email)
+    now = datetime.now(timezone.utc).isoformat()
+    await database.update_one("admin_staff", {"_id": staff_doc.get("_id")}, {"$set": {"lastActive": now, "updatedAt": now}})
+
     await record_successful_login(user.id, email, client_ip, user_agent)
+    return await _issue_session(user)
+
+
+@router.post("/staff/email/send-otp")
+async def staff_email_send_otp(payload: dict, request: Request) -> dict:
+    """Send a 6-digit login OTP exclusively to an Active registered email in admin_staff."""
+    from app.core.admin_security import (
+        check_email_otp_limits,
+        generate_numeric_otp,
+        mask_email,
+        record_otp_send,
+    )
+    from app.core.email_service import send_otp_email
+
+    clean_email = str(payload.get("email") or "").strip().lower()
+    if not clean_email or "@" not in clean_email:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid staff email address.")
+
+    staff_doc = await _find_staff_doc_by_email(clean_email, allow_owner_bootstrap=True)
+    if not staff_doc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access Denied: This email is not registered in the QuickPress Staff Directory. Contact Super Admin.",
+        )
+
+    staff_status = str(staff_doc.get("status") or "").strip().lower()
+    if staff_status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Access Denied: Your staff account status is '{staff_doc.get('status') or 'Inactive'}'. Contact Super Admin.",
+        )
+
+    await check_email_otp_limits(clean_email)
+    settings = get_settings()
+    ttl_seconds = max(60, int(getattr(settings, "otp_ttl_seconds", 300) or 300))
+    is_prod = (settings.app_env or "development").strip().lower() in ("production", "prod")
+    otp_code = generate_numeric_otp(6)
+    expires_ts = datetime.now(timezone.utc).timestamp() + ttl_seconds
+
+    await database.update_one(
+        "staff_email_login_otps",
+        {"_id": f"stf_login:{clean_email}"},
+        {
+            "$set": {
+                "_id": f"stf_login:{clean_email}",
+                "email": clean_email,
+                "staffId": str(staff_doc.get("_id") or staff_doc.get("id") or ""),
+                "otp": otp_code,
+                "expiresAt": expires_ts,
+                "updatedAt": datetime.now(timezone.utc).isoformat(),
+            }
+        },
+        upsert=True,
+    )
+    await record_otp_send(clean_email)
+
+    email_res = await send_otp_email(
+        to_email=clean_email,
+        otp=otp_code,
+        purpose="Staff Console Sign-In",
+        recipient_name=str(staff_doc.get("name") or "Team Member"),
+    )
+    if is_prod and not os.getenv("PYTEST_CURRENT_TEST"):
+        if isinstance(email_res, dict) and email_res.get("ok") is False and email_res.get("delivered") is not True:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Could not deliver login OTP to {clean_email}: {email_res.get('error') or 'Email delivery error'}",
+            )
+
+    res: dict = {
+        "ok": True,
+        "email": clean_email,
+        "emailMasked": mask_email(clean_email),
+        "expiresInSeconds": ttl_seconds,
+        "channel": "email",
+        "message": f"6-digit login code sent to {mask_email(clean_email)}.",
+    }
+    if not is_prod or os.getenv("PYTEST_CURRENT_TEST"):
+        res["debugOtp"] = otp_code
+    return res
+
+
+@router.post("/staff/email/verify", response_model=AuthSessionResponse)
+async def staff_email_verify_otp(payload: dict, request: Request) -> AuthSessionResponse:
+    """Verify Staff Email OTP and issue a scoped Admin Console session with exact staff permissions."""
+    import hmac
+    import time
+    from app.core.admin_security import (
+        check_email_otp_limits,
+        record_failed_otp,
+        record_successful_login,
+        record_successful_otp,
+    )
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    user_agent = request.headers.get("user-agent", "")
+    clean_email = str(payload.get("email") or "").strip().lower()
+    clean_code = str(payload.get("otp") or payload.get("code") or "").strip()
+
+    if not clean_email or "@" not in clean_email:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid staff email address.")
+    if not clean_code or len(clean_code) != 6 or not clean_code.isdigit():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid 6-digit OTP code.")
+
+    await check_email_otp_limits(clean_email)
+    otp_doc = await database.find_one("staff_email_login_otps", {"_id": f"stf_login:{clean_email}"})
+    if not otp_doc:
+        await record_failed_otp(clean_email)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No active login OTP found. Please request a new code.")
+
+    if float(otp_doc.get("expiresAt") or 0) < time.time():
+        await database.delete_many("staff_email_login_otps", {"_id": otp_doc["_id"]})
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP expired. Please request a new login code.")
+
+    if not hmac.compare_digest(str(otp_doc.get("otp") or ""), clean_code):
+        await record_failed_otp(clean_email)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid OTP code. Please check your email and retry.")
+
+    await database.delete_many("staff_email_login_otps", {"_id": otp_doc["_id"]})
+    await record_successful_otp(clean_email)
+
+    staff_doc = await _find_staff_doc_by_email(clean_email, allow_owner_bootstrap=True)
+    if not staff_doc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Staff email is no longer enrolled in the directory.")
+    if str(staff_doc.get("status") or "").strip().lower() != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Access Denied: Your staff account status is '{staff_doc.get('status') or 'Inactive'}'.",
+        )
+
+    user = await _sync_user_for_staff(staff_doc, clean_email)
+    now = datetime.now(timezone.utc).isoformat()
+    await database.update_one("admin_staff", {"_id": staff_doc.get("_id")}, {"$set": {"lastActive": now, "updatedAt": now}})
+
+    try:
+        from app.db.admin_repositories import audit_repository
+        await audit_repository.log(
+            str(staff_doc.get("name") or clean_email),
+            "staff.email_otp_login",
+            user.id,
+            meta={
+                "email": clean_email,
+                "role": staff_doc.get("role"),
+                "scope": staff_doc.get("scope"),
+                "permissionType": "rbac",
+                "ipAddress": client_ip,
+            },
+        )
+    except Exception:
+        pass
+
+    await record_successful_login(user.id, clean_email, client_ip, user_agent)
     return await _issue_session(user)
 
 

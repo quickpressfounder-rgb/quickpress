@@ -590,7 +590,14 @@ def _render_base_email(
 ) -> str:
     """Generate cohesive, clean, modern Zomato-inspired QuickPress branded HTML container."""
     settings = get_settings()
-    contact_email = settings.smtp_user or "info@withquickpress.com"
+    try:
+        from app.db.admin_repositories import admin_settings_repository
+        comp = admin_settings_repository.get_cached_company_profile()
+    except Exception:
+        comp = {}
+    contact_email = comp.get("supportEmail") or settings.smtp_user or "info@withquickpress.com"
+    legal_entity_line = comp.get("legalName") or "QuickPress Platform Operations"
+    reg_address_line = comp.get("registeredAddress") or ""
     footer_line = footer_note or f"Questions? Reach us anytime at {contact_email}"
     headline_clean = headline.replace("✨🧺", "").replace("🎉", "").strip() if headline else ""
     subheadline_clean = subheadline.strip() if subheadline else ""
@@ -782,8 +789,8 @@ def _render_base_email(
         </div>
       </div>
       <div class="footer">
-        © 2025–2026 QuickPress. All rights reserved.<br>
-        QuickPress Platform Operations<br>
+        © 2025–2026 {legal_entity_line}. All rights reserved.<br>
+        {reg_address_line + '<br>' if reg_address_line else 'QuickPress Platform Operations<br>'}
         {footer_line}
       </div>
     </div>

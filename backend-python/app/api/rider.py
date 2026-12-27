@@ -703,9 +703,11 @@ async def _dispatch_captain_agreement_pdf_and_email(rider_id: str, profile_data:
 
     try:
         import asyncio
+        from app.db.admin_repositories import admin_settings_repository
         from app.services.rider_agreement_pdf_generator import generate_rider_agreement_pdf
         from app.core.email_service import send_rider_agreement_email
 
+        await admin_settings_repository.get_company_profile()
         pdf_bytes = generate_rider_agreement_pdf(agreement_data)
         now_iso = datetime.now(timezone.utc).isoformat()
 

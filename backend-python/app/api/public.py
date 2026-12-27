@@ -37,25 +37,47 @@ class ContactFormPayload(BaseModel):
 @router.get("/company-legal-profile")
 async def get_public_company_legal_profile() -> Dict[str, Any]:
     """Returns live company legal entity details configured by platform administrator in Settings."""
-    settings = await database.get_collection("admin_settings").find_one({"_id": "global"})
-    company = settings.get("company", {}) if settings else {}
+    from app.db.admin_repositories import admin_settings_repository
+
+    company = await admin_settings_repository.get_company_profile()
     return {
         "legalName": company.get("legalName", ""),
         "brandName": company.get("brandName", "QuickPress"),
         "tagline": company.get("tagline", "Hyperlocal On-Demand Laundry Platform"),
+        "entityType": company.get("entityType", "Private Limited Company"),
+        "incorporationDate": company.get("incorporationDate", ""),
         "cin": company.get("cin", "U96010UW2026PTC259787"),
         "pan": company.get("pan", "AABCQ3390H"),
         "tan": company.get("tan", "AGRQ10114G"),
         "gstin": company.get("gstin", "09AABCQ3390H1ZA"),
-        "registeredAddress": company.get("registeredAddress", "C/O DHANI RAM, Jail Road Nagla Baini, Kasganj, Kasganj, Etah - 207123, Uttar Pradesh, India"),
-        "operatingAddress": company.get("operatingAddress", "Ground Floor, Nagla Baini, Kasganj, Uttar Pradesh - 207123, India"),
+        "gstRegistrationType": company.get("gstRegistrationType", "Regular"),
+        "sacCode": company.get("sacCode", "9997"),
+        "udyamNumber": company.get("udyamNumber", ""),
+        "dpiitNumber": company.get("dpiitNumber", ""),
+        "shopEstNumber": company.get("shopEstNumber", ""),
+        "trademarkNumber": company.get("trademarkNumber", ""),
+        "jurisdictionCity": company.get("jurisdictionCity", "Kasganj, Uttar Pradesh"),
+        "registeredAddress": company.get("registeredAddress", ""),
+        "operatingAddress": company.get("operatingAddress", ""),
+        "officePincode": company.get("officePincode", "207123"),
         "supportEmail": company.get("supportEmail", "official.quickpress@gmail.com"),
         "corporateEmail": company.get("corporateEmail", ""),
         "legalEmail": company.get("legalEmail", ""),
+        "billingEmail": company.get("billingEmail", ""),
         "supportPhone": company.get("supportPhone", ""),
         "tollFreePhone": company.get("tollFreePhone", ""),
+        "whatsappNumber": company.get("whatsappNumber", ""),
+        "supportHours": company.get("supportHours", ""),
         "grievanceOfficerName": company.get("grievanceOfficerName", ""),
+        "grievanceOfficerEmail": company.get("grievanceOfficerEmail", ""),
         "grievanceOfficerPhone": company.get("grievanceOfficerPhone", ""),
+        "grievanceOfficerDesignation": company.get("grievanceOfficerDesignation", "Grievance Redressal Officer"),
+        "grievanceSlaText": company.get("grievanceSlaText", ""),
+        "nodalOfficerName": company.get("nodalOfficerName", ""),
+        "nodalOfficerEmail": company.get("nodalOfficerEmail", ""),
+        "nodalOfficerPhone": company.get("nodalOfficerPhone", ""),
+        "dpoEmail": company.get("dpoEmail", ""),
+        "directors": company.get("directors", []),
         "authorizedSignatoryName": company.get("authorizedSignatoryName", ""),
         "authorizedSignatoryDesignation": company.get("authorizedSignatoryDesignation", ""),
         "digitalSignatureUrl": company.get("digitalSignatureUrl", ""),
@@ -63,6 +85,11 @@ async def get_public_company_legal_profile() -> Dict[str, Any]:
         "state": company.get("state", "Uttar Pradesh"),
         "stateCode": company.get("stateCode", "09"),
         "websiteUrl": company.get("websiteUrl", "https://withquickpress.com"),
+        "privacyPolicyUrl": company.get("privacyPolicyUrl", ""),
+        "termsUrl": company.get("termsUrl", ""),
+        "grievanceUrl": company.get("grievanceUrl", ""),
+        "refundPolicyUrl": company.get("refundPolicyUrl", ""),
+        "legalUpdatedAt": company.get("legalUpdatedAt", ""),
     }
 
 
@@ -97,9 +124,10 @@ async def get_public_legal_doc(doc_slug: str) -> Dict[str, Any]:
     normalized_slug = doc_slug.lower().strip()
     target_slug = alias_map.get(normalized_slug, normalized_slug)
 
-    # 1. First check live Admin Settings
-    settings = await database.get_collection("admin_settings").find_one({"_id": "global"})
-    company = settings.get("company", {}) if settings else {}
+    # 1. First check live Admin Settings (unified platform repository)
+    from app.db.admin_repositories import admin_settings_repository
+
+    company = await admin_settings_repository.get_company_profile()
 
     if target_slug in ("rider-agreement", "rider-terms", "captain-agreement"):
         admin_content = company.get("riderAgreement")
@@ -156,11 +184,35 @@ async def get_public_legal_doc(doc_slug: str) -> Dict[str, Any]:
     if target_slug == "refund-policy" and company.get("refundPolicy", "").strip():
         return {
             "slug": "refund-policy",
-            "title": "Refund & Cancellation Policy",
+            "title": "Return, Cancellation & Refund Policy",
             "currentVersion": "Live Admin Configured",
             "effectiveDate": "Live",
             "summary": "Platform Refund Policy configured by Platform Administration.",
             "content": company.get("refundPolicy"),
+            "publishedAt": None,
+            "isConfigured": True,
+        }
+
+    if target_slug == "garment-care-policy" and company.get("garmentCarePolicy", "").strip():
+        return {
+            "slug": "garment-care-policy",
+            "title": "Garment Care & Fabric Risk Policy",
+            "currentVersion": "Live Admin Configured",
+            "effectiveDate": "Live",
+            "summary": "Garment care & liability policy configured by Platform Administration.",
+            "content": company.get("garmentCarePolicy"),
+            "publishedAt": None,
+            "isConfigured": True,
+        }
+
+    if target_slug == "cookie-policy" and company.get("cookiePolicy", "").strip():
+        return {
+            "slug": "cookie-policy",
+            "title": "Cookie & DPDP Telemetry Policy",
+            "currentVersion": "Live Admin Configured",
+            "effectiveDate": "Live",
+            "summary": "Cookie & tracking policy configured by Platform Administration.",
+            "content": company.get("cookiePolicy"),
             "publishedAt": None,
             "isConfigured": True,
         }
@@ -927,23 +979,24 @@ def _normalize_dial_digits(raw_phone: str) -> str:
 
 async def _resolve_support_channels() -> Dict[str, str]:
     """Resolve live support phone & WhatsApp number from admin settings or env config."""
+    from app.db.admin_repositories import admin_settings_repository
+
     cfg = get_settings()
     raw_phone = (cfg.support_phone or "").strip()
+    raw_wa = (cfg.support_whatsapp or "").strip()
+    service_hours = "Mon–Sun · 08:00 AM – 10:00 PM IST"
     try:
-        global_doc = await database.get_collection("admin_settings").find_one({"_id": "global"})
-        platform_doc = await database.get_collection("admin_settings").find_one({"_id": "platform"})
-        company = (global_doc or {}).get("company", {}) if isinstance(global_doc, dict) else {}
-        candidate = (
-            company.get("supportPhone")
-            or (platform_doc or {}).get("supportPhone")
-            or raw_phone
-        )
-        if isinstance(candidate, str) and candidate.strip():
-            raw_phone = candidate.strip()
+        company = await admin_settings_repository.get_company_profile()
+        if company.get("supportPhone"):
+            raw_phone = str(company["supportPhone"]).strip()
+        if company.get("whatsappNumber"):
+            raw_wa = str(company["whatsappNumber"]).strip()
+        if company.get("supportHours"):
+            service_hours = str(company["supportHours"]).strip()
     except Exception:
         pass
 
-    wa_digits = re.sub(r"\D+", "", cfg.support_whatsapp or "")
+    wa_digits = re.sub(r"\D+", "", raw_wa)
     phone_digits = _normalize_dial_digits(raw_phone)
     e164_phone = f"+{phone_digits}"
     final_wa_digits = wa_digits if len(wa_digits) >= 10 else phone_digits
@@ -951,6 +1004,7 @@ async def _resolve_support_channels() -> Dict[str, str]:
     return {
         "dialUri": f"tel:{e164_phone}",
         "whatsappBaseUri": f"https://wa.me/{final_wa_digits}",
+        "serviceHours": service_hours,
     }
 
 
@@ -961,7 +1015,7 @@ async def get_public_support_contact() -> Dict[str, Any]:
     return {
         "dialUri": channels["dialUri"],
         "whatsappBaseUri": channels["whatsappBaseUri"],
-        "serviceHours": "7:00 AM - 10:00 PM IST",
+        "serviceHours": channels.get("serviceHours") or "Mon–Sun · 08:00 AM – 10:00 PM IST",
         "available": True,
     }
 
@@ -1048,6 +1102,11 @@ async def get_ai_machine_knowledge() -> Dict[str, Any]:
                 "twitter": "https://x.com/himanshubaghel",
             },
             "legalDirectors": [
+                {"name": str(d.get("name")), "role": "Legal Director", "din": str(d.get("din") or "")}
+                for d in (company.get("directors") or [])
+                if isinstance(d, dict) and d.get("name")
+            ]
+            or [
                 {"name": "Dhani Ram", "role": "Legal Director"},
                 {"name": "Saroj Kumari", "role": "Legal Director"},
             ],

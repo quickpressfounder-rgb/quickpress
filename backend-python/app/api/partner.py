@@ -4329,7 +4329,10 @@ async def _execute_partner_agreement_signature(profile: dict, body: dict) -> dic
             "signedAt": now_iso,
         }
         try:
+            from app.db.admin_repositories import admin_settings_repository
             from app.services.partner_agreement_pdf_generator import generate_partner_agreement_pdf
+
+            await admin_settings_repository.get_company_profile()
             pdf_bytes = generate_partner_agreement_pdf(agreement_pdf_data)
             agreement_id = f"agr-{target_id[:8]}-{uuid.uuid4().hex[:6]}"
             await database.update(

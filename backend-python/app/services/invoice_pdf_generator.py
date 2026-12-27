@@ -79,7 +79,7 @@ def get_live_company_profile(override: Optional[Dict[str, Any]] = None) -> Dict[
     }
     try:
         from app.db.admin_repositories import admin_settings_repository
-        comp = admin_settings_repository.default_settings.get("company", {})
+        comp = admin_settings_repository.get_cached_company_profile()
         if comp:
             if comp.get("legalName"):
                 profile["legal_name"] = comp["legalName"]
@@ -103,6 +103,21 @@ def get_live_company_profile(override: Optional[Dict[str, Any]] = None) -> Dict[
                 profile["state"] = comp["state"]
             if comp.get("stateCode"):
                 profile["state_code"] = comp["stateCode"]
+            profile["sac_code"] = comp.get("sacCode") or "9997"
+            profile["signatory_name"] = comp.get("authorizedSignatoryName") or "Authorized Signatory"
+            profile["signatory_designation"] = comp.get("authorizedSignatoryDesignation") or "Director"
+            profile["signature_url"] = comp.get("digitalSignatureUrl") or ""
+            profile["seal_url"] = comp.get("companySealUrl") or ""
+            profile["bankName"] = comp.get("bankName") or ""
+            profile["accountHolder"] = comp.get("bankAccountName") or profile["legal_name"]
+            profile["accountNumber"] = comp.get("bankAccountNumber") or ""
+            profile["ifsc"] = comp.get("bankIfsc") or ""
+            profile["bankBranch"] = comp.get("bankBranch") or ""
+            profile["corporateUpiId"] = comp.get("corporateUpiId") or ""
+            profile["jurisdiction_city"] = comp.get("jurisdictionCity") or comp.get("state") or "Kasganj, Uttar Pradesh"
+            profile["invoice_prefix"] = comp.get("invoicePrefix") or "QP/26-27/"
+            profile["invoice_terms"] = comp.get("invoiceTerms") or "Net 7 Days"
+            profile["invoice_footer_note"] = comp.get("invoiceFooterNote") or ""
     except Exception:
         pass
 
@@ -810,34 +825,39 @@ def generate_commission_invoice_pdf(data: Dict[str, Any]) -> bytes:
     story.append(Spacer(1, 16))
 
     # Notes & Statutory Declaration
+    footer_custom_note = str(company.get("invoice_footer_note") or "").strip()
     notes_p = Paragraph(
         "<b>Statutory Notes & Declarations:</b><br/>"
         "1. This Tax Invoice is issued pursuant to Section 31 of the CGST Act, 2017.<br/>"
         "2. The recipient is eligible to claim Input Tax Credit (ITC) of CGST and SGST subject to filing of GSTR-3B.<br/>"
         "3. TDS under Section 194-O of Income Tax Act (1%) and TCS under Section 52 of CGST Act (1%) have been accounted for separately in settlement statements.<br/>"
-        "4. This is a computer-generated tax invoice and requires no physical signature.",
+        f"4. {footer_custom_note or 'This is a computer-generated tax invoice and requires no physical signature.'}",
         body_style
     )
     story.append(notes_p)
     story.append(Spacer(1, 24))
 
     # Digital Signature Badge
+    legal_disp = str(company.get("legal_name") or COMPANY_LEGAL_NAME or "QuickPress")
+    sig_person = str(company.get("signatory_name") or "Authorized Signatory")
+    sig_role = str(company.get("signatory_designation") or "Authorized Signatory")
+    comp_contact_email = str(company.get("email") or COMPANY_EMAIL or "official.quickpress@gmail.com")
     sig_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "authorized_signature.png")
     if os.path.exists(sig_path):
         sig_col: Any = [
-            Paragraph("<b>For QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</b>", body_style),
+            Paragraph(f"<b>For {legal_disp}</b>", body_style),
             Spacer(1, 2),
             RLImage(sig_path, width=72, height=36),
             Spacer(1, 2),
-            Paragraph("<i>Authorised Signatory</i><br/>Himanshu Pal (Founder & Director)", body_style),
+            Paragraph(f"<i>Authorised Signatory</i><br/>{sig_person} ({sig_role})", body_style),
         ]
     else:
-        sig_col = Paragraph("<b>For QuickPress Technologies Pvt. Ltd.</b><br/><br/><i>Digitally signed & authorized</i><br/>Finance & Compliance Controller", body_style)
+        sig_col = Paragraph(f"<b>For {legal_disp}</b><br/><br/><i>Digitally signed & authorized</i><br/>{sig_person} ({sig_role})", body_style)
 
     sig_data = [
         [
             sig_col,
-            Paragraph("<b>Verification & Security</b><br/>Hash: SHA256 Verified<br/>Status: Active on GSTN Portal<br/>Query Desk: official.quickpress@gmail.com", body_style),
+            Paragraph(f"<b>Verification & Security</b><br/>Hash: SHA256 Verified<br/>Status: Active on GSTN Portal<br/>Query Desk: {comp_contact_email}", body_style),
         ]
     ]
     sig_table = Table(sig_data, colWidths=[260, 260])

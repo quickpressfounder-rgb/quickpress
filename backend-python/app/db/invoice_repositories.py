@@ -681,8 +681,10 @@ class InvoiceRepository:
 
         order_doc = await self._resolve_order(invoice_model.orderId or invoice_model.orderNumber)
 
+        from app.db.admin_repositories import admin_settings_repository
         from app.services.invoice_pdf_generator import build_invoice_pdf_payload, generate_invoice_pdf
 
+        await admin_settings_repository.get_company_profile()
         payload = build_invoice_pdf_payload(invoice_model, order_doc)
         pdf_bytes = await asyncio.to_thread(generate_invoice_pdf, payload)
         safe_number = invoice_model.invoiceNumber.replace("/", "-")

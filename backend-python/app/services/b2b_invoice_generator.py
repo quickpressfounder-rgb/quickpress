@@ -345,7 +345,8 @@ def generate_b2b_invoice_pdf(invoice_data: Dict[str, Any], client_data: Optional
     grand_total = round(subtotal + tax_total, 2)
 
     # QR Code generation for e-invoice / UPI verification
-    qr_data = f"upi://pay?pa=corporate@{brand_title.lower()}&pn={legal_name}&am={grand_total:.2f}&cu=INR&tn=Invoice_{inv_num}"
+    upi_id = str(company.get("corporateUpiId") or f"corporate@{brand_title.lower().replace(' ', '')}").strip()
+    qr_data = f"upi://pay?pa={upi_id}&pn={legal_name}&am={grand_total:.2f}&cu=INR&tn=Invoice_{inv_num}"
     qr = qrcode.QRCode(box_size=3, border=1)
     qr.add_data(qr_data)
     qr.make(fit=True)
@@ -355,10 +356,11 @@ def generate_b2b_invoice_pdf(invoice_data: Dict[str, Any], client_data: Optional
     qr_buf.seek(0)
     qr_platypus = RLImage(qr_buf, width=64, height=64)
 
-    # Remittance Bank Info
-    bank_name = company.get("bankName") or "HDFC Bank Ltd."
-    acc_num = company.get("accountNumber") or "50200084920194"
-    ifsc_code = company.get("ifsc") or "HDFC0000182"
+    # Remittance Bank Info (Live from Company Settings)
+    bank_name = company.get("bankName") or "Configure Bank in Admin Settings"
+    acc_num = company.get("accountNumber") or "—"
+    ifsc_code = company.get("ifsc") or "—"
+    branch_name = company.get("bankBranch") or "Corporate Banking"
     acc_name = company.get("accountHolder") or legal_name
 
     payment_info = [
@@ -367,8 +369,8 @@ def generate_b2b_invoice_pdf(invoice_data: Dict[str, Any], client_data: Optional
         Paragraph(f"<b>Beneficiary:</b> {acc_name}", table_cell),
         Paragraph(f"<b>Bank Name:</b> {bank_name}", table_cell),
         Paragraph(f"<b>A/C Number:</b> {acc_num}", table_cell_b),
-        Paragraph(f"<b>IFSC Code:</b> {ifsc_code} (Branch: Corporate Banking)", table_cell_b),
-        Paragraph(f"<b>Reference Note:</b> Quote '{inv_num}' in payment remarks", table_cell),
+        Paragraph(f"<b>IFSC Code:</b> {ifsc_code} (Branch: {branch_name})", table_cell_b),
+        Paragraph(f"<b>UPI / Ref:</b> {upi_id} · Quote '{inv_num}'", table_cell),
     ]
 
     tax_rows = [
@@ -425,20 +427,25 @@ def generate_b2b_invoice_pdf(invoice_data: Dict[str, Any], client_data: Optional
     story.append(Spacer(1, 10))
 
     # 6. Terms & Authorized Signatory Footer
+    jurisdiction = str(company.get("jurisdiction_city") or company.get("state") or "Kasganj, Uttar Pradesh")
+    inv_terms_txt = str(company.get("invoice_terms") or "approved credit terms")
+    sig_person = str(company.get("signatory_name") or "Authorized Corporate Signatory")
+    sig_role = str(company.get("signatory_designation") or "Authorized Corporate Signatory")
+
     terms_p = [
         Paragraph("<b>TERMS OF SERVICE & PAYMENT:</b>", meta_label),
-        Paragraph("1. Payment must be cleared within approved credit terms via RTGS/NEFT/Direct Bank Transfer.", subtitle_style),
+        Paragraph(f"1. Payment must be cleared within {inv_terms_txt} via RTGS/NEFT/UPI.", subtitle_style),
         Paragraph("2. Overdue balances beyond payment window incur 18% per annum commercial penal interest.", subtitle_style),
         Paragraph("3. All garment count & weight discrepancies must be notified within 24 hours of delivery bay handover.", subtitle_style),
-        Paragraph("4. Subject to Uttar Pradesh judicial jurisdiction. Computer generated invoice.", subtitle_style),
+        Paragraph(f"4. Subject to {jurisdiction} judicial jurisdiction. Computer generated invoice.", subtitle_style),
     ]
 
     sign_p = [
         Spacer(1, 10),
         Paragraph(f"For <b>{legal_name}</b>", ParagraphStyle("SignCo", fontName=FONT_BOLD, fontSize=8, leading=11, alignment=2, textColor=colors.HexColor("#0f172a"))),
         Spacer(1, 20),
-        Paragraph("<b>Authorized Corporate Signatory</b>", ParagraphStyle("SignCap", fontName=FONT_REGULAR, fontSize=7, leading=9, alignment=2, textColor=colors.HexColor("#475569"))),
-        Paragraph("<font size=6 color='#94a3b8'>Digitally Validated Document &bull; Official B2B Seal</font>", ParagraphStyle("Seal", fontName=FONT_REGULAR, fontSize=6, leading=8, alignment=2, textColor=colors.HexColor("#94a3b8"))),
+        Paragraph(f"<b>{sig_person}</b>", ParagraphStyle("SignCap", fontName=FONT_REGULAR, fontSize=7, leading=9, alignment=2, textColor=colors.HexColor("#475569"))),
+        Paragraph(f"<font size=6 color='#94a3b8'>{sig_role} &bull; Official Corporate Seal</font>", ParagraphStyle("Seal", fontName=FONT_REGULAR, fontSize=6, leading=8, alignment=2, textColor=colors.HexColor("#94a3b8"))),
     ]
 
     footer_table = Table([[terms_p, sign_p]], colWidths=[330, 193])

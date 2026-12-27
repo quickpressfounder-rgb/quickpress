@@ -193,7 +193,7 @@ def generate_rider_agreement_pdf(data: Dict[str, Any]) -> bytes:
     comp_rider_agreement = ""
     try:
         from app.db.admin_repositories import admin_settings_repository
-        comp = admin_settings_repository.default_settings.get("company", {})
+        comp = admin_settings_repository.get_cached_company_profile()
         if comp:
             company_name = comp.get("legalName") or company_name
             signatory_name = comp.get("authorizedSignatoryName") or signatory_name

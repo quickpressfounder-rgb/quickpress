@@ -7047,6 +7047,7 @@ admin_refund_repository = AdminRefundRepository()
 
 class AdminSettingsRepository:
     doc_id = "platform"
+    _company_cache: Optional[Dict[str, Any]] = None
 
     default_settings: Dict[str, Any] = {
         "platformName": "QuickPress Laundry",
@@ -7073,23 +7074,56 @@ class AdminSettingsRepository:
             "brandName": "QuickPress",
             "tagline": "Hyperlocal On-Demand Laundry & Garment Care Platform",
             "legalName": "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+            "entityType": "Private Limited Company",
+            "incorporationDate": "2026-01-15",
             "cin": "U96010UW2026PTC259787",
             "pan": "AABCQ3390H",
             "gstin": "09AABCQ3390H1ZA",
+            "gstRegistrationType": "Regular",
             "tan": "AGRQ10114G",
+            "sacCode": "9997",
+            "udyamNumber": "",
+            "dpiitNumber": "",
+            "shopEstNumber": "",
+            "trademarkNumber": "",
+            "jurisdictionCity": "Kasganj, Uttar Pradesh",
             "registeredAddress": "C/O DHANI RAM, Jail Road Nagla Baini, Kasganj, Kasganj, Etah - 207123, Uttar Pradesh, India",
             "operatingAddress": "Ground Floor, Nagla Baini, Kasganj, Uttar Pradesh - 207123, India",
+            "officePincode": "207123",
             "supportEmail": "official.quickpress@gmail.com",
             "corporateEmail": "info@withquickpress.com",
             "legalEmail": "official.quickpress@gmail.com",
+            "billingEmail": "info@withquickpress.com",
             "supportPhone": "+91 9258730561",
             "tollFreePhone": "+91 9258730561",
+            "whatsappNumber": "+91 9258730561",
+            "supportHours": "Mon–Sun · 08:00 AM – 10:00 PM IST",
             "grievanceOfficerName": "Himanshu Pal",
+            "grievanceOfficerEmail": "official.quickpress@gmail.com",
             "grievanceOfficerPhone": "+91 9258730561",
+            "grievanceOfficerDesignation": "Grievance Redressal Officer",
+            "grievanceSlaText": "Acknowledge within 48 hours · Resolve within 30 days",
+            "nodalOfficerName": "Himanshu Pal",
+            "nodalOfficerEmail": "info@withquickpress.com",
+            "nodalOfficerPhone": "+91 9258730561",
+            "dpoEmail": "official.quickpress@gmail.com",
+            "directors": [
+                {"name": "Dhani Ram", "din": ""},
+                {"name": "Saroj Kumari", "din": ""},
+            ],
             "authorizedSignatoryName": "Himanshu Pal",
             "authorizedSignatoryDesignation": "Founder & Director",
             "digitalSignatureUrl": "/images/authorized_signature.png",
             "companySealUrl": "",
+            "bankAccountName": "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+            "bankName": "",
+            "bankAccountNumber": "",
+            "bankIfsc": "",
+            "bankBranch": "",
+            "corporateUpiId": "",
+            "invoicePrefix": "QP/26-27/",
+            "invoiceTerms": "Net 7 Days",
+            "invoiceFooterNote": "This is a computer-generated GST tax invoice issued under Section 31 of CGST Act, 2017.",
             "state": "Uttar Pradesh",
             "stateCode": "09",
             "websiteUrl": "https://withquickpress.com",
@@ -7100,12 +7134,20 @@ class AdminSettingsRepository:
             "coiDocUrl": "",
             "gstCertDocUrl": "",
             "panCardDocUrl": "",
+            "tanDocUrl": "",
             "msmeDocUrl": "",
+            "dpiitDocUrl": "",
+            "shopEstDocUrl": "",
+            "cancelledChequeDocUrl": "",
+            "documentExpiries": {},
             "riderAgreement": "",
             "partnerAgreement": "",
             "termsAndConditions": "",
             "privacyPolicy": "",
             "refundPolicy": "",
+            "garmentCarePolicy": "",
+            "cookiePolicy": "",
+            "legalUpdatedAt": "",
         },
         "platform": {
             "platformName": "QuickPress",
@@ -7194,12 +7236,27 @@ class AdminSettingsRepository:
         },
     }
 
+    def get_cached_company_profile(self) -> Dict[str, Any]:
+        defaults = dict(self.default_settings.get("company", {}))
+        if self._company_cache:
+            return {**defaults, **self._company_cache}
+        return defaults
+
     async def get(self, scope: str = "global", city_id: Optional[str] = None) -> Dict[str, Any]:
         global_doc = await database.find_one("admin_settings", {"_id": self.doc_id})
         if not global_doc:
-            await database.insert("admin_settings", {"_id": self.doc_id, **self.default_settings})
-            global_doc = dict(self.default_settings)
+            legacy_doc = await database.find_one("admin_settings", {"_id": "global"})
+            if legacy_doc:
+                legacy_clean = dict(legacy_doc)
+                legacy_clean["_id"] = self.doc_id
+                global_doc = legacy_clean
+                await database.insert("admin_settings", {**self.default_settings, **legacy_clean})
+            else:
+                await database.insert("admin_settings", {"_id": self.doc_id, **self.default_settings})
+                global_doc = dict(self.default_settings)
         base = {**self.default_settings, **global_doc}
+        base["company"] = {**self.default_settings.get("company", {}), **(global_doc.get("company") or {})}
+        self._company_cache = dict(base["company"])
 
         # City Scope Override Lookup
         if scope == "city" and city_id and city_id != "global":
@@ -7281,7 +7338,19 @@ class AdminSettingsRepository:
 
         # Global update
         current = await self.get(scope="global")
-        merged = {**current, **changes}
+        incoming = dict(changes)
+        if "company" in incoming and isinstance(incoming["company"], dict):
+            comp_patch = dict(incoming["company"])
+            for upper_k in ("legalName", "cin", "pan", "gstin", "tan", "bankIfsc", "bankAccountName"):
+                if isinstance(comp_patch.get(upper_k), str):
+                    comp_patch[upper_k] = comp_patch[upper_k].strip().upper()
+            comp_patch["legalUpdatedAt"] = now_iso()
+            incoming["company"] = {
+                **self.default_settings.get("company", {}),
+                **(current.get("company") or {}),
+                **comp_patch,
+            }
+        merged = {**current, **incoming}
         merged.pop("_id", None)
         merged.pop("_scope", None)
         merged.pop("_cityId", None)
@@ -7412,6 +7481,8 @@ class AdminSettingsRepository:
                 pass
 
         await database.update("admin_settings", {"_id": self.doc_id}, merged, upsert=True)
+        if "company" in merged and isinstance(merged["company"], dict):
+            self._company_cache = dict(merged["company"])
         return await self.get(scope="global")
 
     async def get_company_profile(self) -> Dict[str, Any]:
@@ -7419,7 +7490,9 @@ class AdminSettingsRepository:
         global_settings = await self.get(scope="global")
         company = global_settings.get("company") or {}
         defaults = self.default_settings.get("company", {})
-        return {**defaults, **company}
+        merged = {**defaults, **company}
+        self._company_cache = dict(merged)
+        return merged
 
     async def get_available_scopes(self) -> List[Dict[str, Any]]:
         scopes: List[Dict[str, Any]] = [

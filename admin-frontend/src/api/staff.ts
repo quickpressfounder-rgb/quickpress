@@ -220,3 +220,7 @@ export function updateStaffStatus(id: string, status: string, reason?: string) {
 export function deleteStaff(id: string) {
   return apiDeleteJson<{ ok: boolean }>(`/api/admin/staff/${encodeURIComponent(id)}`);
 }
+
+export function sendStaffInvite(id: string) {
+  return apiPostJson<{ ok: boolean; error?: string }>(`/api/admin/staff/${encodeURIComponent(id)}/send-invite`, {});
+}
