@@ -110,7 +110,10 @@ export function canPerformAction(
           mod === "partners" ||
           mod === "riders" ||
           mod === "orders" ||
-          mod === "wallet") &&
+          mod === "wallet" ||
+          mod === "b2b" ||
+          mod === "memberships" ||
+          mod === "referrals") &&
         (perms.has("finance:payment") ||
           perms.has("finance-engine:payment") ||
           perms.has("wallet:payment"))

@@ -143,7 +143,7 @@ def has_action_permission(permissions: List[str], module: str, action: str) -> b
         elif act == "payment":
             if f"{mod}:payment" in perms:
                 return True
-            if module in ("customers", "partners", "riders", "orders", "wallet") and (
+            if module in ("customers", "partners", "riders", "orders", "wallet", "b2b", "memberships", "referrals") and (
                 "finance:payment" in perms or "finance-engine:payment" in perms or "wallet:payment" in perms
             ):
                 return True
@@ -250,6 +250,7 @@ def _classify_admin_request(method: str, path: str) -> Optional[Tuple[str, str]]
         or p.startswith("/api/membership-finance")
         or p.startswith("/api/anomaly")
         or p.startswith("/api/unit-economics")
+        or p.startswith("/api/b2b/admin")
     )
     if not is_admin_route:
         return None
@@ -277,6 +278,7 @@ def _classify_admin_request(method: str, path: str) -> Optional[Tuple[str, str]]
         or p.startswith("/api/membership-finance")
         or p.startswith("/api/anomaly")
         or p.startswith("/api/unit-economics")
+        or p.startswith("/api/b2b/admin")
     ):
         if m == "GET":
             return "finance-engine", "read"
@@ -290,6 +292,14 @@ def _classify_admin_request(method: str, path: str) -> Optional[Tuple[str, str]]
         ):
             return "finance-engine", "payment"
         return "finance-engine", "payment" if m in ("POST", "PUT", "PATCH", "DELETE") else "read"
+
+    # B2B Enterprise Admin routes live at /api/b2b/admin/*
+    if p.startswith("/api/b2b/admin"):
+        if m in ("POST", "PUT", "PATCH", "DELETE") and any(
+            k in p for k in ("/invoices", "/pay")
+        ):
+            return "b2b", "payment"
+        return "b2b", base_action
 
     # Strip /api/admin prefix for fine-grained matching
     sub = p[len("/api/admin"):] if p.startswith("/api/admin") else p
@@ -308,9 +318,13 @@ def _classify_admin_request(method: str, path: str) -> Optional[Tuple[str, str]]
             return "support", "payment"
         if sub.startswith("/delivery-kits") and any(k in sub for k in ("/payment", "/emi")):
             return "delivery-kits", "payment"
-        if sub.startswith("/wallet"):
+        if sub.startswith("/wallet") or sub.startswith("/refunds") or sub.startswith("/settlements"):
             return "wallet", "payment"
-        if sub.startswith("/referrals") and any(k in sub for k in ("/settings", "/rules", "/payout")):
+        if sub.startswith("/memberships"):
+            if any(k in sub for k in ("/grant", "/revoke")):
+                return "memberships", "payment"
+            return "memberships", "edit"
+        if sub.startswith("/referrals") and any(k in sub for k in ("/settings", "/rules", "/payout", "/ledger/")):
             return "referrals", "payment"
 
     prefix_map = [
@@ -345,6 +359,8 @@ def _classify_admin_request(method: str, path: str) -> Optional[Tuple[str, str]]
         ("/memberships", "memberships"),
         ("/analytics", "analytics"),
         ("/wallet", "wallet"),
+        ("/refunds", "wallet"),
+        ("/settlements", "wallet"),
         ("/staff", "staff"),
         ("/settings", "settings"),
     ]
