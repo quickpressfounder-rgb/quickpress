@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Inbox, MessageSquare, Phone, RefreshCw, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -24,6 +25,7 @@ export function CrmRetentionLeadsTab({
   pulse: CrmCommandDataset | undefined;
   onOpenDossier: (entityType: CrmEntityType, id: string) => void;
 }) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [leadCat, setLeadCat] = useState("all");
   const [leadSearch, setLeadSearch] = useState("");
@@ -248,7 +250,22 @@ export function CrmRetentionLeadsTab({
                         <option value="closed">Closed</option>
                       </select>
                     </td>
-                    <td className="py-2.5 px-4 text-right">
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void navigate({
+                            to: "/leads/$sourceCollection/$leadId" as any,
+                            params: {
+                              sourceCollection: lead.sourceCollection,
+                              leadId: lead.id,
+                            } as any,
+                          })
+                        }
+                        className="rounded-md border border-[#d5d7da] bg-white px-2 py-1 text-[11px] font-semibold text-[#286cf0] hover:bg-[#fafafa] cursor-pointer"
+                      >
+                        360° →
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleDeleteLead(lead)}

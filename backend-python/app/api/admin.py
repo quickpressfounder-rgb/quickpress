@@ -4484,191 +4484,34 @@ async def admin_delete_contact_inquiry(
 
 
 # ============================================================================
-# UNIFIED WEBSITE & ONBOARDING LEADS HUB + COOKIE CONSENT AUDIT
+# UNIFIED WEBSITE & ONBOARDING LEADS HUB + PIPELINE + COOKIE CONSENT AUDIT
 # ============================================================================
 
-_LEAD_COLLECTION_WHITELIST = {
-    "contact_inquiries",
-    "fraud_reports",
-    "job_applications",
-    "b2b_partners",
-    "app_download_leads",
-    "website_contact_messages",
-}
-
-_CATEGORY_LABELS = {
-    "contact_support": "Contact & Support",
-    "partner_onboarding": "Partner Onboarding",
-    "rider_onboarding": "Captain / Rider",
-    "b2b": "B2B Enterprise",
-    "careers": "Careers & Jobs",
-    "investor": "Investor Relations",
-    "consultation": "Expert Consultation",
-    "fraud_report": "Fraud Reports",
-    "waitlist": "Area Waitlist",
-    "app_download": "App Link Requests",
-}
+from app.core.whatsapp_service import whatsapp_service  # noqa: E402
+from app.services.leads_analytics_service import (  # noqa: E402
+    LEAD_CATEGORY_LABELS as _CATEGORY_LABELS,
+    LEAD_COLLECTION_WHITELIST as _LEAD_COLLECTION_WHITELIST,
+    build_leads_command_dataset,
+    classify_contact_inquiry_category as _classify_contact_inquiry_category,
+    classify_status_bucket as _classify_lead_status_bucket,
+    find_lead_document as _find_lead_doc,
+    get_lead_360_detail,
+    get_leads_kpi_drilldown,
+    normalize_lead_record as _normalize_lead_record,
+)
 
 
-def _classify_contact_inquiry_category(inquiry_type: str) -> str:
-    key = (inquiry_type or "").strip().lower()
-    if key == "partner":
-        return "partner_onboarding"
-    if key in {"rider_onboarding", "captain", "rider"}:
-        return "rider_onboarding"
-    if key == "investor":
-        return "investor"
-    if key == "consultation":
-        return "consultation"
-    if key == "waitlist":
-        return "waitlist"
-    if key in {"b2b", "corporate"}:
-        return "b2b"
-    return "contact_support"
+async def _emit_lead_event(lead_id: str, action: str, extra: Optional[Dict[str, Any]] = None) -> None:
+    try:
+        from app.services.socket_service import sio
 
-
-def _normalize_lead_record(doc: Dict[str, Any], source_collection: str) -> Dict[str, Any]:
-    lead_id = str(doc.get("id") or doc.get("_id") or "")
-    created_at = str(doc.get("createdAt") or "")
-    updated_at = str(doc.get("updatedAt") or created_at)
-
-    if source_collection == "contact_inquiries":
-        inq_type = str(doc.get("inquiryType") or "customer")
-        category = _classify_contact_inquiry_category(inq_type)
-        return {
-            "id": lead_id,
-            "sourceCollection": source_collection,
-            "category": category,
-            "categoryLabel": _CATEGORY_LABELS.get(category, "Contact & Support"),
-            "subCategory": inq_type,
-            "fullName": str(doc.get("fullName") or "Website Visitor"),
-            "phone": str(doc.get("phone") or ""),
-            "email": str(doc.get("email") or ""),
-            "city": str(doc.get("city") or ""),
-            "subject": str(doc.get("details") or doc.get("orderId") or inq_type.replace("_", " ").title()),
-            "message": str(doc.get("message") or doc.get("details") or ""),
-            "isConsultation": bool(doc.get("isConsultation")),
-            "consentAccepted": doc.get("consentAccepted", True),
-            "status": str(doc.get("status") or "new").lower(),
-            "adminNotes": str(doc.get("adminNotes") or ""),
-            "rawData": doc,
-            "createdAt": created_at,
-            "updatedAt": updated_at,
-        }
-
-    if source_collection == "fraud_reports":
-        return {
-            "id": lead_id,
-            "sourceCollection": source_collection,
-            "category": "fraud_report",
-            "categoryLabel": _CATEGORY_LABELS["fraud_report"],
-            "subCategory": str(doc.get("scamCategory") or "other"),
-            "fullName": str(doc.get("reporterName") or "Anonymous Reporter"),
-            "phone": str(doc.get("reporterPhone") or ""),
-            "email": str(doc.get("reporterEmail") or ""),
-            "city": str(doc.get("incidentDate") or ""),
-            "subject": f"Suspect: {doc.get('suspectInfo') or doc.get('scamCategory') or 'Report'}",
-            "message": str(doc.get("description") or ""),
-            "isConsultation": bool(doc.get("isConsultation")),
-            "consentAccepted": doc.get("consentAccepted", True),
-            "status": str(doc.get("status") or "pending").lower(),
-            "adminNotes": str(doc.get("adminNotes") or ""),
-            "rawData": doc,
-            "createdAt": created_at,
-            "updatedAt": updated_at,
-        }
-
-    if source_collection == "job_applications":
-        return {
-            "id": lead_id,
-            "sourceCollection": source_collection,
-            "category": "careers",
-            "categoryLabel": _CATEGORY_LABELS["careers"],
-            "subCategory": str(doc.get("department") or doc.get("roleTitle") or "Careers"),
-            "fullName": str(doc.get("applicantName") or "Candidate"),
-            "phone": str(doc.get("applicantPhone") or ""),
-            "email": str(doc.get("applicantEmail") or ""),
-            "city": str(doc.get("experience") or ""),
-            "subject": str(doc.get("roleTitle") or "Job Application"),
-            "message": str(doc.get("applicantNote") or doc.get("resumeUrl") or ""),
-            "isConsultation": bool(doc.get("isConsultation")),
-            "consentAccepted": doc.get("consentAccepted", True),
-            "status": str(doc.get("status") or "received").lower(),
-            "adminNotes": str(doc.get("adminNotes") or ""),
-            "rawData": doc,
-            "createdAt": created_at,
-            "updatedAt": updated_at,
-        }
-
-    if source_collection == "b2b_partners":
-        contact_name = str(doc.get("contactName") or "")
-        business_name = str(doc.get("businessName") or "Commercial Inquiry")
-        display_name = f"{business_name} ({contact_name})" if contact_name else business_name
-        return {
-            "id": lead_id or str(doc.get("b2bId") or ""),
-            "sourceCollection": source_collection,
-            "category": "b2b",
-            "categoryLabel": _CATEGORY_LABELS["b2b"],
-            "subCategory": str(doc.get("category") or "Enterprise"),
-            "fullName": display_name,
-            "phone": str(doc.get("phone") or doc.get("whatsapp") or ""),
-            "email": str(doc.get("email") or ""),
-            "city": f"{doc.get('city') or ''} {doc.get('pincode') or ''}".strip(),
-            "subject": f"{doc.get('dailyVolume') or 'Bulk'} • {doc.get('frequency') or 'Scheduled'}",
-            "message": str(doc.get("specialNotes") or doc.get("address") or ""),
-            "isConsultation": bool(doc.get("isConsultation") or doc.get("trialRequested")),
-            "consentAccepted": doc.get("consentAccepted", True),
-            "status": str(doc.get("status") or "new_inquiry").lower(),
-            "adminNotes": str(doc.get("adminNotes") or doc.get("notes") or ""),
-            "rawData": doc,
-            "createdAt": created_at,
-            "updatedAt": updated_at,
-        }
-
-    if source_collection == "app_download_leads":
-        apps = doc.get("apps") or []
-        apps_text = ", ".join(str(a) for a in apps) if isinstance(apps, list) else str(apps)
-        return {
-            "id": lead_id,
-            "sourceCollection": source_collection,
-            "category": "app_download",
-            "categoryLabel": _CATEGORY_LABELS["app_download"],
-            "subCategory": str(doc.get("source") or "website"),
-            "fullName": str(doc.get("email") or "App Download Request"),
-            "phone": "",
-            "email": str(doc.get("email") or ""),
-            "city": "",
-            "subject": f"Apps: {apps_text or 'All Apps'}",
-            "message": f"Requested download links for: {apps_text or 'customer, partner, rider'}",
-            "isConsultation": False,
-            "consentAccepted": doc.get("consentAccepted", True),
-            "status": str(doc.get("status") or "sent").lower(),
-            "adminNotes": str(doc.get("adminNotes") or ""),
-            "rawData": doc,
-            "createdAt": created_at,
-            "updatedAt": updated_at,
-        }
-
-    return {
-        "id": lead_id,
-        "sourceCollection": source_collection,
-        "category": "contact_support",
-        "categoryLabel": _CATEGORY_LABELS["contact_support"],
-        "subCategory": str(doc.get("subject") or "Contact Form"),
-        "fullName": str(doc.get("name") or "Website Contact"),
-        "phone": str(doc.get("phone") or ""),
-        "email": str(doc.get("email") or ""),
-        "city": "",
-        "subject": str(doc.get("subject") or "Contact Message"),
-        "message": str(doc.get("message") or ""),
-        "isConsultation": False,
-        "consentAccepted": True,
-        "status": str(doc.get("status") or "new").lower(),
-        "adminNotes": str(doc.get("adminNotes") or ""),
-        "rawData": doc,
-        "createdAt": created_at,
-        "updatedAt": updated_at,
-    }
+        await sio.emit(
+            "lead:updated",
+            {"leadId": lead_id, "action": action, **(extra or {})},
+            room="admins",
+        )
+    except Exception:
+        pass
 
 
 @router.get("/leads")
@@ -4676,57 +4519,177 @@ async def admin_list_unified_leads(
     category: Optional[str] = Query("all"),
     status: Optional[str] = Query("all"),
     search: Optional[str] = Query(None),
+    timeframe: Optional[str] = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    status_bucket: Optional[str] = Query("all"),
+    city: Optional[str] = Query("all"),
+    assigned_to: Optional[str] = Query("all"),
+    callback_only: bool = Query(False),
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
     """Admin: Unified category-wise leads hub aggregated across all public website & onboarding forms."""
-    sources = (
-        ("contact_inquiries", await database.find_many("contact_inquiries", {})),
-        ("fraud_reports", await database.find_many("fraud_reports", {})),
-        ("job_applications", await database.find_many("job_applications", {})),
-        ("b2b_partners", await database.find_many("b2b_partners", {})),
-        ("app_download_leads", await database.find_many("app_download_leads", {})),
-        ("website_contact_messages", await database.find_many("website_contact_messages", {})),
+    cmd = await build_leads_command_dataset(
+        timeframe=timeframe or "all",
+        date_from=date_from,
+        date_to=date_to,
+        category=category or "all",
+        status_bucket=status_bucket or "all",
+        status=status or "all",
+        city=city or "all",
+        assigned_to=assigned_to or "all",
+        callback_only=callback_only,
+        q=search or "",
+    )
+    items = cmd["items"]
+    return {
+        "leads": items,
+        "total": cmd["summary"]["allTimeTotal"],
+        "filteredTotal": len(items),
+        "categoryCounts": cmd["categoryCounts"],
+        "categories": cmd["categories"],
+        "summary": cmd["summary"],
+        "todayIst": cmd["todayIst"],
+    }
+
+
+@router.get("/leads/command")
+async def admin_leads_command(
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    category: str = Query("all"),
+    status_bucket: str = Query("all"),
+    status: str = Query("all"),
+    city: str = Query("all"),
+    assigned_to: str = Query("all"),
+    callback_only: bool = Query(False),
+    q: str = Query(""),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Admin: Eyris Leads Command dataset with IST Today/Pending/Success KPIs, charts & filters."""
+    return await build_leads_command_dataset(
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        category=category,
+        status_bucket=status_bucket,
+        status=status,
+        city=city,
+        assigned_to=assigned_to,
+        callback_only=callback_only,
+        q=q,
     )
 
-    all_leads: List[Dict[str, Any]] = []
-    for coll_name, rows in sources:
-        for row in rows or []:
-            all_leads.append(_normalize_lead_record(row, coll_name))
 
-    all_leads.sort(key=lambda item: str(item.get("createdAt", "")), reverse=True)
+@router.get("/leads/kpi/{kpi_key}")
+async def admin_leads_kpi_detail(
+    kpi_key: str,
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    category: str = Query("all"),
+    status_bucket: str = Query("all"),
+    status: str = Query("all"),
+    city: str = Query("all"),
+    assigned_to: str = Query("all"),
+    callback_only: bool = Query(False),
+    q: str = Query(""),
+    limit: int = Query(300, ge=1, le=500),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Admin: Dedicated KPI drill-down dataset for any of the 6 Leads KPIs."""
+    try:
+        return await get_leads_kpi_drilldown(
+            kpi_key,
+            timeframe=timeframe,
+            date_from=date_from,
+            date_to=date_to,
+            category=category,
+            status_bucket=status_bucket,
+            status=status,
+            city=city,
+            assigned_to=assigned_to,
+            callback_only=callback_only,
+            q=q,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
-    category_counts: Dict[str, int] = {cat: 0 for cat in _CATEGORY_LABELS}
-    for lead in all_leads:
-        cat = str(lead.get("category") or "contact_support")
-        category_counts[cat] = category_counts.get(cat, 0) + 1
 
-    filtered = all_leads
-    cat_filter = (category or "all").strip().lower()
-    if cat_filter and cat_filter != "all":
-        filtered = [item for item in filtered if item.get("category") == cat_filter]
+@router.get("/leads/detail/{source_collection}/{lead_id}")
+async def admin_lead_detail_360(
+    source_collection: str,
+    lead_id: str,
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Admin: Full Lead 360 detail with structured form answers, follow-up timeline & linked accounts."""
+    if source_collection not in _LEAD_COLLECTION_WHITELIST:
+        raise HTTPException(status_code=400, detail="Unsupported lead source collection.")
+    detail = await get_lead_360_detail(source_collection, lead_id)
+    if not detail:
+        raise HTTPException(status_code=404, detail="Lead record not found.")
+    return detail
 
-    status_filter = (status or "all").strip().lower()
-    if status_filter and status_filter != "all":
-        filtered = [item for item in filtered if status_filter in str(item.get("status", "")).lower()]
 
-    if search and search.strip():
-        q = search.strip().lower()
-        filtered = [
-            item
-            for item in filtered
-            if any(
-                q in str(item.get(field, "")).lower()
-                for field in ("id", "fullName", "phone", "email", "city", "subject", "message", "subCategory")
-            )
-        ]
+@router.post("/leads/manual", status_code=201)
+async def admin_create_manual_lead(
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Admin: Log a direct phone, WhatsApp, or walk-in inbound lead into `admin_leads`."""
+    full_name = str(payload.get("fullName") or "").strip()
+    if len(full_name) < 2:
+        raise HTTPException(status_code=400, detail="Full name / Business name is required.")
 
-    return {
-        "leads": filtered,
-        "total": len(all_leads),
-        "filteredTotal": len(filtered),
-        "categoryCounts": category_counts,
-        "categories": [{"id": k, "label": v, "count": category_counts.get(k, 0)} for k, v in _CATEGORY_LABELS.items()],
+    raw_cat = str(payload.get("category") or "direct_lead").strip().lower()
+    category = raw_cat if raw_cat in _CATEGORY_LABELS else "direct_lead"
+    raw_status = str(payload.get("status") or "new").strip().lower() or "new"
+    actor = await _actor(user)
+    ts = now_iso()
+    lead_id = f"QP-LEAD-{uuid.uuid4().hex[:6].upper()}"
+
+    doc: Dict[str, Any] = {
+        "_id": lead_id,
+        "id": lead_id,
+        "sourceCollection": "admin_leads",
+        "category": category,
+        "subCategory": str(payload.get("subCategory") or "Direct Entry").strip(),
+        "fullName": full_name,
+        "phone": str(payload.get("phone") or "").strip(),
+        "email": str(payload.get("email") or "").strip(),
+        "city": str(payload.get("city") or "Kasganj").strip(),
+        "subject": str(payload.get("subject") or "Direct Inbound Inquiry").strip(),
+        "message": str(payload.get("message") or "").strip(),
+        "priority": str(payload.get("priority") or "normal").strip().lower(),
+        "assignedTo": str(payload.get("assignedTo") or actor).strip(),
+        "assignedToName": str(payload.get("assignedToName") or payload.get("assignedTo") or actor).strip(),
+        "nextFollowUpAt": str(payload.get("nextFollowUpAt") or "").strip(),
+        "isConsultation": bool(payload.get("isConsultation")),
+        "consentAccepted": True,
+        "status": raw_status,
+        "adminNotes": str(payload.get("adminNotes") or "").strip(),
+        "followUpHistory": [
+            {
+                "id": f"fup-{uuid.uuid4().hex[:8]}",
+                "type": "created",
+                "fromStatus": "",
+                "toStatus": raw_status,
+                "note": str(payload.get("subject") or payload.get("message") or "Manual lead created from Admin Console").strip(),
+                "actor": actor,
+                "at": ts,
+            }
+        ],
+        "createdBy": actor,
+        "createdAt": ts,
+        "updatedAt": ts,
+        "updatedBy": actor,
     }
+    await database.insert_one("admin_leads", doc)
+    await audit_repository.log(actor, "lead.create_manual", lead_id, {"category": category, "status": raw_status})
+    await _emit_lead_event(lead_id, "created", {"sourceCollection": "admin_leads"})
+    return {"ok": True, "lead": _normalize_lead_record(doc, "admin_leads")}
 
 
 @router.patch("/leads/{source_collection}/{lead_id}")
@@ -4736,16 +4699,74 @@ async def admin_update_unified_lead(
     payload: Dict[str, Any] = Body(...),
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
-    """Admin: Update status or internal notes on any lead across supported source collections."""
+    """Admin: Update status, assignee, priority, follow-up date & internal notes with audit timeline."""
     if source_collection not in _LEAD_COLLECTION_WHITELIST:
         raise HTTPException(status_code=400, detail="Unsupported lead source collection.")
 
-    changes = {
-        **payload,
-        "updatedAt": now_iso(),
-        "updatedBy": getattr(user, "email", None) or getattr(user, "id", "admin"),
+    existing = await _find_lead_doc(source_collection, lead_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Lead record not found.")
+
+    actor = await _actor(user)
+    ts = now_iso()
+    prev_status = str(existing.get("status") or "new").lower()
+    next_status = str(payload.get("status") or prev_status).strip().lower()
+    follow_up_note = str(payload.get("followUpNote") or "").strip()
+    admin_notes = payload.get("adminNotes")
+
+    changes: Dict[str, Any] = {
+        "updatedAt": ts,
+        "updatedBy": actor,
     }
-    updated = await database.update(source_collection, {"_id": lead_id}, changes)
+    allowed_fields = (
+        "status",
+        "adminNotes",
+        "assignedTo",
+        "assignedToName",
+        "priority",
+        "nextFollowUpAt",
+        "city",
+        "phone",
+        "email",
+        "fullName",
+        "isConsultation",
+    )
+    for k in allowed_fields:
+        if k in payload and payload[k] is not None:
+            changes[k] = payload[k]
+
+    if "status" in changes:
+        changes["status"] = next_status
+        bucket = _classify_lead_status_bucket(next_status)
+        if bucket == "in_progress":
+            changes["lastContactedAt"] = ts
+        elif bucket == "success":
+            changes["lastContactedAt"] = existing.get("lastContactedAt") or ts
+            changes["resolvedAt"] = ts
+            if next_status in {"converted", "contract_active", "onboarded", "hired"}:
+                changes["convertedAt"] = ts
+
+    history = list(existing.get("followUpHistory") or [])
+    note_summary = follow_up_note
+    if not note_summary and admin_notes is not None and str(admin_notes).strip() != str(existing.get("adminNotes") or "").strip():
+        note_summary = str(admin_notes).strip()
+    if next_status != prev_status or note_summary or payload.get("assignedToName"):
+        history_entry: Dict[str, Any] = {
+            "id": f"fup-{uuid.uuid4().hex[:8]}",
+            "type": "status_change" if next_status != prev_status else "note",
+            "fromStatus": prev_status,
+            "toStatus": next_status,
+            "note": note_summary or f"Status updated from {prev_status} to {next_status}",
+            "actor": actor,
+            "at": ts,
+        }
+        if payload.get("assignedToName"):
+            history_entry["assignedTo"] = str(payload["assignedToName"])
+        history.insert(0, history_entry)
+        changes["followUpHistory"] = history[:60]
+
+    filter_key = {"_id": existing["_id"]} if existing.get("_id") is not None else {"id": lead_id}
+    updated = await database.update(source_collection, filter_key, changes)
     if not updated:
         updated = await database.update(source_collection, {"id": lead_id}, changes)
     if not updated and source_collection == "b2b_partners":
@@ -4753,7 +4774,100 @@ async def admin_update_unified_lead(
     if not updated:
         raise HTTPException(status_code=404, detail="Lead record not found.")
 
-    return {"ok": True, "id": lead_id, "sourceCollection": source_collection, "updated": changes}
+    fresh_doc = await _find_lead_doc(source_collection, lead_id) or {**existing, **changes}
+    await audit_repository.log(
+        actor,
+        "lead.update",
+        lead_id,
+        {"sourceCollection": source_collection, "fromStatus": prev_status, "toStatus": next_status},
+    )
+    await _emit_lead_event(lead_id, "updated", {"sourceCollection": source_collection, "status": next_status})
+
+    return {
+        "ok": True,
+        "id": lead_id,
+        "sourceCollection": source_collection,
+        "updated": changes,
+        "lead": _normalize_lead_record(fresh_doc, source_collection),
+    }
+
+
+@router.post("/leads/{source_collection}/{lead_id}/send-whatsapp")
+async def admin_send_lead_whatsapp(
+    source_collection: str,
+    lead_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Admin: Dispatch WhatsApp follow-up to lead contact & log outreach in Lead 360 timeline."""
+    if source_collection not in _LEAD_COLLECTION_WHITELIST:
+        raise HTTPException(status_code=400, detail="Unsupported lead source collection.")
+
+    doc = await _find_lead_doc(source_collection, lead_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Lead record not found.")
+
+    norm = _normalize_lead_record(doc, source_collection)
+    phone = str(payload.get("phone") or norm.get("phone") or "").strip()
+    if not phone:
+        raise HTTPException(status_code=400, detail="Lead phone number is missing.")
+
+    message = str(payload.get("message") or norm.get("defaultWhatsappText") or "").strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="WhatsApp message cannot be empty.")
+
+    title = str(payload.get("title") or "QuickPress Inquiry Update").strip()
+    ok, msg_id, err = await whatsapp_service.send_admin_message(
+        phone=phone,
+        recipient_name=str(norm.get("fullName") or "Lead"),
+        template_name="quickpress_announcement",
+        message_body=message,
+        order_id=lead_id,
+        title=title,
+    )
+    if not ok:
+        raise HTTPException(status_code=502, detail=err or "WhatsApp dispatch failed.")
+
+    actor = await _actor(user)
+    ts = now_iso()
+    prev_status = str(norm.get("status") or "new").lower()
+    auto_advance = bool(payload.get("markContacted", True)) and _classify_lead_status_bucket(prev_status) == "pending"
+    next_status = "contacted" if auto_advance else prev_status
+
+    history = list(doc.get("followUpHistory") or [])
+    history.insert(0, {
+        "id": f"fup-{uuid.uuid4().hex[:8]}",
+        "type": "whatsapp",
+        "fromStatus": prev_status,
+        "toStatus": next_status,
+        "note": f"WhatsApp Sent: {message}",
+        "messageId": msg_id or "",
+        "actor": actor,
+        "at": ts,
+    })
+
+    changes: Dict[str, Any] = {
+        "whatsappCount": int(doc.get("whatsappCount") or 0) + 1,
+        "lastContactedAt": ts,
+        "followUpHistory": history[:60],
+        "updatedAt": ts,
+        "updatedBy": actor,
+    }
+    if auto_advance:
+        changes["status"] = next_status
+
+    filter_key = {"_id": doc["_id"]} if doc.get("_id") is not None else {"id": lead_id}
+    await database.update(source_collection, filter_key, changes)
+    await audit_repository.log(actor, "lead.whatsapp", lead_id, {"sourceCollection": source_collection, "status": next_status})
+    await _emit_lead_event(lead_id, "whatsapp_sent", {"sourceCollection": source_collection, "status": next_status})
+
+    fresh_doc = await _find_lead_doc(source_collection, lead_id) or {**doc, **changes}
+    return {
+        "ok": True,
+        "messageId": msg_id,
+        "phone": phone,
+        "lead": _normalize_lead_record(fresh_doc, source_collection),
+    }
 
 
 @router.delete("/leads/{source_collection}/{lead_id}")
@@ -4771,6 +4885,10 @@ async def admin_delete_unified_lead(
         res = await database.delete_one(source_collection, {"id": lead_id})
     if not res and source_collection == "b2b_partners":
         res = await database.delete_one(source_collection, {"b2bId": lead_id})
+
+    actor = await _actor(user)
+    await audit_repository.log(actor, "lead.delete", lead_id, {"sourceCollection": source_collection})
+    await _emit_lead_event(lead_id, "deleted", {"sourceCollection": source_collection})
     return {"ok": True, "deleted": lead_id, "sourceCollection": source_collection}
 
 

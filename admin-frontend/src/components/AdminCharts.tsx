@@ -641,3 +641,47 @@ export function GrowthLineChart({ data, loading }: { data: SeriesPoint[] | undef
     </Frame>
   );
 }
+
+export type LeadTrendPoint = {
+  date: string;
+  total: number;
+  pending?: number;
+  inProgress?: number;
+  success?: number;
+};
+
+export function EyrisLeadsDailyChart({
+  data,
+  loading,
+}: {
+  data: LeadTrendPoint[] | undefined;
+  loading: boolean;
+}) {
+  const chartData = (data ?? []).map((d) => ({
+    ...d,
+    shortDate: formatAxisDate(d.date),
+  }));
+
+  if (!loading && chartData.length === 0) {
+    return (
+      <div className="h-72 w-full rounded-lg border border-dashed border-[#e5e5e5] bg-[#fafafa] flex items-center justify-center text-xs font-medium text-[#717680]">
+        No inbound leads trend in selected period.
+      </div>
+    );
+  }
+
+  return (
+    <Frame loading={loading} heightClass="h-72">
+      <BarChart data={chartData} margin={{ left: 0, right: 8, top: 10, bottom: 0 }} barSize={16}>
+        <CartesianGrid stroke="#e5e5e5" vertical={false} />
+        <XAxis dataKey="shortDate" {...axis} />
+        <YAxis {...axis} width={34} allowDecimals={false} />
+        <Tooltip contentStyle={customTooltipStyle} cursor={{ fill: "#f5f5f5" }} />
+        <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "6px" }} />
+        <Bar dataKey="total" name="Total Leads" fill="#286cf0" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="pending" name="Pending" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="success" name="Success" fill="#00a85b" radius={[4, 4, 0, 0]} />
+      </BarChart>
+    </Frame>
+  );
+}
