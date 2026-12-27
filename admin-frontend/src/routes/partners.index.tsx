@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,13 +18,11 @@ import { PageHeaderBar, TappableKpiTile } from "../components/layout/PagePrimiti
 import { PartnerFilterToolbar } from "../components/partners/PartnerFilterToolbar";
 import { PartnerCohortsAndCharts } from "../components/partners/PartnerCohortsAndCharts";
 import { PartnerDirectoryTable } from "../components/partners/PartnerDirectoryTable";
-import { PartnerRequestsHistoryBox } from "../components/partners/PartnerRequestsHistoryBox";
 import {
   AddPartnerDialog,
   ApprovePartnerDialog,
   WalletAdjustDialog,
 } from "../components/partners/PartnerManagementDialogs";
-import { B2BPartnersBox } from "./-b2b-partners-box";
 import {
   DEFAULT_PARTNERS_FILTERS,
   fetchPartnersCommand,
@@ -55,7 +53,7 @@ function PartnersCommandPage() {
     select: (s) => (s.location.search || {}) as Record<string, any>,
   });
 
-  // Backward compatibility for legacy ?id=<partnerId> URLs
+  // Backward compatibility for legacy ?id=<partnerId>, ?tab=requests, ?tab=b2b URLs
   useEffect(() => {
     const legacyId = String(rawSearch["id"] || "").trim();
     if (legacyId) {
@@ -64,6 +62,13 @@ function PartnersCommandPage() {
         params: { partnerId: legacyId } as any,
         replace: true,
       });
+      return;
+    }
+    const tabParam = String(rawSearch["tab"] || "").trim().toLowerCase();
+    if (tabParam === "requests") {
+      void navigate({ to: "/partners/requests" as any, replace: true });
+    } else if (tabParam === "b2b") {
+      void navigate({ to: "/partners/b2b" as any, replace: true });
     }
   }, [rawSearch, navigate]);
 
@@ -87,14 +92,6 @@ function PartnersCommandPage() {
     const t = setTimeout(() => setDebouncedQ(filters.q), 200);
     return () => clearTimeout(t);
   }, [filters.q]);
-
-  const [activeView, setActiveView] = useState<"directory" | "requests" | "b2b">(() =>
-    rawSearch["tab"] === "requests"
-      ? "requests"
-      : rawSearch["tab"] === "b2b"
-      ? "b2b"
-      : "directory"
-  );
 
   const [addOpen, setAddOpen] = useState(false);
   const [quickApproveTarget, setQuickApproveTarget] = useState<PartnerCommandRow | null>(null);
@@ -164,6 +161,27 @@ function PartnersCommandPage() {
         status: filters.status !== "all" ? filters.status : undefined,
         kycStatus: filters.kycStatus !== "all" ? filters.kycStatus : undefined,
         q: filters.q.trim() || undefined,
+      } as any,
+    });
+  };
+
+  const openSegmentPage = (patch: Partial<PartnersFilters>) => {
+    const next = { ...filters, ...patch };
+    void navigate({
+      to: "/partners/kpi/$kpiKey" as any,
+      params: { kpiKey: "partner_gmv" } as any,
+      search: {
+        timeframe: next.timeframe,
+        dateFrom: next.dateFrom || undefined,
+        dateTo: next.dateTo || undefined,
+        city: next.city !== "all" ? next.city : undefined,
+        pincode: next.pincode !== "all" ? next.pincode : undefined,
+        track: next.track !== "all" ? next.track : undefined,
+        gstType: next.gstType !== "all" ? next.gstType : undefined,
+        fleet: next.fleet !== "all" ? next.fleet : undefined,
+        status: next.status !== "all" ? next.status : undefined,
+        kycStatus: next.kycStatus !== "all" ? next.kycStatus : undefined,
+        q: next.q.trim() || undefined,
       } as any,
     });
   };
@@ -310,30 +328,20 @@ function PartnersCommandPage() {
           </div>
         ) : null}
 
-        {/* Mode Switcher Tabs: Directory + Cohorts vs Request Box & History vs B2B */}
+        {/* Route Navigation Pills: Directory & Charts vs Request Box & History Page vs B2B Bulk Partners Page */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveView("directory")}
-              className={`inline-flex items-center gap-1.5 h-8.5 rounded-xl px-3.5 text-xs font-bold transition-colors cursor-pointer ${
-                activeView === "directory"
-                  ? "bg-primary text-primary-foreground shadow-2xs"
-                  : "border border-border bg-card text-foreground hover:bg-accent"
-              }`}
+            <Link
+              to="/partners"
+              className="inline-flex items-center gap-1.5 h-8.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-2xs"
             >
               <Store className="size-3.5" />
-              <span>Directory, Track · GST · Fleet &amp; Charts ({partners.length})</span>
-            </button>
+              <span>Directory &amp; Charts ({partners.length})</span>
+            </Link>
 
-            <button
-              type="button"
-              onClick={() => setActiveView("requests")}
-              className={`inline-flex items-center gap-1.5 h-8.5 rounded-xl px-3.5 text-xs font-bold transition-colors cursor-pointer ${
-                activeView === "requests"
-                  ? "bg-primary text-primary-foreground shadow-2xs"
-                  : "border border-border bg-card text-foreground hover:bg-accent"
-              }`}
+            <Link
+              to="/partners/requests"
+              className="inline-flex items-center gap-1.5 h-8.5 rounded-xl border border-border bg-card px-3.5 text-xs font-bold text-foreground hover:bg-accent transition-colors"
             >
               <FileCheck2 className="size-3.5" />
               <span>Partner Request Box &amp; Approval History</span>
@@ -342,46 +350,36 @@ function PartnersCommandPage() {
                   {pendingCount}
                 </span>
               ) : null}
-            </button>
+            </Link>
 
-            <button
-              type="button"
-              onClick={() => setActiveView("b2b")}
-              className={`inline-flex items-center gap-1.5 h-8.5 rounded-xl px-3.5 text-xs font-bold transition-colors cursor-pointer ${
-                activeView === "b2b"
-                  ? "bg-primary text-primary-foreground shadow-2xs"
-                  : "border border-border bg-card text-foreground hover:bg-accent"
-              }`}
+            <Link
+              to="/partners/b2b"
+              className="inline-flex items-center gap-1.5 h-8.5 rounded-xl border border-border bg-card px-3.5 text-xs font-bold text-foreground hover:bg-accent transition-colors"
             >
               <Building2 className="size-3.5" />
               <span>B2B Bulk Partners</span>
-            </button>
+            </Link>
           </div>
         </div>
 
-        {activeView === "requests" ? (
-          <PartnerRequestsHistoryBox onSelectPartner={openStore360} />
-        ) : activeView === "b2b" ? (
-          <B2BPartnersBox />
-        ) : (
-          <div className="space-y-5">
-            <PartnerCohortsAndCharts
-              cohorts={data?.cohorts}
-              charts={data?.charts}
-              filters={filters}
-              loading={commandQuery.isLoading}
-              onChangeFilter={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
-            />
+        <div className="space-y-5">
+          <PartnerCohortsAndCharts
+            cohorts={data?.cohorts}
+            charts={data?.charts}
+            filters={filters}
+            loading={commandQuery.isLoading}
+            onChangeFilter={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
+            onOpenSegmentPage={openSegmentPage}
+          />
 
-            <PartnerDirectoryTable
-              partners={partners}
-              loading={commandQuery.isLoading}
-              onOpenStore={openStore360}
-              onQuickApprove={(p) => setQuickApproveTarget(p)}
-              onQuickWallet={(p) => setQuickWalletTarget(p)}
-            />
-          </div>
-        )}
+          <PartnerDirectoryTable
+            partners={partners}
+            loading={commandQuery.isLoading}
+            onOpenStore={openStore360}
+            onQuickApprove={(p) => setQuickApproveTarget(p)}
+            onQuickWallet={(p) => setQuickWalletTarget(p)}
+          />
+        </div>
       </div>
 
       {/* Quick Action Modals */}

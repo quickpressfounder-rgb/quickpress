@@ -221,19 +221,25 @@ export function AdaptiveDistributionChart({
   mode = "bar",
   centerLabel = "Total",
   valueFormat = "inr",
+  heightClass = "h-60",
+  innerRadius = 56,
+  outerRadius = 82,
 }: {
   data: DistributionDatum[] | undefined;
   loading: boolean;
   mode?: "ring" | "bar";
   centerLabel?: string;
   valueFormat?: "inr" | "number";
+  heightClass?: string;
+  innerRadius?: number;
+  outerRadius?: number;
 }) {
   const clean = (data ?? []).filter((d) => Number(d.value || 0) > 0).slice(0, 6);
   const totalSum = clean.reduce((acc, item) => acc + Number(item.value || 0), 0);
 
   if (!loading && clean.length === 0) {
     return (
-      <div className="h-60 w-full rounded-2xl border border-dashed border-border bg-muted/20 flex items-center justify-center text-xs font-medium text-muted-foreground">
+      <div className={`${heightClass} w-full rounded-2xl border border-dashed border-border bg-muted/20 flex items-center justify-center text-xs font-medium text-muted-foreground`}>
         No distribution records in current scope.
       </div>
     );
@@ -242,7 +248,7 @@ export function AdaptiveDistributionChart({
   if (mode === "ring") {
     return (
       <div className="relative">
-        <Frame loading={loading} heightClass="h-60">
+        <Frame loading={loading} heightClass={heightClass}>
           <PieChart>
             <Pie
               data={clean}
@@ -250,8 +256,8 @@ export function AdaptiveDistributionChart({
               nameKey="label"
               cx="50%"
               cy="46%"
-              innerRadius={56}
-              outerRadius={82}
+              innerRadius={innerRadius}
+              outerRadius={outerRadius}
               paddingAngle={3}
               strokeWidth={1.5}
               stroke="var(--background)"
@@ -289,7 +295,7 @@ export function AdaptiveDistributionChart({
   }
 
   return (
-    <Frame loading={loading} heightClass="h-60">
+    <Frame loading={loading} heightClass={heightClass}>
       <BarChart data={clean} layout="vertical" margin={{ left: 6, right: 16, top: 4, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
         <XAxis

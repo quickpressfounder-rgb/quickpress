@@ -68,7 +68,7 @@ function CohortCard({
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-black text-foreground truncate">{bucket.label}</span>
         <span className="rounded-md border border-border bg-background px-2 py-0.5 text-[10px] font-black tabular-nums text-primary shrink-0">
-          {bucket.count} Stores
+          {bucket.count} Stores · Open →
         </span>
       </div>
 
@@ -105,12 +105,14 @@ export function PartnerCohortsAndCharts({
   filters,
   loading,
   onChangeFilter,
+  onOpenSegmentPage,
 }: {
   cohorts: PartnersCommandDataset["cohorts"] | undefined;
   charts: PartnersCommandDataset["charts"] | undefined;
   filters: PartnersFilters;
   loading: boolean;
   onChangeFilter: (patch: Partial<PartnersFilters>) => void;
+  onOpenSegmentPage?: ((patch: Partial<PartnersFilters>) => void) | undefined;
 }) {
   const [cityShape, setCityShape] = useState<"ring" | "bar">("ring");
 
@@ -141,7 +143,9 @@ export function PartnerCohortsAndCharts({
                 bucket={b}
                 active={filters.gstType === b.key}
                 onClick={() =>
-                  onChangeFilter({ gstType: filters.gstType === b.key ? "all" : b.key })
+                  onOpenSegmentPage
+                    ? onOpenSegmentPage({ gstType: b.key })
+                    : onChangeFilter({ gstType: filters.gstType === b.key ? "all" : b.key })
                 }
               />
             ))}
@@ -150,7 +154,7 @@ export function PartnerCohortsAndCharts({
 
         <PanelCard
           title="Partner Track Split (Collab vs Indep.)"
-          description="Independent (25%) vs Regional Chain (18%) vs Franchise Collab (12-15%)"
+          description="Tap any track card to open its full stores & payout page"
           icon={<Building2 className="size-4" />}
         >
           <div className="space-y-2.5">
@@ -160,7 +164,9 @@ export function PartnerCohortsAndCharts({
                 bucket={b}
                 active={filters.track === b.key}
                 onClick={() =>
-                  onChangeFilter({ track: filters.track === b.key ? "all" : b.key })
+                  onOpenSegmentPage
+                    ? onOpenSegmentPage({ track: b.key })
+                    : onChangeFilter({ track: filters.track === b.key ? "all" : b.key })
                 }
               />
             ))}
@@ -169,7 +175,7 @@ export function PartnerCohortsAndCharts({
 
         <PanelCard
           title="Delivery Fleet Split (Own vs Captain)"
-          description="Own Store Rider stores vs QuickPress Captain Fleet stores"
+          description="Tap Own Store Rider or Captain Fleet to open its page"
           icon={<Truck className="size-4" />}
         >
           <div className="space-y-2.5">
@@ -179,7 +185,9 @@ export function PartnerCohortsAndCharts({
                 bucket={b}
                 active={filters.fleet === b.key}
                 onClick={() =>
-                  onChangeFilter({ fleet: filters.fleet === b.key ? "all" : b.key })
+                  onOpenSegmentPage
+                    ? onOpenSegmentPage({ fleet: b.key })
+                    : onChangeFilter({ fleet: filters.fleet === b.key ? "all" : b.key })
                 }
               />
             ))}
@@ -187,21 +195,20 @@ export function PartnerCohortsAndCharts({
         </PanelCard>
       </div>
 
-      {/* Interactive Recharts Visualizations */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      {/* Large Full-Width Recharts Visualizations */}
+      <div className="grid grid-cols-1 gap-5">
         <PanelCard
-          className="lg:col-span-5"
           title="Daily GMV vs Store Earnings Trend"
           description="Realized GMV, partner payout & platform commission over time"
         >
           {loading ? (
-            <div className="h-60 w-full rounded-xl bg-muted animate-pulse" />
+            <div className="h-80 w-full rounded-xl bg-muted animate-pulse" />
           ) : trendData.length === 0 ? (
-            <div className="h-60 w-full rounded-xl border border-dashed border-border bg-muted/20 flex items-center justify-center text-xs font-medium text-muted-foreground">
+            <div className="h-80 w-full rounded-xl border border-dashed border-border bg-muted/20 flex items-center justify-center text-xs font-medium text-muted-foreground">
               No realized partner orders in selected date range.
             </div>
           ) : (
-            <div className="h-60 w-full">
+            <div className="h-80 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={trendData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <defs>
@@ -261,18 +268,17 @@ export function PartnerCohortsAndCharts({
         </PanelCard>
 
         <PanelCard
-          className="lg:col-span-4"
           title="GST & Track Segment Comparison"
-          description="GMV vs Store Payout across Registered, Unregistered & Collab"
+          description="GMV vs Store Payout across Registered, Unregistered & Collab segments"
         >
           {loading ? (
-            <div className="h-60 w-full rounded-xl bg-muted animate-pulse" />
+            <div className="h-80 w-full rounded-xl bg-muted animate-pulse" />
           ) : segmentData.length === 0 ? (
-            <div className="h-60 w-full rounded-xl border border-dashed border-border bg-muted/20 flex items-center justify-center text-xs font-medium text-muted-foreground">
+            <div className="h-80 w-full rounded-xl border border-dashed border-border bg-muted/20 flex items-center justify-center text-xs font-medium text-muted-foreground">
               No segment data available.
             </div>
           ) : (
-            <div className="h-60 w-full">
+            <div className="h-80 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={segmentData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -316,9 +322,8 @@ export function PartnerCohortsAndCharts({
         </PanelCard>
 
         <PanelCard
-          className="lg:col-span-3"
           title="City GMV Distribution"
-          description="Share across cities"
+          description="Share across operating cities"
           actions={
             <div className="flex rounded-lg border border-input bg-background p-0.5 text-[11px] font-bold">
               {(["ring", "bar"] as const).map((m) => (
@@ -342,6 +347,9 @@ export function PartnerCohortsAndCharts({
             mode={cityShape}
             centerLabel="Partner GMV"
             valueFormat="inr"
+            heightClass="h-80"
+            innerRadius={74}
+            outerRadius={116}
           />
         </PanelCard>
       </div>

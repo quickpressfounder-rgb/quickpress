@@ -41,6 +41,8 @@ import { Route as OrdersIndexRouteImport } from './routes/orders.index'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
 import { Route as PartnersIndexRouteImport } from './routes/partners.index'
 import { Route as PartnersPartnerIdRouteImport } from './routes/partners.$partnerId'
+import { Route as PartnersB2bRouteImport } from './routes/partners.b2b'
+import { Route as PartnersRequestsRouteImport } from './routes/partners.requests'
 import { Route as ServicesIndexRouteImport } from './routes/services.index'
 import { Route as ServicesServiceIdRouteImport } from './routes/services.$serviceId'
 import { Route as CitiesKpiKpiKeyRouteImport } from './routes/cities.kpi.$kpiKey'
@@ -209,6 +211,16 @@ const PartnersPartnerIdRoute = PartnersPartnerIdRouteImport.update({
   path: '/partners/$partnerId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PartnersB2bRoute = PartnersB2bRouteImport.update({
+  id: '/partners/b2b',
+  path: '/partners/b2b',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PartnersRequestsRoute = PartnersRequestsRouteImport.update({
+  id: '/partners/requests',
+  path: '/partners/requests',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ServicesIndexRoute = ServicesIndexRouteImport.update({
   id: '/services/',
   path: '/services/',
@@ -272,6 +284,8 @@ export interface FileRoutesByFullPath {
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/partners/$partnerId': typeof PartnersPartnerIdRoute
+  '/partners/b2b': typeof PartnersB2bRoute
+  '/partners/requests': typeof PartnersRequestsRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
   '/cities/': typeof CitiesIndexRoute
   '/crm/': typeof CrmIndexRoute
@@ -313,6 +327,8 @@ export interface FileRoutesByTo {
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/partners/$partnerId': typeof PartnersPartnerIdRoute
+  '/partners/b2b': typeof PartnersB2bRoute
+  '/partners/requests': typeof PartnersRequestsRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
   '/cities': typeof CitiesIndexRoute
   '/crm': typeof CrmIndexRoute
@@ -355,6 +371,8 @@ export interface FileRoutesById {
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/partners/$partnerId': typeof PartnersPartnerIdRoute
+  '/partners/b2b': typeof PartnersB2bRoute
+  '/partners/requests': typeof PartnersRequestsRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
   '/cities/': typeof CitiesIndexRoute
   '/crm/': typeof CrmIndexRoute
@@ -398,6 +416,8 @@ export interface FileRouteTypes {
     | '/finance-engine/$kpiKey'
     | '/orders/$orderId'
     | '/partners/$partnerId'
+    | '/partners/b2b'
+    | '/partners/requests'
     | '/services/$serviceId'
     | '/cities/'
     | '/crm/'
@@ -439,6 +459,8 @@ export interface FileRouteTypes {
     | '/finance-engine/$kpiKey'
     | '/orders/$orderId'
     | '/partners/$partnerId'
+    | '/partners/b2b'
+    | '/partners/requests'
     | '/services/$serviceId'
     | '/cities'
     | '/crm'
@@ -480,6 +502,8 @@ export interface FileRouteTypes {
     | '/finance-engine/$kpiKey'
     | '/orders/$orderId'
     | '/partners/$partnerId'
+    | '/partners/b2b'
+    | '/partners/requests'
     | '/services/$serviceId'
     | '/cities/'
     | '/crm/'
@@ -522,6 +546,8 @@ export interface RootRouteChildren {
   FinanceEngineKpiKeyRoute: typeof FinanceEngineKpiKeyRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
   PartnersPartnerIdRoute: typeof PartnersPartnerIdRoute
+  PartnersB2bRoute: typeof PartnersB2bRoute
+  PartnersRequestsRoute: typeof PartnersRequestsRoute
   ServicesServiceIdRoute: typeof ServicesServiceIdRoute
   CitiesIndexRoute: typeof CitiesIndexRoute
   CrmIndexRoute: typeof CrmIndexRoute
@@ -763,6 +789,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PartnersPartnerIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/partners/b2b': {
+      id: '/partners/b2b'
+      path: '/partners/b2b'
+      fullPath: '/partners/b2b'
+      preLoaderRoute: typeof PartnersB2bRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/partners/requests': {
+      id: '/partners/requests'
+      path: '/partners/requests'
+      fullPath: '/partners/requests'
+      preLoaderRoute: typeof PartnersRequestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/services/': {
       id: '/services/'
       path: '/services'
@@ -842,6 +882,8 @@ const rootRouteChildren: RootRouteChildren = {
   FinanceEngineKpiKeyRoute: FinanceEngineKpiKeyRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
   PartnersPartnerIdRoute: PartnersPartnerIdRoute,
+  PartnersB2bRoute: PartnersB2bRoute,
+  PartnersRequestsRoute: PartnersRequestsRoute,
   ServicesServiceIdRoute: ServicesServiceIdRoute,
   CitiesIndexRoute: CitiesIndexRoute,
   CrmIndexRoute: CrmIndexRoute,

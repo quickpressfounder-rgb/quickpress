@@ -15,11 +15,7 @@ import {
 
 import { PanelCard } from "../layout/PagePrimitives";
 import type { PartnerCommandRow } from "../../api/partners";
-import {
-  formatGstModeLabel,
-  formatInr,
-  formatPartnerTrack,
-} from "../../lib/partners-kpis";
+import { formatInr } from "../../lib/partners-kpis";
 
 export function PartnerDirectoryTable({
   partners,
@@ -85,8 +81,6 @@ export function PartnerDirectoryTable({
               <tr className="border-b border-border bg-card text-[10px] font-black uppercase tracking-wider text-muted-foreground">
                 <th className="py-2.5 px-3">Partner Store</th>
                 <th className="py-2.5 px-3">Owner / Contact</th>
-                <th className="py-2.5 px-3">Track · GST · Fleet</th>
-                <th className="py-2.5 px-3">Rate · MOV</th>
                 <th className="py-2.5 px-3">City / PIN</th>
                 <th className="py-2.5 px-3 text-right">Orders</th>
                 <th className="py-2.5 px-3 text-right">Today Net</th>
@@ -99,9 +93,6 @@ export function PartnerDirectoryTable({
             </thead>
             <tbody className="divide-y divide-border/70 text-xs">
               {partners.map((p) => {
-                const trackLabel = formatPartnerTrack(p.partnerType);
-                const gstLabel = formatGstModeLabel(p.gstRegistrationType);
-                const fleetLabel = p.usesOwnRiders ? "Own Fleet" : "QP Fleet";
                 const showAlert =
                   p.gstThresholdAlertLevel && p.gstThresholdAlertLevel !== "none";
 
@@ -154,42 +145,6 @@ export function PartnerDirectoryTable({
                       </p>
                       <p className="text-[11px] font-mono text-muted-foreground">
                         {p.phone || "—"}
-                      </p>
-                    </td>
-
-                    <td className="py-2.5 px-3">
-                      <div className="flex flex-wrap gap-1 max-w-[190px]">
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
-                            p.partnerType === "franchise_collab"
-                              ? "border-primary/40 bg-accent/40 text-primary"
-                              : "border-border bg-card text-foreground"
-                          }`}
-                        >
-                          {trackLabel}
-                          {p.parentBrandName ? ` · ${p.parentBrandName}` : ""}
-                        </span>
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
-                            p.isGstRegistered
-                              ? "border-primary/35 bg-background text-primary"
-                              : "border-amber-500/35 bg-background text-amber-700"
-                          }`}
-                        >
-                          {gstLabel}
-                        </span>
-                        <span className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                          {fleetLabel}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="py-2.5 px-3">
-                      <p className="font-black tabular-nums text-foreground">
-                        {p.commissionRatePct}% Comm
-                      </p>
-                      <p className="text-[10px] font-semibold text-muted-foreground tabular-nums">
-                        MOV ₹{p.minimumOrderValue}+
                       </p>
                     </td>
 
@@ -359,18 +314,6 @@ export function PartnerDirectoryTable({
                     }`}
                   >
                     {p.status === "ACTIVE" ? (p.isOnline ? "Live" : "Offline") : p.status.replace(/_/g, " ")}
-                  </span>
-                </div>
-
-                <div className="mt-2.5 flex flex-wrap gap-1">
-                  <span className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] font-bold">
-                    {formatPartnerTrack(p.partnerType)}
-                  </span>
-                  <span className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] font-bold text-primary">
-                    {formatGstModeLabel(p.gstRegistrationType)}
-                  </span>
-                  <span className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                    {p.usesOwnRiders ? "Own Fleet" : "QP Fleet"} · {p.commissionRatePct}% Comm
                   </span>
                 </div>
 

@@ -478,28 +478,37 @@ export function Partner360Workspace({ partnerId }: { partnerId: string }) {
           </div>
         </div>
 
-        {/* Track · GST · Fleet · Commission Governance Strip */}
+        {/* Track · GST · Fleet · Rate & MOV Governance Strip (Store 360°) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-border/70">
-          <div className="rounded-xl border border-border bg-background p-3">
-            <p className="text-[10px] font-bold uppercase text-muted-foreground">Partner Track &amp; Brand</p>
-            <p className="mt-1 text-xs font-black text-foreground">
-              {formatPartnerTrack(h.partnerType)}
-              {h.parentBrandName ? ` · ${h.parentBrandName}` : ""}
-            </p>
-            <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">
-              {h.partnerType === "franchise_collab"
-                ? h.franchiseNocVerified
-                  ? "Franchise NOC Verified ✓"
-                  : "NOC Pending Verification"
-                : h.tumbleDryerVerified
-                ? "4h Express Tumble Dryer Verified ✓"
-                : "Standard Turnaround Store"}
-            </p>
+          <div className="rounded-xl border border-border bg-background p-3 flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold uppercase text-muted-foreground">Track &amp; Brand</p>
+              <p className="mt-1 text-xs font-black text-foreground">
+                {formatPartnerTrack(h.partnerType)}
+                {h.parentBrandName ? ` · ${h.parentBrandName}` : ""}
+              </p>
+              <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">
+                {h.partnerType === "franchise_collab"
+                  ? h.franchiseNocVerified
+                    ? "Franchise NOC Verified ✓"
+                    : "NOC Pending Verification"
+                  : h.tumbleDryerVerified
+                  ? "4h Express Tumble Dryer Verified ✓"
+                  : "Standard Turnaround Store"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setKycModalOpen(true)}
+              className="rounded-lg border border-border bg-card px-2 py-1 text-[10px] font-bold text-primary hover:bg-accent cursor-pointer shrink-0"
+            >
+              Edit
+            </button>
           </div>
 
           <div className="rounded-xl border border-border bg-background p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-bold uppercase text-muted-foreground">Tax &amp; FY ₹20L GST Monitor</p>
+              <p className="text-[10px] font-bold uppercase text-muted-foreground">GST &amp; FY ₹20L Monitor</p>
               <span className="text-[10px] font-mono font-bold text-primary">
                 TDS {(h as any).tdsRatePct ?? 0.1}%
               </span>
@@ -513,25 +522,35 @@ export function Partner360Workspace({ partnerId }: { partnerId: string }) {
             </div>
           </div>
 
-          <div className="rounded-xl border border-border bg-background p-3">
-            <p className="text-[10px] font-bold uppercase text-muted-foreground">Fleet Mode &amp; MOV Floor</p>
-            <p className="mt-1 text-xs font-black text-foreground">
-              {h.usesOwnRiders ? "Own Store Riders (Self-Delivery)" : "QuickPress Captain Fleet"}
-            </p>
-            <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">
-              MOV ₹{h.minimumOrderValue || 249}+ · Subsidy:{" "}
-              <strong className="text-foreground capitalize">{h.deliverySubsidyOwner || "partner"}</strong>
-            </p>
+          <div className="rounded-xl border border-border bg-background p-3 flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold uppercase text-muted-foreground">Fleet &amp; MOV Floor</p>
+              <p className="mt-1 text-xs font-black text-foreground">
+                {h.usesOwnRiders ? "Own Store Riders (Self-Delivery)" : "QuickPress Captain Fleet"}
+              </p>
+              <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">
+                MOV ₹{h.minimumOrderValue || 249}+ · Subsidy:{" "}
+                <strong className="text-foreground capitalize">{h.deliverySubsidyOwner || "partner"}</strong>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setKycModalOpen(true)}
+              className="rounded-lg border border-border bg-card px-2 py-1 text-[10px] font-bold text-primary hover:bg-accent cursor-pointer shrink-0"
+            >
+              MOV
+            </button>
           </div>
 
           <div className="rounded-xl border border-border bg-background p-3 flex items-center justify-between gap-2">
             <div>
-              <p className="text-[10px] font-bold uppercase text-muted-foreground">Active Revenue Split</p>
+              <p className="text-[10px] font-bold uppercase text-muted-foreground">Rate · Commission &amp; MOV</p>
               <p className="mt-1 text-xs font-black text-foreground tabular-nums">
-                {commRatePct}% Platform · {partnerSharePct}% Store
+                {commRatePct}% Comm · {partnerSharePct}% Store
               </p>
-              <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">
-                KYC: <strong className="text-foreground">{kyc?.status || h.kycStatus}</strong>
+              <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
+                MOV ₹{h.minimumOrderValue || 249}+ · KYC:{" "}
+                <strong className="text-foreground">{kyc?.status || h.kycStatus}</strong>
               </p>
             </div>
             <button
