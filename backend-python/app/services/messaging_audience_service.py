@@ -971,6 +971,506 @@ async def build_notifications_command_dataset(
     }
 
 
+COMMUNICATIONS_KPI_META: Dict[str, Dict[str, Any]] = {
+    "today_sent": {
+        "title": "Today Dispatched Messages (IST)",
+        "formula": "Push, WhatsApp, SMS & Emails sent today in IST for this role",
+        "isCount": True,
+    },
+    "push_messages": {
+        "title": "Push & In-App Alerts Sent",
+        "formula": "Total Push & In-App recipients reached in selected timeframe",
+        "isCount": True,
+    },
+    "wa_sms_messages": {
+        "title": "WhatsApp & SMS Sent",
+        "formula": "Direct and cohort WhatsApp Cloud API + SMS messages sent in scope",
+        "isCount": True,
+    },
+    "email_messages": {
+        "title": "Emails Dispatched",
+        "formula": "Direct, Offer, Notice, Alert & Agreement emails dispatched in scope",
+        "isCount": True,
+    },
+    "delivery_health": {
+        "title": "Delivery Success Rate",
+        "formula": "Percentage of attempted messages delivered cleanly without gateway errors",
+        "isCount": False,
+    },
+    "reachable_profiles": {
+        "title": "Verified Profiles Reachable",
+        "formula": "Profiles in this role matching active filters with phone or email on record",
+        "isCount": True,
+    },
+}
+
+
+def _extract_doc_roles(doc: Dict[str, Any]) -> set[str]:
+    roles: set[str] = set()
+    meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+    raw_items: List[str] = []
+    for key in ("audience", "role"):
+        if doc.get(key):
+            raw_items.append(str(doc[key]))
+        if meta.get(key):
+            raw_items.append(str(meta[key]))
+    for a in (doc.get("audiences") or meta.get("audiences") or []):
+        if a:
+            raw_items.append(str(a))
+
+    for raw in raw_items:
+        low = raw.strip().lower()
+        if not low:
+            continue
+        if low in ("all", "all users", "all roles", "everyone"):
+            roles.add("all")
+        if "customer" in low or low in ("first_time", "repeat_customers", "inactive_customers", "zero_orders", "vip"):
+            roles.add("customer")
+        if "partner" in low or "merchant" in low or "store" in low:
+            roles.add("partner")
+        if "rider" in low or "captain" in low or "fleet" in low:
+            roles.add("rider")
+    return roles
+
+
+def _doc_matches_role(
+    doc: Dict[str, Any],
+    target_role: str,
+    role_phones: set[str],
+    role_emails: set[str],
+    other_phones: set[str],
+    other_emails: set[str],
+) -> bool:
+    doc_roles = _extract_doc_roles(doc)
+    if doc_roles:
+        if "all" in doc_roles or target_role in doc_roles:
+            return True
+        return False
+
+    # Fallback attribution for legacy SMS / WhatsApp records without explicit audience tag
+    phone = _norm_phone(doc.get("toPhone"))
+    email = str(doc.get("recipient") or "").strip().lower()
+    if phone and phone in role_phones:
+        return True
+    if email and email in role_emails:
+        return True
+    if phone and phone in other_phones:
+        return False
+    if email and email in other_emails:
+        return False
+
+    tpl = str(doc.get("templateName") or "").lower()
+    meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+    purpose = str(meta.get("purpose") or "").lower()
+    if "rider" in tpl or "captain" in tpl or "cod" in purpose or "captain" in purpose:
+        return target_role == "rider"
+    if "partner" in tpl or "store" in tpl or "partner" in purpose:
+        return target_role == "partner"
+    return target_role == "customer"
+
+
+async def build_role_communication_desk(
+    role: str,
+    *,
+    timeframe: str = "all",
+    date_from: str = "",
+    date_to: str = "",
+    city: str = "all",
+    pincode: str = "all",
+    segment: str = "all",
+    channel: str = "all",
+    status_filter: str = "all",
+    q: str = "",
+) -> Dict[str, Any]:
+    """Build strictly role-isolated data, directory, KPIs & delivery tracker for Customer / Partner / Rider."""
+    clean_role = role.strip().lower()
+    if clean_role == "fleet":
+        clean_role = "rider"
+    if clean_role not in ("customer", "partner", "rider"):
+        clean_role = "customer"
+
+    (customers_list, partners_list, riders_list), campaigns_raw, wa_raw, sms_raw, email_raw = (
+        await asyncio.gather(
+            _load_unified_entities(),
+            database.find_many("admin_notification_campaigns", {}, limit=1000),
+            database.find_many("whatsapp_logs", {}, limit=1000),
+            database.find_many("sms_logs", {}, limit=1000),
+            database.find_many("email_logs", {}, limit=1500),
+        )
+    )
+
+    campaigns_raw = campaigns_raw if isinstance(campaigns_raw, list) else []
+    wa_raw = wa_raw if isinstance(wa_raw, list) else []
+    sms_raw = sms_raw if isinstance(sms_raw, list) else []
+    email_raw = email_raw if isinstance(email_raw, list) else []
+
+    pools = {
+        "customer": customers_list,
+        "partner": partners_list,
+        "rider": riders_list,
+    }
+    target_pool = pools[clean_role]
+
+    role_phones = {_norm_phone(x.get("phone")) for x in target_pool if _norm_phone(x.get("phone"))}
+    role_emails = {str(x.get("email") or "").strip().lower() for x in target_pool if x.get("email")}
+    other_phones: set[str] = set()
+    other_emails: set[str] = set()
+    for r_key, r_pool in pools.items():
+        if r_key == clean_role:
+            continue
+        for item in r_pool:
+            ph = _norm_phone(item.get("phone"))
+            em = str(item.get("email") or "").strip().lower()
+            if ph and ph not in role_phones:
+                other_phones.add(ph)
+            if em and em not in role_emails:
+                other_emails.add(em)
+
+    # Filter recipients strictly for this role
+    city_l = (city or "all").strip().lower()
+    pin_l = (pincode or "all").strip().lower()
+    seg_l = (segment or "all").strip().lower()
+    q_l = (q or "").strip().lower()
+
+    filtered_recipients: List[Dict[str, Any]] = []
+    facets_cities: set[str] = set()
+    facets_pins: set[str] = set()
+
+    for ent in target_pool:
+        ec = str(ent.get("city") or "").strip()
+        ep = str(ent.get("pincode") or "").strip()
+        if ec:
+            facets_cities.add(ec)
+        if ep:
+            facets_pins.add(ep)
+
+        if city_l not in ("", "all") and (not ec or city_l not in ec.lower()):
+            continue
+        if pin_l not in ("", "all") and (not ep or pin_l not in ep.lower()):
+            continue
+
+        if seg_l not in ("", "all"):
+            if clean_role == "customer":
+                cnt = int(ent.get("orderCount") or 0)
+                if seg_l == "zero_orders" and cnt != 0:
+                    continue
+                if seg_l == "first_time" and cnt != 1:
+                    continue
+                if seg_l == "repeat_customers" and cnt < 2:
+                    continue
+                if seg_l == "vip" and not ent.get("isVip"):
+                    continue
+                if seg_l == "dormant" and not ent.get("isDormant"):
+                    continue
+            elif clean_role == "partner":
+                kyc = str(ent.get("kycStatus") or "").lower()
+                fl = str(ent.get("fleetMode") or "").lower()
+                st = str(ent.get("status") or "").lower()
+                if seg_l == "active" and "active" not in st:
+                    continue
+                if seg_l == "pending_kyc" and "pend" not in kyc:
+                    continue
+                if seg_l == "own_fleet" and "own" not in fl:
+                    continue
+                if seg_l == "qp_fleet" and "own" in fl:
+                    continue
+            elif clean_role == "rider":
+                kyc = str(ent.get("kycStatus") or "").lower()
+                fl = str(ent.get("fleetType") or "").lower()
+                st = str(ent.get("status") or "").lower()
+                if seg_l == "active" and "active" not in st:
+                    continue
+                if seg_l == "online" and not ent.get("isOnline"):
+                    continue
+                if seg_l == "captain" and fl == "own_fleet":
+                    continue
+                if seg_l == "own_fleet" and fl != "own_fleet":
+                    continue
+                if seg_l == "pending_kyc" and "pend" not in kyc:
+                    continue
+                if seg_l == "cod_alert" and float(ent.get("codFloat") or 0) <= 0:
+                    continue
+
+        if q_l:
+            hay = " ".join([
+                str(ent.get("name") or ""),
+                str(ent.get("id") or ""),
+                str(ent.get("entityId") or ""),
+                str(ent.get("email") or ""),
+                str(ent.get("phone") or ""),
+                ec,
+                ep,
+                str(ent.get("area") or ""),
+            ]).lower()
+            if q_l not in hay:
+                continue
+
+        filtered_recipients.append(ent)
+
+    # Normalize & isolate Tracker events across Push, WhatsApp, SMS, Email
+    tracker_all: List[Dict[str, Any]] = []
+
+    for c in campaigns_raw:
+        if not _doc_matches_role(c, clean_role, role_phones, role_emails, other_phones, other_emails):
+            continue
+        sent_cnt = int(c.get("sentCount") or c.get("targetCount") or 0)
+        deliv_cnt = int(c.get("deliveredCount") or sent_cnt)
+        st = str(c.get("status") or "Delivered")
+        failed = 0 if st.lower() != "failed" else max(1, sent_cnt)
+        target_parts = [str(c.get("audience") or clean_role.capitalize())]
+        if c.get("city") and str(c.get("city")).lower() != "all":
+            target_parts.append(str(c["city"]))
+        if c.get("pincode") and str(c.get("pincode")).lower() != "all":
+            target_parts.append(f"PIN {c['pincode']}")
+        tracker_all.append({
+            "id": str(c.get("id") or c.get("_id") or ""),
+            "channel": "push",
+            "category": str(c.get("category") or "Direct"),
+            "title": str(c.get("title") or "Push Notification"),
+            "messagePreview": str(c.get("message") or ""),
+            "targetSummary": " · ".join(target_parts),
+            "recipientSamples": list(c.get("recipientSamples") or []),
+            "sentCount": sent_cnt,
+            "deliveredCount": deliv_cnt,
+            "failedCount": failed,
+            "openCount": int(c.get("openedCount") or 0),
+            "clickCount": int(c.get("clickedCount") or 0),
+            "status": st,
+            "sentByName": str(c.get("sentByName") or "Admin"),
+            "sentByEmail": str(c.get("sentByEmail") or ""),
+            "city": str(c.get("city") or ""),
+            "createdAt": str(c.get("createdAt") or ""),
+        })
+
+    for w in wa_raw:
+        if not _doc_matches_role(w, clean_role, role_phones, role_emails, other_phones, other_emails):
+            continue
+        st = str(w.get("status") or "sent")
+        is_fail = st.lower() == "failed"
+        tracker_all.append({
+            "id": str(w.get("_id") or w.get("id") or w.get("messageId") or ""),
+            "channel": "whatsapp",
+            "category": str(w.get("templateName") or "WhatsApp"),
+            "title": f"WhatsApp · {w.get('recipientName') or w.get('toPhone') or ''}".strip(),
+            "messagePreview": str(w.get("messageBody") or ""),
+            "targetSummary": str(w.get("toPhone") or ""),
+            "recipientSamples": [str(w.get("recipientName") or w.get("toPhone") or "")],
+            "sentCount": 1,
+            "deliveredCount": 0 if is_fail else 1,
+            "failedCount": 1 if is_fail else 0,
+            "openCount": 1 if st.lower() == "read" else 0,
+            "clickCount": 0,
+            "status": st,
+            "sentByName": str(w.get("sentByName") or (w.get("metadata") or {}).get("sentByName") or "System"),
+            "sentByEmail": str(w.get("sentByEmail") or (w.get("metadata") or {}).get("sentByEmail") or ""),
+            "city": "",
+            "createdAt": str(w.get("createdAt") or ""),
+        })
+
+    for s in sms_raw:
+        if not _doc_matches_role(s, clean_role, role_phones, role_emails, other_phones, other_emails):
+            continue
+        st = str(s.get("status") or "sent")
+        is_fail = st.lower() == "failed"
+        tracker_all.append({
+            "id": str(s.get("_id") or s.get("id") or s.get("messageId") or ""),
+            "channel": "sms",
+            "category": str((s.get("metadata") or {}).get("purpose") or s.get("provider") or "SMS"),
+            "title": f"SMS · {s.get('toPhone') or ''}",
+            "messagePreview": str(s.get("message") or ""),
+            "targetSummary": str(s.get("toPhone") or ""),
+            "recipientSamples": [str(s.get("toPhone") or "")],
+            "sentCount": 1,
+            "deliveredCount": 0 if is_fail else 1,
+            "failedCount": 1 if is_fail else 0,
+            "openCount": 0,
+            "clickCount": 0,
+            "status": st,
+            "sentByName": str(s.get("sentByName") or (s.get("metadata") or {}).get("sentByName") or "System"),
+            "sentByEmail": str(s.get("sentByEmail") or (s.get("metadata") or {}).get("sentByEmail") or ""),
+            "city": "",
+            "createdAt": str(s.get("createdAt") or ""),
+        })
+
+    for e in email_raw:
+        if not _doc_matches_role(e, clean_role, role_phones, role_emails, other_phones, other_emails):
+            continue
+        st = str(e.get("status") or "sent")
+        is_fail = st.lower() == "failed"
+        eid = str(e.get("_id") or e.get("id") or "")
+        tracker_all.append({
+            "id": eid,
+            "emailId": eid,
+            "channel": "email",
+            "category": str(e.get("emailType") or e.get("category") or "Direct"),
+            "title": str(e.get("subject") or "Email"),
+            "messagePreview": str(e.get("plainText") or "")[:180],
+            "targetSummary": f"{e.get('recipientName') or e.get('recipient') or ''} ({e.get('recipient') or ''})",
+            "recipientSamples": [str(e.get("recipient") or "")],
+            "sentCount": 1,
+            "deliveredCount": 0 if is_fail else 1,
+            "failedCount": 1 if is_fail else 0,
+            "openCount": int(e.get("openCount") or (1 if e.get("opened") else 0)),
+            "clickCount": int(e.get("clickCount") or (1 if e.get("clicked") else 0)),
+            "status": st,
+            "sentByName": str(e.get("sentByName") or "System"),
+            "sentByEmail": str(e.get("sentByEmail") or e.get("sender") or ""),
+            "city": str(e.get("city") or ""),
+            "createdAt": str(e.get("createdAt") or ""),
+        })
+
+    # Apply timeframe, channel, status & search filters on tracker
+    start_ist, end_ist = _timeframe_bounds_ist(timeframe, date_from, date_to)
+    today_ist = today_ist_str()
+    ch_l = (channel or "all").strip().lower()
+    st_l = (status_filter or "all").strip().lower()
+
+    # Role-wide today IST KPIs (unaffected by channel filter so Today card stays truthful)
+    today_items = [t for t in tracker_all if to_ist_date(t.get("createdAt")) == today_ist]
+    today_push = sum(int(t["sentCount"]) for t in today_items if t["channel"] == "push")
+    today_wa_sms = sum(int(t["sentCount"]) for t in today_items if t["channel"] in ("whatsapp", "sms"))
+    today_emails = sum(int(t["sentCount"]) for t in today_items if t["channel"] == "email")
+    today_sent = today_push + today_wa_sms + today_emails
+
+    tracker_filtered: List[Dict[str, Any]] = []
+    for t in tracker_all:
+        dt_ist = to_ist_date(t.get("createdAt"))
+        if start_ist and dt_ist and dt_ist < start_ist:
+            continue
+        if end_ist and dt_ist and dt_ist > end_ist:
+            continue
+        if ch_l not in ("", "all"):
+            if ch_l == "wa_sms" and t["channel"] not in ("whatsapp", "sms"):
+                continue
+            elif ch_l != "wa_sms" and t["channel"] != ch_l:
+                continue
+        if st_l not in ("", "all"):
+            if st_l == "failed" and int(t["failedCount"]) == 0:
+                continue
+            if st_l == "delivered" and int(t["failedCount"]) > 0:
+                continue
+        if city_l not in ("", "all") and t.get("city") and city_l not in str(t["city"]).lower():
+            continue
+        if q_l:
+            hay = " ".join([
+                t["title"],
+                t["messagePreview"],
+                t["targetSummary"],
+                t["sentByName"],
+                t["sentByEmail"],
+                " ".join(t["recipientSamples"]),
+            ]).lower()
+            if q_l not in hay:
+                continue
+        tracker_filtered.append(t)
+
+    tracker_filtered.sort(key=lambda x: str(x.get("createdAt") or ""), reverse=True)
+
+    push_sent = sum(int(t["sentCount"]) for t in tracker_filtered if t["channel"] == "push")
+    wa_sms_sent = sum(int(t["sentCount"]) for t in tracker_filtered if t["channel"] in ("whatsapp", "sms"))
+    email_sent = sum(int(t["sentCount"]) for t in tracker_filtered if t["channel"] == "email")
+    deliv_total = sum(int(t["deliveredCount"]) for t in tracker_filtered)
+    fail_total = sum(int(t["failedCount"]) for t in tracker_filtered)
+    attempts = max(1, deliv_total + fail_total)
+    deliv_rate = round((deliv_total / attempts) * 100, 1) if (deliv_total + fail_total) > 0 else 100.0
+
+    reachable_count = sum(
+        1 for r in filtered_recipients if r.get("email") or len(_norm_phone(r.get("phone"))) >= 10
+    )
+    phone_count = sum(1 for r in filtered_recipients if len(_norm_phone(r.get("phone"))) >= 10)
+    email_count = sum(1 for r in filtered_recipients if r.get("email") and "@" in str(r.get("email")))
+
+    return {
+        "ok": True,
+        "role": clean_role,
+        "todayIst": today_ist,
+        "summary": {
+            "todaySent": today_sent,
+            "todayPush": today_push,
+            "todayWaSms": today_wa_sms,
+            "todayEmails": today_emails,
+            "pushSent": push_sent,
+            "waSmsSent": wa_sms_sent,
+            "emailSent": email_sent,
+            "deliveredCount": deliv_total,
+            "failedCount": fail_total,
+            "deliveryRate": deliv_rate,
+            "reachableProfiles": reachable_count,
+            "totalProfiles": len(target_pool),
+            "phoneReachable": phone_count,
+            "emailReachable": email_count,
+            "trackerCount": len(tracker_filtered),
+        },
+        "recipients": filtered_recipients[:400],
+        "trackerItems": tracker_filtered[:250],
+        "facets": {
+            "cities": sorted(facets_cities),
+            "pincodes": sorted(facets_pins),
+        },
+    }
+
+
+async def get_role_communication_kpi_drilldown(
+    role: str,
+    kpi_key: str,
+    *,
+    timeframe: str = "all",
+    date_from: str = "",
+    date_to: str = "",
+    city: str = "all",
+    pincode: str = "all",
+    segment: str = "all",
+    q: str = "",
+) -> Dict[str, Any]:
+    desk = await build_role_communication_desk(
+        role,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        city=city,
+        pincode=pincode,
+        segment=segment,
+        q=q,
+    )
+    meta = COMMUNICATIONS_KPI_META.get(kpi_key) or COMMUNICATIONS_KPI_META["today_sent"]
+    summary = desk["summary"]
+    items = desk["trackerItems"]
+    today_ist = desk["todayIst"]
+
+    if kpi_key == "today_sent":
+        rows = [t for t in items if to_ist_date(t.get("createdAt")) == today_ist]
+        headline = summary["todaySent"]
+    elif kpi_key == "push_messages":
+        rows = [t for t in items if t["channel"] == "push"]
+        headline = summary["pushSent"]
+    elif kpi_key == "wa_sms_messages":
+        rows = [t for t in items if t["channel"] in ("whatsapp", "sms")]
+        headline = summary["waSmsSent"]
+    elif kpi_key == "email_messages":
+        rows = [t for t in items if t["channel"] == "email"]
+        headline = summary["emailSent"]
+    elif kpi_key == "reachable_profiles":
+        rows = desk["recipients"]
+        headline = summary["reachableProfiles"]
+    else:
+        rows = items
+        headline = summary["deliveryRate"]
+
+    return {
+        "ok": True,
+        "role": desk["role"],
+        "kpiKey": kpi_key,
+        "meta": meta,
+        "todayIst": today_ist,
+        "headlineValue": headline,
+        "isCountHeadline": meta["isCount"],
+        "summary": summary,
+        "rows": rows,
+        "facets": desk["facets"],
+    }
+
+
+
 async def get_notifications_kpi_drilldown(
     kpi_key: str,
     *,
@@ -1226,5 +1726,505 @@ async def build_emails_command_dataset(
             "pincodes": sorted({pin for a in area_stats for pin in a.get("pincodes", [])}),
         },
     }
+
+
+COMMUNICATIONS_KPI_META: Dict[str, Dict[str, Any]] = {
+    "today_sent": {
+        "title": "Today Dispatched Messages (IST)",
+        "formula": "Push, WhatsApp, SMS & Emails sent today in IST for this role",
+        "isCount": True,
+    },
+    "push_messages": {
+        "title": "Push & In-App Alerts Sent",
+        "formula": "Total Push & In-App recipients reached in selected timeframe",
+        "isCount": True,
+    },
+    "wa_sms_messages": {
+        "title": "WhatsApp & SMS Sent",
+        "formula": "Direct and cohort WhatsApp Cloud API + SMS messages sent in scope",
+        "isCount": True,
+    },
+    "email_messages": {
+        "title": "Emails Dispatched",
+        "formula": "Direct, Offer, Notice, Alert & Agreement emails dispatched in scope",
+        "isCount": True,
+    },
+    "delivery_health": {
+        "title": "Delivery Success Rate",
+        "formula": "Percentage of attempted messages delivered cleanly without gateway errors",
+        "isCount": False,
+    },
+    "reachable_profiles": {
+        "title": "Verified Profiles Reachable",
+        "formula": "Profiles in this role matching active filters with phone or email on record",
+        "isCount": True,
+    },
+}
+
+
+def _extract_doc_roles(doc: Dict[str, Any]) -> set[str]:
+    roles: set[str] = set()
+    meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+    raw_items: List[str] = []
+    for key in ("audience", "role"):
+        if doc.get(key):
+            raw_items.append(str(doc[key]))
+        if meta.get(key):
+            raw_items.append(str(meta[key]))
+    for a in (doc.get("audiences") or meta.get("audiences") or []):
+        if a:
+            raw_items.append(str(a))
+
+    for raw in raw_items:
+        low = raw.strip().lower()
+        if not low:
+            continue
+        if low in ("all", "all users", "all roles", "everyone"):
+            roles.add("all")
+        if "customer" in low or low in ("first_time", "repeat_customers", "inactive_customers", "zero_orders", "vip"):
+            roles.add("customer")
+        if "partner" in low or "merchant" in low or "store" in low:
+            roles.add("partner")
+        if "rider" in low or "captain" in low or "fleet" in low:
+            roles.add("rider")
+    return roles
+
+
+def _doc_matches_role(
+    doc: Dict[str, Any],
+    target_role: str,
+    role_phones: set[str],
+    role_emails: set[str],
+    other_phones: set[str],
+    other_emails: set[str],
+) -> bool:
+    doc_roles = _extract_doc_roles(doc)
+    if doc_roles:
+        if "all" in doc_roles or target_role in doc_roles:
+            return True
+        return False
+
+    # Fallback attribution for legacy SMS / WhatsApp records without explicit audience tag
+    phone = _norm_phone(doc.get("toPhone"))
+    email = str(doc.get("recipient") or "").strip().lower()
+    if phone and phone in role_phones:
+        return True
+    if email and email in role_emails:
+        return True
+    if phone and phone in other_phones:
+        return False
+    if email and email in other_emails:
+        return False
+
+    tpl = str(doc.get("templateName") or "").lower()
+    meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+    purpose = str(meta.get("purpose") or "").lower()
+    if "rider" in tpl or "captain" in tpl or "cod" in purpose or "captain" in purpose:
+        return target_role == "rider"
+    if "partner" in tpl or "store" in tpl or "partner" in purpose:
+        return target_role == "partner"
+    return target_role == "customer"
+
+
+async def build_role_communication_desk(
+    role: str,
+    *,
+    timeframe: str = "all",
+    date_from: str = "",
+    date_to: str = "",
+    city: str = "all",
+    pincode: str = "all",
+    segment: str = "all",
+    channel: str = "all",
+    status_filter: str = "all",
+    q: str = "",
+) -> Dict[str, Any]:
+    """Build strictly role-isolated data, directory, KPIs & delivery tracker for Customer / Partner / Rider."""
+    clean_role = role.strip().lower()
+    if clean_role == "fleet":
+        clean_role = "rider"
+    if clean_role not in ("customer", "partner", "rider"):
+        clean_role = "customer"
+
+    (customers_list, partners_list, riders_list), campaigns_raw, wa_raw, sms_raw, email_raw = (
+        await asyncio.gather(
+            _load_unified_entities(),
+            database.find_many("admin_notification_campaigns", {}, limit=1000),
+            database.find_many("whatsapp_logs", {}, limit=1000),
+            database.find_many("sms_logs", {}, limit=1000),
+            database.find_many("email_logs", {}, limit=1500),
+        )
+    )
+
+    campaigns_raw = campaigns_raw if isinstance(campaigns_raw, list) else []
+    wa_raw = wa_raw if isinstance(wa_raw, list) else []
+    sms_raw = sms_raw if isinstance(sms_raw, list) else []
+    email_raw = email_raw if isinstance(email_raw, list) else []
+
+    pools = {
+        "customer": customers_list,
+        "partner": partners_list,
+        "rider": riders_list,
+    }
+    target_pool = pools[clean_role]
+
+    role_phones = {_norm_phone(x.get("phone")) for x in target_pool if _norm_phone(x.get("phone"))}
+    role_emails = {str(x.get("email") or "").strip().lower() for x in target_pool if x.get("email")}
+    other_phones: set[str] = set()
+    other_emails: set[str] = set()
+    for r_key, r_pool in pools.items():
+        if r_key == clean_role:
+            continue
+        for item in r_pool:
+            ph = _norm_phone(item.get("phone"))
+            em = str(item.get("email") or "").strip().lower()
+            if ph and ph not in role_phones:
+                other_phones.add(ph)
+            if em and em not in role_emails:
+                other_emails.add(em)
+
+    # Filter recipients strictly for this role
+    city_l = (city or "all").strip().lower()
+    pin_l = (pincode or "all").strip().lower()
+    seg_l = (segment or "all").strip().lower()
+    q_l = (q or "").strip().lower()
+
+    filtered_recipients: List[Dict[str, Any]] = []
+    facets_cities: set[str] = set()
+    facets_pins: set[str] = set()
+
+    for ent in target_pool:
+        ec = str(ent.get("city") or "").strip()
+        ep = str(ent.get("pincode") or "").strip()
+        if ec:
+            facets_cities.add(ec)
+        if ep:
+            facets_pins.add(ep)
+
+        if city_l not in ("", "all") and (not ec or city_l not in ec.lower()):
+            continue
+        if pin_l not in ("", "all") and (not ep or pin_l not in ep.lower()):
+            continue
+
+        if seg_l not in ("", "all"):
+            if clean_role == "customer":
+                cnt = int(ent.get("orderCount") or 0)
+                if seg_l == "zero_orders" and cnt != 0:
+                    continue
+                if seg_l == "first_time" and cnt != 1:
+                    continue
+                if seg_l == "repeat_customers" and cnt < 2:
+                    continue
+                if seg_l == "vip" and not ent.get("isVip"):
+                    continue
+                if seg_l == "dormant" and not ent.get("isDormant"):
+                    continue
+            elif clean_role == "partner":
+                kyc = str(ent.get("kycStatus") or "").lower()
+                fl = str(ent.get("fleetMode") or "").lower()
+                st = str(ent.get("status") or "").lower()
+                if seg_l == "active" and "active" not in st:
+                    continue
+                if seg_l == "pending_kyc" and "pend" not in kyc:
+                    continue
+                if seg_l == "own_fleet" and "own" not in fl:
+                    continue
+                if seg_l == "qp_fleet" and "own" in fl:
+                    continue
+            elif clean_role == "rider":
+                kyc = str(ent.get("kycStatus") or "").lower()
+                fl = str(ent.get("fleetType") or "").lower()
+                st = str(ent.get("status") or "").lower()
+                if seg_l == "active" and "active" not in st:
+                    continue
+                if seg_l == "online" and not ent.get("isOnline"):
+                    continue
+                if seg_l == "captain" and fl == "own_fleet":
+                    continue
+                if seg_l == "own_fleet" and fl != "own_fleet":
+                    continue
+                if seg_l == "pending_kyc" and "pend" not in kyc:
+                    continue
+                if seg_l == "cod_alert" and float(ent.get("codFloat") or 0) <= 0:
+                    continue
+
+        if q_l:
+            hay = " ".join([
+                str(ent.get("name") or ""),
+                str(ent.get("id") or ""),
+                str(ent.get("entityId") or ""),
+                str(ent.get("email") or ""),
+                str(ent.get("phone") or ""),
+                ec,
+                ep,
+                str(ent.get("area") or ""),
+            ]).lower()
+            if q_l not in hay:
+                continue
+
+        filtered_recipients.append(ent)
+
+    # Normalize & isolate Tracker events across Push, WhatsApp, SMS, Email
+    tracker_all: List[Dict[str, Any]] = []
+
+    for c in campaigns_raw:
+        if not _doc_matches_role(c, clean_role, role_phones, role_emails, other_phones, other_emails):
+            continue
+        sent_cnt = int(c.get("sentCount") or c.get("targetCount") or 0)
+        deliv_cnt = int(c.get("deliveredCount") or sent_cnt)
+        st = str(c.get("status") or "Delivered")
+        failed = 0 if st.lower() != "failed" else max(1, sent_cnt)
+        target_parts = [str(c.get("audience") or clean_role.capitalize())]
+        if c.get("city") and str(c.get("city")).lower() != "all":
+            target_parts.append(str(c["city"]))
+        if c.get("pincode") and str(c.get("pincode")).lower() != "all":
+            target_parts.append(f"PIN {c['pincode']}")
+        tracker_all.append({
+            "id": str(c.get("id") or c.get("_id") or ""),
+            "channel": "push",
+            "category": str(c.get("category") or "Direct"),
+            "title": str(c.get("title") or "Push Notification"),
+            "messagePreview": str(c.get("message") or ""),
+            "targetSummary": " · ".join(target_parts),
+            "recipientSamples": list(c.get("recipientSamples") or []),
+            "sentCount": sent_cnt,
+            "deliveredCount": deliv_cnt,
+            "failedCount": failed,
+            "openCount": int(c.get("openedCount") or 0),
+            "clickCount": int(c.get("clickedCount") or 0),
+            "status": st,
+            "sentByName": str(c.get("sentByName") or "Admin"),
+            "sentByEmail": str(c.get("sentByEmail") or ""),
+            "city": str(c.get("city") or ""),
+            "createdAt": str(c.get("createdAt") or ""),
+        })
+
+    for w in wa_raw:
+        if not _doc_matches_role(w, clean_role, role_phones, role_emails, other_phones, other_emails):
+            continue
+        st = str(w.get("status") or "sent")
+        is_fail = st.lower() == "failed"
+        tracker_all.append({
+            "id": str(w.get("_id") or w.get("id") or w.get("messageId") or ""),
+            "channel": "whatsapp",
+            "category": str(w.get("templateName") or "WhatsApp"),
+            "title": f"WhatsApp · {w.get('recipientName') or w.get('toPhone') or ''}".strip(),
+            "messagePreview": str(w.get("messageBody") or ""),
+            "targetSummary": str(w.get("toPhone") or ""),
+            "recipientSamples": [str(w.get("recipientName") or w.get("toPhone") or "")],
+            "sentCount": 1,
+            "deliveredCount": 0 if is_fail else 1,
+            "failedCount": 1 if is_fail else 0,
+            "openCount": 1 if st.lower() == "read" else 0,
+            "clickCount": 0,
+            "status": st,
+            "sentByName": str(w.get("sentByName") or (w.get("metadata") or {}).get("sentByName") or "System"),
+            "sentByEmail": str(w.get("sentByEmail") or (w.get("metadata") or {}).get("sentByEmail") or ""),
+            "city": "",
+            "createdAt": str(w.get("createdAt") or ""),
+        })
+
+    for s in sms_raw:
+        if not _doc_matches_role(s, clean_role, role_phones, role_emails, other_phones, other_emails):
+            continue
+        st = str(s.get("status") or "sent")
+        is_fail = st.lower() == "failed"
+        tracker_all.append({
+            "id": str(s.get("_id") or s.get("id") or s.get("messageId") or ""),
+            "channel": "sms",
+            "category": str((s.get("metadata") or {}).get("purpose") or s.get("provider") or "SMS"),
+            "title": f"SMS · {s.get('toPhone') or ''}",
+            "messagePreview": str(s.get("message") or ""),
+            "targetSummary": str(s.get("toPhone") or ""),
+            "recipientSamples": [str(s.get("toPhone") or "")],
+            "sentCount": 1,
+            "deliveredCount": 0 if is_fail else 1,
+            "failedCount": 1 if is_fail else 0,
+            "openCount": 0,
+            "clickCount": 0,
+            "status": st,
+            "sentByName": str(s.get("sentByName") or (s.get("metadata") or {}).get("sentByName") or "System"),
+            "sentByEmail": str(s.get("sentByEmail") or (s.get("metadata") or {}).get("sentByEmail") or ""),
+            "city": "",
+            "createdAt": str(s.get("createdAt") or ""),
+        })
+
+    for e in email_raw:
+        if not _doc_matches_role(e, clean_role, role_phones, role_emails, other_phones, other_emails):
+            continue
+        st = str(e.get("status") or "sent")
+        is_fail = st.lower() == "failed"
+        eid = str(e.get("_id") or e.get("id") or "")
+        tracker_all.append({
+            "id": eid,
+            "emailId": eid,
+            "channel": "email",
+            "category": str(e.get("emailType") or e.get("category") or "Direct"),
+            "title": str(e.get("subject") or "Email"),
+            "messagePreview": str(e.get("plainText") or "")[:180],
+            "targetSummary": f"{e.get('recipientName') or e.get('recipient') or ''} ({e.get('recipient') or ''})",
+            "recipientSamples": [str(e.get("recipient") or "")],
+            "sentCount": 1,
+            "deliveredCount": 0 if is_fail else 1,
+            "failedCount": 1 if is_fail else 0,
+            "openCount": int(e.get("openCount") or (1 if e.get("opened") else 0)),
+            "clickCount": int(e.get("clickCount") or (1 if e.get("clicked") else 0)),
+            "status": st,
+            "sentByName": str(e.get("sentByName") or "System"),
+            "sentByEmail": str(e.get("sentByEmail") or e.get("sender") or ""),
+            "city": str(e.get("city") or ""),
+            "createdAt": str(e.get("createdAt") or ""),
+        })
+
+    # Apply timeframe, channel, status & search filters on tracker
+    start_ist, end_ist = _timeframe_bounds_ist(timeframe, date_from, date_to)
+    today_ist = today_ist_str()
+    ch_l = (channel or "all").strip().lower()
+    st_l = (status_filter or "all").strip().lower()
+
+    # Role-wide today IST KPIs (unaffected by channel filter so Today card stays truthful)
+    today_items = [t for t in tracker_all if to_ist_date(t.get("createdAt")) == today_ist]
+    today_push = sum(int(t["sentCount"]) for t in today_items if t["channel"] == "push")
+    today_wa_sms = sum(int(t["sentCount"]) for t in today_items if t["channel"] in ("whatsapp", "sms"))
+    today_emails = sum(int(t["sentCount"]) for t in today_items if t["channel"] == "email")
+    today_sent = today_push + today_wa_sms + today_emails
+
+    tracker_filtered: List[Dict[str, Any]] = []
+    for t in tracker_all:
+        dt_ist = to_ist_date(t.get("createdAt"))
+        if start_ist and dt_ist and dt_ist < start_ist:
+            continue
+        if end_ist and dt_ist and dt_ist > end_ist:
+            continue
+        if ch_l not in ("", "all"):
+            if ch_l == "wa_sms" and t["channel"] not in ("whatsapp", "sms"):
+                continue
+            elif ch_l != "wa_sms" and t["channel"] != ch_l:
+                continue
+        if st_l not in ("", "all"):
+            if st_l == "failed" and int(t["failedCount"]) == 0:
+                continue
+            if st_l == "delivered" and int(t["failedCount"]) > 0:
+                continue
+        if city_l not in ("", "all") and t.get("city") and city_l not in str(t["city"]).lower():
+            continue
+        if q_l:
+            hay = " ".join([
+                t["title"],
+                t["messagePreview"],
+                t["targetSummary"],
+                t["sentByName"],
+                t["sentByEmail"],
+                " ".join(t["recipientSamples"]),
+            ]).lower()
+            if q_l not in hay:
+                continue
+        tracker_filtered.append(t)
+
+    tracker_filtered.sort(key=lambda x: str(x.get("createdAt") or ""), reverse=True)
+
+    push_sent = sum(int(t["sentCount"]) for t in tracker_filtered if t["channel"] == "push")
+    wa_sms_sent = sum(int(t["sentCount"]) for t in tracker_filtered if t["channel"] in ("whatsapp", "sms"))
+    email_sent = sum(int(t["sentCount"]) for t in tracker_filtered if t["channel"] == "email")
+    deliv_total = sum(int(t["deliveredCount"]) for t in tracker_filtered)
+    fail_total = sum(int(t["failedCount"]) for t in tracker_filtered)
+    attempts = max(1, deliv_total + fail_total)
+    deliv_rate = round((deliv_total / attempts) * 100, 1) if (deliv_total + fail_total) > 0 else 100.0
+
+    reachable_count = sum(
+        1 for r in filtered_recipients if r.get("email") or len(_norm_phone(r.get("phone"))) >= 10
+    )
+    phone_count = sum(1 for r in filtered_recipients if len(_norm_phone(r.get("phone"))) >= 10)
+    email_count = sum(1 for r in filtered_recipients if r.get("email") and "@" in str(r.get("email")))
+
+    return {
+        "ok": True,
+        "role": clean_role,
+        "todayIst": today_ist,
+        "summary": {
+            "todaySent": today_sent,
+            "todayPush": today_push,
+            "todayWaSms": today_wa_sms,
+            "todayEmails": today_emails,
+            "pushSent": push_sent,
+            "waSmsSent": wa_sms_sent,
+            "emailSent": email_sent,
+            "deliveredCount": deliv_total,
+            "failedCount": fail_total,
+            "deliveryRate": deliv_rate,
+            "reachableProfiles": reachable_count,
+            "totalProfiles": len(target_pool),
+            "phoneReachable": phone_count,
+            "emailReachable": email_count,
+            "trackerCount": len(tracker_filtered),
+        },
+        "recipients": filtered_recipients[:400],
+        "trackerItems": tracker_filtered[:250],
+        "facets": {
+            "cities": sorted(facets_cities),
+            "pincodes": sorted(facets_pins),
+        },
+    }
+
+
+async def get_role_communication_kpi_drilldown(
+    role: str,
+    kpi_key: str,
+    *,
+    timeframe: str = "all",
+    date_from: str = "",
+    date_to: str = "",
+    city: str = "all",
+    pincode: str = "all",
+    segment: str = "all",
+    q: str = "",
+) -> Dict[str, Any]:
+    desk = await build_role_communication_desk(
+        role,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        city=city,
+        pincode=pincode,
+        segment=segment,
+        q=q,
+    )
+    meta = COMMUNICATIONS_KPI_META.get(kpi_key) or COMMUNICATIONS_KPI_META["today_sent"]
+    summary = desk["summary"]
+    items = desk["trackerItems"]
+    today_ist = desk["todayIst"]
+
+    if kpi_key == "today_sent":
+        rows = [t for t in items if to_ist_date(t.get("createdAt")) == today_ist]
+        headline = summary["todaySent"]
+    elif kpi_key == "push_messages":
+        rows = [t for t in items if t["channel"] == "push"]
+        headline = summary["pushSent"]
+    elif kpi_key == "wa_sms_messages":
+        rows = [t for t in items if t["channel"] in ("whatsapp", "sms")]
+        headline = summary["waSmsSent"]
+    elif kpi_key == "email_messages":
+        rows = [t for t in items if t["channel"] == "email"]
+        headline = summary["emailSent"]
+    elif kpi_key == "reachable_profiles":
+        rows = desk["recipients"]
+        headline = summary["reachableProfiles"]
+    else:
+        rows = items
+        headline = summary["deliveryRate"]
+
+    return {
+        "ok": True,
+        "role": desk["role"],
+        "kpiKey": kpi_key,
+        "meta": meta,
+        "todayIst": today_ist,
+        "headlineValue": headline,
+        "isCountHeadline": meta["isCount"],
+        "summary": summary,
+        "rows": rows,
+        "facets": desk["facets"],
+    }
+
 
 

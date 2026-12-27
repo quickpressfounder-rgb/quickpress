@@ -384,21 +384,6 @@ export function CampaignsTab() {
     },
   });
 
-  const loadPreset = (preset: {
-    title: string;
-    audience: string;
-    subject: string;
-    message: string;
-    couponCode: string;
-  }) => {
-    setTitle(preset.title);
-    setAudience(preset.audience);
-    setSubject(preset.subject);
-    setMessage(preset.message);
-    setCouponCode(preset.couponCode);
-    toast.success(`Loaded "${preset.title}" preset`);
-  };
-
   return (
     <div className="space-y-6">
       {/* Top Banner Card */}
@@ -525,78 +510,9 @@ export function CampaignsTab() {
               Launch Marketing Email Campaign
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-500">
-              Transmit branded announcements or vouchers in throttled batches with automated tracking.
+              Transmit segmented announcements or vouchers in throttled batches with automated tracking.
             </DialogDescription>
           </DialogHeader>
-
-          {/* Quick Presets Strip */}
-          <div className="space-y-1.5 pt-1">
-            <Label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">
-              Quick Campaign Presets
-            </Label>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() =>
-                  loadPreset({
-                    title: "Repeat Customer Loyalty Special",
-                    audience: "repeat_customers",
-                    subject: "Exclusive Loyalty Reward: Extra 25% Off Your Next Wash",
-                    message: "Thank you for trusting QuickPress! As a valued repeat customer, enjoy an extra 25% discount on all garment care services this week.",
-                    couponCode: "LOYALTY25",
-                  })
-                }
-                className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200 text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
-              >
-                Repeat Customer (25% Off)
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  loadPreset({
-                    title: "We Miss You Re-engagement",
-                    audience: "inactive_customers",
-                    subject: "We Miss You! Free Pickup & ₹100 Off Today",
-                    message: "It has been a while since your last laundry booking. Enjoy ₹100 instant wallet cashback on your next dry cleaning or wash booking.",
-                    couponCode: "WELCOME100",
-                  })
-                }
-                className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200 text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
-              >
-                Dormant Re-Engagement
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  loadPreset({
-                    title: "Fleet Surge Earning Advisory",
-                    audience: "all_riders",
-                    subject: "Captain Notice: Peak Hours Extra ₹25/Trip Bonus Active",
-                    message: "High demand is active across all sectors. Complete deliveries before 9 PM to earn extra bonus payout directly in your wallet.",
-                    couponCode: "",
-                  })
-                }
-                className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200 text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
-              >
-                Delivery Captains Notice
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  loadPreset({
-                    title: "Partner Store Hub Quality SLA",
-                    audience: "all_partners",
-                    subject: "Weekly Store Quality Standards & Turnaround Advisory",
-                    message: "Please ensure all dry clean garments undergo dual QA inspection before tagging for captain pickup. Maintain turnaround under 24 hours.",
-                    couponCode: "",
-                  })
-                }
-                className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200 text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
-              >
-                Partner Hub Standards
-              </button>
-            </div>
-          </div>
 
           <div className="space-y-3 py-2">
             <div>

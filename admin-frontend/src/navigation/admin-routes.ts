@@ -75,7 +75,7 @@ export const adminNavItems = [
   { id: "coupons", label: "Coupons", icon: TicketPercent, to: adminRoutes.coupons },
   { id: "referrals", label: "Referral System", icon: Gift, to: adminRoutes.referrals },
   { id: "memberships", label: "Memberships", icon: Crown, to: adminRoutes.memberships },
-  { id: "notifications", label: "Notifications", icon: Bell, to: adminRoutes.notifications },
+  { id: "notifications", label: "Messaging & Email", icon: Bell, to: adminRoutes.notifications },
   { id: "emails", label: "Email Hub", icon: Mail, to: adminRoutes.emails },
   { id: "analytics", label: "Analytics", icon: BarChart3, to: adminRoutes.analytics },
   { id: "support", label: "Support", icon: LifeBuoy, to: adminRoutes.support },

@@ -62,18 +62,22 @@ class OmniChannelRepository:
         clean_phone = _sanitize_phone(to_phone)
         now = _now_iso()
 
+        meta = metadata or {}
         document = {
             "_id": log_id,
             "id": log_id,
             "messageId": message_id or f"wamid.{secrets.token_hex(12)}",
             "toPhone": clean_phone,
             "recipientName": recipient_name or "Valued User",
+            "audience": meta.get("audience") or "",
+            "sentByName": meta.get("sentByName") or "",
+            "sentByEmail": meta.get("sentByEmail") or "",
             "templateName": template_name,
             "messageBody": message_body,
             "buttons": buttons or [],
             "orderId": order_id,
             "status": status,  # sent, delivered, read, failed
-            "metadata": metadata or {},
+            "metadata": meta,
             "createdAt": now,
             "updatedAt": now,
         }
@@ -150,6 +154,7 @@ class OmniChannelRepository:
         clean_phone = _sanitize_phone(to_phone)
         now = _now_iso()
 
+        meta = metadata or {}
         document = {
             "_id": log_id,
             "id": log_id,
@@ -159,7 +164,10 @@ class OmniChannelRepository:
             "provider": provider,  # fast2sms, msg91, whatsapp, simulation
             "status": status,
             "hasOtp": bool(otp_code),
-            "metadata": metadata or {},
+            "audience": meta.get("audience") or meta.get("role") or "",
+            "sentByName": meta.get("sentByName") or "",
+            "sentByEmail": meta.get("sentByEmail") or "",
+            "metadata": meta,
             "createdAt": now,
             "updatedAt": now,
         }

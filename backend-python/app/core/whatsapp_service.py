@@ -205,6 +205,7 @@ class WhatsAppService:
         buttons: Optional[List[Dict[str, str]]] = None,
         display_body: Optional[str] = None,
         bypass_admin_toggle: bool = False,
+        extra_metadata: Optional[Dict[str, Any]] = None,
     ) -> Tuple[bool, str, Optional[str]]:
         """Sends WhatsApp payload to Meta Cloud API or simulates in local environment."""
         settings = get_settings()
@@ -239,7 +240,7 @@ class WhatsAppService:
                 status="sent",
                 message_id=fake_id,
                 order_id=order_id,
-                metadata={"mode": "simulation", "gateway": "Meta Cloud API Sandbox"},
+                metadata={"mode": "simulation", "gateway": "Meta Cloud API Sandbox", **(extra_metadata or {})},
             )
             logger.info(
                 "[WHATSAPP SIMULATION] '%s' -> %s (+%s): %s",
@@ -279,7 +280,7 @@ class WhatsAppService:
                         status="sent",
                         message_id=msg_id,
                         order_id=order_id,
-                        metadata={"metaResponse": data, "mode": "production"},
+                        metadata={"metaResponse": data, "mode": "production", **(extra_metadata or {})},
                     )
                     return True, msg_id, None
 
@@ -568,6 +569,7 @@ class WhatsAppService:
         template_params: Optional[List[str]] = None,
         title: str = "QuickPress Update",
         coupon_code: Optional[str] = None,
+        extra_metadata: Optional[Dict[str, Any]] = None,
     ) -> Tuple[bool, str, Optional[str]]:
         """Dispatch single Admin message via approved Meta template or free-form session text."""
         settings = get_settings()
@@ -617,6 +619,7 @@ class WhatsAppService:
             recipient_name=recipient_name,
             order_id=order_id,
             display_body=message_body,
+            extra_metadata=extra_metadata,
         )
 
     async def resolve_broadcast_recipients(
@@ -662,6 +665,7 @@ class WhatsAppService:
         coupon_code: Optional[str] = None,
         mode: str = "template",
         concurrency: int = 8,
+        extra_metadata: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Fan-out approved WhatsApp template/broadcast message across many recipients safely."""
         sem = asyncio.Semaphore(max(1, min(concurrency, 20)))
@@ -673,10 +677,17 @@ class WhatsAppService:
             if len(clean) < 10 or clean in seen_phones:
                 continue
             seen_phones.add(clean)
-            unique_recipients.append({"phone": clean, "name": r.get("name") or "Valued User"})
+            unique_recipients.append({
+                "phone": clean,
+                "name": r.get("name") or "Valued User",
+                "role": r.get("role") or "",
+            })
 
         async def _send_one(rec: Dict[str, str]) -> Tuple[str, bool, str, Optional[str]]:
             async with sem:
+                rec_meta = dict(extra_metadata or {})
+                if rec.get("role") and not rec_meta.get("audience"):
+                    rec_meta["audience"] = rec["role"]
                 ok, msg_id, err = await self.send_admin_message(
                     phone=rec["phone"],
                     recipient_name=rec["name"],
@@ -687,6 +698,7 @@ class WhatsAppService:
                     template_params=template_params,
                     title=title,
                     coupon_code=coupon_code,
+                    extra_metadata=rec_meta,
                 )
                 return rec["phone"], ok, msg_id, err
 

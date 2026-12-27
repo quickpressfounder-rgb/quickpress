@@ -447,5 +447,22 @@ class BroadcastPayload(BaseModel):
     priority: Optional[str] = "normal"
 
 
+class RoleCommunicationSendPayload(BaseModel):
+    channel: str  # push | whatsapp | sms | email
+    mode: str = "individual"  # individual | bulk
+    recipientIds: Optional[List[str]] = None
+    city: Optional[str] = "all"
+    pincode: Optional[str] = "all"
+    segment: Optional[str] = "all"
+    q: Optional[str] = ""
+    messageType: Optional[str] = "Direct"
+    title: Optional[str] = ""
+    subject: Optional[str] = ""
+    body: str
+    couponCode: Optional[str] = None
+    ctaUrl: Optional[str] = None
+    cc: Optional[str] = None
+
+
 class SettingsUpdatePayload(BaseModel):
     model_config = {"extra": "allow"}

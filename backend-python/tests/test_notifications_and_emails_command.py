@@ -391,3 +391,164 @@ async def test_emails_hub_bulk_campaigns_agreements_and_audit(monkeypatch):
         assert ecmd["summary"]["noticesAndAgreements"] >= 4
         assert len(ecmd["activityLogs"]) >= 2
         assert ecmd["activityLogs"][0]["sentByName"] == "Priya Admin"
+
+
+@pytest.mark.asyncio
+async def test_role_isolated_desks_manual_send_and_tracker(monkeypatch):
+    headers = await _seed_messaging_fixtures()
+
+    async def fake_send_push(*args, **kwargs):
+        return 1
+
+    async def fake_noop(*args, **kwargs):
+        return {"ok": True}
+
+    async def fake_dispatch_email(*, to: str, subject: str, **kwargs):
+        log_id = f"eml-{uuid.uuid4().hex[:8]}"
+        meta = kwargs.get("metadata") or {}
+        await database.insert_one(
+            "email_logs",
+            {
+                "_id": log_id,
+                "id": log_id,
+                "recipient": to,
+                "recipientName": kwargs.get("recipient_name") or to,
+                "audience": kwargs.get("audience") or "partner",
+                "category": kwargs.get("category") or "manual",
+                "emailType": meta.get("emailType") or "notice",
+                "subject": subject,
+                "htmlBody": "<p>ok</p>",
+                "plainText": kwargs.get("text") or "ok",
+                "status": "sent",
+                "method": "smtp",
+                "sender": "info@withquickpress.com",
+                "sentByName": meta.get("sentByName") or "Priya Admin",
+                "sentByEmail": meta.get("sentByEmail") or "comms.lead@withquickpress.com",
+                "createdAt": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        return {"ok": True, "email_id": log_id}
+
+    async def fake_send_wa_meta(
+        self,
+        to_phone: str,
+        message_payload: dict,
+        template_name: str,
+        recipient_name: str = "Valued Customer",
+        order_id: str | None = None,
+        buttons: list | None = None,
+        display_body: str | None = None,
+        bypass_admin_toggle: bool = False,
+        extra_metadata: dict | None = None,
+    ):
+        from app.db.omni_channel_repositories import omni_channel_repo
+
+        msg_id = f"wamid.test_{uuid.uuid4().hex[:8]}"
+        await omni_channel_repo.record_whatsapp_log(
+            to_phone=to_phone,
+            recipient_name=recipient_name,
+            template_name=template_name,
+            message_body=display_body or "test",
+            buttons=buttons or [],
+            status="sent",
+            message_id=msg_id,
+            order_id=order_id,
+            metadata={"mode": "test", **(extra_metadata or {})},
+        )
+        return True, msg_id, None
+
+    monkeypatch.setattr("app.core.fcm.send_fcm_push", fake_send_push)
+    monkeypatch.setattr("app.core.fcm.send_topic_push", fake_send_push)
+    monkeypatch.setattr("app.core.onesignal.send_onesignal_broadcast", fake_noop)
+    monkeypatch.setattr("app.core.webpush.send_native_webpush", fake_send_push)
+    monkeypatch.setattr("app.core.email_service.dispatch_email", fake_dispatch_email)
+    monkeypatch.setattr("app.core.whatsapp_service.WhatsAppService._send_meta_request", fake_send_wa_meta)
+
+    app = create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        # 1. Each desk returns strictly its own role directory
+        r_cust = await client.get("/api/admin/communications/desk/customer", headers=headers)
+        r_part = await client.get("/api/admin/communications/desk/partner", headers=headers)
+        r_rid = await client.get("/api/admin/communications/desk/rider", headers=headers)
+        assert r_cust.status_code == 200 and r_part.status_code == 200 and r_rid.status_code == 200
+
+        assert all(i["role"] == "customer" for i in r_cust.json()["recipients"])
+        assert [i["entityId"] for i in r_part.json()["recipients"]] == ["PRT-KAS-1"]
+        assert [i["entityId"] for i in r_rid.json()["recipients"]] == ["CAP-KAS-1"]
+
+        # 2. Empty manual body returns 422 (no hardcoded fallback)
+        r_empty = await client.post(
+            "/api/admin/communications/desk/partner/send",
+            headers=headers,
+            json={
+                "channel": "push",
+                "mode": "individual",
+                "recipientIds": ["PRT-KAS-1"],
+                "title": "Store Check",
+                "body": "   ",
+            },
+        )
+        assert r_empty.status_code == 422
+
+        # 3. Partner manual Email & Rider manual SMS keep tracker isolated per role
+        r_p_email = await client.post(
+            "/api/admin/communications/desk/partner/send",
+            headers=headers,
+            json={
+                "channel": "email",
+                "mode": "individual",
+                "recipientIds": ["PRT-KAS-1"],
+                "messageType": "Notice",
+                "subject": "Partner Settlement Schedule Notice",
+                "body": "Payouts settle tomorrow by 11 AM.",
+            },
+        )
+        assert r_p_email.status_code == 200 and r_p_email.json()["sent"] == 1
+
+        r_r_sms = await client.post(
+            "/api/admin/communications/desk/rider/send",
+            headers=headers,
+            json={
+                "channel": "sms",
+                "mode": "individual",
+                "recipientIds": ["CAP-KAS-1"],
+                "body": "Shift starts 8 AM tomorrow at Soron Gate.",
+            },
+        )
+        assert r_r_sms.status_code == 200 and r_r_sms.json()["sent"] == 1
+
+        r_c_wa = await client.post(
+            "/api/admin/communications/desk/customer/send",
+            headers=headers,
+            json={
+                "channel": "whatsapp",
+                "mode": "bulk",
+                "segment": "first_time",
+                "body": "Thanks for your first order with QuickPress.",
+            },
+        )
+        assert r_c_wa.status_code == 200 and r_c_wa.json()["sent"] == 1
+
+        # 4. Verify Role KPIs & Tracker Isolation
+        r_part_after = await client.get("/api/admin/communications/desk/partner", headers=headers)
+        r_rid_after = await client.get("/api/admin/communications/desk/rider", headers=headers)
+        r_cust_after = await client.get("/api/admin/communications/desk/customer", headers=headers)
+
+        assert r_part_after.json()["summary"]["todaySent"] == 1
+        assert r_part_after.json()["summary"]["emailSent"] == 1
+        assert all(t["channel"] == "email" for t in r_part_after.json()["trackerItems"])
+
+        assert r_rid_after.json()["summary"]["todaySent"] == 1
+        assert r_rid_after.json()["summary"]["waSmsSent"] == 1
+        assert all(t["channel"] == "sms" for t in r_rid_after.json()["trackerItems"])
+
+        assert r_cust_after.json()["summary"]["todaySent"] == 1
+        assert r_cust_after.json()["summary"]["waSmsSent"] == 1
+        assert all(t["channel"] == "whatsapp" for t in r_cust_after.json()["trackerItems"])
+
+        # 5. KPI Drilldown endpoint
+        r_kpi = await client.get(
+            "/api/admin/communications/desk/partner/kpi/today_sent", headers=headers
+        )
+        assert r_kpi.status_code == 200
+        assert r_kpi.json()["headlineValue"] == 1

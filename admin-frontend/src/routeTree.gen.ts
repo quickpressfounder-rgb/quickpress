@@ -35,6 +35,7 @@ import { Route as FinanceEngineIndexRouteImport } from './routes/finance-engine.
 import { Route as FinanceEngineKpiKeyRouteImport } from './routes/finance-engine.$kpiKey'
 import { Route as LeadsIndexRouteImport } from './routes/leads.index'
 import { Route as NotificationsIndexRouteImport } from './routes/notifications.index'
+import { Route as NotificationsSettingsRouteImport } from './routes/notifications.settings'
 import { Route as OrdersIndexRouteImport } from './routes/orders.index'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
 import { Route as PartnersIndexRouteImport } from './routes/partners.index'
@@ -54,7 +55,7 @@ import { Route as CustomersKpiKpiKeyRouteImport } from './routes/customers.kpi.$
 import { Route as DeliveryKitsKpiKpiKeyRouteImport } from './routes/delivery-kits.kpi.$kpiKey'
 import { Route as LeadsSourceCollectionLeadIdRouteImport } from './routes/leads.$sourceCollection.$leadId'
 import { Route as LeadsKpiKpiKeyRouteImport } from './routes/leads.kpi.$kpiKey'
-import { Route as NotificationsKpiKpiKeyRouteImport } from './routes/notifications.kpi.$kpiKey'
+import { Route as NotificationsRoleIndexRouteImport } from './routes/notifications.$role.index'
 import { Route as OrdersKpiKpiKeyRouteImport } from './routes/orders.kpi.$kpiKey'
 import { Route as PartnersKpiKpiKeyRouteImport } from './routes/partners.kpi.$kpiKey'
 import { Route as PromotionsJobJobIdRouteImport } from './routes/promotions.job.$jobId'
@@ -63,6 +64,7 @@ import { Route as RidersKpiKpiKeyRouteImport } from './routes/riders.kpi.$kpiKey
 import { Route as ServicesKpiKpiKeyRouteImport } from './routes/services.kpi.$kpiKey'
 import { Route as SupportDeskIndexRouteImport } from './routes/support.$desk.index'
 import { Route as SupportTicketTicketIdRouteImport } from './routes/support.ticket.$ticketId'
+import { Route as NotificationsRoleKpiKpiKeyRouteImport } from './routes/notifications.$role.kpi.$kpiKey'
 import { Route as SupportDeskKpiKpiKeyRouteImport } from './routes/support.$desk.kpi.$kpiKey'
 
 const IndexRoute = IndexRouteImport.update({
@@ -195,6 +197,11 @@ const NotificationsIndexRoute = NotificationsIndexRouteImport.update({
   path: '/notifications/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotificationsSettingsRoute = NotificationsSettingsRouteImport.update({
+  id: '/notifications/settings',
+  path: '/notifications/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrdersIndexRoute = OrdersIndexRouteImport.update({
   id: '/orders/',
   path: '/orders/',
@@ -291,9 +298,9 @@ const LeadsKpiKpiKeyRoute = LeadsKpiKpiKeyRouteImport.update({
   path: '/leads/kpi/$kpiKey',
   getParentRoute: () => rootRouteImport,
 } as any)
-const NotificationsKpiKpiKeyRoute = NotificationsKpiKpiKeyRouteImport.update({
-  id: '/notifications/kpi/$kpiKey',
-  path: '/notifications/kpi/$kpiKey',
+const NotificationsRoleIndexRoute = NotificationsRoleIndexRouteImport.update({
+  id: '/notifications/$role/',
+  path: '/notifications/$role/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OrdersKpiKpiKeyRoute = OrdersKpiKpiKeyRouteImport.update({
@@ -336,6 +343,12 @@ const SupportTicketTicketIdRoute = SupportTicketTicketIdRouteImport.update({
   path: '/support/ticket/$ticketId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotificationsRoleKpiKpiKeyRoute =
+  NotificationsRoleKpiKpiKeyRouteImport.update({
+    id: '/notifications/$role/kpi/$kpiKey',
+    path: '/notifications/$role/kpi/$kpiKey',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const SupportDeskKpiKpiKeyRoute = SupportDeskKpiKpiKeyRouteImport.update({
   id: '/support/$desk/kpi/$kpiKey',
   path: '/support/$desk/kpi/$kpiKey',
@@ -361,6 +374,7 @@ export interface FileRoutesByFullPath {
   '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
+  '/notifications/settings': typeof NotificationsSettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/partners/$partnerId': typeof PartnersPartnerIdRoute
   '/partners/b2b': typeof PartnersB2bRoute
@@ -388,7 +402,6 @@ export interface FileRoutesByFullPath {
   '/delivery-kits/kpi/$kpiKey': typeof DeliveryKitsKpiKpiKeyRoute
   '/leads/$sourceCollection/$leadId': typeof LeadsSourceCollectionLeadIdRoute
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
-  '/notifications/kpi/$kpiKey': typeof NotificationsKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
   '/partners/kpi/$kpiKey': typeof PartnersKpiKpiKeyRoute
   '/promotions/job/$jobId': typeof PromotionsJobJobIdRoute
@@ -396,7 +409,9 @@ export interface FileRoutesByFullPath {
   '/riders/kpi/$kpiKey': typeof RidersKpiKpiKeyRoute
   '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
   '/support/ticket/$ticketId': typeof SupportTicketTicketIdRoute
+  '/notifications/$role/': typeof NotificationsRoleIndexRoute
   '/support/$desk/': typeof SupportDeskIndexRoute
+  '/notifications/$role/kpi/$kpiKey': typeof NotificationsRoleKpiKpiKeyRoute
   '/support/$desk/kpi/$kpiKey': typeof SupportDeskKpiKpiKeyRoute
 }
 export interface FileRoutesByTo {
@@ -418,6 +433,7 @@ export interface FileRoutesByTo {
   '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
+  '/notifications/settings': typeof NotificationsSettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/partners/$partnerId': typeof PartnersPartnerIdRoute
   '/partners/b2b': typeof PartnersB2bRoute
@@ -445,7 +461,6 @@ export interface FileRoutesByTo {
   '/delivery-kits/kpi/$kpiKey': typeof DeliveryKitsKpiKpiKeyRoute
   '/leads/$sourceCollection/$leadId': typeof LeadsSourceCollectionLeadIdRoute
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
-  '/notifications/kpi/$kpiKey': typeof NotificationsKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
   '/partners/kpi/$kpiKey': typeof PartnersKpiKpiKeyRoute
   '/promotions/job/$jobId': typeof PromotionsJobJobIdRoute
@@ -453,7 +468,9 @@ export interface FileRoutesByTo {
   '/riders/kpi/$kpiKey': typeof RidersKpiKpiKeyRoute
   '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
   '/support/ticket/$ticketId': typeof SupportTicketTicketIdRoute
+  '/notifications/$role': typeof NotificationsRoleIndexRoute
   '/support/$desk': typeof SupportDeskIndexRoute
+  '/notifications/$role/kpi/$kpiKey': typeof NotificationsRoleKpiKpiKeyRoute
   '/support/$desk/kpi/$kpiKey': typeof SupportDeskKpiKpiKeyRoute
 }
 export interface FileRoutesById {
@@ -476,6 +493,7 @@ export interface FileRoutesById {
   '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
+  '/notifications/settings': typeof NotificationsSettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/partners/$partnerId': typeof PartnersPartnerIdRoute
   '/partners/b2b': typeof PartnersB2bRoute
@@ -503,7 +521,6 @@ export interface FileRoutesById {
   '/delivery-kits/kpi/$kpiKey': typeof DeliveryKitsKpiKpiKeyRoute
   '/leads/$sourceCollection/$leadId': typeof LeadsSourceCollectionLeadIdRoute
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
-  '/notifications/kpi/$kpiKey': typeof NotificationsKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
   '/partners/kpi/$kpiKey': typeof PartnersKpiKpiKeyRoute
   '/promotions/job/$jobId': typeof PromotionsJobJobIdRoute
@@ -511,7 +528,9 @@ export interface FileRoutesById {
   '/riders/kpi/$kpiKey': typeof RidersKpiKpiKeyRoute
   '/services/kpi/$kpiKey': typeof ServicesKpiKpiKeyRoute
   '/support/ticket/$ticketId': typeof SupportTicketTicketIdRoute
+  '/notifications/$role/': typeof NotificationsRoleIndexRoute
   '/support/$desk/': typeof SupportDeskIndexRoute
+  '/notifications/$role/kpi/$kpiKey': typeof NotificationsRoleKpiKpiKeyRoute
   '/support/$desk/kpi/$kpiKey': typeof SupportDeskKpiKpiKeyRoute
 }
 export interface FileRouteTypes {
@@ -535,6 +554,7 @@ export interface FileRouteTypes {
     | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
+    | '/notifications/settings'
     | '/orders/$orderId'
     | '/partners/$partnerId'
     | '/partners/b2b'
@@ -562,7 +582,6 @@ export interface FileRouteTypes {
     | '/delivery-kits/kpi/$kpiKey'
     | '/leads/$sourceCollection/$leadId'
     | '/leads/kpi/$kpiKey'
-    | '/notifications/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
     | '/partners/kpi/$kpiKey'
     | '/promotions/job/$jobId'
@@ -570,7 +589,9 @@ export interface FileRouteTypes {
     | '/riders/kpi/$kpiKey'
     | '/services/kpi/$kpiKey'
     | '/support/ticket/$ticketId'
+    | '/notifications/$role/'
     | '/support/$desk/'
+    | '/notifications/$role/kpi/$kpiKey'
     | '/support/$desk/kpi/$kpiKey'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -592,6 +613,7 @@ export interface FileRouteTypes {
     | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
+    | '/notifications/settings'
     | '/orders/$orderId'
     | '/partners/$partnerId'
     | '/partners/b2b'
@@ -619,7 +641,6 @@ export interface FileRouteTypes {
     | '/delivery-kits/kpi/$kpiKey'
     | '/leads/$sourceCollection/$leadId'
     | '/leads/kpi/$kpiKey'
-    | '/notifications/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
     | '/partners/kpi/$kpiKey'
     | '/promotions/job/$jobId'
@@ -627,7 +648,9 @@ export interface FileRouteTypes {
     | '/riders/kpi/$kpiKey'
     | '/services/kpi/$kpiKey'
     | '/support/ticket/$ticketId'
+    | '/notifications/$role'
     | '/support/$desk'
+    | '/notifications/$role/kpi/$kpiKey'
     | '/support/$desk/kpi/$kpiKey'
   id:
     | '__root__'
@@ -649,6 +672,7 @@ export interface FileRouteTypes {
     | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
+    | '/notifications/settings'
     | '/orders/$orderId'
     | '/partners/$partnerId'
     | '/partners/b2b'
@@ -676,7 +700,6 @@ export interface FileRouteTypes {
     | '/delivery-kits/kpi/$kpiKey'
     | '/leads/$sourceCollection/$leadId'
     | '/leads/kpi/$kpiKey'
-    | '/notifications/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
     | '/partners/kpi/$kpiKey'
     | '/promotions/job/$jobId'
@@ -684,7 +707,9 @@ export interface FileRouteTypes {
     | '/riders/kpi/$kpiKey'
     | '/services/kpi/$kpiKey'
     | '/support/ticket/$ticketId'
+    | '/notifications/$role/'
     | '/support/$desk/'
+    | '/notifications/$role/kpi/$kpiKey'
     | '/support/$desk/kpi/$kpiKey'
   fileRoutesById: FileRoutesById
 }
@@ -707,6 +732,7 @@ export interface RootRouteChildren {
   CustomersCustomerIdRoute: typeof CustomersCustomerIdRoute
   DashboardKpiKeyRoute: typeof DashboardKpiKeyRoute
   FinanceEngineKpiKeyRoute: typeof FinanceEngineKpiKeyRoute
+  NotificationsSettingsRoute: typeof NotificationsSettingsRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
   PartnersPartnerIdRoute: typeof PartnersPartnerIdRoute
   PartnersB2bRoute: typeof PartnersB2bRoute
@@ -734,7 +760,6 @@ export interface RootRouteChildren {
   DeliveryKitsKpiKpiKeyRoute: typeof DeliveryKitsKpiKpiKeyRoute
   LeadsSourceCollectionLeadIdRoute: typeof LeadsSourceCollectionLeadIdRoute
   LeadsKpiKpiKeyRoute: typeof LeadsKpiKpiKeyRoute
-  NotificationsKpiKpiKeyRoute: typeof NotificationsKpiKpiKeyRoute
   OrdersKpiKpiKeyRoute: typeof OrdersKpiKpiKeyRoute
   PartnersKpiKpiKeyRoute: typeof PartnersKpiKpiKeyRoute
   PromotionsJobJobIdRoute: typeof PromotionsJobJobIdRoute
@@ -742,7 +767,9 @@ export interface RootRouteChildren {
   RidersKpiKpiKeyRoute: typeof RidersKpiKpiKeyRoute
   ServicesKpiKpiKeyRoute: typeof ServicesKpiKpiKeyRoute
   SupportTicketTicketIdRoute: typeof SupportTicketTicketIdRoute
+  NotificationsRoleIndexRoute: typeof NotificationsRoleIndexRoute
   SupportDeskIndexRoute: typeof SupportDeskIndexRoute
+  NotificationsRoleKpiKpiKeyRoute: typeof NotificationsRoleKpiKpiKeyRoute
   SupportDeskKpiKpiKeyRoute: typeof SupportDeskKpiKpiKeyRoute
 }
 
@@ -930,6 +957,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NotificationsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notifications/settings': {
+      id: '/notifications/settings'
+      path: '/notifications/settings'
+      fullPath: '/notifications/settings'
+      preLoaderRoute: typeof NotificationsSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/orders/': {
       id: '/orders/'
       path: '/orders'
@@ -1063,11 +1097,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LeadsKpiKpiKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/notifications/kpi/$kpiKey': {
-      id: '/notifications/kpi/$kpiKey'
-      path: '/notifications/kpi/$kpiKey'
-      fullPath: '/notifications/kpi/$kpiKey'
-      preLoaderRoute: typeof NotificationsKpiKpiKeyRouteImport
+    '/notifications/$role/': {
+      id: '/notifications/$role/'
+      path: '/notifications/$role'
+      fullPath: '/notifications/$role/'
+      preLoaderRoute: typeof NotificationsRoleIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/orders/kpi/$kpiKey': {
@@ -1126,6 +1160,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupportTicketTicketIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notifications/$role/kpi/$kpiKey': {
+      id: '/notifications/$role/kpi/$kpiKey'
+      path: '/notifications/$role/kpi/$kpiKey'
+      fullPath: '/notifications/$role/kpi/$kpiKey'
+      preLoaderRoute: typeof NotificationsRoleKpiKpiKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/support/$desk/kpi/$kpiKey': {
       id: '/support/$desk/kpi/$kpiKey'
       path: '/support/$desk/kpi/$kpiKey'
@@ -1155,6 +1196,7 @@ const rootRouteChildren: RootRouteChildren = {
   CustomersCustomerIdRoute: CustomersCustomerIdRoute,
   DashboardKpiKeyRoute: DashboardKpiKeyRoute,
   FinanceEngineKpiKeyRoute: FinanceEngineKpiKeyRoute,
+  NotificationsSettingsRoute: NotificationsSettingsRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
   PartnersPartnerIdRoute: PartnersPartnerIdRoute,
   PartnersB2bRoute: PartnersB2bRoute,
@@ -1182,7 +1224,6 @@ const rootRouteChildren: RootRouteChildren = {
   DeliveryKitsKpiKpiKeyRoute: DeliveryKitsKpiKpiKeyRoute,
   LeadsSourceCollectionLeadIdRoute: LeadsSourceCollectionLeadIdRoute,
   LeadsKpiKpiKeyRoute: LeadsKpiKpiKeyRoute,
-  NotificationsKpiKpiKeyRoute: NotificationsKpiKpiKeyRoute,
   OrdersKpiKpiKeyRoute: OrdersKpiKpiKeyRoute,
   PartnersKpiKpiKeyRoute: PartnersKpiKpiKeyRoute,
   PromotionsJobJobIdRoute: PromotionsJobJobIdRoute,
@@ -1190,7 +1231,9 @@ const rootRouteChildren: RootRouteChildren = {
   RidersKpiKpiKeyRoute: RidersKpiKpiKeyRoute,
   ServicesKpiKpiKeyRoute: ServicesKpiKpiKeyRoute,
   SupportTicketTicketIdRoute: SupportTicketTicketIdRoute,
+  NotificationsRoleIndexRoute: NotificationsRoleIndexRoute,
   SupportDeskIndexRoute: SupportDeskIndexRoute,
+  NotificationsRoleKpiKpiKeyRoute: NotificationsRoleKpiKpiKeyRoute,
   SupportDeskKpiKpiKeyRoute: SupportDeskKpiKpiKeyRoute,
 }
 export const routeTree = rootRouteImport

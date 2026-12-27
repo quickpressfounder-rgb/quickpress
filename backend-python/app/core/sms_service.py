@@ -96,6 +96,7 @@ class SmsService:
         phone: str,
         message: str,
         purpose: str = "alert",
+        extra_metadata: Optional[Dict[str, Any]] = None,
     ) -> Tuple[bool, str, Optional[str]]:
         """Sends arbitrary transactional SMS alert to customer, partner, or captain."""
         settings = get_settings()
@@ -115,9 +116,9 @@ class SmsService:
             pass
 
         if settings.fast2sms_configured:
-            return await self._send_fast2sms(clean_phone[-10:], message)
+            return await self._send_fast2sms(clean_phone[-10:], message, extra_metadata=extra_metadata)
         if settings.msg91_configured:
-            return await self._send_msg91(clean_phone, message)
+            return await self._send_msg91(clean_phone, message, extra_metadata=extra_metadata)
 
         is_prod = (getattr(settings, "app_env", "") or "").strip().lower() == "production"
         if is_prod:
@@ -130,7 +131,7 @@ class SmsService:
             provider="simulation",
             status="sent",
             message_id=sim_id,
-            metadata={"purpose": purpose},
+            metadata={"purpose": purpose, **(extra_metadata or {})},
         )
         logger.info("[SMS SIMULATION] Transactional SMS to +%s: %s", clean_phone, message[:80])
         return True, sim_id, None
@@ -158,6 +159,7 @@ class SmsService:
         phone_10digit: str,
         message: str,
         otp_code: Optional[str] = None,
+        extra_metadata: Optional[Dict[str, Any]] = None,
     ) -> Tuple[bool, str, Optional[str]]:
         """Fast2SMS API dispatch."""
         settings = get_settings()
@@ -188,7 +190,7 @@ class SmsService:
                         status="sent",
                         message_id=req_id,
                         otp_code=otp_code,
-                        metadata=data,
+                        metadata={**(data if isinstance(data, dict) else {}), **(extra_metadata or {})},
                     )
                     return True, req_id, None
                 err = data.get("message", res.text)
@@ -203,6 +205,7 @@ class SmsService:
         phone: str,
         message: str,
         otp_code: Optional[str] = None,
+        extra_metadata: Optional[Dict[str, Any]] = None,
     ) -> Tuple[bool, str, Optional[str]]:
         """MSG91 API dispatch."""
         settings = get_settings()
@@ -231,7 +234,7 @@ class SmsService:
                         status="sent",
                         message_id=req_id,
                         otp_code=otp_code,
-                        metadata=data,
+                        metadata={**(data if isinstance(data, dict) else {}), **(extra_metadata or {})},
                     )
                     return True, req_id, None
                 err = data.get("message", res.text)

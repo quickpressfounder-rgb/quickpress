@@ -95,7 +95,7 @@ const NAV_SECTIONS: Array<{
         id: "governance",
         title: "Marketing & Staff",
         iconKey: "settings",
-        items: ["promotions", "notifications", "emails", "staff", "settings"],
+        items: ["promotions", "notifications", "staff", "settings"],
       },
     ],
   },
@@ -203,6 +203,12 @@ export const SUPPORT_SUB_ITEMS = [
   { id: "legal", label: "Legal Support", to: "/support/legal" },
 ] as const;
 
+export const COMMUNICATIONS_SUB_ITEMS = [
+  { id: "customer", label: "Customer", to: "/notifications/customer" },
+  { id: "partner", label: "Partner", to: "/notifications/partner" },
+  { id: "rider", label: "Rider", to: "/notifications/rider" },
+] as const;
+
 function SidebarNav({
   collapsed = false,
   onNavigate,
@@ -221,6 +227,12 @@ function SidebarNav({
   const isSupportRoute =
     pathname === "/support" || pathname.startsWith("/support/");
   const [supportExpanded, setSupportExpanded] = useState(true);
+  const isCommsRoute =
+    pathname === "/notifications" ||
+    pathname.startsWith("/notifications/") ||
+    pathname === "/emails" ||
+    pathname.startsWith("/emails/");
+  const [commsExpanded, setCommsExpanded] = useState(true);
 
   const activeDeptId =
     NAV_SECTIONS.flatMap((s) => s.groups).find((g) =>
@@ -415,6 +427,78 @@ function SidebarNav({
                                           key={sub.id}
                                           to="/finance-engine"
                                           search={sub.search}
+                                          onClick={onNavigate}
+                                          className={`flex h-8 items-center gap-2 rounded-lg pl-2 pr-2 text-[13px] font-medium transition-colors ${
+                                            isSubActive
+                                              ? "bg-white text-[#286cf0] font-semibold shadow-[inset_0_0_0_1px_#e5e5e5]"
+                                              : "text-[#717680] hover:text-[#171717] hover:bg-black/[0.03]"
+                                          }`}
+                                        >
+                                          <span
+                                            className={`w-[2px] rounded-full shrink-0 ml-1 mr-1.5 ${
+                                              isSubActive
+                                                ? "h-4 bg-[#286cf0]"
+                                                : "h-8 bg-[#e5e5e5]"
+                                            }`}
+                                          />
+                                          <span className="truncate">{sub.label}</span>
+                                        </Link>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+
+                          if (item.id === "notifications") {
+                            return (
+                              <div key={item.id} className="space-y-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCommsExpanded((prev) => !prev);
+                                    if (!isCommsRoute) {
+                                      void navigate({ to: "/notifications/customer" as any });
+                                      onNavigate?.();
+                                    }
+                                  }}
+                                  className={`relative flex h-9 w-full items-center justify-between gap-2 rounded-lg pl-2 pr-2 text-[14px] font-semibold transition-all cursor-pointer ${
+                                    isCommsRoute
+                                      ? "bg-white text-[#286cf0] shadow-[inset_0_0_0_1px_#e5e5e5,0_1px_3px_0_rgba(0,0,0,0.08)]"
+                                      : "text-[#404040] hover:bg-black/[0.04]"
+                                  }`}
+                                >
+                                  <span className="flex items-center min-w-0">
+                                    <span
+                                      className={`w-[2px] rounded-full shrink-0 ml-[7px] mr-3 ${
+                                        isCommsRoute
+                                          ? "h-[24px] bg-[#286cf0]"
+                                          : "h-9 bg-[#d5d7da]"
+                                      }`}
+                                    />
+                                    <span className="truncate">{item.label}</span>
+                                  </span>
+                                  <ChevronDown
+                                    className={`size-3.5 shrink-0 text-[#717680] transition-transform duration-150 ${
+                                      commsExpanded || isCommsRoute ? "rotate-180" : ""
+                                    }`}
+                                  />
+                                </button>
+
+                                {(commsExpanded || isCommsRoute) && (
+                                  <div className="space-y-0.5 pl-4">
+                                    {COMMUNICATIONS_SUB_ITEMS.map((sub) => {
+                                      const isSubActive =
+                                        pathname.startsWith(sub.to) ||
+                                        (sub.id === "customer" &&
+                                          (pathname === "/notifications" ||
+                                            pathname === "/notifications/" ||
+                                            pathname === "/emails"));
+                                      return (
+                                        <Link
+                                          key={sub.id}
+                                          to={sub.to as any}
                                           onClick={onNavigate}
                                           className={`flex h-8 items-center gap-2 rounded-lg pl-2 pr-2 text-[13px] font-medium transition-colors ${
                                             isSubActive

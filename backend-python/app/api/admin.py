@@ -4095,6 +4095,325 @@ async def broadcast_notification(payload: BroadcastPayload, user: User = Depends
     return result
 
 
+# -------------------------------------------------------------- 3-role simplified communications desk
+from app.models.admin import RoleCommunicationSendPayload
+
+
+@router.get("/communications/desk/{role}")
+async def get_role_communication_desk_data(
+    role: str,
+    timeframe: str = Query("all"),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    city: str = Query("all"),
+    pincode: str = Query("all"),
+    segment: str = Query("all"),
+    channel: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.messaging_audience_service import build_role_communication_desk
+
+    return await build_role_communication_desk(
+        role,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        city=city,
+        pincode=pincode,
+        segment=segment,
+        channel=channel,
+        status_filter=status_filter,
+        q=q,
+    )
+
+
+@router.get("/communications/desk/{role}/kpi/{kpi_key}")
+async def get_role_communication_kpi_detail(
+    role: str,
+    kpi_key: str,
+    timeframe: str = Query("all"),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    city: str = Query("all"),
+    pincode: str = Query("all"),
+    segment: str = Query("all"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.messaging_audience_service import get_role_communication_kpi_drilldown
+
+    return await get_role_communication_kpi_drilldown(
+        role,
+        kpi_key,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        city=city,
+        pincode=pincode,
+        segment=segment,
+        q=q,
+    )
+
+
+@router.post("/communications/desk/{role}/send")
+async def send_role_communication(
+    role: str,
+    payload: RoleCommunicationSendPayload,
+    user: User = Depends(current_user),
+):
+    from app.core import email_service
+    from app.core.sms_service import sms_service
+    from app.core.whatsapp_service import whatsapp_service
+    from app.services.messaging_audience_service import (
+        extract_admin_actor,
+        record_messaging_activity_log,
+        resolve_messaging_recipients,
+    )
+
+    clean_role = role.strip().lower()
+    if clean_role == "fleet":
+        clean_role = "rider"
+    if clean_role not in ("customer", "partner", "rider"):
+        raise HTTPException(status_code=422, detail="Invalid communication role desk.")
+
+    clean_channel = (payload.channel or "").strip().lower()
+    if clean_channel not in ("push", "whatsapp", "sms", "email"):
+        raise HTTPException(status_code=422, detail="Channel must be push, whatsapp, sms, or email.")
+
+    clean_body = (payload.body or "").strip()
+    if not clean_body:
+        raise HTTPException(status_code=422, detail="Message body cannot be empty.")
+
+    clean_title = (payload.title or payload.subject or "").strip()
+    if clean_channel in ("push", "email") and not clean_title:
+        raise HTTPException(
+            status_code=422,
+            detail="Subject is required for Email." if clean_channel == "email" else "Title is required for Push notification.",
+        )
+
+    is_individual = (payload.mode or "").strip().lower() == "individual"
+    selected_ids = [str(i).strip() for i in (payload.recipientIds or []) if str(i).strip()]
+    if is_individual and not selected_ids:
+        raise HTTPException(status_code=422, detail="Select at least 1 recipient first.")
+
+    actor_details = extract_admin_actor(user)
+    clean_type = (payload.messageType or "Direct").strip() or "Direct"
+    role_title = f"{clean_role.capitalize()}s"
+
+    # 1. Push / In-App Notification
+    if clean_channel == "push":
+        res = await notification_repository.broadcast(
+            role_title,
+            clean_title,
+            clean_body,
+            category=clean_type,
+            channel="All Channels",
+            city=payload.city or "all",
+            segment=(payload.segment or "all") if clean_role == "customer" else "all",
+            partner_type=(payload.segment or "all") if clean_role == "partner" else "all",
+            rider_type=(payload.segment or "all") if clean_role == "rider" else "all",
+            coupon_code=payload.couponCode,
+            deep_link=payload.ctaUrl,
+            audiences=[clean_role],
+            recipient_ids=selected_ids if is_individual else None,
+            pincode=payload.pincode or "all",
+            actor=actor_details,
+        )
+        return {
+            "ok": True,
+            "role": clean_role,
+            "channel": "push",
+            "total": int(res.get("reached") or 0),
+            "sent": int(res.get("reached") or 0),
+            "failed": 0,
+            "sentByName": actor_details["name"],
+        }
+
+    # Resolve role-scoped recipients with required contact info
+    recipients, _ = await resolve_messaging_recipients(
+        audience=clean_role,
+        audiences=[clean_role],
+        recipient_ids=selected_ids if is_individual else None,
+        city=payload.city or "all",
+        pincode=payload.pincode or "all",
+        customer_type=(payload.segment or "all") if clean_role == "customer" else "all",
+        partner_type=(payload.segment or "all") if clean_role == "partner" else "all",
+        rider_type=(payload.segment or "all") if clean_role == "rider" else "all",
+        search=payload.q or "",
+        require_email=(clean_channel == "email"),
+        require_phone=(clean_channel in ("whatsapp", "sms")),
+        limit=2000,
+    )
+    if not recipients:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No {clean_role} recipients found with a valid {'email address' if clean_channel == 'email' else 'phone number'}.",
+        )
+
+    # 2. WhatsApp dispatch
+    if clean_channel == "whatsapp":
+        wa_targets = [
+            {"phone": str(r["phone"]), "name": str(r.get("name") or role_title), "role": clean_role}
+            for r in recipients
+            if r.get("phone")
+        ]
+        summary = await whatsapp_service.send_bulk_whatsapp(
+            recipients=wa_targets,
+            template_name="quickpress_announcement",
+            title=clean_title or "QuickPress",
+            message_body=clean_body,
+            coupon_code=payload.couponCode,
+            mode="auto",
+            extra_metadata={
+                "audience": clean_role,
+                "sentByName": actor_details["name"],
+                "sentByEmail": actor_details["email"],
+            },
+        )
+        await record_messaging_activity_log(
+            channel_group="notification",
+            action_type="role_whatsapp_send",
+            actor=actor_details,
+            category=clean_type,
+            audiences=[clean_role],
+            title=clean_title or "WhatsApp",
+            message_preview=clean_body,
+            city=payload.city or "all",
+            pincode=payload.pincode or "all",
+            customer_type=payload.segment or "all",
+            recipient_count=int(summary.get("total") or 0),
+            delivered_count=int(summary.get("sent") or 0),
+            failed_count=int(summary.get("failed") or 0),
+            recipient_samples=[r["phone"] for r in wa_targets[:6]],
+        )
+        return {
+            "ok": True,
+            "role": clean_role,
+            "channel": "whatsapp",
+            "total": int(summary.get("total") or 0),
+            "sent": int(summary.get("sent") or 0),
+            "failed": int(summary.get("failed") or 0),
+            "sentByName": actor_details["name"],
+        }
+
+    # 3. Transactional / Cohort SMS dispatch
+    if clean_channel == "sms":
+        sent_cnt = 0
+        fail_cnt = 0
+        samples: List[str] = []
+        for r in recipients:
+            ph = str(r.get("phone") or "").strip()
+            if not ph:
+                continue
+            ok, _, _ = await sms_service.send_transactional_sms(
+                phone=ph,
+                message=clean_body,
+                purpose=clean_type.lower(),
+                extra_metadata={
+                    "audience": clean_role,
+                    "sentByName": actor_details["name"],
+                    "sentByEmail": actor_details["email"],
+                },
+            )
+            if ok:
+                sent_cnt += 1
+            else:
+                fail_cnt += 1
+            if len(samples) < 6:
+                samples.append(ph)
+
+        await record_messaging_activity_log(
+            channel_group="notification",
+            action_type="role_sms_send",
+            actor=actor_details,
+            category=clean_type,
+            audiences=[clean_role],
+            title=f"SMS ({len(recipients)})",
+            message_preview=clean_body,
+            city=payload.city or "all",
+            pincode=payload.pincode or "all",
+            customer_type=payload.segment or "all",
+            recipient_count=sent_cnt + fail_cnt,
+            delivered_count=sent_cnt,
+            failed_count=fail_cnt,
+            recipient_samples=samples,
+        )
+        return {
+            "ok": True,
+            "role": clean_role,
+            "channel": "sms",
+            "total": sent_cnt + fail_cnt,
+            "sent": sent_cnt,
+            "failed": fail_cnt,
+            "sentByName": actor_details["name"],
+        }
+
+    # 4. Email dispatch
+    sent_cnt = 0
+    fail_cnt = 0
+    samples = []
+    type_lower = clean_type.lower()
+    email_cat = "alert" if type_lower in ("notice", "alert") else ("onboarding" if type_lower == "agreement" else "manual")
+    cc_list = [x.strip() for x in (payload.cc or "").split(",") if "@" in x]
+
+    for r in recipients:
+        em = str(r.get("email") or "").strip().lower()
+        if not em or "@" not in em:
+            continue
+        res = await email_service.send_custom_admin_email(
+            to_email=em,
+            subject=clean_title,
+            html_or_text_message=clean_body,
+            recipient_name=str(r.get("name") or role_title),
+            audience=clean_role,
+            category=email_cat,
+            sent_by=actor_details["name"],
+            sent_by_email=actor_details["email"],
+            sent_by_role=actor_details["role"],
+            cc=cc_list or None,
+            email_type=type_lower,
+            coupon_code=payload.couponCode,
+            cta_url=payload.ctaUrl,
+            city=payload.city or "all",
+            pincode=payload.pincode or "all",
+            segment=payload.segment or "all",
+        )
+        if res.get("ok"):
+            sent_cnt += 1
+        else:
+            fail_cnt += 1
+        if len(samples) < 6:
+            samples.append(em)
+
+    await record_messaging_activity_log(
+        channel_group="email",
+        action_type="role_email_send",
+        actor=actor_details,
+        category=clean_type,
+        audiences=[clean_role],
+        title=clean_title,
+        message_preview=clean_body,
+        city=payload.city or "all",
+        pincode=payload.pincode or "all",
+        customer_type=payload.segment or "all",
+        recipient_count=sent_cnt + fail_cnt,
+        delivered_count=sent_cnt,
+        failed_count=fail_cnt,
+        recipient_samples=samples,
+    )
+    return {
+        "ok": True,
+        "role": clean_role,
+        "channel": "email",
+        "total": sent_cnt + fail_cnt,
+        "sent": sent_cnt,
+        "failed": fail_cnt,
+        "sentByName": actor_details["name"],
+    }
+
+
 # -------------------------------------------------------------- referrals & loyalty
 from app.db.referral_repositories import referral_repository
 from app.models.referral import (
