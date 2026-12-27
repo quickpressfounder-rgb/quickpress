@@ -14,7 +14,6 @@ import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as B2bRouteImport } from './routes/b2b'
 import { Route as CouponsRouteImport } from './routes/coupons'
-import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as EmailsRouteImport } from './routes/emails'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as MembershipsRouteImport } from './routes/memberships'
@@ -30,6 +29,8 @@ import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as CitiesIndexRouteImport } from './routes/cities.index'
 import { Route as CitiesCityIdRouteImport } from './routes/cities.$cityId'
 import { Route as CrmIndexRouteImport } from './routes/crm.index'
+import { Route as CustomersIndexRouteImport } from './routes/customers.index'
+import { Route as CustomersCustomerIdRouteImport } from './routes/customers.$customerId'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
 import { Route as DashboardKpiKeyRouteImport } from './routes/dashboard.$kpiKey'
 import { Route as DeliveryKitsIndexRouteImport } from './routes/delivery-kits.index'
@@ -49,6 +50,7 @@ import { Route as ServicesServiceIdRouteImport } from './routes/services.$servic
 import { Route as CitiesKpiKpiKeyRouteImport } from './routes/cities.kpi.$kpiKey'
 import { Route as CrmEntityTypeEntityIdRouteImport } from './routes/crm.$entityType.$entityId'
 import { Route as CrmKpiKpiKeyRouteImport } from './routes/crm.kpi.$kpiKey'
+import { Route as CustomersKpiKpiKeyRouteImport } from './routes/customers.kpi.$kpiKey'
 import { Route as DeliveryKitsKpiKpiKeyRouteImport } from './routes/delivery-kits.kpi.$kpiKey'
 import { Route as LeadsSourceCollectionLeadIdRouteImport } from './routes/leads.$sourceCollection.$leadId'
 import { Route as LeadsKpiKpiKeyRouteImport } from './routes/leads.kpi.$kpiKey'
@@ -80,11 +82,6 @@ const B2bRoute = B2bRouteImport.update({
 const CouponsRoute = CouponsRouteImport.update({
   id: '/coupons',
   path: '/coupons',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CustomersRoute = CustomersRouteImport.update({
-  id: '/customers',
-  path: '/customers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EmailsRoute = EmailsRouteImport.update({
@@ -160,6 +157,16 @@ const CitiesCityIdRoute = CitiesCityIdRouteImport.update({
 const CrmIndexRoute = CrmIndexRouteImport.update({
   id: '/crm/',
   path: '/crm/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CustomersIndexRoute = CustomersIndexRouteImport.update({
+  id: '/customers/',
+  path: '/customers/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CustomersCustomerIdRoute = CustomersCustomerIdRouteImport.update({
+  id: '/customers/$customerId',
+  path: '/customers/$customerId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
@@ -257,6 +264,11 @@ const CrmKpiKpiKeyRoute = CrmKpiKpiKeyRouteImport.update({
   path: '/crm/kpi/$kpiKey',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CustomersKpiKpiKeyRoute = CustomersKpiKpiKeyRouteImport.update({
+  id: '/customers/kpi/$kpiKey',
+  path: '/customers/kpi/$kpiKey',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DeliveryKitsKpiKpiKeyRoute = DeliveryKitsKpiKpiKeyRouteImport.update({
   id: '/delivery-kits/kpi/$kpiKey',
   path: '/delivery-kits/kpi/$kpiKey',
@@ -300,7 +312,6 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/b2b': typeof B2bRoute
   '/coupons': typeof CouponsRoute
-  '/customers': typeof CustomersRoute
   '/emails': typeof EmailsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/memberships': typeof MembershipsRoute
@@ -314,6 +325,7 @@ export interface FileRoutesByFullPath {
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
   '/cities/$cityId': typeof CitiesCityIdRoute
+  '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
@@ -324,6 +336,7 @@ export interface FileRoutesByFullPath {
   '/services/$serviceId': typeof ServicesServiceIdRoute
   '/cities/': typeof CitiesIndexRoute
   '/crm/': typeof CrmIndexRoute
+  '/customers/': typeof CustomersIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/delivery-kits/': typeof DeliveryKitsIndexRoute
   '/finance-engine/': typeof FinanceEngineIndexRoute
@@ -335,6 +348,7 @@ export interface FileRoutesByFullPath {
   '/cities/kpi/$kpiKey': typeof CitiesKpiKpiKeyRoute
   '/crm/$entityType/$entityId': typeof CrmEntityTypeEntityIdRoute
   '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
+  '/customers/kpi/$kpiKey': typeof CustomersKpiKpiKeyRoute
   '/delivery-kits/kpi/$kpiKey': typeof DeliveryKitsKpiKpiKeyRoute
   '/leads/$sourceCollection/$leadId': typeof LeadsSourceCollectionLeadIdRoute
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
@@ -349,7 +363,6 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/b2b': typeof B2bRoute
   '/coupons': typeof CouponsRoute
-  '/customers': typeof CustomersRoute
   '/emails': typeof EmailsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/memberships': typeof MembershipsRoute
@@ -363,6 +376,7 @@ export interface FileRoutesByTo {
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
   '/cities/$cityId': typeof CitiesCityIdRoute
+  '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
@@ -373,6 +387,7 @@ export interface FileRoutesByTo {
   '/services/$serviceId': typeof ServicesServiceIdRoute
   '/cities': typeof CitiesIndexRoute
   '/crm': typeof CrmIndexRoute
+  '/customers': typeof CustomersIndexRoute
   '/dashboard': typeof DashboardIndexRoute
   '/delivery-kits': typeof DeliveryKitsIndexRoute
   '/finance-engine': typeof FinanceEngineIndexRoute
@@ -384,6 +399,7 @@ export interface FileRoutesByTo {
   '/cities/kpi/$kpiKey': typeof CitiesKpiKpiKeyRoute
   '/crm/$entityType/$entityId': typeof CrmEntityTypeEntityIdRoute
   '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
+  '/customers/kpi/$kpiKey': typeof CustomersKpiKpiKeyRoute
   '/delivery-kits/kpi/$kpiKey': typeof DeliveryKitsKpiKpiKeyRoute
   '/leads/$sourceCollection/$leadId': typeof LeadsSourceCollectionLeadIdRoute
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
@@ -399,7 +415,6 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/b2b': typeof B2bRoute
   '/coupons': typeof CouponsRoute
-  '/customers': typeof CustomersRoute
   '/emails': typeof EmailsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/memberships': typeof MembershipsRoute
@@ -413,6 +428,7 @@ export interface FileRoutesById {
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
   '/cities/$cityId': typeof CitiesCityIdRoute
+  '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
@@ -423,6 +439,7 @@ export interface FileRoutesById {
   '/services/$serviceId': typeof ServicesServiceIdRoute
   '/cities/': typeof CitiesIndexRoute
   '/crm/': typeof CrmIndexRoute
+  '/customers/': typeof CustomersIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/delivery-kits/': typeof DeliveryKitsIndexRoute
   '/finance-engine/': typeof FinanceEngineIndexRoute
@@ -434,6 +451,7 @@ export interface FileRoutesById {
   '/cities/kpi/$kpiKey': typeof CitiesKpiKpiKeyRoute
   '/crm/$entityType/$entityId': typeof CrmEntityTypeEntityIdRoute
   '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
+  '/customers/kpi/$kpiKey': typeof CustomersKpiKpiKeyRoute
   '/delivery-kits/kpi/$kpiKey': typeof DeliveryKitsKpiKpiKeyRoute
   '/leads/$sourceCollection/$leadId': typeof LeadsSourceCollectionLeadIdRoute
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
@@ -450,7 +468,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/b2b'
     | '/coupons'
-    | '/customers'
     | '/emails'
     | '/forgot-password'
     | '/memberships'
@@ -464,6 +481,7 @@ export interface FileRouteTypes {
     | '/unauthorized'
     | '/wallet'
     | '/cities/$cityId'
+    | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
     | '/orders/$orderId'
@@ -474,6 +492,7 @@ export interface FileRouteTypes {
     | '/services/$serviceId'
     | '/cities/'
     | '/crm/'
+    | '/customers/'
     | '/dashboard/'
     | '/delivery-kits/'
     | '/finance-engine/'
@@ -485,6 +504,7 @@ export interface FileRouteTypes {
     | '/cities/kpi/$kpiKey'
     | '/crm/$entityType/$entityId'
     | '/crm/kpi/$kpiKey'
+    | '/customers/kpi/$kpiKey'
     | '/delivery-kits/kpi/$kpiKey'
     | '/leads/$sourceCollection/$leadId'
     | '/leads/kpi/$kpiKey'
@@ -499,7 +519,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/b2b'
     | '/coupons'
-    | '/customers'
     | '/emails'
     | '/forgot-password'
     | '/memberships'
@@ -513,6 +532,7 @@ export interface FileRouteTypes {
     | '/unauthorized'
     | '/wallet'
     | '/cities/$cityId'
+    | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
     | '/orders/$orderId'
@@ -523,6 +543,7 @@ export interface FileRouteTypes {
     | '/services/$serviceId'
     | '/cities'
     | '/crm'
+    | '/customers'
     | '/dashboard'
     | '/delivery-kits'
     | '/finance-engine'
@@ -534,6 +555,7 @@ export interface FileRouteTypes {
     | '/cities/kpi/$kpiKey'
     | '/crm/$entityType/$entityId'
     | '/crm/kpi/$kpiKey'
+    | '/customers/kpi/$kpiKey'
     | '/delivery-kits/kpi/$kpiKey'
     | '/leads/$sourceCollection/$leadId'
     | '/leads/kpi/$kpiKey'
@@ -548,7 +570,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/b2b'
     | '/coupons'
-    | '/customers'
     | '/emails'
     | '/forgot-password'
     | '/memberships'
@@ -562,6 +583,7 @@ export interface FileRouteTypes {
     | '/unauthorized'
     | '/wallet'
     | '/cities/$cityId'
+    | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
     | '/orders/$orderId'
@@ -572,6 +594,7 @@ export interface FileRouteTypes {
     | '/services/$serviceId'
     | '/cities/'
     | '/crm/'
+    | '/customers/'
     | '/dashboard/'
     | '/delivery-kits/'
     | '/finance-engine/'
@@ -583,6 +606,7 @@ export interface FileRouteTypes {
     | '/cities/kpi/$kpiKey'
     | '/crm/$entityType/$entityId'
     | '/crm/kpi/$kpiKey'
+    | '/customers/kpi/$kpiKey'
     | '/delivery-kits/kpi/$kpiKey'
     | '/leads/$sourceCollection/$leadId'
     | '/leads/kpi/$kpiKey'
@@ -598,7 +622,6 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   B2bRoute: typeof B2bRoute
   CouponsRoute: typeof CouponsRoute
-  CustomersRoute: typeof CustomersRoute
   EmailsRoute: typeof EmailsRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   MembershipsRoute: typeof MembershipsRoute
@@ -612,6 +635,7 @@ export interface RootRouteChildren {
   UnauthorizedRoute: typeof UnauthorizedRoute
   WalletRoute: typeof WalletRoute
   CitiesCityIdRoute: typeof CitiesCityIdRoute
+  CustomersCustomerIdRoute: typeof CustomersCustomerIdRoute
   DashboardKpiKeyRoute: typeof DashboardKpiKeyRoute
   FinanceEngineKpiKeyRoute: typeof FinanceEngineKpiKeyRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
@@ -622,6 +646,7 @@ export interface RootRouteChildren {
   ServicesServiceIdRoute: typeof ServicesServiceIdRoute
   CitiesIndexRoute: typeof CitiesIndexRoute
   CrmIndexRoute: typeof CrmIndexRoute
+  CustomersIndexRoute: typeof CustomersIndexRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DeliveryKitsIndexRoute: typeof DeliveryKitsIndexRoute
   FinanceEngineIndexRoute: typeof FinanceEngineIndexRoute
@@ -633,6 +658,7 @@ export interface RootRouteChildren {
   CitiesKpiKpiKeyRoute: typeof CitiesKpiKpiKeyRoute
   CrmEntityTypeEntityIdRoute: typeof CrmEntityTypeEntityIdRoute
   CrmKpiKpiKeyRoute: typeof CrmKpiKpiKeyRoute
+  CustomersKpiKpiKeyRoute: typeof CustomersKpiKpiKeyRoute
   DeliveryKitsKpiKpiKeyRoute: typeof DeliveryKitsKpiKpiKeyRoute
   LeadsSourceCollectionLeadIdRoute: typeof LeadsSourceCollectionLeadIdRoute
   LeadsKpiKpiKeyRoute: typeof LeadsKpiKpiKeyRoute
@@ -677,13 +703,6 @@ declare module '@tanstack/react-router' {
       path: '/coupons'
       fullPath: '/coupons'
       preLoaderRoute: typeof CouponsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/customers': {
-      id: '/customers'
-      path: '/customers'
-      fullPath: '/customers'
-      preLoaderRoute: typeof CustomersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/emails': {
@@ -789,6 +808,20 @@ declare module '@tanstack/react-router' {
       path: '/crm'
       fullPath: '/crm/'
       preLoaderRoute: typeof CrmIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/customers/': {
+      id: '/customers/'
+      path: '/customers'
+      fullPath: '/customers/'
+      preLoaderRoute: typeof CustomersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/customers/$customerId': {
+      id: '/customers/$customerId'
+      path: '/customers/$customerId'
+      fullPath: '/customers/$customerId'
+      preLoaderRoute: typeof CustomersCustomerIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard/': {
@@ -924,6 +957,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CrmKpiKpiKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/customers/kpi/$kpiKey': {
+      id: '/customers/kpi/$kpiKey'
+      path: '/customers/kpi/$kpiKey'
+      fullPath: '/customers/kpi/$kpiKey'
+      preLoaderRoute: typeof CustomersKpiKpiKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/delivery-kits/kpi/$kpiKey': {
       id: '/delivery-kits/kpi/$kpiKey'
       path: '/delivery-kits/kpi/$kpiKey'
@@ -982,7 +1022,6 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   B2bRoute: B2bRoute,
   CouponsRoute: CouponsRoute,
-  CustomersRoute: CustomersRoute,
   EmailsRoute: EmailsRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   MembershipsRoute: MembershipsRoute,
@@ -996,6 +1035,7 @@ const rootRouteChildren: RootRouteChildren = {
   UnauthorizedRoute: UnauthorizedRoute,
   WalletRoute: WalletRoute,
   CitiesCityIdRoute: CitiesCityIdRoute,
+  CustomersCustomerIdRoute: CustomersCustomerIdRoute,
   DashboardKpiKeyRoute: DashboardKpiKeyRoute,
   FinanceEngineKpiKeyRoute: FinanceEngineKpiKeyRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
@@ -1006,6 +1046,7 @@ const rootRouteChildren: RootRouteChildren = {
   ServicesServiceIdRoute: ServicesServiceIdRoute,
   CitiesIndexRoute: CitiesIndexRoute,
   CrmIndexRoute: CrmIndexRoute,
+  CustomersIndexRoute: CustomersIndexRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DeliveryKitsIndexRoute: DeliveryKitsIndexRoute,
   FinanceEngineIndexRoute: FinanceEngineIndexRoute,
@@ -1017,6 +1058,7 @@ const rootRouteChildren: RootRouteChildren = {
   CitiesKpiKpiKeyRoute: CitiesKpiKpiKeyRoute,
   CrmEntityTypeEntityIdRoute: CrmEntityTypeEntityIdRoute,
   CrmKpiKpiKeyRoute: CrmKpiKpiKeyRoute,
+  CustomersKpiKpiKeyRoute: CustomersKpiKpiKeyRoute,
   DeliveryKitsKpiKpiKeyRoute: DeliveryKitsKpiKpiKeyRoute,
   LeadsSourceCollectionLeadIdRoute: LeadsSourceCollectionLeadIdRoute,
   LeadsKpiKpiKeyRoute: LeadsKpiKpiKeyRoute,

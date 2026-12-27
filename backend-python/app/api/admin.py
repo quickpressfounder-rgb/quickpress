@@ -851,9 +851,69 @@ async def mark_order_payment_paid(
 
 
 # ----------------------------------------------------------------- customers
+from app.services.customers_analytics_service import (  # noqa: E402
+    build_customers_command_dataset,
+    compute_order_discount,
+    get_customers_kpi_drilldown,
+)
+
+
 @router.get("/customers/stats")
 async def customer_stats(user: User = Depends(current_user)):
     return await admin_customer_repository.dashboard_stats()
+
+
+@router.get("/customers/command")
+async def customers_command_center(
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    segment: str = Query("all"),
+    status: str = Query("all"),
+    city: str = Query("all"),
+    sort_by: str = Query("newest"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    return await build_customers_command_dataset(
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        segment=segment,
+        status=status,
+        city=city,
+        sort_by=sort_by,
+        q=q,
+    )
+
+
+@router.get("/customers/kpi/{kpi_key}")
+async def customers_kpi_detail(
+    kpi_key: str,
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    segment: str = Query("all"),
+    status: str = Query("all"),
+    city: str = Query("all"),
+    q: str = Query(""),
+    limit: int = Query(300, ge=1, le=500),
+    user: User = Depends(current_user),
+):
+    try:
+        return await get_customers_kpi_drilldown(
+            kpi_key,
+            timeframe=timeframe,
+            date_from=date_from,
+            date_to=date_to,
+            segment=segment,
+            status=status,
+            city=city,
+            q=q,
+            limit=limit,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
 
 
 @router.get("/customers")
@@ -894,37 +954,81 @@ async def update_customer(customer_id: str, payload: Dict[str, Any] = Body(...),
 
 
 @router.post("/customers/{customer_id}/block")
-async def block_customer(customer_id: str, user: User = Depends(current_user)):
+async def block_customer(
+    customer_id: str,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    user: User = Depends(current_user),
+):
     from app.services.crm_sync_service import sync_entity_status
 
     actor = await _actor(user)
-    await sync_entity_status("customer", customer_id, "blocked", reason="Blocked via Admin Console", admin_id=user.id, admin_name=actor)
-    return {"ok": True, "id": customer_id, "blocked": True}
+    reason = str((payload or {}).get("reason") or "Blocked via Customer 360")
+    await sync_entity_status("customer", customer_id, "blocked", reason=reason, admin_id=user.id, admin_name=actor)
+    return {"ok": True, "id": customer_id, "blocked": True, "status": "Blocked"}
+
+
+@router.post("/customers/{customer_id}/suspend")
+async def suspend_customer(
+    customer_id: str,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    user: User = Depends(current_user),
+):
+    from app.services.crm_sync_service import sync_entity_status
+
+    actor = await _actor(user)
+    reason = str((payload or {}).get("reason") or "Suspended via Customer 360")
+    await sync_entity_status("customer", customer_id, "suspended", reason=reason, admin_id=user.id, admin_name=actor)
+    return {"ok": True, "id": customer_id, "suspended": True, "status": "Suspended"}
 
 
 @router.post("/customers/{customer_id}/unblock")
+@router.post("/customers/{customer_id}/activate")
 async def unblock_customer(customer_id: str, user: User = Depends(current_user)):
     from app.services.crm_sync_service import sync_entity_status
 
     actor = await _actor(user)
-    await sync_entity_status("customer", customer_id, "active", reason="Unblocked via Admin Console", admin_id=user.id, admin_name=actor)
-    return {"ok": True, "id": customer_id, "blocked": False}
+    await sync_entity_status("customer", customer_id, "active", reason="Activated via Customer 360", admin_id=user.id, admin_name=actor)
+    return {"ok": True, "id": customer_id, "blocked": False, "status": "Active"}
 
 
 @router.post("/customers/{customer_id}/wallet/adjust")
 async def adjust_customer_wallet(customer_id: str, payload: AdjustCustomerWalletPayload, user: User = Depends(current_user)):
+    from app.services.crm_sync_service import sync_wallet_adjustment
+
+    actor = await _actor(user)
+    amt = float(payload.amount)
+    if amt == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Adjustment amount cannot be zero")
+    tx_type = "credit" if amt > 0 else "debit"
     try:
-        res = await admin_customer_repository.adjust_wallet(customer_id, payload.amount, payload.reason, user.id)
-        await audit_repository.log(await _actor(user), "customer.wallet_adjust", customer_id, {"amount": payload.amount, "reason": payload.reason})
-        return res
+        res = await sync_wallet_adjustment(
+            "customer",
+            customer_id,
+            abs(amt),
+            tx_type,
+            payload.reason,
+            admin_id=user.id,
+            admin_name=actor,
+        )
+        await audit_repository.log(actor, "customer.wallet_adjust", customer_id, {"amount": amt, "reason": payload.reason})
+        return {"ok": True, **res}
     except ValueError as err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
 
 
 @router.post("/customers/{customer_id}/loyalty/adjust")
 async def adjust_customer_loyalty(customer_id: str, payload: AdjustCustomerLoyaltyPayload, user: User = Depends(current_user)):
-    res = await admin_customer_repository.adjust_loyalty(customer_id, payload.points, payload.reason, user.id)
-    await audit_repository.log(await _actor(user), "customer.loyalty_adjust", customer_id, {"points": payload.points, "reason": payload.reason})
+    from app.services.crm_sync_service import sync_loyalty_adjustment
+
+    actor = await _actor(user)
+    res = await sync_loyalty_adjustment(
+        customer_id,
+        int(payload.points),
+        payload.reason,
+        admin_id=user.id,
+        admin_name=actor,
+    )
+    await audit_repository.log(actor, "customer.loyalty_adjust", customer_id, {"points": payload.points, "reason": payload.reason})
     return res
 
 
@@ -938,6 +1042,94 @@ async def add_customer_note(customer_id: str, payload: AddCustomerNotePayload, u
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err))
 
 
+@router.post("/customers/{customer_id}/notices")
+async def post_customer_notice(
+    customer_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(current_user),
+):
+    from app.core.fcm import send_fcm_push
+    from app.services.crm_sync_service import resolve_entity_records
+
+    message = str(payload.get("message") or "").strip()
+    title = str(payload.get("title") or "Account Notice").strip()
+    severity = str(payload.get("severity") or "warning").strip().lower()
+    send_push = bool(payload.get("sendPush", True))
+    if not message:
+        raise HTTPException(status_code=400, detail="Notice message is required")
+
+    actor = await _actor(user)
+    ts = now_iso()
+    cid, _, linked_uids = await resolve_entity_records("customer", customer_id)
+    notice_doc = {
+        "_id": f"ntc-{uuid.uuid4().hex[:8]}",
+        "id": f"ntc-{uuid.uuid4().hex[:8]}",
+        "userId": cid,
+        "title": title,
+        "message": message,
+        "severity": severity,
+        "author": actor,
+        "createdAt": ts,
+    }
+    await database.insert_one("customer_notices", notice_doc)
+    fcm_count = 0
+    if send_push:
+        await database.insert_one("notifications", {
+            "_id": f"ntf-{uuid.uuid4().hex[:10]}",
+            "user_id": cid,
+            "role": "customer",
+            "kind": "system",
+            "category": "system",
+            "title": title,
+            "description": message,
+            "created_at": ts,
+            "read": False,
+        })
+        try:
+            fcm_count = await send_fcm_push(
+                list({cid, customer_id, *linked_uids}),
+                title=title,
+                body=message,
+                data={"type": "account_notice", "severity": severity},
+                role="customer",
+            )
+        except Exception:
+            fcm_count = 0
+
+    await audit_repository.log(actor, "customer.notice", cid, {"title": title, "severity": severity})
+    return {"ok": True, "notice": notice_doc, "fcmDeliveredCount": fcm_count}
+
+
+@router.post("/customers/{customer_id}/kyc")
+async def update_customer_kyc(
+    customer_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(current_user),
+):
+    from app.services.crm_sync_service import invalidate_crm_and_admin_caches, resolve_entity_records
+
+    actor = await _actor(user)
+    ts = now_iso()
+    cid, existing, linked_uids = await resolve_entity_records("customer", customer_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Customer not found")
+
+    patch: Dict[str, Any] = {"updatedAt": ts}
+    for k in ("kycStatus", "idType", "idNumber", "kycNotes", "emailVerified", "phoneVerified", "gstin"):
+        if k in payload and payload[k] is not None:
+            patch[k] = payload[k]
+    if str(patch.get("kycStatus") or "").lower() == "verified":
+        patch["verifiedAt"] = ts
+        patch["verifiedBy"] = actor
+
+    id_set = list({cid, customer_id, *linked_uids})
+    await database.update("users", {"_id": {"$in": id_set}}, patch)
+    await database.update("customers", {"_id": {"$in": id_set}}, patch)
+    await audit_repository.log(actor, "customer.kyc_update", cid, {"kycStatus": patch.get("kycStatus")})
+    await invalidate_crm_and_admin_caches(cid)
+    return {"ok": True, "customerId": cid, "kyc": patch}
+
+
 @router.post("/customers/{customer_id}/tags")
 async def update_customer_tags(customer_id: str, payload: UpdateCustomerTagsPayload, user: User = Depends(current_user)):
     res = await admin_customer_repository.update_tags(customer_id, payload.tags)
@@ -947,8 +1139,221 @@ async def update_customer_tags(customer_id: str, payload: UpdateCustomerTagsPayl
 
 @router.post("/customers/{customer_id}/send-notification")
 async def send_customer_notification(customer_id: str, payload: SendCustomerNotificationPayload, user: User = Depends(current_user)):
-    await audit_repository.log(await _actor(user), "customer.send_notification", customer_id, {"title": payload.title, "body": payload.body})
-    return {"ok": True, "sent": True, "customerId": customer_id}
+    from app.core.fcm import send_fcm_push
+    from app.services.crm_sync_service import resolve_entity_records
+
+    actor = await _actor(user)
+    ts = now_iso()
+    cid, _, linked_uids = await resolve_entity_records("customer", customer_id)
+    target_ids = list({cid, customer_id, *linked_uids})
+
+    notif_id = f"ntf-{uuid.uuid4().hex[:10]}"
+    await database.insert_one("notifications", {
+        "_id": notif_id,
+        "user_id": cid,
+        "role": "customer",
+        "kind": "system",
+        "category": "system",
+        "title": payload.title,
+        "description": payload.body,
+        "created_at": ts,
+        "read": False,
+    })
+
+    fcm_count = 0
+    try:
+        fcm_count = await send_fcm_push(
+            target_ids,
+            title=payload.title,
+            body=payload.body,
+            data={"type": "admin_direct_push", "notificationId": notif_id},
+            role="customer",
+        )
+    except Exception:
+        fcm_count = 0
+
+    await database.insert_one("crm_communications", {
+        "_id": f"comm-{uuid.uuid4().hex[:10]}",
+        "id": f"comm-{uuid.uuid4().hex[:10]}",
+        "entityType": "customer",
+        "entityId": cid,
+        "channel": "push",
+        "title": payload.title,
+        "message": payload.body,
+        "sentBy": actor,
+        "createdAt": ts,
+        "deliveryStatus": "sent" if fcm_count > 0 else "in_app_saved",
+        "fcmDeliveredCount": fcm_count,
+    })
+
+    await audit_repository.log(actor, "customer.send_notification", cid, {"title": payload.title, "fcmDeliveredCount": fcm_count})
+    return {
+        "ok": True,
+        "sent": True,
+        "customerId": cid,
+        "notificationId": notif_id,
+        "inAppSaved": True,
+        "fcmDeliveredCount": fcm_count,
+    }
+
+
+@router.post("/customers/{customer_id}/send-whatsapp")
+async def send_customer_direct_whatsapp(
+    customer_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(current_user),
+):
+    from app.services.crm_sync_service import resolve_entity_records
+
+    cid, primary, _ = await resolve_entity_records("customer", customer_id)
+    phone = str(payload.get("phone") or primary.get("phone") or "").strip()
+    message = str(payload.get("message") or "").strip()
+    title = str(payload.get("title") or "QuickPress Customer Update").strip()
+    if not phone:
+        raise HTTPException(status_code=400, detail="Customer phone number missing")
+    if not message:
+        raise HTTPException(status_code=400, detail="WhatsApp message cannot be empty")
+
+    ok, msg_id, err = await whatsapp_service.send_admin_message(
+        phone=phone,
+        recipient_name=str(primary.get("name") or primary.get("display_name") or "Customer"),
+        template_name="quickpress_announcement",
+        message_body=message,
+        order_id=cid,
+        title=title,
+    )
+    if not ok:
+        raise HTTPException(status_code=502, detail=err or "WhatsApp dispatch failed")
+
+    actor = await _actor(user)
+    ts = now_iso()
+    await database.insert_one("crm_communications", {
+        "_id": f"comm-{uuid.uuid4().hex[:10]}",
+        "id": f"comm-{uuid.uuid4().hex[:10]}",
+        "entityType": "customer",
+        "entityId": cid,
+        "channel": "whatsapp",
+        "title": title,
+        "message": message,
+        "sentBy": actor,
+        "createdAt": ts,
+        "deliveryStatus": "sent",
+        "messageId": msg_id or "",
+    })
+    await audit_repository.log(actor, "customer.send_whatsapp", cid, {"phone": phone})
+    return {"ok": True, "customerId": cid, "phone": phone, "messageId": msg_id}
+
+
+@router.post("/customers/{customer_id}/send-email")
+async def send_customer_direct_email(
+    customer_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(current_user),
+):
+    from app.core.email_service import send_custom_admin_email
+    from app.services.crm_sync_service import resolve_entity_records
+
+    cid, primary, _ = await resolve_entity_records("customer", customer_id)
+    to_email = str(payload.get("email") or primary.get("email") or "").strip()
+    subject = str(payload.get("subject") or "Update from QuickPress").strip()
+    message = str(payload.get("message") or "").strip()
+    if not to_email or "@" not in to_email:
+        raise HTTPException(status_code=400, detail="Valid customer email address is required")
+    if not message:
+        raise HTTPException(status_code=400, detail="Email body cannot be empty")
+
+    actor = await _actor(user)
+    email_res = await send_custom_admin_email(
+        to_email=to_email,
+        subject=subject,
+        html_or_text_message=message,
+        recipient_name=str(primary.get("name") or primary.get("display_name") or "Customer"),
+        audience="customer",
+        category="admin_360",
+        sent_by=actor,
+    )
+    if not (email_res or {}).get("ok"):
+        raise HTTPException(status_code=502, detail=(email_res or {}).get("error") or "Email dispatch failed")
+
+    ts = now_iso()
+    await database.insert_one("crm_communications", {
+        "_id": f"comm-{uuid.uuid4().hex[:10]}",
+        "id": f"comm-{uuid.uuid4().hex[:10]}",
+        "entityType": "customer",
+        "entityId": cid,
+        "channel": "email",
+        "title": subject,
+        "message": message,
+        "sentBy": actor,
+        "createdAt": ts,
+        "deliveryStatus": "sent",
+    })
+    await audit_repository.log(actor, "customer.send_email", cid, {"email": to_email, "subject": subject})
+    return {"ok": True, "customerId": cid, "email": to_email, "result": email_res}
+
+
+@router.post("/customers/{customer_id}/refund")
+async def issue_customer_360_refund(
+    customer_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(current_user),
+):
+    from app.core.fcm import send_fcm_push
+    from app.services.crm_sync_service import invalidate_crm_and_admin_caches, resolve_entity_records
+
+    actor = await _actor(user)
+    cid, primary, linked_uids = await resolve_entity_records("customer", customer_id)
+    if not primary:
+        raise HTTPException(status_code=404, detail="Customer not found")
+
+    order_id = str(payload.get("orderId") or "—").strip() or "—"
+    amount = float(payload.get("amount") or 0.0)
+    method = str(payload.get("method") or "wallet").strip().lower()
+    reason = str(payload.get("reason") or "Admin Customer 360 Refund").strip()
+    notes = str(payload.get("notes") or "").strip()
+    send_push = bool(payload.get("sendPush", True))
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Refund amount must be greater than 0")
+
+    result = await admin_refund_repository.initiate(
+        order_id=order_id,
+        user_id=cid,
+        customer_name=str(primary.get("name") or primary.get("display_name") or "Customer"),
+        customer_phone=str(primary.get("phone") or ""),
+        amount=amount,
+        method=method,
+        reason=reason,
+        notes=notes,
+        admin_actor=actor,
+    )
+    if send_push:
+        try:
+            await send_fcm_push(
+                list({cid, customer_id, *linked_uids}),
+                title="Refund Credited — QuickPress",
+                body=f"₹{amount:,.2f} has been refunded ({'QuickPress Wallet' if method == 'wallet' else 'Original Payment Method'}) for #{order_id}.",
+                data={"type": "refund_processed", "orderId": order_id},
+                role="customer",
+            )
+        except Exception:
+            pass
+
+    await audit_repository.log(actor, "customer.refund", cid, {"orderId": order_id, "amount": amount, "method": method})
+    await invalidate_crm_and_admin_caches(cid)
+    return {"ok": True, "refund": result}
+
+
+@router.get("/customers/{customer_id}/export-history")
+async def export_customer_full_history(customer_id: str, user: User = Depends(current_user)):
+    try:
+        c360 = await admin_customer_repository.get_customer_360(customer_id)
+    except LookupError as err:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err))
+    return {
+        "ok": True,
+        "exportedAt": now_iso(),
+        **c360,
+    }
 
 
 @router.post("/customers/{customer_id}/logout-sessions")

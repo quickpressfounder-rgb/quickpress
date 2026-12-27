@@ -1,100 +1,97 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
-  Star,
-  Search,
-  RefreshCw,
-  Filter,
-  User,
-  Building2,
-  Truck,
-  MessageSquare,
+  AlertTriangle,
   Award,
-  ShieldCheck,
-  CheckCircle2,
-  Calendar,
-  Layers,
-  Heart,
+  Building2,
+  Download,
   ExternalLink,
+  Layers,
+  RefreshCw,
+  Star,
+  Truck,
+  User,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "../components/AdminShell";
-import { SectionCard, KpiCard } from "../components/AdminUI";
-import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/shared/ui/dialog";
+import {
+  PageHeaderBar,
+  PanelCard,
+  TappableKpiTile,
+} from "../components/layout/PagePrimitives";
+import { AnimatedCounter } from "../components/ui/AnimatedCounter";
+import { ReviewsFilterToolbar } from "../components/reviews/ReviewsFilterToolbar";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/ui/dialog";
+import {
+  DEFAULT_REVIEWS_FILTERS,
+  fetchOrder360Reviews,
+  fetchReviewsCommand,
+  type ReviewsFilters,
+} from "../api/reviews";
+import { exportCsvData } from "../lib/crm-pdf-export";
 import { adminHead } from "../lib/head";
 import { requireAdminSession } from "../lib/require-admin-session";
-import { fetchAdminReviews, fetchOrder360Reviews, type ReviewItem, type Reviews360Data } from "../api/reviews";
 
 export const Route = createFileRoute("/reviews")({
   beforeLoad: requireAdminSession,
   ssr: false,
   head: () =>
     adminHead(
-      "360° Mutual Reviews & Quality Audit",
-      "Monitor, audit, and inspect mutual ratings exchanged between Customers, Partners, and Captains."
+      "360° Mutual Reviews & Rating Audit",
+      "Filterable Partner Store and Delivery Captain ratings alongside order 360° mutual reviews."
     ),
   component: AdminReviewsScreen,
 });
 
 function RatingStars({ rating = 0 }: { rating?: number }) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="inline-flex items-center gap-0.5">
       {[1, 2, 3, 4, 5].map((s) => (
         <Star
           key={s}
-          className={`size-4 ${
-            s <= rating
-              ? "fill-amber-400 text-amber-400"
-              : "text-zinc-200"
+          className={`size-3.5 ${
+            s <= rating ? "fill-amber-400 text-amber-400" : "text-[#e5e5e5]"
           }`}
         />
       ))}
-      <span className="ml-1 text-xs font-black text-foreground">{rating}.0</span>
+      <span className="ml-1 text-xs font-semibold tabular-nums text-[#171717]">
+        {rating}.0
+      </span>
     </div>
   );
 }
 
-function RoleBadge({ role }: { role: string }) {
-  switch (role) {
-    case "customer":
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200/80 px-2.5 py-0.5 text-[11px] font-black text-blue-700">
-          <User className="size-3" /> Customer
-        </span>
-      );
-    case "partner":
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-[11px] font-black text-emerald-700">
-          <Building2 className="size-3" /> Partner Store
-        </span>
-      );
-    case "rider":
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 text-[11px] font-black text-amber-800">
-          <Truck className="size-3" /> Delivery Captain
-        </span>
-      );
-    default:
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-black text-zinc-700">
-          {role}
-        </span>
-      );
-  }
-}
-
 export function AdminReviewsScreen() {
-  const [activeTab, setActiveTab] = useState<"all" | "customer" | "partner" | "rider">("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const navigate = useNavigate();
+  const [filters, setFilters] = useState<ReviewsFilters>(DEFAULT_REVIEWS_FILTERS);
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [activeTab, setActiveTab] = useState<"partners" | "riders" | "stream">(
+    "partners"
+  );
   const [inspectOrderId, setInspectOrderId] = useState<string | null>(null);
 
-  const { data: reviews = [], isLoading, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "reviews"],
-    queryFn: () => fetchAdminReviews(200),
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(filters.q), 200);
+    return () => clearTimeout(t);
+  }, [filters.q]);
+
+  const effectiveFilters = useMemo(
+    () => ({ ...filters, q: debouncedQ }),
+    [filters, debouncedQ]
+  );
+
+  const commandQuery = useQuery({
+    queryKey: ["admin", "reviews", "command", effectiveFilters],
+    queryFn: () => fetchReviewsCommand(effectiveFilters),
+    placeholderData: keepPreviousData,
+    staleTime: 15000,
   });
 
   const { data: reviews360, isLoading: isLoading360 } = useQuery({
@@ -103,375 +100,588 @@ export function AdminReviewsScreen() {
     enabled: Boolean(inspectOrderId),
   });
 
-  const stats = useMemo(() => {
-    let totalReviews = reviews.length;
-    let storeSum = 0;
-    let storeCount = 0;
-    let riderSum = 0;
-    let riderCount = 0;
-    let customerSum = 0;
-    let customerCount = 0;
+  const data = commandQuery.data;
+  const sm = data?.summary;
+  const partnerRatings = data?.partnerRatings || [];
+  const riderRatings = data?.riderRatings || [];
+  const reviews = data?.reviews || [];
+  const facets = data?.facets || { cities: [], partners: [], riders: [] };
 
-    for (const r of reviews) {
-      if (r.storeRating) {
-        storeSum += r.storeRating;
-        storeCount += 1;
-      }
-      if (r.riderRating) {
-        riderSum += r.riderRating;
-        riderCount += 1;
-      }
-      if (r.customerRating) {
-        customerSum += r.customerRating;
-        customerCount += 1;
-      }
+  const handleExportCsv = () => {
+    if (activeTab === "partners") {
+      if (partnerRatings.length === 0) return;
+      exportCsvData("partner_ratings_directory", partnerRatings);
+    } else if (activeTab === "riders") {
+      if (riderRatings.length === 0) return;
+      exportCsvData("rider_ratings_directory", riderRatings);
+    } else {
+      if (reviews.length === 0) return;
+      exportCsvData("mutual_reviews_audit", reviews);
     }
-
-    return {
-      total: totalReviews,
-      avgStore: storeCount > 0 ? (storeSum / storeCount).toFixed(1) : "5.0",
-      avgRider: riderCount > 0 ? (riderSum / riderCount).toFixed(1) : "5.0",
-      avgCustomer: customerCount > 0 ? (customerSum / customerCount).toFixed(1) : "5.0",
-    };
-  }, [reviews]);
-
-  const filteredReviews = useMemo(() => {
-    let list = reviews;
-    if (activeTab !== "all") {
-      list = list.filter((r) => r.sourceRole === activeTab);
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      list = list.filter(
-        (r) =>
-          r.orderId?.toLowerCase().includes(q) ||
-          r.orderCode?.toLowerCase().includes(q) ||
-          r.customerName?.toLowerCase().includes(q) ||
-          r.storeName?.toLowerCase().includes(q) ||
-          r.riderName?.toLowerCase().includes(q) ||
-          (r.storeFeedback && r.storeFeedback.toLowerCase().includes(q)) ||
-          (r.riderFeedback && r.riderFeedback.toLowerCase().includes(q)) ||
-          (r.customerFeedback && r.customerFeedback.toLowerCase().includes(q))
-      );
-    }
-    return list;
-  }, [reviews, activeTab, searchQuery]);
+  };
 
   return (
-    <AdminShell
-      title="360° Mutual Reviews & Quality Audit"
-      description="Inspect mutual ratings exchanged between Customers, Laundromat Stores, and Delivery Captains."
-    >
-      <div className="space-y-6">
-        {/* KPI Summary Cards */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard
-            label="Total Reviews Exchanged"
-            value={String(stats.total)}
-            hint="Audited 360-degree feedback documents"
+    <AdminShell title="360° Mutual Reviews & Rating Audit">
+      <div className="space-y-5">
+        <PageHeaderBar
+          title="360° Mutual Reviews & Ratings"
+          actions={
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
+              >
+                <Download className="size-3.5" />
+                <span>Export CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void commandQuery.refetch();
+                  toast.success("Ratings synced");
+                }}
+                disabled={commandQuery.isFetching}
+                className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
+              >
+                <RefreshCw
+                  className={`size-3.5 ${commandQuery.isFetching ? "animate-spin" : ""}`}
+                />
+                <span>Refresh</span>
+              </button>
+            </div>
+          }
+        />
+
+        <ReviewsFilterToolbar
+          filters={filters}
+          cities={facets.cities}
+          partners={facets.partners}
+          riders={facets.riders}
+          onChange={setFilters}
+          onReset={() => setFilters(DEFAULT_REVIEWS_FILTERS)}
+        />
+
+        {/* 4 Summary Tiles */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <TappableKpiTile
+            label="Partner Store Avg Rating"
+            value={`${(sm?.avgStoreRating ?? 0).toFixed(1)} ★`}
+            subtext={`${sm?.partnerRatingsCount ?? 0} partner ratings`}
+            icon={<Building2 className="size-4" />}
+            active={activeTab === "partners"}
+            onClick={() => setActiveTab("partners")}
           />
-          <KpiCard
-            label="Store Quality Rating"
-            value={`${stats.avgStore} ⭐`}
-            hint="Average Laundromat partner rating"
+          <TappableKpiTile
+            label="Captain Fleet Avg Rating"
+            value={`${(sm?.avgRiderRating ?? 0).toFixed(1)} ★`}
+            subtext={`${sm?.riderRatingsCount ?? 0} captain ratings · ₹${(sm?.tipsTotalAmount ?? 0).toLocaleString("en-IN")} tips`}
+            icon={<Truck className="size-4" />}
+            active={activeTab === "riders"}
+            onClick={() => setActiveTab("riders")}
           />
-          <KpiCard
-            label="Captain Fleet Rating"
-            value={`${stats.avgRider} ⭐`}
-            hint="Average Delivery captain rating"
+          <TappableKpiTile
+            label="Total 360° Reviews"
+            value={<AnimatedCounter value={sm?.totalReviews ?? 0} format="number" />}
+            subtext={`Customer avg ${(sm?.avgCustomerRating ?? 0).toFixed(1)}★ (${sm?.customerRatingsCount ?? 0})`}
+            icon={<Star className="size-4" />}
+            active={activeTab === "stream" && filters.ratingFilter !== "3_or_less"}
+            onClick={() => setActiveTab("stream")}
           />
-          <KpiCard
-            label="Customer Courtesy Rating"
-            value={`${stats.avgCustomer} ⭐`}
-            hint="Average customer etiquette rating"
+          <TappableKpiTile
+            label="Low Ratings (≤3★ Flagged)"
+            value={<AnimatedCounter value={sm?.flaggedLowCount ?? 0} format="number" />}
+            subtext="Needs quality follow-up"
+            icon={<AlertTriangle className="size-4" />}
+            tone={(sm?.flaggedLowCount ?? 0) > 0 ? "danger" : "default"}
+            active={filters.ratingFilter === "3_or_less"}
+            onClick={() => {
+              setFilters((prev) => ({
+                ...prev,
+                ratingFilter: prev.ratingFilter === "3_or_less" ? "all" : "3_or_less",
+              }));
+              setActiveTab("stream");
+            }}
           />
         </div>
 
-        {/* Toolbar & Filters */}
-        <SectionCard
-          title="Mutual Review Stream"
-          description="Real-time audit log of mutual feedback across all parties"
-          actions={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                refetch();
-                toast.success("Reviews refreshed");
-              }}
-              disabled={isFetching}
-              className="gap-2 text-xs font-bold"
-            >
-              <RefreshCw className={`size-3.5 ${isFetching ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
-          }
-        >
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-              {/* Source Tabs */}
-              <div className="flex items-center gap-1.5 p-1 bg-muted rounded-2xl w-full sm:w-auto border border-border">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("all")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-                    activeTab === "all"
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
+        {/* Clean Tab Bar */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          {[
+            {
+              id: "partners" as const,
+              label: "Partner Ratings",
+              count: partnerRatings.length,
+              icon: Building2,
+            },
+            {
+              id: "riders" as const,
+              label: "Rider Ratings",
+              count: riderRatings.length,
+              icon: Truck,
+            },
+            {
+              id: "stream" as const,
+              label: "All Mutual Reviews",
+              count: reviews.length,
+              icon: Layers,
+            },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`shrink-0 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  active
+                    ? "bg-[#171717] text-white"
+                    : "bg-white border border-[#e5e5e5] text-[#171717] hover:bg-[#fafafa]"
+                }`}
+              >
+                <Icon className="size-3.5" />
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
+                    active ? "bg-white/20 text-white" : "bg-[#f5f5f5] text-[#717680]"
                   }`}
                 >
-                  All ({reviews.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("customer")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-                    activeTab === "customer"
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Customer Reviews
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("partner")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-                    activeTab === "partner"
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Partner Reviews
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("rider")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-                    activeTab === "rider"
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Captain Reviews
-                </button>
-              </div>
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-              {/* Search Bar */}
-              <div className="relative w-full sm:w-72">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-zinc-400" />
-                <Input
-                  placeholder="Search by order ID, author, tags..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 text-xs rounded-2xl h-10"
-                />
-              </div>
-            </div>
-
-            {/* Reviews Feed List */}
-            {isLoading ? (
-              <div className="flex items-center justify-center p-12 text-sm text-zinc-500 font-bold">
-                Loading mutual ratings feed...
-              </div>
-            ) : filteredReviews.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-12 text-center rounded-2xl border border-dashed border-border">
-                <Star className="size-10 text-muted-foreground/40 mb-2" />
-                <p className="text-sm font-bold text-foreground">No mutual reviews found</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Once orders complete, feedback submitted by Customers, Stores, or Captains will appear here.
-                </p>
+        {/* TAB 1: Partner Ratings Directory */}
+        {activeTab === "partners" ? (
+          <PanelCard title={`Partner Store Ratings (${partnerRatings.length})`}>
+            {commandQuery.isLoading ? (
+              <div className="h-44 rounded-lg bg-[#f5f5f5] animate-pulse" />
+            ) : partnerRatings.length === 0 ? (
+              <div className="py-12 text-center text-xs text-[#717680]">
+                No partner ratings match the selected filters.
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredReviews.map((r) => (
-                  <div
-                    key={r.id}
-                    className="p-5 rounded-3xl border border-border bg-card shadow-xs hover:border-primary/30 transition-all flex flex-col justify-between"
-                  >
-                    <div>
-                      {/* Top Header */}
-                      <div className="flex items-center justify-between gap-2 pb-3 border-b border-border/60">
-                        <div className="flex items-center gap-2">
-                          <RoleBadge role={r.sourceRole} />
-                          <span className="font-mono text-xs font-black text-foreground">
+              <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
+                <table className="table-default">
+                  <thead>
+                    <tr>
+                      <th>Partner Store</th>
+                      <th>City</th>
+                      <th>Rating &amp; Tier</th>
+                      <th className="text-right">Reviews</th>
+                      <th className="text-right">5★ / Low (≤3★)</th>
+                      <th>Top Feedback Tags</th>
+                      <th className="text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {partnerRatings.map((p) => (
+                      <tr
+                        key={p.partnerId}
+                        onClick={() =>
+                          setFilters((prev) => ({
+                            ...prev,
+                            partnerId: prev.partnerId === p.partnerId ? "all" : p.partnerId,
+                          }))
+                        }
+                        className="cursor-pointer"
+                      >
+                        <td>
+                          <p className="font-semibold text-[#171717]">{p.name}</p>
+                          <p className="font-mono text-[11px] text-[#717680]">{p.partnerId}</p>
+                        </td>
+                        <td>{p.city || "—"}</td>
+                        <td>
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-900 tabular-nums">
+                              <Star className="size-3 fill-amber-400 text-amber-400" />
+                              {p.reviewsCount > 0 ? p.avgRating.toFixed(1) : "New"}
+                            </span>
+                            <span className="text-[11px] text-[#717680]">{p.tier}</span>
+                          </div>
+                        </td>
+                        <td className="text-right font-semibold tabular-nums">
+                          {p.reviewsCount}
+                        </td>
+                        <td className="text-right tabular-nums">
+                          <span className="font-semibold text-[#00a85b]">{p.fiveStarCount}</span>
+                          <span className="mx-1 text-[#717680]">/</span>
+                          <span
+                            className={`font-semibold ${
+                              p.lowStarCount > 0 ? "text-[#eb4137]" : "text-[#717680]"
+                            }`}
+                          >
+                            {p.lowStarCount}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="flex flex-wrap gap-1">
+                            {(p.topTags || []).slice(0, 3).map((tag) => (
+                              <span
+                                key={tag}
+                                className="rounded bg-[#fafafa] border border-[#e5e5e5] px-2 py-0.5 text-[11px] text-[#171717]"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                            {(p.topTags || []).length === 0 ? (
+                              <span className="text-xs text-[#717680]">—</span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td
+                          className="text-right whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFilters((prev) => ({ ...prev, partnerId: p.partnerId }));
+                                setActiveTab("stream");
+                              }}
+                              className="h-8 rounded-lg border border-[#d5d7da] bg-white px-2.5 text-xs font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
+                            >
+                              Reviews ({p.reviewsCount})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void navigate({
+                                  to: "/partners/$partnerId" as any,
+                                  params: { partnerId: p.partnerId } as any,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 h-8 rounded-lg bg-[#286cf0] px-2.5 text-xs font-medium text-white hover:bg-[#1e5bd8] cursor-pointer"
+                            >
+                              <span>Store 360°</span>
+                              <ExternalLink className="size-3" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </PanelCard>
+        ) : null}
+
+        {/* TAB 2: Rider Ratings Directory */}
+        {activeTab === "riders" ? (
+          <PanelCard title={`Delivery Captain & Rider Ratings (${riderRatings.length})`}>
+            {commandQuery.isLoading ? (
+              <div className="h-44 rounded-lg bg-[#f5f5f5] animate-pulse" />
+            ) : riderRatings.length === 0 ? (
+              <div className="py-12 text-center text-xs text-[#717680]">
+                No captain ratings match the selected filters.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
+                <table className="table-default">
+                  <thead>
+                    <tr>
+                      <th>Rider / Captain</th>
+                      <th>City</th>
+                      <th>Rating &amp; Quality Tier</th>
+                      <th className="text-right">Reviews</th>
+                      <th className="text-right">5★ / Low (≤3★)</th>
+                      <th className="text-right">Tips Earned</th>
+                      <th>Top Tags</th>
+                      <th className="text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {riderRatings.map((r) => (
+                      <tr
+                        key={r.riderId}
+                        onClick={() =>
+                          setFilters((prev) => ({
+                            ...prev,
+                            riderId: prev.riderId === r.riderId ? "all" : r.riderId,
+                          }))
+                        }
+                        className="cursor-pointer"
+                      >
+                        <td>
+                          <div className="flex items-center gap-2">
+                            <p className="font-semibold text-[#171717]">{r.name}</p>
+                            {r.isOwnFleet ? (
+                              <span className="rounded bg-[#fafafa] border border-[#e5e5e5] px-1.5 py-0.5 text-[10px] font-semibold text-[#717680]">
+                                Own Fleet
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="font-mono text-[11px] text-[#717680]">{r.riderId}</p>
+                        </td>
+                        <td>{r.city || "—"}</td>
+                        <td>
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-900 tabular-nums">
+                              <Star className="size-3 fill-amber-400 text-amber-400" />
+                              {r.reviewsCount > 0 ? r.avgRating.toFixed(1) : "New"}
+                            </span>
+                            <span className="text-[11px] text-[#717680]">
+                              {r.tier}
+                              {r.perTripBonus > 0 ? ` (+₹${r.perTripBonus}/trip)` : ""}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="text-right font-semibold tabular-nums">
+                          {r.reviewsCount}
+                        </td>
+                        <td className="text-right tabular-nums">
+                          <span className="font-semibold text-[#00a85b]">{r.fiveStarCount}</span>
+                          <span className="mx-1 text-[#717680]">/</span>
+                          <span
+                            className={`font-semibold ${
+                              r.lowStarCount > 0 ? "text-[#eb4137]" : "text-[#717680]"
+                            }`}
+                          >
+                            {r.lowStarCount}
+                          </span>
+                        </td>
+                        <td className="text-right font-semibold text-[#00a85b] tabular-nums">
+                          ₹{r.tipsEarned.toLocaleString("en-IN")}
+                        </td>
+                        <td>
+                          <div className="flex flex-wrap gap-1">
+                            {(r.topTags || []).slice(0, 3).map((tag) => (
+                              <span
+                                key={tag}
+                                className="rounded bg-[#fafafa] border border-[#e5e5e5] px-2 py-0.5 text-[11px] text-[#171717]"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                            {(r.topTags || []).length === 0 ? (
+                              <span className="text-xs text-[#717680]">—</span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td
+                          className="text-right whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFilters((prev) => ({ ...prev, riderId: r.riderId }));
+                                setActiveTab("stream");
+                              }}
+                              className="h-8 rounded-lg border border-[#d5d7da] bg-white px-2.5 text-xs font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
+                            >
+                              Reviews ({r.reviewsCount})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void navigate({
+                                  to: "/riders/$riderId" as any,
+                                  params: { riderId: r.riderId } as any,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 h-8 rounded-lg bg-[#286cf0] px-2.5 text-xs font-medium text-white hover:bg-[#1e5bd8] cursor-pointer"
+                            >
+                              <span>Rider 360°</span>
+                              <ExternalLink className="size-3" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </PanelCard>
+        ) : null}
+
+        {/* TAB 3: Mutual Review Stream */}
+        {activeTab === "stream" ? (
+          <PanelCard title={`360° Mutual Reviews Log (${reviews.length})`}>
+            {commandQuery.isLoading ? (
+              <div className="h-44 rounded-lg bg-[#f5f5f5] animate-pulse" />
+            ) : reviews.length === 0 ? (
+              <div className="py-12 text-center text-xs text-[#717680]">
+                No mutual reviews match current filters.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
+                <table className="table-default">
+                  <thead>
+                    <tr>
+                      <th>Order &amp; Date</th>
+                      <th>Submitted By</th>
+                      <th>Store &amp; Captain Ratings</th>
+                      <th>Comment &amp; Tags</th>
+                      <th className="text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reviews.map((r) => (
+                      <tr key={r.id}>
+                        <td className="whitespace-nowrap">
+                          <span className="font-mono font-semibold text-[#171717] block">
                             #{r.orderCode || r.orderId}
                           </span>
-                        </div>
-                        <span className="text-[11px] font-medium text-muted-foreground">
-                          {new Date(r.createdAt).toLocaleDateString("en-IN", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })}
-                        </span>
-                      </div>
-
-                      {/* Author Line */}
-                      <div className="pt-3">
-                        <p className="text-xs font-bold text-muted-foreground">
-                          Submitted by:{" "}
-                          <span className="text-foreground font-black">
+                          <span className="text-[11px] text-[#717680]">
+                            {new Date(r.createdAt).toLocaleDateString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            })}{" "}
+                            {r.city ? `· ${r.city}` : ""}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[#e5e5e5] bg-[#fafafa] px-2 py-0.5 text-[11px] font-semibold text-[#171717] capitalize">
+                            {r.sourceRole === "partner" ? (
+                              <Building2 className="size-3 text-[#286cf0]" />
+                            ) : r.sourceRole === "rider" ? (
+                              <Truck className="size-3 text-amber-600" />
+                            ) : (
+                              <User className="size-3 text-[#00a85b]" />
+                            )}
+                            {r.sourceRole}
+                          </span>
+                          <p className="mt-1 font-medium text-[#171717]">
                             {r.sourceRole === "customer"
                               ? r.customerName || "Customer"
                               : r.sourceRole === "partner"
                               ? r.storeName || "Partner Store"
                               : r.riderName || "Delivery Captain"}
-                          </span>
-                        </p>
-                      </div>
-
-                      {/* Ratings Breakdown */}
-                      <div className="mt-3 space-y-2 rounded-2xl bg-muted/50 p-3.5 border border-border">
-                        {r.storeRating ? (
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-foreground flex items-center gap-1.5">
-                              <Building2 className="size-3.5 text-emerald-600" />
-                              Store Rating:
-                            </span>
-                            <RatingStars rating={r.storeRating} />
-                          </div>
-                        ) : null}
-
-                        {r.riderRating ? (
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-foreground flex items-center gap-1.5">
-                              <Truck className="size-3.5 text-amber-600" />
-                              Captain Rating:
-                            </span>
-                            <RatingStars rating={r.riderRating} />
-                          </div>
-                        ) : null}
-
-                        {r.customerRating ? (
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-foreground flex items-center gap-1.5">
-                              <User className="size-3.5 text-blue-600" />
-                              Customer Courtesy:
-                            </span>
-                            <RatingStars rating={r.customerRating} />
-                          </div>
-                        ) : null}
-                      </div>
-
-                      {/* Feedback Comment */}
-                      {(r.storeFeedback || r.riderFeedback || r.customerFeedback) ? (
-                        <div className="mt-3 text-xs text-foreground bg-amber-50/60 p-3 rounded-2xl border border-amber-200/70">
-                          <p className="font-medium italic">
-                            "{r.storeFeedback || r.riderFeedback || r.customerFeedback}"
                           </p>
-                        </div>
-                      ) : null}
-
-                      {/* Tag Chips */}
-                      {((r.storeTags?.length || 0) + (r.riderTags?.length || 0) + (r.customerTags?.length || 0)) > 0 ? (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {[...(r.storeTags || []), ...(r.riderTags || []), ...(r.customerTags || [])].map((tag, idx) => (
-                            <span
-                              key={idx}
-                              className="text-[10.5px] font-bold px-2 py-0.5 rounded-lg bg-accent text-accent-foreground border border-border"
+                        </td>
+                        <td className="space-y-1.5">
+                          {r.storeRating ? (
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="text-[#717680] w-16">Store:</span>
+                              <RatingStars rating={r.storeRating} />
+                              {r.storeName ? (
+                                <span className="text-[11px] text-[#717680]">({r.storeName})</span>
+                              ) : null}
+                            </div>
+                          ) : null}
+                          {r.riderRating ? (
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="text-[#717680] w-16">Captain:</span>
+                              <RatingStars rating={r.riderRating} />
+                              {r.riderName ? (
+                                <span className="text-[11px] text-[#717680]">({r.riderName})</span>
+                              ) : null}
+                            </div>
+                          ) : null}
+                          {r.customerRating ? (
+                            <div className="flex items-center gap-2 text-xs">
+                              <span className="text-[#717680] w-16">Customer:</span>
+                              <RatingStars rating={r.customerRating} />
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="max-w-xs space-y-1">
+                          {(r.storeFeedback || r.riderFeedback || r.customerFeedback) ? (
+                            <p className="text-xs text-[#171717] line-clamp-2">
+                              {r.storeFeedback || r.riderFeedback || r.customerFeedback}
+                            </p>
+                          ) : null}
+                          <div className="flex flex-wrap gap-1">
+                            {[
+                              ...(r.storeTags || []),
+                              ...(r.riderTags || []),
+                              ...(r.customerTags || []),
+                            ]
+                              .slice(0, 4)
+                              .map((tag, i) => (
+                                <span
+                                  key={i}
+                                  className="rounded bg-[#fafafa] border border-[#e5e5e5] px-1.5 py-0.5 text-[10px] text-[#717680]"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                          </div>
+                        </td>
+                        <td className="text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setInspectOrderId(r.orderId)}
+                              className="inline-flex items-center gap-1 h-8 rounded-lg border border-[#d5d7da] bg-white px-2.5 text-xs font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
                             >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    {/* Bottom Action: Inspect 360 */}
-                    <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between">
-                      <span className="text-[11px] font-mono text-zinc-400 truncate max-w-[150px]">
-                        ID: {r.id}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setInspectOrderId(r.orderId)}
-                        className="inline-flex items-center gap-1.5 text-xs font-black text-primary hover:underline cursor-pointer"
-                      >
-                        <Layers className="size-3.5" />
-                        Inspect 360° Loop
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                              <Layers className="size-3.5 text-[#286cf0]" />
+                              <span>360° Loop</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void navigate({
+                                  to: "/orders/$orderId" as any,
+                                  params: { orderId: r.orderCode || r.orderId } as any,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 h-8 rounded-lg bg-[#286cf0] px-2.5 text-xs font-medium text-white hover:bg-[#1e5bd8] cursor-pointer"
+                            >
+                              <span>Order</span>
+                              <ExternalLink className="size-3" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
-          </div>
-        </SectionCard>
+          </PanelCard>
+        ) : null}
       </div>
 
-      {/* 360° Mutual Review Inspection Modal */}
+      {/* Order 360° Mutual Ratings Modal */}
       <Dialog open={Boolean(inspectOrderId)} onOpenChange={(open) => !open && setInspectOrderId(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl rounded-xl border border-[#e5e5e5] bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-black">
-              <Award className="size-5 text-primary" />
-              360° Mutual Ratings & Quality Loop
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold text-[#171717]">
+              <Award className="size-4 text-[#286cf0]" />
+              Order #{inspectOrderId} — 360° Mutual Ratings
             </DialogTitle>
-            <DialogDescription className="text-xs">
-              Complete mutual rating exchange between all 3 counterparties for Order #{inspectOrderId}
-            </DialogDescription>
           </DialogHeader>
 
           {isLoading360 ? (
-            <div className="py-12 text-center text-sm font-bold text-zinc-500">
-              Retrieving 360-degree review tree...
-            </div>
+            <div className="py-10 text-center text-xs text-[#717680]">Loading mutual ratings...</div>
           ) : !reviews360 ? (
-            <div className="py-8 text-center text-xs text-zinc-500">
-              No 360 feedback records available for this order.
+            <div className="py-8 text-center text-xs text-[#717680]">
+              No mutual feedback records found for this order.
             </div>
           ) : (
-            <div className="space-y-4 pt-2">
-              {/* Mutual Matrix */}
+            <div className="space-y-4 pt-2 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {/* 1. Customer Gave */}
-                <div className="p-3.5 rounded-2xl border border-blue-200 bg-blue-50/40 space-y-2">
-                  <span className="text-xs font-black text-blue-950 flex items-center gap-1.5">
-                    <User className="size-3.5 text-blue-600" /> Customer Gave
+                <div className="rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-3.5 space-y-1.5">
+                  <span className="font-semibold text-[#171717] flex items-center gap-1.5">
+                    <User className="size-3.5 text-[#286cf0]" /> Customer Gave
                   </span>
-                  <div className="text-xs space-y-1 pt-1 font-bold text-foreground">
-                    <p>To Store: <span className="font-black text-amber-600">{reviews360.mutualRatings?.customerGaveStore ?? "—"} ⭐</span></p>
-                    <p>To Captain: <span className="font-black text-amber-600">{reviews360.mutualRatings?.customerGaveRider ?? "—"} ⭐</span></p>
-                  </div>
+                  <p>To Store: <strong>{reviews360.mutualRatings?.customerGaveStore ?? "—"} ★</strong></p>
+                  <p>To Captain: <strong>{reviews360.mutualRatings?.customerGaveRider ?? "—"} ★</strong></p>
                 </div>
-
-                {/* 2. Partner Gave */}
-                <div className="p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/40 space-y-2">
-                  <span className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
-                    <Building2 className="size-3.5 text-emerald-600" /> Partner Store Gave
+                <div className="rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-3.5 space-y-1.5">
+                  <span className="font-semibold text-[#171717] flex items-center gap-1.5">
+                    <Building2 className="size-3.5 text-[#00a85b]" /> Partner Gave
                   </span>
-                  <div className="text-xs space-y-1 pt-1 font-bold text-foreground">
-                    <p>To Captain: <span className="font-black text-amber-600">{reviews360.mutualRatings?.partnerGaveRider ?? "—"} ⭐</span></p>
-                    <p>To Customer: <span className="font-black text-amber-600">{reviews360.mutualRatings?.partnerGaveCustomer ?? "—"} ⭐</span></p>
-                  </div>
+                  <p>To Captain: <strong>{reviews360.mutualRatings?.partnerGaveRider ?? "—"} ★</strong></p>
+                  <p>To Customer: <strong>{reviews360.mutualRatings?.partnerGaveCustomer ?? "—"} ★</strong></p>
                 </div>
-
-                {/* 3. Captain Gave */}
-                <div className="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/40 space-y-2">
-                  <span className="text-xs font-black text-amber-950 flex items-center gap-1.5">
+                <div className="rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-3.5 space-y-1.5">
+                  <span className="font-semibold text-[#171717] flex items-center gap-1.5">
                     <Truck className="size-3.5 text-amber-600" /> Captain Gave
                   </span>
-                  <div className="text-xs space-y-1 pt-1 font-bold text-foreground">
-                    <p>To Customer: <span className="font-black text-amber-600">{reviews360.mutualRatings?.riderGaveCustomer ?? "—"} ⭐</span></p>
-                    <p>To Store: <span className="font-black text-amber-600">{reviews360.mutualRatings?.riderGaveStore ?? "—"} ⭐</span></p>
-                  </div>
+                  <p>To Customer: <strong>{reviews360.mutualRatings?.riderGaveCustomer ?? "—"} ★</strong></p>
+                  <p>To Store: <strong>{reviews360.mutualRatings?.riderGaveStore ?? "—"} ★</strong></p>
                 </div>
-              </div>
-
-              {/* Status Banner */}
-              <div className="p-3.5 rounded-2xl bg-muted/50 border border-border text-xs font-bold flex items-center justify-between">
-                <span>All 3 Parties Participation:</span>
-                <span className={`inline-flex items-center gap-1 ${
-                  reviews360.hasCustomerReview && reviews360.hasPartnerReview && reviews360.hasRiderReview
-                    ? "text-emerald-600 font-black"
-                    : "text-amber-600 font-black"
-                }`}>
-                  <ShieldCheck className="size-4" />
-                  {reviews360.hasCustomerReview && reviews360.hasPartnerReview && reviews360.hasRiderReview
-                    ? "100% Complete 360° Loop"
-                    : "Partially Exchanged"}
-                </span>
               </div>
             </div>
           )}

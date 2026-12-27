@@ -1299,10 +1299,10 @@ class AdminCustomerRepository:
                 "spend": total_spent,
                 "spendRaw": total_spent,
                 "walletBalance": float(wallet_doc.get("balance", 0.0)),
-                "loyaltyPoints": int(loyalty_doc.get("points", 120)),
-                "loyaltyLevel": loyalty_doc.get("level", "Silver Tier"),
+                "loyaltyPoints": int(loyalty_doc.get("points") if loyalty_doc.get("points") is not None else (doc.get("loyaltyPoints") or 0)),
+                "loyaltyLevel": loyalty_doc.get("level") or doc.get("loyaltyLevel") or ("Platinum Tier" if int(loyalty_doc.get("points") if loyalty_doc.get("points") is not None else (doc.get("loyaltyPoints") or 0)) >= 1000 else ("Gold Tier" if int(loyalty_doc.get("points") if loyalty_doc.get("points") is not None else (doc.get("loyaltyPoints") or 0)) >= 500 else ("Silver Tier" if int(loyalty_doc.get("points") if loyalty_doc.get("points") is not None else (doc.get("loyaltyPoints") or 0)) >= 200 else "Bronze Tier"))),
                 "membership": membership_doc.get("plan_id") or ("Gold VIP" if is_vip else "Standard"),
-                "status": str(doc.get("status", "active")).capitalize(),
+                "status": "Blocked" if str(doc.get("status") or "").lower() == "blocked" else ("Suspended" if str(doc.get("status") or "").lower() == "suspended" else "Active"),
                 "registrationDate": str(created_raw)[:10],
                 "registrationTimestamp": str(created_raw),
                 "lastActive": str(last_login_raw)[:10],
@@ -1432,14 +1432,80 @@ class AdminCustomerRepository:
         if doc is None:
             raise LookupError(f"Customer {customer_id} not found")
 
-        raw_user = await database.find_one(self.collection, {"_id": customer_id}) or {}
-        orders = await database.find_many("customer_orders", {"$or": [{"userId": customer_id}, {"user_id": customer_id}, {"customer.id": customer_id}]})
-        
+        from app.services.customers_analytics_service import compute_order_discount
+
+        (
+            raw_user,
+            orders,
+            wallet,
+            wallet_ledger,
+            loyalty,
+            membership,
+            addresses,
+            tickets,
+            refunds_docs,
+            notices_docs,
+            comms_docs,
+            notifs_docs,
+            audit_docs,
+            review_docs,
+        ) = await asyncio.gather(
+            database.find_one(self.collection, {"_id": customer_id}),
+            database.find_many("customer_orders", {"$or": [{"userId": customer_id}, {"user_id": customer_id}, {"customer.id": customer_id}]}),
+            database.find_one("user_wallets", {"_id": customer_id}),
+            database.find_many("admin_wallet_transactions", {"$or": [{"userId": customer_id}, {"accountId": customer_id}, {"targetId": customer_id}]}),
+            database.find_one("user_loyalty", {"_id": customer_id}),
+            database.find_one("memberships", {"$or": [{"userId": customer_id}, {"user_id": customer_id}]}),
+            database.find_many("customer_addresses", {"userId": customer_id}),
+            database.find_many("admin_support_tickets", {"userId": customer_id}),
+            database.find_many("refunds", {"$or": [{"userId": customer_id}, {"user_id": customer_id}]}),
+            database.find_many("customer_notices", {"userId": customer_id}),
+            database.find_many("crm_communications", {"entityId": customer_id}),
+            database.find_many("notifications", {"user_id": customer_id}),
+            database.find_many("admin_audit_logs", {"entityId": customer_id}),
+            database.find_many("order_reviews", {"userId": customer_id}),
+        )
+
+        raw_user = raw_user or {}
+        orders = list(orders or [])
+        orders.sort(key=lambda o: str(o.get("createdAt") or o.get("placedAt") or ""), reverse=True)
+        wallet = wallet or {}
+        wallet_ledger = sorted(list(wallet_ledger or []), key=lambda x: str(x.get("createdAt") or ""), reverse=True)
+        loyalty = loyalty or {}
+        membership = membership or {}
+
         # Financial & Order summary
-        completed_orders = [o for o in orders if o.get("status") == "delivered"]
-        cancelled_orders = [o for o in orders if o.get("status") == "cancelled"]
-        total_spent = sum((o.get("totals") or {}).get("grandTotal", 0) for o in completed_orders)
+        completed_orders = [o for o in orders if str(o.get("status") or "").lower() == "delivered"]
+        cancelled_orders = [o for o in orders if str(o.get("status") or "").lower() in ("cancelled", "canceled", "rejected")]
+        active_or_completed = [
+            o for o in orders
+            if str(o.get("status") or "").lower() not in ("cancelled", "canceled", "rejected", "refunded")
+        ]
+        total_spent = round(
+            sum(float((o.get("totals") or {}).get("grandTotal") or o.get("total") or 0.0) for o in completed_orders),
+            2,
+        )
         aov = round(total_spent / len(completed_orders), 2) if completed_orders else 0.0
+
+        total_discount_claimed = round(sum(compute_order_discount(o) for o in active_or_completed), 2)
+        coupon_discount_total = round(
+            sum(
+                float((o.get("totals") or {}).get("couponDiscount") or (o.get("financialSnapshot") or {}).get("couponDiscount") or 0.0)
+                for o in active_or_completed
+            ),
+            2,
+        )
+        member_discount_total = round(
+            sum(
+                float((o.get("totals") or {}).get("memberDiscount") or (o.get("financialSnapshot") or {}).get("memberDiscount") or 0.0)
+                for o in active_or_completed
+            ),
+            2,
+        )
+        discount_orders_count = sum(1 for o in active_or_completed if compute_order_discount(o) > 0)
+
+        refunds_list = sorted(list(refunds_docs or []), key=lambda r: str(r.get("createdAt") or ""), reverse=True)
+        total_refunded = round(sum(float(r.get("amount") or 0.0) for r in refunds_list), 2)
 
         # Favorite service & partner calculation
         service_freq: Dict[str, int] = {}
@@ -1447,79 +1513,115 @@ class AdminCustomerRepository:
         for o in orders:
             srv = o.get("serviceLabel") or (o.get("service") or {}).get("name") or "Standard Wash & Iron"
             service_freq[srv] = service_freq.get(srv, 0) + 1
-            prt = (o.get("partner") or {}).get("name") or o.get("partnerName") or "QuickPress Kasganj Main Hub"
+            prt = (o.get("partner") or {}).get("name") or o.get("partnerName") or "QuickPress Hub"
             partner_freq[prt] = partner_freq.get(prt, 0) + 1
 
-        fav_service = max(service_freq, key=service_freq.get) if service_freq else "Standard Wash & Iron"
-        fav_partner = max(partner_freq, key=partner_freq.get) if partner_freq else "QuickPress Kasganj Central Store"
+        fav_service = max(service_freq, key=service_freq.get) if service_freq else "—"
+        fav_partner = max(partner_freq, key=partner_freq.get) if partner_freq else "—"
 
-        # Wallet details & Ledger
-        wallet = await database.find_one("user_wallets", {"_id": customer_id}) or {}
-        wallet_ledger = await database.find_many("admin_wallet_transactions", {"userId": customer_id})
+        # Loyalty points & real history
+        loy_pts = int(loyalty.get("points") if loyalty.get("points") is not None else (raw_user.get("loyaltyPoints") or 0))
+        loy_level = str(
+            loyalty.get("level")
+            or raw_user.get("loyaltyLevel")
+            or ("Platinum Tier" if loy_pts >= 1000 else ("Gold Tier" if loy_pts >= 500 else ("Silver Tier" if loy_pts >= 200 else "Bronze Tier")))
+        )
+        next_target = 200 if loy_pts < 200 else (500 if loy_pts < 500 else 1000)
+        next_label = "Silver Tier (200 pts)" if loy_pts < 200 else ("Gold Tier (500 pts)" if loy_pts < 500 else "Platinum Tier (1000 pts)")
+        loyalty_ledger = [
+            {
+                "id": str(a.get("id") or a.get("_id")),
+                "action": str(a.get("action") or "loyalty_adjust"),
+                "points": int(a.get("pointsDelta") or (a.get("meta") or {}).get("points") or 0),
+                "newPoints": int(a.get("newPoints") or loy_pts),
+                "reason": str(a.get("reason") or (a.get("meta") or {}).get("reason") or "Points adjustment"),
+                "actor": str(a.get("adminName") or a.get("actor") or "Admin"),
+                "createdAt": str(a.get("createdAt") or ""),
+            }
+            for a in (audit_docs or [])
+            if "loyalty" in str(a.get("action") or "").lower()
+        ]
+        loyalty_ledger.sort(key=lambda x: x["createdAt"], reverse=True)
 
-        # Loyalty details
-        loyalty = await database.find_one("user_loyalty", {"_id": customer_id}) or {}
-
-        # Membership details
-        membership = await database.find_one("memberships", {"$or": [{"userId": customer_id}, {"user_id": customer_id}]}) or {}
-
-        # Saved Addresses
-        addresses = await database.find_many("customer_addresses", {"userId": customer_id})
         if not addresses and orders:
             first_addr = orders[0].get("address") or {}
             if first_addr:
                 addresses = [{
                     "id": "addr-primary",
                     "type": first_addr.get("label") or "Home",
-                    "fullAddress": first_addr.get("formatted") or first_addr.get("addressLine") or str(doc.get('city') or ""),
+                    "fullAddress": first_addr.get("formatted") or first_addr.get("addressLine") or str(doc.get("city") or ""),
                     "city": first_addr.get("city") or doc.get("city") or "",
                     "pincode": first_addr.get("pincode") or "",
                     "landmark": first_addr.get("landmark") or "",
                     "isDefault": True,
                 }]
 
-        # Support tickets
-        tickets = await database.find_many("admin_support_tickets", {"userId": customer_id})
+        notes = list(raw_user.get("internalNotes") or [])
+        notices = sorted(list(notices_docs or []), key=lambda n: str(n.get("createdAt") or ""), reverse=True)
 
-        # Internal notes
-        notes = raw_user.get("internalNotes") or [
-            {"id": "note-init", "note": "Customer account verified via Phone OTP.", "author": "System Security", "at": doc.get("registrationTimestamp") or now_iso()}
-        ]
+        # Merge communications + in-app notifications
+        comms: List[Dict[str, Any]] = []
+        for c in comms_docs or []:
+            comms.append({
+                "id": str(c.get("id") or c.get("_id")),
+                "channel": str(c.get("channel") or "push"),
+                "title": str(c.get("title") or "Message"),
+                "message": str(c.get("message") or ""),
+                "deliveryStatus": str(c.get("deliveryStatus") or "sent"),
+                "sentBy": str(c.get("sentBy") or "Admin"),
+                "createdAt": str(c.get("createdAt") or ""),
+            })
+        for n in notifs_docs or []:
+            nid = str(n.get("_id") or n.get("id"))
+            if not any(x["id"] == nid for x in comms):
+                comms.append({
+                    "id": nid,
+                    "channel": "in_app",
+                    "title": str(n.get("title") or "Notification"),
+                    "message": str(n.get("description") or ""),
+                    "deliveryStatus": "read" if n.get("read") else "unread",
+                    "sentBy": "System / Admin",
+                    "createdAt": str(n.get("created_at") or n.get("createdAt") or ""),
+                })
+        comms.sort(key=lambda x: x["createdAt"], reverse=True)
 
-        # Activity timeline
         activity = [
             {
                 "date": (doc.get("registrationTimestamp") or now_iso())[:19].replace("T", " "),
-                "event": "Customer Account Registered & First Login Confirmed",
-                "source": "Mobile App OTP",
+                "event": "Customer Account Registered & Phone OTP Verified",
+                "source": "Customer App",
                 "icon": "user-check",
             },
         ]
-        for o in orders[:8]:
+        for o in orders[:10]:
             activity.append({
                 "date": (o.get("createdAt") or now_iso())[:19].replace("T", " "),
-                "event": f"Booked Order #{o.get('code') or (o.get('_id') or '')[:8]} — {o.get('serviceLabel') or 'Laundry'} (₹{(o.get('totals') or {}).get('grandTotal', 0)})",
+                "event": f"Booked Order #{o.get('code') or str(o.get('_id') or '')[:8]} — {o.get('serviceLabel') or 'Laundry'} (₹{(o.get('totals') or {}).get('grandTotal', 0)})",
                 "source": "Customer App",
                 "icon": "shopping-bag",
             })
 
-        # Login and security history audit
-        login_history = raw_user.get("loginHistory") or [
-            {
-                "device": doc.get("deviceInfo") or "Mobile App (Android/iOS)",
-                "ip": raw_user.get("lastLoginIp") or "103.212.144.52",
-                "at": doc.get("lastLoginTimestamp") or now_iso(),
-                "location": f"{doc.get('city') or 'Kasganj'}, India",
-                "action": "OTP Verified Login Session",
-            },
-            {
-                "device": "Customer Mobile App",
-                "ip": raw_user.get("registrationIp") or "103.212.144.52",
-                "at": doc.get("registrationTimestamp") or now_iso(),
-                "location": f"{doc.get('city') or 'Kasganj'}, India",
-                "action": "First Time Account Registration",
-            },
-        ]
+        login_history = list(raw_user.get("loginHistory") or [])
+        kyc = {
+            "kycStatus": str(raw_user.get("kycStatus") or ("verified" if doc.get("phone") else "pending")).lower(),
+            "phoneVerified": bool(raw_user.get("phoneVerified", bool(doc.get("phone")))),
+            "emailVerified": bool(raw_user.get("emailVerified", bool(doc.get("email")))),
+            "dpdpConsent": bool(raw_user.get("dpdpConsent", True)),
+            "idType": str(raw_user.get("idType") or "Phone OTP Verified"),
+            "idNumber": str(raw_user.get("idNumber") or "—"),
+            "gstin": str(raw_user.get("gstin") or "—"),
+            "kycNotes": str(raw_user.get("kycNotes") or ""),
+            "verifiedAt": str(raw_user.get("verifiedAt") or doc.get("registrationTimestamp") or ""),
+            "verifiedBy": str(raw_user.get("verifiedBy") or "System OTP"),
+        }
+
+        enriched_orders = []
+        for o in orders:
+            row = to_admin_order_row(o)
+            row["discount"] = compute_order_discount(o)
+            row["couponCode"] = str(o.get("couponCode") or "")
+            row["paymentStatus"] = str(o.get("paymentStatus") or (o.get("payment") or {}).get("status") or "")
+            enriched_orders.append(row)
 
         return {
             "profile": doc,
@@ -1532,53 +1634,65 @@ class AdminCustomerRepository:
                 "completedOrders": len(completed_orders),
                 "cancelledOrders": len(cancelled_orders),
                 "totalSpent": total_spent,
+                "totalDiscountClaimed": total_discount_claimed,
+                "couponDiscountTotal": coupon_discount_total,
+                "memberDiscountTotal": member_discount_total,
+                "discountOrdersCount": discount_orders_count,
+                "totalRefunded": total_refunded,
                 "averageOrderValue": aov,
                 "favoriteService": fav_service,
                 "favoritePartner": fav_partner,
                 "clv": total_spent,
                 "walletBalance": float(wallet.get("balance", 0.0)),
-                "loyaltyPoints": int(loyalty.get("points", 120)),
-                "loyaltyLevel": loyalty.get("level", "Silver Tier"),
+                "loyaltyPoints": loy_pts,
+                "loyaltyLevel": loy_level,
                 "membership": membership.get("plan_id") or ("Gold VIP Plan" if doc.get("isVip") else "Standard Free Plan"),
-                "referralCode": raw_user.get("referralCode") or f"QP-{doc.get('name')[:3].upper()}100",
+                "referralCode": raw_user.get("referralCode") or f"QP-{(doc.get('name') or 'USR')[:3].upper()}100",
                 "referralEarnings": raw_user.get("referralEarnings", 0),
                 "referredCount": raw_user.get("referredCount", 0),
             },
-            "orders": [to_admin_order_row(o) for o in orders],
+            "orders": enriched_orders,
             "wallet": {
                 "balance": float(wallet.get("balance", 0.0)),
                 "totalCashback": float(wallet.get("totalCashback", 0.0)),
-                "totalRefund": float(wallet.get("totalRefund", 0.0)),
+                "totalRefund": float(wallet.get("totalRefund") or total_refunded),
                 "referralRewards": float(wallet.get("referralRewards", 0.0)),
                 "ledger": wallet_ledger,
             },
             "loyalty": {
-                "points": int(loyalty.get("points", 120)),
-                "availablePoints": int(loyalty.get("points", 120)),
-                "level": loyalty.get("level", "Silver Tier"),
-                "nextLevel": "Gold Tier (500 pts)",
-                "progressPercent": min(100, int((int(loyalty.get("points", 120)) / 500) * 100)),
+                "points": loy_pts,
+                "availablePoints": loy_pts,
+                "level": loy_level,
+                "nextLevel": next_label,
+                "progressPercent": min(100, int((loy_pts / max(1, next_target)) * 100)),
+                "ledger": loyalty_ledger,
             },
             "membership": {
                 "plan": membership.get("plan_id") or ("Gold VIP Plan" if doc.get("isVip") else "None"),
-                "startDate": (membership.get("created_at") or "2026-01-01")[:10],
-                "expiryDate": (membership.get("expires_at") or "2026-12-31")[:10],
+                "startDate": (membership.get("created_at") or doc.get("joined") or "—")[:10],
+                "expiryDate": (membership.get("expires_at") or "—")[:10],
                 "status": membership.get("status") or ("Active" if doc.get("isVip") else "Not Subscribed"),
-                "benefits": ["15% Off All Orders", "Free Priority Delivery", "Dedicated VIP Hotline", "2x Loyalty Points"],
+                "benefits": ["VIP Discounts", "Priority Delivery", "2x Loyalty Points"] if (doc.get("isVip") or membership.get("status") == "active") else [],
             },
-            "addresses": addresses,
-            "support": tickets,
+            "kyc": kyc,
+            "addresses": list(addresses or []),
+            "refunds": refunds_list,
+            "notices": notices,
+            "communications": comms,
+            "reviews": list(review_docs or []),
+            "support": list(tickets or []),
             "notes": notes,
             "tags": doc.get("tags") or ["Customer", "Kasganj"],
             "activity": activity,
             "security": {
                 "status": doc.get("status"),
+                "statusReason": str(raw_user.get("statusReason") or ""),
                 "registrationDate": doc.get("registrationDate"),
                 "registrationTimestamp": doc.get("registrationTimestamp"),
                 "lastLoginTimestamp": doc.get("lastLoginTimestamp"),
                 "deviceInfo": doc.get("deviceInfo") or "Mobile App (Android/iOS)",
-                "ipAddress": raw_user.get("lastLoginIp") or "103.212.144.52",
-                "activeSessions": 1,
+                "ipAddress": raw_user.get("lastLoginIp") or "—",
+                "activeSessions": 0 if str(raw_user.get("active_session_id") or "").startswith("revoked_") else 1,
                 "loginHistory": login_history,
             },
         }
@@ -6442,23 +6556,36 @@ class AdminWalletRepository:
     async def adjust_wallet(self, account_id: str, role: str, amount: float, kind: str, reason: str, admin_id: str) -> Dict[str, Any]:
         coll_name = f"{role}_wallets" if role in ("customer", "partner", "rider") else "admin_wallets"
         doc = await database.find_one(coll_name, {"_id": account_id}) or await database.find_one(coll_name, {"userId": account_id}) or await database.find_one(coll_name, {"partnerId": account_id}) or await database.find_one(coll_name, {"riderId": account_id})
+        if not doc and role == "customer":
+            doc = await database.find_one("user_wallets", {"_id": account_id}) or await database.find_one("user_wallets", {"userId": account_id})
         prev_bal = float((doc or {}).get("balance", 0.0))
         new_bal = round(prev_bal + amount if kind == "credit" else max(0.0, prev_bal - amount), 2)
+        now = now_iso()
 
-        await database.update_one(coll_name, {"_id": account_id}, {"$set": {"balance": new_bal, "updatedAt": now_iso()}}, upsert=True)
+        await database.update_one(coll_name, {"_id": account_id}, {"$set": {"balance": new_bal, "updatedAt": now}}, upsert=True)
+        if role == "customer":
+            await database.update_one(
+                "user_wallets",
+                {"_id": account_id},
+                {"$set": {"_id": account_id, "userId": account_id, "balance": new_bal, "updatedAt": now}},
+                upsert=True,
+            )
 
         txn = {
             "_id": new_id("TXN"),
             "accountId": account_id,
+            "userId": account_id,
+            "targetId": account_id,
             "role": role,
             "kind": f"Manual {kind.capitalize()}",
             "type": kind,
             "amount": amount,
+            "balanceBefore": prev_bal,
             "balanceAfter": new_bal,
             "status": "Completed",
             "reason": reason,
             "adminId": admin_id,
-            "createdAt": now_iso(),
+            "createdAt": now,
         }
         await database.insert("admin_wallet_transactions", txn)
         return {"accountId": account_id, "previousBalance": prev_bal, "newBalance": new_bal, "adjusted": amount}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.deps import current_user, require_roles
 from app.db.review_repositories import (
@@ -14,6 +14,7 @@ from app.db.review_repositories import (
 )
 from app.models.user import Role, User
 from app.services.rating_metrics_engine import rating_metrics_engine
+from app.services.reviews_analytics_service import build_reviews_command_dataset
 
 router = APIRouter(tags=["reviews"])
 
@@ -68,6 +69,33 @@ async def get_360_order_reviews(order_id: str) -> Dict[str, Any]:
 async def get_all_reviews_admin(limit: int = 100) -> List[Dict[str, Any]]:
     """Admin endpoint to audit all mutual reviews across Customer, Partner, and Captain."""
     return await review_repository.list_all_reviews(limit=limit)
+
+
+@router.get("/reviews/admin/command")
+async def get_reviews_command_center(
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    role: str = Query("all"),
+    city: str = Query("all"),
+    partner_id: str = Query("all"),
+    rider_id: str = Query("all"),
+    rating_filter: str = Query("all"),
+    q: str = Query(""),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Admin: Unified 360° Reviews & Per-Partner / Per-Rider Rating Leaderboards."""
+    return await build_reviews_command_dataset(
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        role=role,
+        city=city,
+        partner_id=partner_id,
+        rider_id=rider_id,
+        rating_filter=rating_filter,
+        q=q,
+    )
 
 
 @router.get("/partners/{partner_id}/rating-tier")

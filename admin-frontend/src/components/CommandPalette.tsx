@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import { adminNavItems, adminRoutes } from "../navigation/admin-routes";
 import { CITIES_KPI_LIST } from "../lib/cities-kpis";
 import { CRM_KPI_LIST } from "../lib/crm-kpis";
+import { CUSTOMERS_KPI_LIST } from "../lib/customers-kpis";
 import { DELIVERY_KITS_KPI_LIST } from "../lib/delivery-kits-kpis";
 import { LEADS_KPI_LIST } from "../lib/leads-kpis";
 import { ORDERS_KPI_LIST } from "../lib/orders-kpis";
@@ -329,6 +330,29 @@ export function CommandPalette({
                     <div className="flex items-center gap-2.5">
                       <Activity className="size-3.5 text-primary" />
                       <span>Services: {sk.label}</span>
+                    </div>
+                    <ArrowRight className="size-3 text-muted-foreground" />
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+
+            {/* Customers KPI Breakdown Pages */}
+            {canAccessModule("customers", account) && (
+              <Command.Group
+                heading="Customer Control KPIs"
+                className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+              >
+                {CUSTOMERS_KPI_LIST.map((ck) => (
+                  <Command.Item
+                    key={`cust-kpi-${ck.key}`}
+                    value={`customers kpi vip repeat gmv suspended blocked ${ck.label} ${ck.shortLabel}`}
+                    onSelect={() => jumpTo(`/customers/kpi/${ck.key}`)}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-foreground cursor-pointer data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground mt-1"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Users className="size-3.5 text-primary" />
+                      <span>Customers: {ck.label}</span>
                     </div>
                     <ArrowRight className="size-3 text-muted-foreground" />
                   </Command.Item>
