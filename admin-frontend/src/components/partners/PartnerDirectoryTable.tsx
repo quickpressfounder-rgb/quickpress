@@ -220,7 +220,15 @@ export function PartnerDirectoryTable({
                         >
                           {p.kycStatus}
                         </span>
-                        <span className="text-[10px] font-bold text-muted-foreground text-center">
+                        <span
+                          className={`text-[10px] font-bold text-center ${
+                            p.status === "REJECTED" || p.status === "PERMANENTLY_BLOCKED"
+                              ? "text-destructive"
+                              : p.status === "TEMPORARILY_SUSPENDED"
+                              ? "text-amber-700"
+                              : "text-muted-foreground"
+                          }`}
+                        >
                           {p.status === "ACTIVE"
                             ? p.isOnline
                               ? "Live Online"

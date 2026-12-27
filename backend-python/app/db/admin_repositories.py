@@ -1658,12 +1658,19 @@ class AdminPartnerRepository:
 
         by_id: Dict[str, Dict[str, Any]] = {}
         for p in users + fallback + admin_partners + primary:
+            has_identity = bool(
+                p.get("businessName") or p.get("name") or p.get("storeName") or p.get("phone") or p.get("mobile")
+            )
             pid = str(p.get("linked_id") or p.get("partnerId") or p.get("partner_id") or p.get("_id") or p.get("id") or p.get("userId") or "")
-            if pid:
-                if pid not in by_id:
-                    by_id[pid] = dict(p)
-                else:
-                    by_id[pid].update({k: v for k, v in p.items() if v is not None})
+            if not pid:
+                continue
+            # Skip blank orphan ghost records created without store/phone identity unless updating existing real record
+            if pid not in by_id and not has_identity:
+                continue
+            if pid not in by_id:
+                by_id[pid] = dict(p)
+            else:
+                by_id[pid].update({k: v for k, v in p.items() if v is not None and v != ""})
 
         # Keep only partners that have at least a business/store name or phone (filter out phantom UUIDs)
         valid_partners = [
@@ -2807,14 +2814,44 @@ class AdminPartnerRepository:
         else:
             cands.append(format_partner_id(raw))
         cand_in = {"$in": list(dict.fromkeys(c for c in cands if c))}
-        or_q = [{"_id": cand_in}, {"partnerId": cand_in}, {"id": cand_in}, {"code": cand_in}]
-        existing = (
-            await database.find_one("partner_profiles", {"$or": or_q})
-            or await database.find_one("admin_partners", {"$or": or_q})
-            or await database.find_one("partners", {"$or": or_q})
-            or {}
+        or_q = [{"_id": cand_in}, {"partnerId": cand_in}, {"id": cand_in}, {"code": cand_in}, {"userId": cand_in}]
+
+        def _has_real_identity(d: Optional[Dict[str, Any]]) -> bool:
+            return bool(d and (d.get("businessName") or d.get("name") or d.get("storeName") or d.get("phone") or d.get("mobile") or d.get("userId") or d.get("linked_id")))
+
+        doc1 = await database.find_one("partner_profiles", {"$or": or_q})
+        doc2 = await database.find_one("admin_partners", {"$or": or_q})
+        doc3 = await database.find_one("partners", {"$or": or_q})
+        doc4 = await database.find_one("users", {"$or": [{"_id": cand_in}, {"id": cand_in}, {"linked_id": cand_in}, {"partnerId": cand_in}], "role": "partner"})
+
+        existing: Dict[str, Any] = {}
+        for d in (doc4, doc3, doc2, doc1):
+            if _has_real_identity(d):
+                for k, v in (d or {}).items():
+                    if v is not None and v != "":
+                        existing[k] = v
+
+        if not existing:
+            raw_all = await self._get_raw_partners()
+            raw_up = raw.upper()
+            for r in raw_all:
+                pid_cand = str(r.get("linked_id") or r.get("partnerId") or r.get("_id") or r.get("id") or "")
+                cand_code = format_partner_id(pid_cand).upper()
+                if (
+                    cand_code == raw_up
+                    or pid_cand.upper() == raw_up
+                    or (raw_up.startswith("PRT-") and pid_cand.upper().startswith(raw_up[4:]))
+                ):
+                    existing = dict(r)
+                    break
+
+        canon = str(
+            existing.get("linked_id")
+            or existing.get("partnerId")
+            or existing.get("_id")
+            or existing.get("id")
+            or raw
         )
-        canon = str(existing.get("_id") or existing.get("partnerId") or existing.get("id") or raw)
         return canon, existing
 
     async def approve(self, partner_id: str, admin_id: str, pan_override: Optional[str] = None) -> Dict[str, Any]:
@@ -3170,23 +3207,65 @@ class AdminPartnerRepository:
         partner_id = pid_clean
         is_ver = str(status).lower() == "verified"
         is_rej = str(status).lower() in ("rejected", "rejected_kyc")
+        canon_code = format_partner_id(partner_id)
         changes = {
             "kycStatus": "Verified" if is_ver else ("Rejected" if is_rej else status),
             "isVerified": is_ver,
+            "isOnboarded": True if is_ver else False,
             "kycReason": reason,
             "rejectionReason": reason if is_rej else None,
             "updatedAt": now,
         }
+        if canon_code:
+            changes["partnerId"] = canon_code
+            changes["code"] = canon_code
         if is_ver:
             changes["status"] = "active"
             changes["resubmitted"] = False
         elif is_rej:
             changes["status"] = "rejected"
+            changes["isOnline"] = False
+            changes["isOpen"] = False
+            changes["isStoreOpen"] = False
+            changes["acceptingNewOrders"] = False
+
+        # Preserve identity metadata if hydrating from users collection for the first time
+        p_existing = await database.find_one("partner_profiles", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]}) or {}
+        if not p_existing:
+            u_existing = await database.find_one("users", {"$or": [{"_id": partner_id}, {"linked_id": partner_id}, {"id": partner_id}], "role": "partner"}) or {}
+            if u_existing:
+                if u_existing.get("phone"):
+                    changes["phone"] = u_existing.get("phone")
+                if u_existing.get("email"):
+                    changes["email"] = u_existing.get("email")
+                if u_existing.get("display_name") or u_existing.get("name"):
+                    changes["ownerName"] = u_existing.get("display_name") or u_existing.get("name")
+                changes["userId"] = str(u_existing.get("_id") or partner_id)
 
         await database.update(self.collection, {"_id": partner_id}, changes, upsert=True)
         await database.update("partner_profiles", {"_id": partner_id}, changes, upsert=True)
         await database.update("admin_partners", {"_id": partner_id}, changes, upsert=True)
         await database.update("partners", {"_id": partner_id}, changes, upsert=True)
+
+        # Also synchronize linked users account immediately (critical for pending OTP signups not yet in partner_profiles)
+        user_status = "active" if is_ver else ("rejected" if is_rej else "pending")
+        user_patch = {
+            "status": user_status,
+            "is_verified": is_ver,
+            "rejectionReason": reason if is_rej else None,
+            "kycStatus": changes["kycStatus"],
+            "updated_at": now,
+        }
+        await database.update("users", {"_id": partner_id}, user_patch)
+        await database.update("users", {"id": partner_id}, user_patch)
+        await database.update("users", {"linked_id": partner_id}, user_patch)
+        if changes.get("userId"):
+            await database.update("users", {"_id": str(changes["userId"])}, user_patch)
+        if canon_code and canon_code != partner_id:
+            await database.update("partner_profiles", {"_id": canon_code}, changes)
+            await database.update("admin_partners", {"_id": canon_code}, changes)
+            await database.update("partners", {"_id": canon_code}, changes)
+
         await database.update(
             "partner_verifications",
             {"$or": [{"partnerId": partner_id}, {"_id": partner_id}]},
@@ -3210,7 +3289,15 @@ class AdminPartnerRepository:
             pass
 
         try:
-            from app.services.socket_service import notify_partner_status_changed
+            from app.core.redis_cache import hybrid_cache
+            await hybrid_cache.delete_pattern("finance:*")
+            await hybrid_cache.delete_pattern("crm:*")
+            await hybrid_cache.delete_pattern("partner:*")
+        except Exception:
+            pass
+
+        try:
+            from app.services.socket_service import notify_partner_status_changed, sio
             eff_online = is_ver if synced_online is None else bool(synced_online)
             await notify_partner_status_changed(
                 partner_id=partner_id,
@@ -3219,6 +3306,7 @@ class AdminPartnerRepository:
                 accepting=eff_online,
                 extra={"status": changes.get("status"), "kycStatus": changes.get("kycStatus"), "rejectionReason": reason if is_rej else None},
             )
+            await sio.emit("admin:request_updated", {"type": "partner", "id": partner_id, "action": "reject" if is_rej else "kyc"}, room="admins")
         except Exception:
             pass
 

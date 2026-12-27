@@ -165,27 +165,6 @@ function PartnersCommandPage() {
     });
   };
 
-  const openSegmentPage = (patch: Partial<PartnersFilters>) => {
-    const next = { ...filters, ...patch };
-    void navigate({
-      to: "/partners/kpi/$kpiKey" as any,
-      params: { kpiKey: "partner_gmv" } as any,
-      search: {
-        timeframe: next.timeframe,
-        dateFrom: next.dateFrom || undefined,
-        dateTo: next.dateTo || undefined,
-        city: next.city !== "all" ? next.city : undefined,
-        pincode: next.pincode !== "all" ? next.pincode : undefined,
-        track: next.track !== "all" ? next.track : undefined,
-        gstType: next.gstType !== "all" ? next.gstType : undefined,
-        fleet: next.fleet !== "all" ? next.fleet : undefined,
-        status: next.status !== "all" ? next.status : undefined,
-        kycStatus: next.kycStatus !== "all" ? next.kycStatus : undefined,
-        q: next.q.trim() || undefined,
-      } as any,
-    });
-  };
-
   const openStore360 = (pid: string) => {
     void navigate({
       to: "/partners/$partnerId" as any,
@@ -363,21 +342,17 @@ function PartnersCommandPage() {
         </div>
 
         <div className="space-y-5">
-          <PartnerCohortsAndCharts
-            cohorts={data?.cohorts}
-            charts={data?.charts}
-            filters={filters}
-            loading={commandQuery.isLoading}
-            onChangeFilter={(patch) => setFilters((prev) => ({ ...prev, ...patch }))}
-            onOpenSegmentPage={openSegmentPage}
-          />
-
           <PartnerDirectoryTable
             partners={partners}
             loading={commandQuery.isLoading}
             onOpenStore={openStore360}
             onQuickApprove={(p) => setQuickApproveTarget(p)}
             onQuickWallet={(p) => setQuickWalletTarget(p)}
+          />
+
+          <PartnerCohortsAndCharts
+            charts={data?.charts}
+            loading={commandQuery.isLoading}
           />
         </div>
       </div>

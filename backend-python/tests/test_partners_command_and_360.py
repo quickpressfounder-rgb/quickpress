@@ -325,3 +325,47 @@ async def test_partner_360_instant_actions_wallet_topup_reviews_complaints_and_a
         d360_u = await client.get("/api/admin/partners/PRT-ACT360/360", headers=headers)
         assert d360_u.json()["header"]["status"] == "ACTIVE"
 
+
+@pytest.mark.asyncio
+async def test_reject_users_only_pending_partner_updates_command_and_360_immediately():
+    headers = await _admin_headers()
+
+    # Exact regression scenario: OTP-registered partner present only in `users` with UUID _id
+    uid = "d0a0d4dc-3453-42d9-b3b2-3805a02b5362"
+    await database.insert_one(
+        "users",
+        {
+            "_id": uid,
+            "id": uid,
+            "role": "partner",
+            "phone": "+919528117176",
+            "display_name": "Pending Store Owner",
+            "city": "Kasganj",
+            "status": "pending",
+            "is_verified": False,
+        },
+    )
+
+    app = create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        rej = await client.post(
+            "/api/admin/partners/PRT-004345/reject",
+            json={"reason": "Storefront license unclear"},
+            headers=headers,
+        )
+        assert rej.status_code == 200, rej.text
+        assert rej.json()["kycStatus"] == "Rejected"
+
+        cmd = await client.get("/api/admin/partners/command", headers=headers)
+        assert cmd.status_code == 200
+        rows = {p["id"]: p for p in cmd.json()["partners"]}
+        assert "PRT-004345" in rows
+        assert rows["PRT-004345"]["status"] == "REJECTED"
+        assert rows["PRT-004345"]["kycStatus"] == "Rejected"
+        assert rows["PRT-004345"]["rejectionReason"] == "Storefront license unclear"
+
+        p360 = await client.get("/api/admin/partners/PRT-004345/360", headers=headers)
+        assert p360.status_code == 200
+        assert p360.json()["header"]["status"] == "REJECTED"
+        assert p360.json()["header"]["kycStatus"] == "Rejected"
+

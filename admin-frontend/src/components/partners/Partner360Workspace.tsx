@@ -120,10 +120,13 @@ export function Partner360Workspace({ partnerId }: { partnerId: string }) {
     staleTime: 15000,
   });
 
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ["admin", "partners"] });
-    void queryClient.invalidateQueries({ queryKey: ["admin", "partner-approvals"] });
-    void p360Query.refetch();
+  const invalidate = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "partners"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin", "partner-approvals"] }),
+      queryClient.refetchQueries({ queryKey: ["admin", "partners", "command"] }),
+      p360Query.refetch(),
+    ]);
   };
 
   const unblockMutation = useMutation({
