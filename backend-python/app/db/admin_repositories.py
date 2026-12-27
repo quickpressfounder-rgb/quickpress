@@ -4097,13 +4097,15 @@ class AdminRiderRepository:
         formatted_code = format_captain_id(entity_id)
 
         # 1. Direct match in loaded items
+        target_ids = {str(x) for x in (entity_id, formatted_code) if x}
         for item in items:
             item_phone = str(item.get("phone") or "").replace("+91", "").replace(" ", "").replace("-", "").strip()[-10:]
-            raw_id = str(item.get("rawId") or "")
-            item_id = str(item.get("id") or "")
-            item_code = str(item.get("code") or "")
-            item_rider_id = str(item.get("riderId") or "")
-            if entity_id in (item_id, item_code, formatted_code, raw_id, item_rider_id):
+            item_ids = {
+                str(item.get(k) or "")
+                for k in ("id", "code", "rawId", "riderId")
+                if item.get(k)
+            }
+            if target_ids & item_ids:
                 return item
             if clean_target and len(clean_target) == 10 and item_phone == clean_target:
                 return item

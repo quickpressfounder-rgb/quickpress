@@ -282,6 +282,8 @@ async def test_rider_360_real_earnings_reviews_block_and_change_request_history(
         r_360 = await client.get("/api/admin/riders/RDR-KAS-01/360", headers=headers)
         assert r_360.status_code == 200
         d = r_360.json()
+        assert d["profile"]["id"] == "CAP-KAS-01"
+        assert d["profile"]["name"] == "Captain Rahul"
         assert d["overview"]["lifetimeEarnings"] == 95.0
         assert d["overview"]["todayEarnings"] == 95.0
         assert len(d["reviews"]) == 1
@@ -290,6 +292,8 @@ async def test_rider_360_real_earnings_reviews_block_and_change_request_history(
 
         r_own = await client.get("/api/admin/riders/own-PRT-156115-01/360", headers=headers)
         assert r_own.status_code == 200
+        assert r_own.json()["profile"]["id"] == "own-PRT-156115-01"
+        assert r_own.json()["profile"]["name"] == "Ram Store Rider"
         assert r_own.json()["overview"]["lifetimeEarnings"] == 0.0
         assert r_own.json()["profile"]["employerPartnerName"] == "LUNDARY KING"
 
