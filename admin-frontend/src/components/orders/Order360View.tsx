@@ -597,45 +597,44 @@ export function Order360View({
           {/* Captain Leg Earnings Ledger */}
           <PanelCard
             title="Captain Earnings Ledger (Leg 1 Pickup vs Leg 2 Delivery)"
-            description="Immutable per-leg rider earnings unlock & reassignment pool deductions"
             icon={<Wallet className="size-4" />}
           >
             {ledgerRows.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-[#717680]">
                 {isOwnFleetOrder
                   ? "Own-Fleet Store order — ₹0 QuickPress Captain ledger entries."
                   : "No captain leg earnings unlocked yet for this order."}
               </p>
             ) : (
-              <div className="-mx-5 -my-5 overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-border bg-card text-[10px] font-bold uppercase text-muted-foreground">
+              <div className="rounded-xl border border-[#e5e5e5] bg-white overflow-x-auto">
+                <table className="table-default">
+                  <thead>
                     <tr>
-                      <th className="py-2 px-4">Leg</th>
-                      <th className="py-2 px-3">Rider ID</th>
-                      <th className="py-2 px-3 text-right">Base</th>
-                      <th className="py-2 px-3 text-right">Deduct / Transfer</th>
-                      <th className="py-2 px-3 text-right">Final</th>
-                      <th className="py-2 px-4">Status</th>
+                      <th>Leg</th>
+                      <th>Rider ID</th>
+                      <th className="text-right">Base</th>
+                      <th className="text-right">Deduct / Transfer</th>
+                      <th className="text-right">Final</th>
+                      <th>Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/70">
+                  <tbody>
                     {ledgerRows.map((entry: any, idx: number) => (
                       <tr key={entry["id"] || idx}>
-                        <td className="py-2 px-4 font-bold">{entry["trip_type"] || "LEG"}</td>
-                        <td className="py-2 px-3 font-mono text-muted-foreground">{entry["rider_id"]}</td>
-                        <td className="py-2 px-3 text-right tabular-nums">₹{entry["base_earning"] ?? 0}</td>
-                        <td className="py-2 px-3 text-right tabular-nums">
+                        <td className="font-bold">{entry["trip_type"] || "LEG"}</td>
+                        <td className="font-mono text-[#717680]">{entry["rider_id"]}</td>
+                        <td className="text-right tabular-nums">₹{entry["base_earning"] ?? 0}</td>
+                        <td className="text-right tabular-nums">
                           {Number(entry["deduction"] || 0) > 0
                             ? `-₹${entry["deduction"]}`
                             : Number(entry["transfer_amount"] || 0) > 0
                             ? `+₹${entry["transfer_amount"]}`
                             : "₹0"}
                         </td>
-                        <td className="py-2 px-3 text-right font-black text-primary tabular-nums">
+                        <td className="text-right font-black text-primary tabular-nums">
                           ₹{entry["final_earning"] ?? 0}
                         </td>
-                        <td className="py-2 px-4 font-bold">{entry["status"] || "RECORDED"}</td>
+                        <td className="font-bold">{entry["status"] || "RECORDED"}</td>
                       </tr>
                     ))}
                   </tbody>

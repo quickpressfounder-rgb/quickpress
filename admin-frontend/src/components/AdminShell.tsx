@@ -1028,11 +1028,6 @@ export function AdminShell({
                   <span className="text-[13px] font-semibold text-[#171717] truncate">
                     {title}
                   </span>
-                  {subtitleText ? (
-                    <span className="text-[12px] text-[#717680] truncate max-w-[320px]">
-                      · {subtitleText}
-                    </span>
-                  ) : null}
                 </div>
               )}
             </div>

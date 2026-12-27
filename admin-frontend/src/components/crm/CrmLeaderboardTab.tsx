@@ -23,12 +23,9 @@ export function CrmLeaderboardTab({
         <div className="flex items-center gap-2.5">
           <Award className="size-5 text-primary" />
           <div>
-            <h3 className="text-sm font-black text-foreground">
+            <h3 className="text-sm font-bold text-[#171717]">
               Territory Leaderboard &amp; Performance Rankings
             </h3>
-            <p className="text-xs text-muted-foreground">
-              Ranked strictly on reconciled delivered/paid volume in <strong>{geoLabel}</strong>
-            </p>
           </div>
         </div>
         <div className="flex items-center gap-2">

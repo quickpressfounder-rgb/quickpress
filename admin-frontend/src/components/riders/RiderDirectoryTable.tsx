@@ -142,17 +142,17 @@ export function RiderDirectoryTable({
           ))}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-[#e5e5e5]">
+        <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
           <table className="table-default">
             <thead>
               <tr>
                 <th>Rider / ID</th>
-                <th>City · Vehicle</th>
-                <th>Today</th>
-                <th>Lifetime</th>
-                <th>COD Float</th>
+                <th>City &amp; Vehicle</th>
+                <th className="text-right">Today</th>
+                <th className="text-right">Lifetime Payout</th>
+                <th className="text-right">COD Float</th>
                 <th>Rating &amp; Alerts</th>
-                <th>KYC &amp; State</th>
+                <th>Status</th>
                 <th className="text-right">Actions</th>
               </tr>
             </thead>
@@ -164,7 +164,7 @@ export function RiderDirectoryTable({
                   className="cursor-pointer"
                 >
                   <td>
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-3">
                       {r.profilePhoto ? (
                         <img
                           src={r.profilePhoto}
@@ -176,8 +176,8 @@ export function RiderDirectoryTable({
                           {r.name.slice(0, 2).toUpperCase()}
                         </div>
                       )}
-                      <div>
-                        <p className="font-semibold text-[#171717] text-xs flex items-center gap-1.5">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#171717] flex items-center gap-1.5 whitespace-nowrap">
                           <span>{r.name}</span>
                           {r.riderType === "partner_own_fleet" ? (
                             <span className="rounded bg-[#286cf0]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#286cf0]">
@@ -185,15 +185,16 @@ export function RiderDirectoryTable({
                             </span>
                           ) : null}
                         </p>
-                        <p className="text-[11px] text-[#717680]">
-                          <span className="font-mono">{r.id}</span> · {r.phone}
+                        <p className="text-[11px] text-[#717680] whitespace-nowrap">
+                          <span className="font-mono">{r.id}</span>
+                          {r.phone && r.phone !== "—" ? ` · ${r.phone}` : ""}
                         </p>
                         {r.riderType === "partner_own_fleet" && r.employerPartnerId ? (
                           <Link
                             to={"/partners/$partnerId" as any}
                             params={{ partnerId: r.employerPartnerId } as any}
                             onClick={(e) => e.stopPropagation()}
-                            className="text-[10px] text-[#286cf0] hover:underline"
+                            className="text-[11px] text-[#286cf0] hover:underline whitespace-nowrap"
                           >
                             Store: {r.employerPartnerName || r.employerPartnerId}
                           </Link>
@@ -201,55 +202,63 @@ export function RiderDirectoryTable({
                       </div>
                     </div>
                   </td>
-                  <td>
-                    <p className="text-xs font-medium text-[#171717]">{r.city} ({r.pincode})</p>
-                    <p className="text-[11px] text-[#717680]">{r.vehicle} · {r.plate}</p>
+                  <td className="whitespace-nowrap">
+                    <p className="font-medium text-[#171717]">
+                      {r.city}{r.pincode && r.pincode !== "—" ? ` (${r.pincode})` : ""}
+                    </p>
+                    <p className="text-[11px] text-[#717680]">
+                      {r.vehicle}{r.plate && r.plate !== "—" ? ` · ${r.plate}` : ""}
+                    </p>
                   </td>
-                  <td className="tabular-nums">
-                    <p className="text-xs font-semibold text-[#171717]">
+                  <td className="text-right tabular-nums whitespace-nowrap">
+                    <p className="font-semibold text-[#171717]">
                       {r.riderType === "partner_own_fleet" ? "₹0" : formatRiderInr(r.todayEarnings)}
                     </p>
-                    <p className="text-[11px] text-[#717680]">{r.todayTrips} trips</p>
+                    {r.todayTrips > 0 ? (
+                      <p className="text-[11px] text-[#717680]">{r.todayTrips} trips</p>
+                    ) : null}
                   </td>
-                  <td className="tabular-nums">
-                    <p className="text-xs font-semibold text-[#00a85b]">
+                  <td className="text-right tabular-nums whitespace-nowrap">
+                    <p className="font-semibold text-[#00a85b]">
                       {r.riderType === "partner_own_fleet" ? "Salaried (₹0)" : formatRiderInr(r.lifetimeEarnings)}
                     </p>
-                    <p className="text-[11px] text-[#717680]">
-                      {r.trips} trips · Pend {formatRiderInr(r.pendingPayout)}
-                    </p>
+                    {(r.trips > 0 || r.pendingPayout > 0) ? (
+                      <p className="text-[11px] text-[#717680]">
+                        {r.trips} trips{r.pendingPayout > 0 ? ` · Pend ${formatRiderInr(r.pendingPayout)}` : ""}
+                      </p>
+                    ) : null}
                   </td>
-                  <td className="tabular-nums">
-                    <p className={`text-xs font-semibold ${r.codOverLimit ? "text-[#eb4137]" : "text-[#171717]"}`}>
+                  <td className="text-right tabular-nums whitespace-nowrap">
+                    <p className={`font-semibold ${r.codOverLimit ? "text-[#eb4137]" : "text-[#171717]"}`}>
                       {formatRiderInr(r.codCashInHand)}
                     </p>
-                    <p className="text-[11px] text-[#717680]">
-                      {r.codOverLimit ? "Over Limit!" : `Wallet ${formatRiderInr(r.walletBalance)}`}
-                    </p>
+                    {r.codOverLimit ? (
+                      <p className="text-[11px] text-[#eb4137] font-medium">Over Limit</p>
+                    ) : r.walletBalance > 0 ? (
+                      <p className="text-[11px] text-[#717680]">Wallet {formatRiderInr(r.walletBalance)}</p>
+                    ) : null}
                   </td>
-                  <td>
-                    <p className="text-xs font-medium text-[#171717] inline-flex items-center gap-1">
-                      <Star className="size-3 text-amber-500" /> {r.rating}
+                  <td className="whitespace-nowrap">
+                    <p className="font-medium text-[#171717] inline-flex items-center gap-1">
+                      <Star className="size-3.5 text-amber-500 fill-amber-500" /> {r.rating}
                     </p>
                     {r.riskFlags.length > 0 ? (
                       <p className="text-[11px] text-[#eb4137] flex items-center gap-1 mt-0.5">
-                        <AlertTriangle className="size-3" /> {r.riskFlags[0]}
+                        <AlertTriangle className="size-3 shrink-0" /> {r.riskFlags[0]}
                       </p>
                     ) : r.openTicketsCount > 0 ? (
-                      <p className="text-[11px] text-amber-700 mt-0.5">{r.openTicketsCount} ticket</p>
-                    ) : (
-                      <p className="text-[11px] text-[#717680] mt-0.5">No SLA alerts</p>
-                    )}
+                      <p className="text-[11px] text-amber-700 mt-0.5">{r.openTicketsCount} open ticket</p>
+                    ) : null}
                   </td>
-                  <td>
+                  <td className="whitespace-nowrap">
                     <div className="flex flex-col gap-1 items-start">
                       <StatusPill value={r.status} />
-                      <span className="text-[10px] text-[#717680]">
+                      <span className="text-[11px] text-[#717680]">
                         KYC {r.kycStatus} · {r.liveState}
                       </span>
                     </div>
                   </td>
-                  <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                  <td className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <div className="inline-flex items-center gap-1">
                       {(r.status === "PENDING_APPROVAL" || r.status === "RESUBMITTED") ? (
                         <button

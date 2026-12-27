@@ -891,22 +891,22 @@ export function Partner360Workspace({ partnerId }: { partnerId: string }) {
                   No orders found in this partner filter.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
+                  <table className="table-default">
                     <thead>
-                      <tr className="border-b border-border bg-card text-[11px] font-black uppercase tracking-wider text-muted-foreground">
-                        <th className="py-2.5 px-3">Order</th>
-                        <th className="py-2.5 px-3">Customer</th>
-                        <th className="py-2.5 px-3">Service</th>
-                        <th className="py-2.5 px-3 text-right">GMV</th>
-                        <th className="py-2.5 px-3 text-right">Store Share</th>
-                        <th className="py-2.5 px-3 text-right">Commission</th>
-                        <th className="py-2.5 px-3">Payment</th>
-                        <th className="py-2.5 px-3">Status / Fleet</th>
-                        <th className="py-2.5 px-3 text-right">Order 360°</th>
+                      <tr>
+                        <th>Order</th>
+                        <th>Customer</th>
+                        <th>Service</th>
+                        <th className="text-right">GMV</th>
+                        <th className="text-right">Store Share</th>
+                        <th className="text-right">Commission</th>
+                        <th>Payment</th>
+                        <th>Status / Fleet</th>
+                        <th className="text-right">Order 360°</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border/70 text-xs">
+                    <tbody>
                       {filteredOrders.map((o) => (
                         <tr key={o.id} className="hover:bg-accent/25">
                           <td className="py-2.5 px-3 font-mono font-black text-foreground">

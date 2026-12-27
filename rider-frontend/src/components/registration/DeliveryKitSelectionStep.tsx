@@ -97,6 +97,13 @@ export function DeliveryKitSelectionStep({
 
         if (isMounted && cfgRes.status === "fulfilled" && cfgRes.value) {
           setConfig(cfgRes.value);
+          const std = cfgRes.value.standardKit;
+          if (std?.deductionWeeks && std.deductionWeeks > 0) {
+            setEmiWeeks(std.deductionWeeks);
+          }
+          if (std && std.allowPartPayment === false) {
+            setSelectedPlan("FULL_PAYMENT");
+          }
         }
 
         if (
@@ -153,33 +160,23 @@ export function DeliveryKitSelectionStep({
     active: true,
   };
 
-  // Customized EMI computation
+  // Dynamic EMI calculation bound directly to Admin-configured rates
   const getEmiDetails = () => {
-    if (emiWeeks === 2) {
-      return {
-        upfront: 300.0,
-        balance: 900.0,
-        weekly: 450.0,
-        weeks: 2,
-        total: 1200.0,
-      };
-    }
-    if (emiWeeks === 4) {
-      return {
-        upfront: 300.0,
-        balance: 900.0,
-        weekly: 225.0,
-        weeks: 4,
-        total: 1200.0,
-      };
-    }
-    // Default 3 weeks
+    const total = Number(standardKit.partPaymentTotalPrice || 1200.0);
+    const upfront = Math.min(total, Number(standardKit.partPaymentUpfront || 300.0));
+    const balance = Math.max(0, Math.round((total - upfront) * 100) / 100);
+    const weeks = Math.max(1, Number(emiWeeks || standardKit.deductionWeeks || 3));
+    const defaultWeeks = Number(standardKit.deductionWeeks || 3);
+    const weekly =
+      weeks === defaultWeeks && Number(standardKit.deductionWeekly || 0) > 0
+        ? Number(standardKit.deductionWeekly)
+        : Math.round((balance / weeks) * 100) / 100;
     return {
-      upfront: 300.0,
-      balance: 900.0,
-      weekly: 300.0,
-      weeks: 3,
-      total: 1200.0,
+      upfront,
+      balance,
+      weekly,
+      weeks,
+      total,
     };
   };
 
@@ -188,13 +185,21 @@ export function DeliveryKitSelectionStep({
 
   const sizes = ["S", "M", "L", "XL", "XXL"];
 
-  const kitContentsList = [
+  const defaultContentsList = [
     { title: t("2x QuickPress Premium Dry-Fit Captain T-Shirts"), subtitle: t("Comfortable breathable branded uniforms") },
     { title: t("1x High-Visibility Reflective Raincoat"), subtitle: t("Waterproof all-weather night safety gear") },
     { title: t("1x Heavy-Duty Waterproof Delivery Bag"), subtitle: t("Hot/Cold insulated with reinforced straps") },
     { title: t("1x Official RFID / QR Captain ID Card"), subtitle: t("With QuickPress branded lanyard") },
     { title: t("1x Insulated Stainless Steel Water Bottle"), subtitle: t("750ml durable hydration bottle") },
   ];
+
+  const kitContentsList =
+    config?.items && config.items.length > 0
+      ? config.items.map((itemTitle, idx) => ({
+          title: itemTitle,
+          subtitle: defaultContentsList[idx]?.subtitle || t("Official QuickPress Captain Gear"),
+        }))
+      : defaultContentsList;
 
   // Handle Razorpay checkout trigger
   const handleProceedToPayment = async () => {

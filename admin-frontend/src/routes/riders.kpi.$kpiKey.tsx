@@ -383,7 +383,7 @@ function RidersKpiBreakdownPage() {
               </div>
             }
           >
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
               <table className="table-default">
                 <thead>
                   <tr>

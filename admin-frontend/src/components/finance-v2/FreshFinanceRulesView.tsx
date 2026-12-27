@@ -101,12 +101,9 @@ export function FreshFinanceRulesView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black tracking-tight text-foreground">
+          <h2 className="text-lg font-bold tracking-tight text-[#171717]">
             Fresh Finance Rules — Single Source of Truth
           </h2>
-          <p className="text-xs text-muted-foreground">
-            5 simple sections controlling Customer Cart/Checkout, Independent &amp; Collab Commissions, Captain Pay, Indian Tax (GST/TCS/TDS), and Profit Floor.
-          </p>
         </div>
 
         <div className="flex items-center gap-2">

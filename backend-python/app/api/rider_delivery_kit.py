@@ -115,6 +115,22 @@ async def get_delivery_kit_config() -> Dict[str, Any]:
     }
 
 
+def _resolve_kit_package(rules: Optional[Dict[str, Any]], kit_id: Optional[str]) -> Dict[str, Any]:
+    kit_cfg = (rules or {}).get("deliveryKit") or {}
+    if str(kit_id or "").strip().lower() in ("kit_pro", "pro", "pro_kit") and isinstance(kit_cfg.get("proKit"), dict):
+        return kit_cfg["proKit"]
+    return kit_cfg.get("standardKit") or {
+        "id": "kit_standard",
+        "name": "Standard Captain Starter Kit",
+        "totalPrice": 999.0,
+        "partPaymentTotalPrice": 1200.0,
+        "partPaymentUpfront": 300.0,
+        "remainingBalance": 900.0,
+        "deductionWeekly": 300.0,
+        "deductionWeeks": 3,
+    }
+
+
 @router.post("/create-order")
 async def create_kit_razorpay_order(payload: CreateKitOrderPayload) -> Dict[str, Any]:
     """Generates server-side Razorpay Order for Full Payment or Part Payment Upfront."""
@@ -125,7 +141,7 @@ async def create_kit_razorpay_order(payload: CreateKitOrderPayload) -> Dict[str,
         raise HTTPException(status_code=400, detail="Invalid 10-digit mobile number")
 
     rules = await unified_finance_service.get_active_rules()
-    kit_cfg = (rules.get("deliveryKit") or {}).get("standardKit") or {}
+    kit_cfg = _resolve_kit_package(rules, payload.kitId)
 
     is_part_payment = payload.paymentType.upper() in ("PART_PAYMENT", "PART", "INSTALLMENT")
 
@@ -245,7 +261,7 @@ async def fulfill_verified_kit_order(
         }
 
     rules = await unified_finance_service.get_active_rules()
-    kit_cfg = (rules.get("deliveryKit") or {}).get("standardKit") or {}
+    kit_cfg = _resolve_kit_package(rules, kit_id)
 
     is_part_payment = payment_type.upper() in ("PART_PAYMENT", "PART", "INSTALLMENT")
     ship_data = shipping_address or {}

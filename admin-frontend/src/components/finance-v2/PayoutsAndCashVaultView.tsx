@@ -90,12 +90,9 @@ export function PayoutsAndCashVaultView() {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-lg font-black tracking-tight text-foreground">
+        <h2 className="text-lg font-bold tracking-tight text-[#171717]">
           Payouts, COD Vault &amp; Bank Accounts
         </h2>
-        <p className="text-xs text-muted-foreground">
-          Settle pending Partner and Delivery Captain payouts with real Bank UTRs, track COD cash in fleet custody, and manage corporate bank balances.
-        </p>
       </div>
 
       <FinanceGlobalFilterBar filters={filters} onChange={setFilters} availableCities={[]} />
@@ -177,25 +174,25 @@ export function PayoutsAndCashVaultView() {
 
       {/* Partner Payables Table */}
       {subTab === "partners" && (
-        <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+        <div className="rounded-2xl border border-[#e5e5e5] bg-white overflow-hidden shadow-2xs">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-card text-muted-foreground font-bold border-b border-border">
+            <table className="table-default">
+              <thead>
                 <tr>
-                  <th className="py-3 px-4">Partner Store</th>
-                  <th className="py-3 px-3">GST / Track</th>
-                  <th className="py-3 px-3 text-right">Orders</th>
-                  <th className="py-3 px-3 text-right">Gross GMV</th>
-                  <th className="py-3 px-3 text-right">Commission + Tax</th>
-                  <th className="py-3 px-3 text-right">Net Payable</th>
-                  <th className="py-3 px-3">Status / UTR</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th>Partner Store</th>
+                  <th>GST / Track</th>
+                  <th className="text-right">Orders</th>
+                  <th className="text-right">Gross GMV</th>
+                  <th className="text-right">Commission + Tax</th>
+                  <th className="text-right">Net Payable</th>
+                  <th>Status / UTR</th>
+                  <th className="text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/60">
+              <tbody>
                 {partners.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-muted-foreground">
+                    <td colSpan={8} className="p-8 text-center text-[#717680]">
                       No partner payout records available.
                     </td>
                   </tr>
@@ -210,26 +207,26 @@ export function PayoutsAndCashVaultView() {
                       Number(p.tdsDeducted ?? p.tds ?? 0) +
                       Number(p.tcsDeducted ?? p.tcs ?? 0);
                     return (
-                    <tr key={p.partnerId || p.id} className="hover:bg-card">
-                      <td className="py-3 px-4">
-                        <p className="font-bold text-foreground">{displayName}</p>
-                        <p className="text-[11px] text-muted-foreground">{p.city}</p>
+                    <tr key={p.partnerId || p.id}>
+                      <td>
+                        <p className="font-bold text-[#171717]">{displayName}</p>
+                        <p className="text-[11px] text-[#717680]">{p.city}</p>
                       </td>
-                      <td className="py-3 px-3 text-foreground/80">
+                      <td className="text-[#171717]/80">
                         {p.gstRegistrationType || p.gstType || p.taxType || "Unregistered"}
                         {p.usesOwnRiders ? " · Own Fleet" : ""}
                       </td>
-                      <td className="py-3 px-3 text-right tabular-nums">{p.orderCount || 0}</td>
-                      <td className="py-3 px-3 text-right tabular-nums">{formatInr(grossSales)}</td>
-                      <td className="py-3 px-3 text-right tabular-nums text-muted-foreground">
+                      <td className="text-right tabular-nums">{p.orderCount || 0}</td>
+                      <td className="text-right tabular-nums">{formatInr(grossSales)}</td>
+                      <td className="text-right tabular-nums text-[#717680]">
                         {formatInr(totalDeductions)}
                       </td>
-                      <td className="py-3 px-3 text-right tabular-nums font-black text-foreground">
+                      <td className="text-right tabular-nums font-black text-[#171717]">
                         {formatInr(p.netPayable)}
                       </td>
-                      <td className="py-3 px-3">
+                      <td>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${
                             isSettled
                               ? "bg-accent text-accent-foreground border-primary/25"
                               : "bg-amber-50 text-amber-800 border-amber-200"
@@ -239,7 +236,7 @@ export function PayoutsAndCashVaultView() {
                           {p.utr ? ` (${p.utr})` : ""}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="text-right">
                         {!isSettled && Number(p.netPayable || 0) > 0 ? (
                           <button
                             type="button"
@@ -256,7 +253,7 @@ export function PayoutsAndCashVaultView() {
                             Settle UTR
                           </button>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#717680]">
                             <CheckCircle2 className="size-3.5 text-primary" />
                             Done
                           </span>
@@ -274,24 +271,24 @@ export function PayoutsAndCashVaultView() {
 
       {/* Rider Payables Table */}
       {subTab === "riders" && (
-        <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+        <div className="rounded-2xl border border-[#e5e5e5] bg-white overflow-hidden shadow-2xs">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-card text-muted-foreground font-bold border-b border-border">
+            <table className="table-default">
+              <thead>
                 <tr>
-                  <th className="py-3 px-4">Delivery Captain</th>
-                  <th className="py-3 px-3 text-right">Trips</th>
-                  <th className="py-3 px-3 text-right">Base + Surge</th>
-                  <th className="py-3 px-3 text-right">Bonus</th>
-                  <th className="py-3 px-3 text-right">Net Payable</th>
-                  <th className="py-3 px-3">Status / UTR</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th>Delivery Captain</th>
+                  <th className="text-right">Trips</th>
+                  <th className="text-right">Base + Surge</th>
+                  <th className="text-right">Bonus</th>
+                  <th className="text-right">Net Payable</th>
+                  <th>Status / UTR</th>
+                  <th className="text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/60">
+              <tbody>
                 {riders.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                    <td colSpan={7} className="p-8 text-center text-[#717680]">
                       No rider payout records available.
                     </td>
                   </tr>
@@ -299,22 +296,22 @@ export function PayoutsAndCashVaultView() {
                   riders.map((r) => {
                     const isSettled = r.status === "PAID" || r.status === "SETTLED";
                     return (
-                    <tr key={r.riderId || r.id} className="hover:bg-card">
-                      <td className="py-3 px-4">
-                        <p className="font-bold text-foreground">{r.riderName || r.name}</p>
-                        <p className="text-[11px] text-muted-foreground">{r.city}</p>
+                    <tr key={r.riderId || r.id}>
+                      <td>
+                        <p className="font-bold text-[#171717]">{r.riderName || r.name}</p>
+                        <p className="text-[11px] text-[#717680]">{r.city}</p>
                       </td>
-                      <td className="py-3 px-3 text-right tabular-nums">{r.tripCount || 0}</td>
-                      <td className="py-3 px-3 text-right tabular-nums">
+                      <td className="text-right tabular-nums">{r.tripCount || 0}</td>
+                      <td className="text-right tabular-nums">
                         {formatInr((r.baseFare || 0) + (r.distanceSurge || 0))}
                       </td>
-                      <td className="py-3 px-3 text-right tabular-nums">{formatInr(r.bonusAmount)}</td>
-                      <td className="py-3 px-3 text-right tabular-nums font-black text-foreground">
+                      <td className="text-right tabular-nums">{formatInr(r.bonusAmount)}</td>
+                      <td className="text-right tabular-nums font-black text-[#171717]">
                         {formatInr(r.netPayable)}
                       </td>
-                      <td className="py-3 px-3">
+                      <td>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${
                             isSettled
                               ? "bg-accent text-accent-foreground border-primary/25"
                               : "bg-amber-50 text-amber-800 border-amber-200"
@@ -324,7 +321,7 @@ export function PayoutsAndCashVaultView() {
                           {r.utr ? ` (${r.utr})` : ""}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="text-right">
                         {!isSettled && Number(r.netPayable || 0) > 0 ? (
                           <button
                             type="button"
@@ -341,7 +338,7 @@ export function PayoutsAndCashVaultView() {
                             Disburse UTR
                           </button>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#717680]">
                             <CheckCircle2 className="size-3.5 text-primary" />
                             Done
                           </span>
@@ -359,37 +356,37 @@ export function PayoutsAndCashVaultView() {
 
       {/* COD Vault Table */}
       {subTab === "cod" && (
-        <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+        <div className="rounded-2xl border border-[#e5e5e5] bg-white overflow-hidden shadow-2xs">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-card text-muted-foreground font-bold border-b border-border">
+            <table className="table-default">
+              <thead>
                 <tr>
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-3">Order ID</th>
-                  <th className="py-3 px-3">Captain</th>
-                  <th className="py-3 px-3 text-right">Collected</th>
-                  <th className="py-3 px-3 text-right">Deposited</th>
-                  <th className="py-3 px-3 text-right">Pending Vault</th>
-                  <th className="py-3 px-4">Status</th>
+                  <th>Date</th>
+                  <th>Order ID</th>
+                  <th>Captain</th>
+                  <th className="text-right">Collected</th>
+                  <th className="text-right">Deposited</th>
+                  <th className="text-right">Pending Vault</th>
+                  <th>Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/60">
+              <tbody>
                 {codVault.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                    <td colSpan={7} className="p-8 text-center text-[#717680]">
                       No COD cash collections logged in this timeframe.
                     </td>
                   </tr>
                 ) : (
                   codVault.map((c) => (
-                    <tr key={c.id} className="hover:bg-card">
-                      <td className="py-2.5 px-4 font-mono">{c.ymd}</td>
-                      <td className="py-2.5 px-3 font-mono font-bold">{c.orderId}</td>
-                      <td className="py-2.5 px-3 font-semibold">{c.riderName} ({c.city})</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums">{formatInr(c.collected)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-primary">{formatInr(c.deposited)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums font-bold">{formatInr(c.pending)}</td>
-                      <td className="py-2.5 px-4">{c.status}</td>
+                    <tr key={c.id}>
+                      <td className="font-mono">{c.ymd}</td>
+                      <td className="font-mono font-bold">{c.orderId}</td>
+                      <td className="font-semibold">{c.riderName} ({c.city})</td>
+                      <td className="text-right tabular-nums">{formatInr(c.collected)}</td>
+                      <td className="text-right tabular-nums text-primary">{formatInr(c.deposited)}</td>
+                      <td className="text-right tabular-nums font-bold">{formatInr(c.pending)}</td>
+                      <td>{c.status}</td>
                     </tr>
                   ))
                 )}

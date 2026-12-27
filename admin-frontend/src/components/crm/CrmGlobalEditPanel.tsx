@@ -285,15 +285,10 @@ export function CrmGlobalEditPanel({
       onSubmit={handleSave}
       className="rounded-2xl border border-border bg-background p-5 sm:p-6 shadow-2xs space-y-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div>
-          <h3 className="text-sm font-black text-foreground uppercase">
-            Global Edit &amp; Cross-Platform Synchronization
-          </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Any change saved here updates Directory, Partner/Captain/Customer apps, Finance Engine &amp; Orders immediately.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e5e5] pb-3">
+        <h3 className="text-sm font-black text-[#171717] uppercase">
+          Global Edit &amp; Cross-Platform Synchronization
+        </h3>
         <Button type="submit" disabled={saving} className="h-9 px-4 text-xs font-bold">
           <Save className="size-3.5 mr-1.5" />
           {saving ? "Syncing Everywhere..." : "Save & Sync Everywhere"}

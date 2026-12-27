@@ -341,23 +341,23 @@ export function GeoHierarchyExplorer({
             No pincodes mapped in current filter scope. Add PINs inside any City Hub above.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
+            <table className="table-default">
               <thead>
-                <tr className="border-b border-border bg-card text-[11px] font-black uppercase tracking-wider text-muted-foreground">
-                  <th className="py-2.5 px-3">Pincode</th>
-                  <th className="py-2.5 px-3">Sectors / Localities</th>
-                  <th className="py-2.5 px-3">City Hub</th>
-                  <th className="py-2.5 px-3">State</th>
-                  <th className="py-2.5 px-3 text-right">Stores</th>
-                  <th className="py-2.5 px-3 text-right">Fleet</th>
-                  <th className="py-2.5 px-3 text-right">Orders</th>
-                  <th className="py-2.5 px-3 text-right">GMV</th>
-                  <th className="py-2.5 px-3">Fee / Status</th>
-                  <th className="py-2.5 px-3 text-right">Actions</th>
+                <tr>
+                  <th>Pincode</th>
+                  <th>Sectors / Localities</th>
+                  <th>City Hub</th>
+                  <th>State</th>
+                  <th className="text-right">Stores</th>
+                  <th className="text-right">Fleet</th>
+                  <th className="text-right">Orders</th>
+                  <th className="text-right">GMV</th>
+                  <th>Fee / Status</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/70 text-xs">
+              <tbody>
                 {pincodeHierarchy.map((row) => (
                   <tr key={`${row.cityId}-${row.pincode}`} className="hover:bg-accent/25">
                     <td className="py-2.5 px-3 font-black tabular-nums text-primary">

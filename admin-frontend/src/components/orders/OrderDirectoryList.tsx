@@ -180,36 +180,36 @@ export function OrderDirectoryList({
             </p>
           </div>
         ) : viewMode === "table" ? (
-          <div className="-mx-5 -my-5 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+          <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
+            <table className="table-default">
+              <thead>
                 <tr>
-                  <th className="py-3 pl-4 pr-2 w-8">
+                  <th className="w-10">
                     <button
                       type="button"
                       onClick={onToggleSelectAll}
                       title="Select all visible rows"
-                      className="text-muted-foreground hover:text-foreground cursor-pointer"
+                      className="text-[#717680] hover:text-[#171717] cursor-pointer"
                     >
                       {allVisibleSelected ? (
-                        <CheckSquare className="size-4 text-primary" />
+                        <CheckSquare className="size-4 text-[#286cf0]" />
                       ) : (
                         <Square className="size-4" />
                       )}
                     </button>
                   </th>
-                  <th className="py-3 px-3">Order &amp; Flags</th>
-                  <th className="py-3 px-3">Customer</th>
-                  <th className="py-3 px-3">Store Partner</th>
-                  <th className="py-3 px-3">Captain / Fleet</th>
-                  <th className="py-3 px-3">Service</th>
-                  <th className="py-3 px-3">Stage</th>
-                  <th className="py-3 px-3 text-right">Amount</th>
-                  <th className="py-3 px-3">Payment Custody</th>
-                  <th className="py-3 pr-4 pl-3 text-right">Actions</th>
+                  <th>Order &amp; Flags</th>
+                  <th>Customer</th>
+                  <th>Store Partner</th>
+                  <th>Captain / Fleet</th>
+                  <th>Service</th>
+                  <th>Stage</th>
+                  <th className="text-right">Amount</th>
+                  <th>Payment Custody</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/70">
+              <tbody>
                 {rows.map((r) => {
                   const selected = selectedIds.includes(r.id);
                   const sla = computeClientSlaFlags(r);
@@ -223,82 +223,81 @@ export function OrderDirectoryList({
                     <tr
                       key={r.id}
                       onClick={() => onOpenOrder(r)}
-                      className="hover:bg-accent/35 cursor-pointer transition-colors"
+                      className="cursor-pointer transition-colors"
                     >
                       <td
-                        className="py-3 pl-4 pr-2"
                         onClick={(e) => {
                           e.stopPropagation();
                           onToggleSelect(r.id);
                         }}
                       >
                         {selected ? (
-                          <CheckSquare className="size-4 text-primary" />
+                          <CheckSquare className="size-4 text-[#286cf0]" />
                         ) : (
-                          <Square className="size-4 text-muted-foreground" />
+                          <Square className="size-4 text-[#717680]" />
                         )}
                       </td>
 
-                      <td className="py-3 px-3">
+                      <td>
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-mono font-black text-foreground">
+                          <span className="font-mono font-black text-[#171717]">
                             #{r.id}
                           </span>
                           {r.isReassigned && (
-                            <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9px] font-black text-amber-800">
+                            <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
                               2-Way
                             </span>
                           )}
                           {isOwnFleet && (
-                            <span className="rounded border border-border bg-card px-1.5 py-0.5 text-[9px] font-bold text-foreground">
+                            <span className="rounded border border-[#e5e5e5] bg-[#fafafa] px-1.5 py-0.5 text-[10px] font-semibold text-[#171717]">
                               Own Fleet
                             </span>
                           )}
                           {r.hasDefectsReported && (
-                            <span className="rounded border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-[9px] font-black text-destructive">
+                            <span className="rounded border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-[10px] font-bold text-destructive">
                               Defect
                             </span>
                           )}
                           {sla.isSlaAtRisk && (
                             <span
-                              className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold text-amber-800"
+                              className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800"
                               title={sla.reason}
                             >
                               {sla.reason}
                             </span>
                           )}
                         </div>
-                        <p className="text-[10px] font-medium text-muted-foreground mt-0.5">
+                        <p className="text-[11px] font-medium text-[#717680] mt-0.5">
                           {r.placedAt}
                           {r.bagTag ? ` · Tag ${r.bagTag}` : ""}
                         </p>
                       </td>
 
-                      <td className="py-3 px-3">
-                        <p className="font-bold text-foreground truncate max-w-[150px]">{r.customer}</p>
-                        <p className="text-[10px] text-muted-foreground">{r.city}</p>
+                      <td>
+                        <p className="font-semibold text-[#171717] truncate max-w-[160px]">{r.customer}</p>
+                        <p className="text-[11px] text-[#717680]">{r.city}</p>
                       </td>
 
-                      <td className="py-3 px-3">
+                      <td>
                         <div className="flex items-center gap-1.5">
-                          <Building2 className="size-3.5 text-muted-foreground shrink-0" />
-                          <span className="font-semibold text-foreground truncate max-w-[150px]">
+                          <Building2 className="size-3.5 text-[#717680] shrink-0" />
+                          <span className="font-semibold text-[#171717] truncate max-w-[160px]">
                             {r.partner}
                           </span>
                         </div>
                         {r.partnerTrack === "franchise_collab" && (
-                          <span className="text-[9px] font-bold text-primary uppercase">Collab Store</span>
+                          <span className="text-[10px] font-bold text-[#286cf0] uppercase">Collab Store</span>
                         )}
                       </td>
 
-                      <td className="py-3 px-3">
+                      <td>
                         <div className="flex items-center gap-1.5">
-                          <Truck className="size-3.5 text-muted-foreground shrink-0" />
+                          <Truck className="size-3.5 text-[#717680] shrink-0" />
                           <span
-                            className={`truncate max-w-[140px] ${
+                            className={`truncate max-w-[150px] ${
                               r.rider === "Unassigned" && !isOwnFleet
                                 ? "text-amber-700 font-bold"
-                                : "text-foreground font-semibold"
+                                : "text-[#171717] font-semibold"
                             }`}
                           >
                             {isOwnFleet && (!r.rider || r.rider === "Unassigned")
@@ -308,11 +307,11 @@ export function OrderDirectoryList({
                         </div>
                       </td>
 
-                      <td className="py-3 px-3 font-medium text-foreground max-w-[130px] truncate">
+                      <td className="font-medium text-[#171717] max-w-[140px] truncate">
                         {r.service}
                       </td>
 
-                      <td className="py-3 px-3">
+                      <td>
                         <StatusPill
                           status={
                             r.status === "Delivered"
@@ -329,18 +328,18 @@ export function OrderDirectoryList({
                         />
                       </td>
 
-                      <td className="py-3 px-3 text-right font-black tabular-nums text-foreground">
+                      <td className="text-right font-bold tabular-nums text-[#171717]">
                         {r.total}
                       </td>
 
-                      <td className="py-3 px-3">
+                      <td>
                         <span
-                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                             r.payment === "Refunded"
                               ? "border-destructive/30 bg-destructive/10 text-destructive"
                               : isPaid
-                              ? "border-primary/30 bg-accent text-primary"
-                              : "border-amber-300 bg-amber-50 text-amber-800"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-amber-200 bg-amber-50 text-amber-800"
                           }`}
                         >
                           {r.payment === "Refunded"
@@ -356,7 +355,7 @@ export function OrderDirectoryList({
                       </td>
 
                       <td
-                        className="py-3 pr-4 pl-3 text-right whitespace-nowrap"
+                        className="text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1">

@@ -88,12 +88,9 @@ export function ExpensesAndTaxView() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-black tracking-tight text-foreground">
+        <h2 className="text-lg font-bold tracking-tight text-[#171717]">
           Operating Expenses &amp; Indian Tax Summary
         </h2>
-        <p className="text-xs text-muted-foreground">
-          Log real business operating expenses (deducted from Total Profit) and track GST, Sec 52 TCS, Sec 194-O TDS, and paid Challans.
-        </p>
       </div>
 
       <FinanceGlobalFilterBar filters={filters} onChange={setFilters} availableCities={[]} />

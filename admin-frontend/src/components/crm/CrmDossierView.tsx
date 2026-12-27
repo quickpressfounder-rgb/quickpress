@@ -574,39 +574,39 @@ export function CrmDossierView({
         </TabsList>
 
         <TabsContent value="orders">
-          <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
+          <div className="rounded-2xl border border-[#e5e5e5] bg-white overflow-hidden shadow-2xs">
             {orders.length === 0 ? (
-              <div className="p-10 text-center text-xs text-muted-foreground">No orders found.</div>
+              <div className="p-10 text-center text-xs text-[#717680]">No orders found.</div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-border bg-card text-muted-foreground font-bold uppercase text-[10px]">
+                <table className="table-default">
+                  <thead>
                     <tr>
-                      <th className="py-2.5 px-4">Order</th>
-                      <th className="py-2.5 px-3">Date</th>
-                      <th className="py-2.5 px-3">Service</th>
-                      <th className="py-2.5 px-3">Counterparty</th>
-                      <th className="py-2.5 px-3 text-right">Amount</th>
-                      <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-4 text-right">Order 360°</th>
+                      <th>Order</th>
+                      <th>Date</th>
+                      <th>Service</th>
+                      <th>Counterparty</th>
+                      <th className="text-right">Amount</th>
+                      <th>Status</th>
+                      <th className="text-right">Order 360°</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/60">
+                  <tbody>
                     {orders.map((o: any, i: number) => {
                       const code = String(o.orderCode || o.code || o.orderId || o.id || "");
                       return (
-                        <tr key={code || i} className="hover:bg-card">
-                          <td className="py-2.5 px-4 font-mono font-bold">#{code}</td>
-                          <td className="py-2.5 px-3 text-muted-foreground">
+                        <tr key={code || i}>
+                          <td className="font-mono font-bold">#{code}</td>
+                          <td className="text-[#717680]">
                             {String(o.createdAt || o.placedAt || o.date || "—").slice(0, 16).replace("T", " ")}
                           </td>
-                          <td className="py-2.5 px-3 font-semibold">{o.services || o.serviceLabel || o.service || "Laundry"}</td>
-                          <td className="py-2.5 px-3">{o.customerName || o.customer || o.partner || "—"}</td>
-                          <td className="py-2.5 px-3 text-right font-black tabular-nums">
+                          <td className="font-semibold">{o.services || o.serviceLabel || o.service || "Laundry"}</td>
+                          <td>{o.customerName || o.customer || o.partner || "—"}</td>
+                          <td className="text-right font-black tabular-nums">
                             ₹{Number(o.totalAmount ?? o.amount ?? o.earning ?? 0).toLocaleString("en-IN")}
                           </td>
-                          <td className="py-2.5 px-3 uppercase text-[10px] font-bold">{o.status || "Placed"}</td>
-                          <td className="py-2.5 px-4 text-right">
+                          <td className="uppercase text-[11px] font-bold">{o.status || "Placed"}</td>
+                          <td className="text-right">
                             <button
                               type="button"
                               onClick={() =>
@@ -615,7 +615,7 @@ export function CrmDossierView({
                                   search: { inspect: code } as any,
                                 })
                               }
-                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-accent cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#e5e5e5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#171717] hover:bg-[#f5f5f5] cursor-pointer"
                             >
                               Inspect <ExternalLink className="size-3" />
                             </button>

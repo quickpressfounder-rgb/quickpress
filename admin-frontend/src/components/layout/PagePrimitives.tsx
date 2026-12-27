@@ -10,12 +10,13 @@ import { cn } from "@/shared/lib/utils";
 export function PageHeaderBar({
   eyebrow,
   title,
-  description,
+  dateLabel,
   actions,
 }: {
   eyebrow?: string;
   title: string;
   description?: string;
+  dateLabel?: string;
   actions?: ReactNode;
 }) {
   return (
@@ -29,9 +30,9 @@ export function PageHeaderBar({
         <h2 className="text-[20px] font-semibold leading-7 tracking-tight text-[#171717] truncate">
           {title}
         </h2>
-        {description ? (
-          <p className="text-[14px] font-normal leading-[21px] text-[#717680] mt-0.5">
-            {description}
+        {dateLabel ? (
+          <p className="text-[13px] font-normal leading-[20px] text-[#717680] mt-0.5">
+            {dateLabel}
           </p>
         ) : null}
       </div>
@@ -188,7 +189,6 @@ export function TappableKpiTile({
 
 export function PanelCard({
   title,
-  description,
   icon,
   actions,
   children,
@@ -203,7 +203,7 @@ export function PanelCard({
 }) {
   return (
     <div className={cn("rounded-lg border border-[#e5e5e5] bg-white overflow-hidden", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 border-b border-[#e5e5e5]/70 bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 border-b border-[#e5e5e5]/70 bg-white">
         <div className="flex items-center gap-2.5 min-w-0">
           {icon ? (
             <span className="flex size-8 items-center justify-center rounded-lg border border-[#d5d7da] bg-white text-[#171717] shrink-0">
@@ -211,12 +211,9 @@ export function PanelCard({
             </span>
           ) : null}
           <div className="min-w-0">
-            <h3 className="text-[18px] font-semibold leading-7 text-[#171717] truncate">
+            <h3 className="text-[17px] font-semibold leading-6 text-[#171717] truncate">
               {title}
             </h3>
-            {description ? (
-              <p className="text-[13px] font-normal text-[#717680] truncate">{description}</p>
-            ) : null}
           </div>
         </div>
         {actions ? <div className="flex items-center gap-2 shrink-0">{actions}</div> : null}

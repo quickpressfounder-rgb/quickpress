@@ -29,7 +29,7 @@ import {
 } from "../components/AdminCharts";
 import { AnimatedCounter } from "../components/ui/AnimatedCounter";
 import { DateRangeControl } from "../components/ui/DateRangeControl";
-import { PanelCard, TappableKpiTile } from "../components/layout/PagePrimitives";
+import { PageHeaderBar, PanelCard, ScopedFilterBar, TappableKpiTile } from "../components/layout/PagePrimitives";
 import { fetchDashboardSummary, fetchLatestOrderRows } from "../api/dashboard";
 import { fetchFinanceV2Overview, type FinanceV2Filters } from "../api/finance-v2";
 import { readSession } from "../api/core/session-store";
@@ -444,86 +444,137 @@ export function DashboardPage() {
     >
       <div className="space-y-4">
         {/* =========================================================================
-            ROW 0: EYRIS GREETING + COMPARISON SWITCHER + TIME RANGE & FILTERS
+            ROW 0: EYRIS GREETING HEADER + SINGLE-LINE OPERATIONAL FILTER BAR
         ========================================================================= */}
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div>
-            <h4 className="text-[20px] font-semibold leading-7 tracking-tight text-[#171717]">
-              Hey, {adminFirstName}
-            </h4>
-            <p className="mt-0.5 text-[14px] font-normal leading-[21px] text-[#717680]">
-              {currentFullDate}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Eyris Comparison Switcher */}
+        <PageHeaderBar
+          title={`Hey, ${adminFirstName}`}
+          dateLabel={currentFullDate}
+          actions={
             <div className="flex items-center gap-2">
-              <span className="text-[14px] font-normal text-[#171717]">Comparison:</span>
+              <div className="inline-flex items-center gap-2 h-8 rounded-lg border border-[#d5d7da] bg-white px-2.5">
+                <span className="text-xs font-medium text-[#717680]">Comparison:</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={comparisonOn}
+                  onClick={() => setComparisonOn((p) => !p)}
+                  className={`relative inline-flex h-4 w-8 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    comparisonOn ? "bg-[#286cf0]" : "bg-[#e5e5e5]"
+                  }`}
+                >
+                  <span
+                    className={`inline-block size-3 transform rounded-full bg-white shadow transition-transform ${
+                      comparisonOn ? "translate-x-4" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+
               <button
                 type="button"
-                role="switch"
-                aria-checked={comparisonOn}
-                onClick={() => setComparisonOn((p) => !p)}
-                className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                  comparisonOn ? "bg-[#286cf0]" : "bg-[#e5e5e5]"
-                }`}
+                onClick={handleRefresh}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#d5d7da] bg-white px-2.5 text-xs font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
+                title="Refresh live data"
               >
-                <span
-                  className={`inline-block size-4 transform rounded-full bg-white shadow transition-transform ${
-                    comparisonOn ? "translate-x-5" : "translate-x-0.5"
+                <RefreshCw
+                  className={`size-3.5 ${
+                    summaryQuery.isFetching || finSummaryQuery.isFetching || isRefreshing
+                      ? "animate-spin text-[#286cf0]"
+                      : ""
                   }`}
                 />
+                <span>Refresh</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportDashboardCsv}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#286cf0] hover:bg-[#1f56c0] px-3 text-xs font-medium text-white cursor-pointer transition-colors"
+              >
+                <Download className="size-3.5" />
+                <span>Export CSV</span>
               </button>
             </div>
+          }
+        />
 
-            {/* Eyris Time Range Selector */}
-            <div className="flex items-center gap-2">
-              <span className="text-[14px] font-normal text-[#171717]">Time Range:</span>
-              <select
-                value={hasCustomDates ? "all" : dateFilter}
-                onChange={(e) => {
-                  const val = e.target.value as TimeframeOption;
-                  setDateFrom("");
-                  setDateTo("");
-                  setDateFilter(val);
-                  if (val === "30d" || val === "this_month") setChartWindow("30d");
-                  else if (val === "all") setChartWindow("all");
-                  else setChartWindow("7d");
-                }}
-                aria-label="Time Range"
-                className="h-9 rounded-lg border border-[#d5d7da] bg-white px-3 text-[14px] font-medium text-[#171717] focus:border-[#286cf0] focus:outline-none cursor-pointer"
-              >
-                <option value="today">Today</option>
-                <option value="yesterday">Yesterday</option>
-                <option value="7d">Last 7 Days</option>
-                <option value="30d">Last 30 Days</option>
-                <option value="this_month">This Month</option>
-                <option value="all">All Time</option>
-              </select>
-            </div>
+        <ScopedFilterBar
+          singleLine
+          showReset={
+            dateFilter !== "all" ||
+            hasCustomDates ||
+            cityFilter !== "all" ||
+            serviceFilter !== "all" ||
+            paymentMode !== "all"
+          }
+          onReset={() => {
+            setDateFilter("all");
+            setDateFrom("");
+            setDateTo("");
+            setCityFilter("all");
+            setServiceFilter("all");
+            setPaymentMode("all");
+            setChartWindow("all");
+          }}
+        >
+          {/* Timeframe Switcher */}
+          <div className="flex items-center rounded-lg border border-[#e5e5e5] bg-[#f5f5f5] p-0.5 shrink-0">
+            {(
+              [
+                { value: "today", label: "Today" },
+                { value: "yesterday", label: "Yesterday" },
+                { value: "7d", label: "7D" },
+                { value: "30d", label: "30D" },
+                { value: "this_month", label: "Month" },
+                { value: "all", label: "All" },
+              ] as Array<{ value: TimeframeOption; label: string }>
+            ).map((pill) => {
+              const active = !hasCustomDates && dateFilter === pill.value;
+              return (
+                <button
+                  key={pill.value}
+                  type="button"
+                  onClick={() => {
+                    setDateFrom("");
+                    setDateTo("");
+                    setDateFilter(pill.value);
+                    if (pill.value === "30d" || pill.value === "this_month") setChartWindow("30d");
+                    else if (pill.value === "all") setChartWindow("all");
+                    else setChartWindow("7d");
+                  }}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? "bg-white text-[#171717] shadow-2xs"
+                      : "text-[#717680] hover:text-[#171717]"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
+          </div>
 
-            {/* QuickPress Operational Filters (Date Range, City, Service, Payment, Export) */}
-            <DateRangeControl
-              dateFrom={dateFrom}
-              dateTo={dateTo}
-              onApply={(f, t) => {
-                setDateFrom(f);
-                setDateTo(t);
-              }}
-              onClear={() => {
-                setDateFrom("");
-                setDateTo("");
-              }}
-            />
+          <DateRangeControl
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onApply={(f, t) => {
+              setDateFrom(f);
+              setDateTo(t);
+            }}
+            onClear={() => {
+              setDateFrom("");
+              setDateTo("");
+            }}
+          />
 
-            <div className="flex items-center gap-1.5 h-9 rounded-lg border border-[#d5d7da] bg-white px-2.5">
+          <div className="flex items-center gap-1.5 ml-auto shrink-0">
+            <div className="flex items-center gap-1.5 h-8 rounded-lg border border-[#d5d7da] bg-white px-2.5">
               <MapPin className="size-3.5 text-[#717680] shrink-0" />
               <select
                 value={cityFilter}
                 onChange={(e) => setCityFilter(e.target.value)}
                 aria-label="City"
-                className="bg-transparent text-[13px] font-medium text-[#171717] focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-medium text-[#171717] focus:outline-none cursor-pointer"
               >
                 <option value="all">All Cities</option>
                 {availableCities.map((c) => (
@@ -532,13 +583,13 @@ export function DashboardPage() {
               </select>
             </div>
 
-            <div className="flex items-center gap-1.5 h-9 rounded-lg border border-[#d5d7da] bg-white px-2.5">
+            <div className="flex items-center gap-1.5 h-8 rounded-lg border border-[#d5d7da] bg-white px-2.5">
               <SlidersHorizontal className="size-3.5 text-[#717680] shrink-0" />
               <select
                 value={serviceFilter}
                 onChange={(e) => setServiceFilter(e.target.value)}
                 aria-label="Service"
-                className="bg-transparent text-[13px] font-medium text-[#171717] focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-medium text-[#171717] focus:outline-none cursor-pointer"
               >
                 <option value="all">All Services</option>
                 <option value="Wash & Fold">Wash &amp; Fold</option>
@@ -550,13 +601,13 @@ export function DashboardPage() {
               </select>
             </div>
 
-            <div className="flex items-center gap-1.5 h-9 rounded-lg border border-[#d5d7da] bg-white px-2.5">
+            <div className="flex items-center gap-1.5 h-8 rounded-lg border border-[#d5d7da] bg-white px-2.5">
               <CreditCard className="size-3.5 text-[#717680] shrink-0" />
               <select
                 value={paymentMode}
                 onChange={(e) => setPaymentMode(e.target.value as PaymentModeOption)}
                 aria-label="Payment"
-                className="bg-transparent text-[13px] font-medium text-[#171717] focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-medium text-[#171717] focus:outline-none cursor-pointer"
               >
                 <option value="all">All Payments</option>
                 <option value="online">Online / UPI</option>
@@ -564,32 +615,8 @@ export function DashboardPage() {
                 <option value="wallet">Wallet</option>
               </select>
             </div>
-
-            <button
-              type="button"
-              onClick={handleRefresh}
-              className="inline-flex h-9 items-center justify-center rounded-lg border border-[#d5d7da] bg-white px-2.5 text-[#171717] hover:bg-[#fafafa] cursor-pointer"
-              title="Refresh live data"
-            >
-              <RefreshCw
-                className={`size-4 ${
-                  summaryQuery.isFetching || finSummaryQuery.isFetching || isRefreshing
-                    ? "animate-spin text-[#286cf0]"
-                    : ""
-                }`}
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportDashboardCsv}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#286cf0] hover:bg-[#1f56c0] px-3 text-[13px] font-medium text-white cursor-pointer transition-colors"
-            >
-              <Download className="size-3.5" />
-              <span>Export</span>
-            </button>
           </div>
-        </div>
+        </ScopedFilterBar>
 
         {/* =========================================================================
             CONDITIONAL TRIAGE ALERTS (ONLY WHEN INCIDENTS EXIST)
@@ -979,9 +1006,6 @@ export function DashboardPage() {
                   </span>
                 ) : null}
               </div>
-              <p className="text-[14px] text-[#717680]">
-                Store/Captain share vs margin per day
-              </p>
             </div>
             <EyrisStackedBarChart
               data={chronologicalDayWise}

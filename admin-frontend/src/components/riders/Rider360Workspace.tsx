@@ -458,15 +458,15 @@ export function Rider360Workspace({
               </div>
             }
           >
-            <div className="overflow-x-auto rounded-lg border border-[#e5e5e5]">
+            <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
               <table className="table-default">
                 <thead>
                   <tr>
                     <th>Order</th>
                     <th>Service</th>
                     <th>Store → Customer</th>
-                    <th>Distance</th>
-                    <th>Earning / Tip</th>
+                    <th className="text-right">Distance</th>
+                    <th className="text-right">Earning / Tip</th>
                     <th>Status</th>
                     <th className="text-right">Order 360°</th>
                   </tr>
@@ -474,23 +474,23 @@ export function Rider360Workspace({
                 <tbody>
                   {filteredTrips.map((t) => (
                     <tr key={t.id}>
-                      <td className="font-semibold text-[#286cf0]">{t.orderCode}</td>
-                      <td className="text-xs">{t.service}</td>
-                      <td className="text-xs">
+                      <td className="font-semibold text-[#286cf0] whitespace-nowrap">{t.orderCode}</td>
+                      <td className="whitespace-nowrap">{t.service}</td>
+                      <td>
                         <p className="font-medium text-[#171717]">{t.partner} → {t.customer}</p>
                         <p className="text-[11px] text-[#717680] truncate max-w-xs">{t.dropAddress}</p>
                       </td>
-                      <td className="tabular-nums text-xs">{t.distanceKm} km</td>
-                      <td className="tabular-nums text-xs font-semibold text-[#00a85b]">
+                      <td className="text-right tabular-nums whitespace-nowrap">{t.distanceKm} km</td>
+                      <td className="text-right tabular-nums font-semibold text-[#00a85b] whitespace-nowrap">
                         {isOwnFleet ? "₹0 (Own Fleet)" : formatRiderInr(t.earning)}
-                        {t.tip > 0 ? <span className="text-[10px] text-[#717680] ml-1">(+₹{t.tip} tip)</span> : null}
+                        {t.tip > 0 ? <span className="text-[11px] text-[#717680] ml-1">(+₹{t.tip} tip)</span> : null}
                       </td>
-                      <td><StatusPill value={t.status} /></td>
-                      <td className="text-right">
+                      <td className="whitespace-nowrap"><StatusPill value={t.status} /></td>
+                      <td className="text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => void navigate({ to: "/orders/$orderId" as any, params: { orderId: t.orderCode } as any })}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#d5d7da] bg-white px-2.5 py-1 text-xs cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#d5d7da] bg-white px-2.5 py-1 text-xs font-medium hover:bg-[#fafafa] cursor-pointer"
                         >
                           Inspect <ExternalLink className="size-3" />
                         </button>
@@ -520,23 +520,23 @@ export function Rider360Workspace({
                   </Button>
                 }
               >
-                <div className="overflow-x-auto rounded-lg border border-[#e5e5e5]">
+                <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
                   <table className="table-default">
                     <thead>
                       <tr>
                         <th>Date</th>
                         <th>Type</th>
                         <th>Reason</th>
-                        <th>Amount</th>
+                        <th className="text-right">Amount</th>
                       </tr>
                     </thead>
                     <tbody>
                       {data.wallet.ledger.slice(0, 40).map((tx) => (
                         <tr key={tx.id}>
-                          <td className="text-xs text-[#717680] tabular-nums">{String(tx.createdAt || "").slice(0, 10)}</td>
-                          <td className="text-xs uppercase font-medium">{tx.type}</td>
-                          <td className="text-xs">{tx.reason}</td>
-                          <td className={`tabular-nums text-xs font-semibold ${tx.amount >= 0 ? "text-[#00a85b]" : "text-[#eb4137]"}`}>
+                          <td className="text-[#717680] tabular-nums whitespace-nowrap">{String(tx.createdAt || "").slice(0, 10)}</td>
+                          <td className="uppercase font-medium whitespace-nowrap">{tx.type}</td>
+                          <td>{tx.reason}</td>
+                          <td className={`text-right tabular-nums font-semibold whitespace-nowrap ${tx.amount >= 0 ? "text-[#00a85b]" : "text-[#eb4137]"}`}>
                             {tx.amount >= 0 ? "+" : ""}{formatRiderInr(tx.amount)}
                           </td>
                         </tr>

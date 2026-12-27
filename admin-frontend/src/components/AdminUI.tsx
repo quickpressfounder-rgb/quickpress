@@ -157,12 +157,20 @@ export function statusTone(value?: string): keyof typeof TONES {
 }
 
 export function StatusPill({ value, status }: { value?: string; status?: string }) {
-  const displayValue = value ?? status ?? "—";
+  const rawValue = String(value ?? status ?? "—");
+  const displayValue = rawValue.includes("_")
+    ? rawValue
+        .toLowerCase()
+        .split("_")
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(" ")
+    : rawValue;
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider whitespace-nowrap shadow-2xs",
-        TONES[statusTone(displayValue)],
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-wide whitespace-nowrap shadow-2xs",
+        TONES[statusTone(rawValue)],
       )}
     >
       <span className="size-1.5 rounded-full bg-current" />
@@ -234,16 +242,16 @@ export const DataTable = React.memo(function DataTable<T = any>({
   // If headers is provided (simple 2D array of ReactNodes)
   if (Array.isArray(headers) && headers.length > 0) {
     return (
-      <div className="overflow-x-auto rounded-xl border border-border bg-background">
+      <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
         <Table>
-          <TableHeader className="bg-card">
-            <TableRow className="border-b border-border hover:bg-transparent">
+          <TableHeader className="bg-[#fafafa]">
+            <TableRow className="border-b border-[#e5e5e5] hover:bg-transparent">
               {headers.map((h, idx) => (
                 <TableHead
                   key={idx}
                   className={cn(
-                    "text-[11px] font-black uppercase tracking-wider text-muted-foreground py-3.5",
-                    idx === 0 && "sticky left-0 z-20 bg-card shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]"
+                    "text-[11px] font-semibold uppercase tracking-wider text-[#717680] py-3.5 px-4",
+                    idx === 0 && "sticky left-0 z-20 bg-[#fafafa] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]"
                   )}
                 >
                   {h}
@@ -257,7 +265,7 @@ export const DataTable = React.memo(function DataTable<T = any>({
                 key={(row as { id?: string } | null | undefined)?.id || rIdx}
                 onClick={() => onRowClick?.(row)}
                 className={cn(
-                  "contain-render border-b border-border/70 transition-colors hover:bg-card/80",
+                  "contain-render border-b border-[#e5e5e5] transition-colors hover:bg-[#fafafa]",
                   onRowClick ? "cursor-pointer" : "",
                 )}
               >
@@ -266,15 +274,15 @@ export const DataTable = React.memo(function DataTable<T = any>({
                     <TableCell
                       key={cIdx}
                       className={cn(
-                        "py-3.5 text-xs text-foreground font-medium",
-                        cIdx === 0 && "sticky left-0 z-10 bg-background group-hover:bg-card shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]"
+                        "py-4 px-4 text-[13px] text-[#171717] font-medium",
+                        cIdx === 0 && "sticky left-0 z-10 bg-white group-hover:bg-[#fafafa] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]"
                       )}
                     >
                       {cell ?? "—"}
                     </TableCell>
                   ))
                 ) : (
-                  <TableCell colSpan={headers.length} className="py-3.5 text-xs text-foreground font-medium">
+                  <TableCell colSpan={headers.length} className="py-4 px-4 text-[13px] text-[#171717] font-medium">
                     {String(row)}
                   </TableCell>
                 )}
@@ -290,16 +298,16 @@ export const DataTable = React.memo(function DataTable<T = any>({
   const safeColumns = Array.isArray(columns) ? columns : [];
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-background">
+    <div className="overflow-x-auto rounded-xl border border-[#e5e5e5] bg-white">
       <Table>
-        <TableHeader className="bg-card">
-          <TableRow className="border-b border-border hover:bg-transparent">
+        <TableHeader className="bg-[#fafafa]">
+          <TableRow className="border-b border-[#e5e5e5] hover:bg-transparent">
               {safeColumns.map((col, idx) => (
                 <TableHead
                   key={col.key}
                   className={cn(
-                    "text-[11px] font-black uppercase tracking-wider text-muted-foreground py-3.5",
-                    idx === 0 && "sticky left-0 z-20 bg-card shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]",
+                    "text-[11px] font-semibold uppercase tracking-wider text-[#717680] py-3.5 px-4",
+                    idx === 0 && "sticky left-0 z-20 bg-[#fafafa] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]",
                     col.className
                   )}
                 >
@@ -314,7 +322,7 @@ export const DataTable = React.memo(function DataTable<T = any>({
               key={(row as { id?: string } | null | undefined)?.id || rIdx}
               onClick={() => onRowClick?.(row)}
               className={cn(
-                "contain-render border-b border-border/70 transition-colors hover:bg-card/80",
+                "contain-render border-b border-[#e5e5e5] transition-colors hover:bg-[#fafafa]",
                 onRowClick ? "cursor-pointer" : "",
               )}
             >
@@ -322,8 +330,8 @@ export const DataTable = React.memo(function DataTable<T = any>({
                   <TableCell
                     key={col.key}
                     className={cn(
-                      "py-3.5 text-xs text-foreground font-medium",
-                      idx === 0 && "sticky left-0 z-10 bg-background group-hover:bg-card shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]",
+                      "py-4 px-4 text-[13px] text-[#171717] font-medium",
+                      idx === 0 && "sticky left-0 z-10 bg-white group-hover:bg-[#fafafa] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]",
                       col.className
                     )}
                   >
@@ -342,7 +350,6 @@ export const DataTable = React.memo(function DataTable<T = any>({
 
 export function SectionCard({
   title,
-  description,
   actions,
   children,
   className,
@@ -356,15 +363,14 @@ export function SectionCard({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs",
+        "rounded-2xl border border-[#e5e5e5] bg-white p-5 sm:p-6 shadow-xs",
         className,
       )}
     >
       {title || actions ? (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-3.5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e5e5] pb-3.5">
           <div>
-            {title ? <h2 className="text-sm sm:text-base font-black tracking-tight text-foreground">{title}</h2> : null}
-            {description ? <p className="text-xs text-muted-foreground font-medium mt-0.5">{description}</p> : null}
+            {title ? <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[#171717]">{title}</h2> : null}
           </div>
           {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
         </div>

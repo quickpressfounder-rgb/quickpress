@@ -36,12 +36,9 @@ export function OneViewCommandCenter() {
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black tracking-tight text-foreground">
+          <h2 className="text-lg font-bold tracking-tight text-[#171717]">
             Business Financial Position — One View
           </h2>
-          <p className="text-xs text-muted-foreground">
-            Real-time money flow across Orders, Partners, Captains, Taxes, Cash &amp; Bank. Tap any KPI card for full end-to-end transaction tracking.
-          </p>
         </div>
         <button
           type="button"
@@ -145,42 +142,37 @@ export function OneViewCommandCenter() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         {/* Day-Wise Table (8 cols) */}
         <div className="xl:col-span-8 rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
-          <div className="flex items-center justify-between border-b border-border bg-card px-5 py-3.5">
-            <div>
-              <h3 className="text-sm font-black text-foreground">
-                Day-Wise Financial Position
-              </h3>
-              <p className="text-[11px] text-muted-foreground">
-                Daily orders, revenue, received money, partner/rider payouts, tax, discounts, and net profit
-              </p>
-            </div>
-            <span className="text-[11px] font-bold text-muted-foreground">
+          <div className="flex items-center justify-between border-b border-[#e5e5e5] bg-[#fafafa] px-5 py-3.5">
+            <h3 className="text-sm font-semibold text-[#171717]">
+              Day-Wise Financial Position
+            </h3>
+            <span className="text-[11px] font-medium text-[#717680]">
               {dayWise.length} days
             </span>
           </div>
 
           {dayWise.length === 0 ? (
-            <div className="p-8 text-center text-xs font-semibold text-muted-foreground">
+            <div className="p-8 text-center text-xs font-semibold text-[#717680]">
               No financial activity recorded for the selected filters.
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-card text-muted-foreground font-bold border-b border-border">
+              <table className="table-default">
+                <thead>
                   <tr>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Date (IST)</th>
-                    <th className="py-2.5 px-3 text-right">Orders</th>
-                    <th className="py-2.5 px-3 text-right">Revenue</th>
-                    <th className="py-2.5 px-3 text-right">Received</th>
-                    <th className="py-2.5 px-3 text-right">Partner</th>
-                    <th className="py-2.5 px-3 text-right">Rider</th>
-                    <th className="py-2.5 px-3 text-right">Discount</th>
-                    <th className="py-2.5 px-3 text-right">Tax</th>
-                    <th className="py-2.5 px-3 text-right">Refund</th>
-                    <th className="py-2.5 px-3 text-right">Net Profit</th>
+                    <th className="whitespace-nowrap">Date (IST)</th>
+                    <th className="text-right">Orders</th>
+                    <th className="text-right">Revenue</th>
+                    <th className="text-right">Received</th>
+                    <th className="text-right">Partner</th>
+                    <th className="text-right">Rider</th>
+                    <th className="text-right">Discount</th>
+                    <th className="text-right">Tax</th>
+                    <th className="text-right">Refund</th>
+                    <th className="text-right">Net Profit</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60">
+                <tbody>
                   {dayWise.map((d) => (
                     <tr
                       key={d.date}
@@ -192,37 +184,37 @@ export function OneViewCommandCenter() {
                         }))
                       }
                       title="Click row to filter entire dashboard to this date"
-                      className="hover:bg-card cursor-pointer"
+                      className="cursor-pointer"
                     >
-                      <td className="py-2.5 px-3 font-mono font-bold text-foreground whitespace-nowrap">
+                      <td className="font-mono font-bold text-[#171717] whitespace-nowrap">
                         {d.date}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">
+                      <td className="text-right tabular-nums text-[#717680]">
                         {d.orders}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums font-bold text-foreground">
+                      <td className="text-right tabular-nums font-bold text-[#171717]">
                         {formatInr(d.revenue)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-foreground/80">
+                      <td className="text-right tabular-nums text-[#171717]/80">
                         {formatInr(d.received)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-foreground/80">
+                      <td className="text-right tabular-nums text-[#171717]/80">
                         {formatInr(d.partnerPayout)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-foreground/80">
+                      <td className="text-right tabular-nums text-[#171717]/80">
                         {formatInr(d.riderPayout)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-amber-700">
+                      <td className="text-right tabular-nums text-amber-700">
                         {formatInr(d.discount)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-foreground/80">
+                      <td className="text-right tabular-nums text-[#171717]/80">
                         {formatInr(d.tax)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-destructive">
+                      <td className="text-right tabular-nums text-destructive">
                         {formatInr(d.refund)}
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right tabular-nums font-black ${
+                        className={`text-right tabular-nums font-black ${
                           d.profit >= 0 ? "text-primary" : "text-destructive"
                         }`}
                       >
@@ -237,17 +229,12 @@ export function OneViewCommandCenter() {
         </div>
 
         {/* City-Wise Snapshot (4 cols) */}
-        <div className="xl:col-span-4 rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
-          <div className="flex items-center justify-between border-b border-border bg-card px-5 py-3.5">
-            <div>
-              <h3 className="text-sm font-black text-foreground">
-                City-Wise Position
-              </h3>
-              <p className="text-[11px] text-muted-foreground">
-                Tap any city to filter the One-View
-              </p>
-            </div>
-            <Package className="size-4 text-muted-foreground" />
+        <div className="xl:col-span-4 rounded-2xl border border-[#e5e5e5] bg-white overflow-hidden shadow-2xs">
+          <div className="flex items-center justify-between border-b border-[#e5e5e5] bg-[#fafafa] px-5 py-3.5">
+            <h3 className="text-sm font-semibold text-[#171717]">
+              City-Wise Position
+            </h3>
+            <Package className="size-4 text-[#717680]" />
           </div>
 
           {cityWise.length === 0 ? (

@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import { adminNavItems, adminRoutes } from "../navigation/admin-routes";
 import { CITIES_KPI_LIST } from "../lib/cities-kpis";
 import { CRM_KPI_LIST } from "../lib/crm-kpis";
+import { DELIVERY_KITS_KPI_LIST } from "../lib/delivery-kits-kpis";
 import { ORDERS_KPI_LIST } from "../lib/orders-kpis";
 import { PARTNERS_KPI_LIST } from "../lib/partners-kpis";
 import { RIDERS_KPI_LIST } from "../lib/riders-kpis";
@@ -281,6 +282,29 @@ export function CommandPalette({
                     <div className="flex items-center gap-2.5">
                       <Truck className="size-3.5 text-primary" />
                       <span>Riders: {rk.label}</span>
+                    </div>
+                    <ArrowRight className="size-3 text-muted-foreground" />
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+
+            {/* Delivery Kits & EMI KPI Breakdown Pages */}
+            {canAccessModule("delivery-kits", account) && (
+              <Command.Group
+                heading="Delivery Kits & EMI KPIs"
+                className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+              >
+                {DELIVERY_KITS_KPI_LIST.map((dk) => (
+                  <Command.Item
+                    key={`kit-kpi-${dk.key}`}
+                    value={`delivery kits emi weekly installment receivable rate ${dk.label} ${dk.shortLabel}`}
+                    onSelect={() => jumpTo(`/delivery-kits/kpi/${dk.key}`)}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-foreground cursor-pointer data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground mt-1"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <ClipboardList className="size-3.5 text-primary" />
+                      <span>Delivery Kits: {dk.label}</span>
                     </div>
                     <ArrowRight className="size-3 text-muted-foreground" />
                   </Command.Item>
