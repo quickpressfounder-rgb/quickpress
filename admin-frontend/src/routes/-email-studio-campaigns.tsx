@@ -346,8 +346,10 @@ export function CampaignsTab() {
   const [modalOpen, setModalOpen] = useState(false);
 
   const [title, setTitle] = useState("");
-  const [audience, setAudience] = useState("all_customers");
+  const [audience, setAudience] = useState("all");
+  const [emailType, setEmailType] = useState("offer");
   const [city, setCity] = useState("all");
+  const [pincode, setPincode] = useState("");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [couponCode, setCouponCode] = useState("");
@@ -364,14 +366,15 @@ export function CampaignsTab() {
     mutationFn: createCampaign,
     onSuccess: (data) => {
       if (data.ok) {
-        toast.success(`Campaign "${title}" successfully queued for dispatch!`);
+        toast.success(`Campaign "${title}" queued for ${data.totalRecipients} recipient(s)!`);
         setModalOpen(false);
         setTitle("");
         setSubject("");
         setMessage("");
         setCouponCode("");
+        setPincode("");
         setCity("all");
-        queryClient.invalidateQueries({ queryKey: ["admin", "emails", "campaigns"] });
+        queryClient.invalidateQueries({ queryKey: ["admin", "emails"] });
       } else {
         toast.error("Failed to launch campaign broadcast.");
       }
@@ -499,8 +502,12 @@ export function CampaignsTab() {
                   </div>
 
                   <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-1 font-mono">
-                    <span>Audience: {camp.audience.replace("_", " ").toUpperCase()}</span>
-                    <span>{camp.createdAt.slice(0, 10)}</span>
+                    <span>
+                      {(camp.emailType || "offer").toUpperCase()} · {camp.audience.replace(/_/g, " ").toUpperCase()}
+                      {camp.city && camp.city !== "all" ? ` · ${camp.city}` : ""}
+                      {camp.pincode && camp.pincode !== "all" ? ` (${camp.pincode})` : ""}
+                    </span>
+                    <span>{camp.sentByName || "Admin"} · {camp.createdAt.slice(0, 10)}</span>
                   </div>
                 </div>
               </div>
@@ -610,11 +617,31 @@ export function CampaignsTab() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-white border-zinc-200">
+                    <SelectItem value="all">All (Customers, Partners &amp; Captains)</SelectItem>
                     <SelectItem value="all_customers">All Registered Customers</SelectItem>
+                    <SelectItem value="first_time">First-Time Customers (1 Order)</SelectItem>
+                    <SelectItem value="zero_orders">Zero-Order Signups (0 Orders)</SelectItem>
                     <SelectItem value="repeat_customers">Repeat Customers (2+ Orders)</SelectItem>
-                    <SelectItem value="inactive_customers">Inactive Customers (&gt;14 days)</SelectItem>
+                    <SelectItem value="inactive_customers">Dormant Customers (&gt;30 days)</SelectItem>
                     <SelectItem value="all_partners">All Laundromat Partners</SelectItem>
                     <SelectItem value="all_riders">All Delivery Captains</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label className="text-xs font-bold text-zinc-800">Communication Type</Label>
+                <Select value={emailType} onValueChange={setEmailType}>
+                  <SelectTrigger className="bg-white border-zinc-200 text-xs mt-1 text-zinc-900 h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-white border-zinc-200">
+                    <SelectItem value="offer">Offer / Voucher</SelectItem>
+                    <SelectItem value="promotion">Promotional Broadcast</SelectItem>
+                    <SelectItem value="announcement">Platform Announcement</SelectItem>
+                    <SelectItem value="notice">Official Notice</SelectItem>
+                    <SelectItem value="alert">Operational Alert</SelectItem>
+                    <SelectItem value="agreement">Agreement / Policy</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -627,14 +654,23 @@ export function CampaignsTab() {
                   </SelectTrigger>
                   <SelectContent className="bg-white border-zinc-200">
                     <SelectItem value="all">All Operating Cities</SelectItem>
+                    <SelectItem value="Kasganj">Kasganj Hub</SelectItem>
                     <SelectItem value="Kanpur">Kanpur Hub</SelectItem>
                     <SelectItem value="Lucknow">Lucknow Hub</SelectItem>
                     <SelectItem value="Noida">Noida Hub</SelectItem>
                     <SelectItem value="Delhi NCR">Delhi NCR Hub</SelectItem>
-                    <SelectItem value="Varanasi">Varanasi Hub</SelectItem>
-                    <SelectItem value="Prayagraj">Prayagraj Hub</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div>
+                <Label className="text-xs font-bold text-zinc-800">Target Pincode (Optional)</Label>
+                <Input
+                  placeholder="e.g. 207123"
+                  value={pincode}
+                  onChange={(e) => setPincode(e.target.value)}
+                  className="bg-white border-zinc-200 text-xs mt-1 text-zinc-900 h-9 font-mono"
+                />
               </div>
             </div>
 
@@ -686,10 +722,13 @@ export function CampaignsTab() {
                 createMutation.mutate({
                   title,
                   audience,
-                  city: city !== "all" ? city : undefined,
+                  ...(audience === "all" ? { audiences: ["customer", "partner", "rider"] } : {}),
+                  emailType,
+                  ...(city !== "all" ? { city } : {}),
+                  ...(pincode.trim() ? { pincode: pincode.trim() } : {}),
                   subject,
                   message,
-                  couponCode: couponCode || undefined,
+                  ...(couponCode.trim() ? { couponCode: couponCode.trim() } : {}),
                 })
               }
               className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl text-xs"

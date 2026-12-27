@@ -429,14 +429,21 @@ class SupportCompensatePayload(BaseModel):
 
 class BroadcastPayload(BaseModel):
     audience: Optional[str] = "All"
+    audiences: Optional[List[str]] = None
+    recipientIds: Optional[List[str]] = None
     title: Optional[str] = None
     message: Optional[str] = None
     category: Optional[str] = None
     channel: Optional[str] = None
     city: Optional[str] = "all"
+    pincode: Optional[str] = "all"
+    area: Optional[str] = "all"
     segment: Optional[str] = "all"
+    partnerType: Optional[str] = "all"
+    riderType: Optional[str] = "all"
     couponCode: Optional[str] = None
     deepLink: Optional[str] = None
+    imageUrl: Optional[str] = None
     priority: Optional[str] = "normal"
 
 

@@ -23,11 +23,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 
 from app.config import get_settings
 from app.core.deps import require_roles
-from app.models.user import Role
+from app.models.user import Role, User
 from app.db.client import database
 from app.db.email_repositories import email_repository
 from app.core import email_service
 from app.core.email_rate_limiter import email_rate_limiter, get_client_ip
+from app.services.messaging_audience_service import (
+    build_emails_command_dataset,
+    extract_admin_actor,
+    list_messaging_activity_logs,
+    record_messaging_activity_log,
+    resolve_messaging_recipients,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,12 +53,112 @@ class SendCustomEmailPayload(BaseModel):
     message: str = Field(..., description="HTML or plaintext message content")
     audience: str = Field("customer", description="customer | partner | rider | admin")
     category: str = Field("manual", description="order | finance | onboarding | security | alert | manual")
+    emailType: Optional[str] = Field(None, description="offer | promotion | announcement | notice | alert | agreement | manual")
+    couponCode: Optional[str] = None
+    ctaText: Optional[str] = None
+    ctaUrl: Optional[str] = None
+    city: Optional[str] = None
+    pincode: Optional[str] = None
+
+
+class BulkDirectEmailPayload(BaseModel):
+    audience: str = Field("all", description="customer | partner | rider | all")
+    audiences: Optional[List[str]] = None
+    recipientIds: Optional[List[str]] = None
+    explicitEmails: Optional[List[str]] = None
+    city: str = "all"
+    pincode: str = "all"
+    area: str = "all"
+    customerType: str = "all"
+    partnerType: str = "all"
+    riderType: str = "all"
+    emailType: str = "notice"  # offer | promotion | announcement | notice | alert | agreement
+    category: str = "manual"
+    subject: str
+    message: str
+    couponCode: Optional[str] = None
+    ctaText: Optional[str] = None
+    ctaUrl: Optional[str] = None
+    cc: Optional[str] = None
 
 
 class ReplyEmailPayload(BaseModel):
     message: str = Field(..., description="Reply message body")
     subject: Optional[str] = Field(None, description="Optional override subject line")
     cc: Optional[str] = Field(None, description="Comma-separated CC email addresses")
+
+
+@router.get("/command")
+async def get_emails_command(
+    timeframe: str = Query("all"),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    audience: str = Query("all"),
+    category: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    q: str = Query(""),
+) -> Dict[str, Any]:
+    """Unified Eyris Email Hub Command dataset: KPIs, logs, campaigns & sender activity log."""
+    return await build_emails_command_dataset(
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        audience=audience,
+        category=category,
+        status_filter=status_filter,
+        q=q,
+    )
+
+
+@router.get("/recipients/search")
+async def search_email_recipients(
+    audience: str = Query("all"),
+    city: str = Query("all"),
+    pincode: str = Query("all"),
+    area: str = Query("all"),
+    customer_type: str = Query("all"),
+    partner_type: str = Query("all"),
+    rider_type: str = Query("all"),
+    q: str = Query(""),
+    limit: int = Query(150, ge=1, le=500),
+) -> Dict[str, Any]:
+    """Search Customers, Partners & Riders with verified emails across areas & cohorts."""
+    rows, meta = await resolve_messaging_recipients(
+        audience=audience,
+        city=city,
+        pincode=pincode,
+        area=area,
+        customer_type=customer_type,
+        partner_type=partner_type,
+        rider_type=rider_type,
+        search=q,
+        require_email=True,
+        limit=limit,
+    )
+    return {"items": rows, **meta}
+
+
+@router.get("/activity-log")
+async def list_email_activity_logs(
+    audience: str = Query("all"),
+    category: str = Query("all"),
+    timeframe: str = Query("all"),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    q: str = Query(""),
+    limit: int = Query(200, ge=1, le=500),
+) -> Dict[str, Any]:
+    items = await list_messaging_activity_logs(
+        channel_group="email",
+        audience=audience,
+        category=category,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        q=q,
+        limit=limit,
+    )
+    return {"items": items, "count": len(items)}
 
 
 @router.get("")
@@ -120,15 +227,21 @@ async def get_email_stats() -> Dict[str, Any]:
 
 
 @router.post("/send")
-async def send_custom_email(payload: SendCustomEmailPayload, request: Request) -> Dict[str, Any]:
-    """Dispatch custom admin email to any customer, partner, rider, or staff."""
+async def send_custom_email(
+    payload: SendCustomEmailPayload,
+    request: Request,
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Dispatch custom admin email, notice, alert, or offer to any user with sender audit."""
     client_ip = get_client_ip(request)
     await email_rate_limiter.enforce(
         key=f"ip:{client_ip}:send_email",
         action="Admin Custom Email Dispatch",
-        max_requests=10,
+        max_requests=25,
         window_seconds=60,
     )
+    actor = extract_admin_actor(user)
+    resolved_type = payload.emailType or payload.category or "manual"
     result = await email_service.send_custom_admin_email(
         to_email=payload.to,
         subject=payload.subject,
@@ -137,12 +250,145 @@ async def send_custom_email(payload: SendCustomEmailPayload, request: Request) -
         audience=payload.audience,
         category=payload.category,
         cc=payload.cc,
+        sent_by=actor["name"],
+        sent_by_email=actor["email"],
+        sent_by_role=actor["role"],
+        email_type=resolved_type,
+        coupon_code=payload.couponCode,
+        cta_text=payload.ctaText,
+        cta_url=payload.ctaUrl,
+        city=payload.city,
+        pincode=payload.pincode,
+    )
+    await record_messaging_activity_log(
+        actor=actor,
+        channel_group="email",
+        action_type="single",
+        category=resolved_type,
+        audiences=[payload.audience],
+        title=payload.subject,
+        message_preview=payload.message,
+        city=payload.city or "all",
+        pincode=payload.pincode or "all",
+        recipient_count=1,
+        delivered_count=1 if result.get("ok") else 0,
+        failed_count=0 if result.get("ok") else 1,
+        recipient_samples=[payload.to],
+        metadata={"emailId": result.get("emailId")},
     )
     return result
 
 
+@router.post("/bulk-send")
+async def bulk_send_admin_emails(
+    payload: BulkDirectEmailPayload,
+    request: Request,
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Send direct batch of Notices, Alerts, Offers, or Agreements to selected or filtered recipients."""
+    client_ip = get_client_ip(request)
+    await email_rate_limiter.enforce(
+        key=f"ip:{client_ip}:bulk_send_email",
+        action="Admin Bulk Email Dispatch",
+        max_requests=10,
+        window_seconds=300,
+    )
+    actor = extract_admin_actor(user)
+
+    targets: List[Dict[str, Any]] = []
+    if payload.explicitEmails:
+        for raw_em in payload.explicitEmails:
+            clean_em = str(raw_em or "").strip().lower()
+            if "@" in clean_em:
+                targets.append({
+                    "email": clean_em,
+                    "name": clean_em.split("@")[0].capitalize(),
+                    "role": payload.audience if payload.audience in ("customer", "partner", "rider") else "customer",
+                    "city": payload.city if payload.city != "all" else "",
+                    "pincode": payload.pincode if payload.pincode != "all" else "",
+                })
+    else:
+        targets, _ = await resolve_messaging_recipients(
+            audience=payload.audience,
+            audiences=payload.audiences,
+            recipient_ids=payload.recipientIds,
+            city=payload.city,
+            pincode=payload.pincode,
+            area=payload.area,
+            customer_type=payload.customerType,
+            partner_type=payload.partnerType,
+            rider_type=payload.riderType,
+            require_email=True,
+            limit=500,
+        )
+
+    sent = 0
+    failed = 0
+    cat_map = {"notice": "alert", "alert": "alert", "agreement": "onboarding"}
+    resolved_cat = cat_map.get(payload.emailType.lower(), payload.category or "manual")
+
+    for rec in targets[:25]:
+        res = await email_service.send_custom_admin_email(
+            to_email=str(rec["email"]),
+            subject=payload.subject,
+            html_or_text_message=payload.message,
+            recipient_name=str(rec.get("name") or ""),
+            audience=str(rec.get("role") or "customer"),
+            category=resolved_cat,
+            cc=payload.cc,
+            sent_by=actor["name"],
+            sent_by_email=actor["email"],
+            sent_by_role=actor["role"],
+            email_type=payload.emailType,
+            coupon_code=payload.couponCode,
+            cta_text=payload.ctaText,
+            cta_url=payload.ctaUrl,
+            city=str(rec.get("city") or payload.city or ""),
+            pincode=str(rec.get("pincode") or payload.pincode or ""),
+            segment=payload.customerType,
+        )
+        if res.get("ok"):
+            sent += 1
+        else:
+            failed += 1
+
+    active_roles = sorted({str(t.get("role") or "customer") for t in targets}) or [payload.audience]
+    await record_messaging_activity_log(
+        actor=actor,
+        channel_group="email",
+        action_type="individual_multi" if payload.recipientIds else "bulk_send",
+        category=payload.emailType or "notice",
+        audiences=active_roles,
+        title=payload.subject,
+        message_preview=payload.message,
+        city=payload.city,
+        pincode=payload.pincode,
+        area=payload.area,
+        customer_type=payload.customerType,
+        partner_type=payload.partnerType,
+        rider_type=payload.riderType,
+        recipient_count=len(targets[:25]),
+        delivered_count=sent,
+        failed_count=failed,
+        recipient_samples=[str(t["email"]) for t in targets[:6]],
+    )
+    return {
+        "ok": True,
+        "total": len(targets[:25]),
+        "matchedTotal": len(targets),
+        "sent": sent,
+        "failed": failed,
+        "sentByName": actor["name"],
+    }
+
+
 @router.post("/{email_id}/reply")
-async def reply_to_email(email_id: str, payload: ReplyEmailPayload, request: Request) -> Dict[str, Any]:
+async def reply_to_email(
+    email_id: str,
+    payload: ReplyEmailPayload,
+    request: Request,
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
     """Reply directly to an existing email conversation thread."""
     client_ip = get_client_ip(request)
     await email_rate_limiter.enforce(
@@ -158,6 +404,7 @@ async def reply_to_email(email_id: str, payload: ReplyEmailPayload, request: Req
             detail=f"Original email #{email_id} not found",
         )
 
+    actor = extract_admin_actor(user)
     to_addr = original.get("recipient")
     orig_sub = original.get("subject", "QuickPress Update")
     reply_subject = payload.subject or (orig_sub if orig_sub.startswith("Re:") else f"Re: {orig_sub}")
@@ -171,6 +418,10 @@ async def reply_to_email(email_id: str, payload: ReplyEmailPayload, request: Req
         category=original.get("category", "manual"),
         reply_to_id=email_id,
         cc=payload.cc,
+        sent_by=actor["name"],
+        sent_by_email=actor["email"],
+        sent_by_role=actor["role"],
+        email_type="reply",
     )
     return result
 
@@ -253,8 +504,9 @@ class DispatchAgreementPayload(BaseModel):
 
 @router.get("/agreements")
 async def list_merchant_agreements(
-    search: Optional[str] = Query(None, description="Search by store name, owner, or email"),
+    search: Optional[str] = Query(None, description="Search by name, owner, or email"),
     status_filter: Optional[str] = Query(None, alias="status", description="Filter by executed / pending / all"),
+    role: str = Query("all", description="partner | rider | all"),
     limit: int = Query(100, ge=1, le=300),
 ) -> Dict[str, Any]:
     settings = get_settings()
@@ -263,11 +515,14 @@ async def list_merchant_agreements(
     active_signatory = comp_profile.get("authorizedSignatoryName") or settings.company_signatory_name or "Himanshu Pal"
     active_legal_name = comp_profile.get("legalName") or settings.company_legal_name or "QuickPress"
 
-    # 1. Fetch from partner_agreements
-    agreements = await database.find_many("partner_agreements", {}, limit=limit) or []
-    # 2. Fetch all partner profiles to ensure stores without agreements are also discoverable for manual dispatch
-    profiles = await database.find_many("partner_profiles", {}, limit=limit) or []
-    # 3. Fetch agreement email logs from email_logs
+    role_l = (role or "all").strip().lower()
+    include_partners = role_l in ("all", "partner", "partners")
+    include_riders = role_l in ("all", "rider", "riders", "fleet", "captain")
+
+    agreements = (await database.find_many("partner_agreements", {}, limit=limit) or []) if include_partners else []
+    profiles = (await database.find_many("partner_profiles", {}, limit=limit) or []) if include_partners else []
+    rider_agreements = (await database.find_many("rider_agreements", {}, limit=limit) or []) if include_riders else []
+    rider_profiles = (await database.find_many("rider_profiles", {}, limit=limit) or []) if include_riders else []
     email_logs = await email_repository.find_emails(category="onboarding", limit=limit) or []
 
     email_log_by_recipient = {}
@@ -279,20 +534,19 @@ async def list_merchant_agreements(
     merged_items: List[Dict[str, Any]] = []
     seen_keys = set()
 
-    # Add executed agreements first
     for a in agreements:
-        key = str(a.get("partnerId") or a.get("email") or a.get("_id"))
+        key = f"partner:{a.get('partnerId') or a.get('email') or a.get('_id')}"
         if key in seen_keys:
             continue
         seen_keys.add(key)
 
         em = str(a.get("email") or "").strip().lower()
         log = email_log_by_recipient.get(em, {})
-
         is_signed = bool(a.get("status") == "digitally_executed" or a.get("signatureUrl"))
         merged_items.append({
             "id": str(a.get("_id") or a.get("partnerId")),
             "agreementId": str(a.get("_id") or f"agr-{str(a.get('partnerId', 'store'))[:8]}"),
+            "role": "partner",
             "partnerId": str(a.get("partnerId") or ""),
             "businessName": a.get("businessName") or "Partner Store",
             "ownerName": a.get("ownerName") or "Authorized Signatory",
@@ -315,20 +569,19 @@ async def list_merchant_agreements(
             "pdfAvailable": True,
         })
 
-    # Add partner profiles that might not have signed an agreement yet
     for p in profiles:
         pid = str(p.get("_id") or p.get("partnerId") or "")
         em = str(p.get("email") or "").strip().lower()
-        if pid in seen_keys or (em and em in seen_keys):
+        if f"partner:{pid}" in seen_keys or (em and f"partner:{em}" in seen_keys):
             continue
-        seen_keys.add(pid or em)
-
+        seen_keys.add(f"partner:{pid or em}")
         log = email_log_by_recipient.get(em, {})
         has_log = bool(log)
 
         merged_items.append({
             "id": pid or em,
             "agreementId": f"agr-{pid[:8]}" if pid else "agr-pending",
+            "role": "partner",
             "partnerId": pid,
             "businessName": p.get("shopName") or p.get("businessName") or "Partner Store",
             "ownerName": p.get("ownerName") or "Partner",
@@ -348,6 +601,75 @@ async def list_merchant_agreements(
             "dispatchMethod": log.get("method") or "hostinger_api",
             "ccEmail": settings.notification_email or "official.quickpress@gmail.com",
             "version": "QP-SLA-2026.4",
+            "pdfAvailable": True,
+        })
+
+    # Rider / Captain Fleet Agreements
+    for ra in rider_agreements:
+        rid = str(ra.get("riderId") or ra.get("_id") or "")
+        if f"rider:{rid}" in seen_keys:
+            continue
+        seen_keys.add(f"rider:{rid}")
+        em = str(ra.get("email") or "").strip().lower()
+        log = email_log_by_recipient.get(em, {})
+        is_signed = bool(ra.get("signatureUrl") or str(ra.get("status") or "").lower() in ("approved", "digitally_executed", "signed"))
+        merged_items.append({
+            "id": rid,
+            "agreementId": str(ra.get("_id") or rid),
+            "role": "rider",
+            "partnerId": rid,
+            "businessName": ra.get("fullName") or ra.get("name") or "Delivery Captain",
+            "ownerName": f"Fleet Captain · {ra.get('vehicleModel') or 'Two-Wheeler'}",
+            "email": em,
+            "phone": ra.get("phone") or "",
+            "city": ra.get("city") or "Kasganj",
+            "state": "Uttar Pradesh",
+            "status": "digitally_executed" if is_signed else "dispatched_pending",
+            "isAccepted": is_signed,
+            "signedAt": ra.get("signedAt") or "",
+            "hasSignature": bool(ra.get("signatureUrl")),
+            "signatureUrl": ra.get("signatureUrl"),
+            "signatoryName": active_signatory,
+            "companyLegalName": active_legal_name,
+            "lastDispatchedAt": log.get("createdAt") or ra.get("signedAt") or "",
+            "dispatchStatus": log.get("status") or "sent",
+            "dispatchMethod": log.get("method") or "hostinger_api",
+            "ccEmail": settings.notification_email or "official.quickpress@gmail.com",
+            "version": "QP-CAPTAIN-2026.4",
+            "pdfAvailable": True,
+        })
+
+    for rp in rider_profiles:
+        rid = str(rp.get("riderId") or rp.get("_id") or "")
+        if not rid or f"rider:{rid}" in seen_keys:
+            continue
+        seen_keys.add(f"rider:{rid}")
+        em = str(rp.get("email") or "").strip().lower()
+        log = email_log_by_recipient.get(em, {})
+        is_signed = bool(rp.get("agreementApproved") or rp.get("agreementSignature"))
+        merged_items.append({
+            "id": rid,
+            "agreementId": rid,
+            "role": "rider",
+            "partnerId": rid,
+            "businessName": rp.get("fullName") or rp.get("name") or "Delivery Captain",
+            "ownerName": f"Fleet Captain · {rp.get('vehicleModel') or 'Bike'}",
+            "email": em,
+            "phone": rp.get("phone") or "",
+            "city": rp.get("city") or "Kasganj",
+            "state": "Uttar Pradesh",
+            "status": "digitally_executed" if is_signed else ("dispatched_pending" if log else "not_dispatched"),
+            "isAccepted": is_signed,
+            "signedAt": rp.get("agreementSignedAt") or "",
+            "hasSignature": bool(rp.get("agreementSignature")),
+            "signatureUrl": rp.get("agreementSignature"),
+            "signatoryName": active_signatory,
+            "companyLegalName": active_legal_name,
+            "lastDispatchedAt": log.get("createdAt") or "",
+            "dispatchStatus": log.get("status") or ("sent" if log else "unattempted"),
+            "dispatchMethod": log.get("method") or "hostinger_api",
+            "ccEmail": settings.notification_email or "official.quickpress@gmail.com",
+            "version": "QP-CAPTAIN-2026.4",
             "pdfAvailable": True,
         })
 

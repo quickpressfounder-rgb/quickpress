@@ -3932,6 +3932,111 @@ async def reject_admin_refund(refund_id: str, payload: dict, user: User = Depend
 
 
 # -------------------------------------------------------------- notifications
+@router.get("/notifications/command")
+async def get_notifications_command(
+    timeframe: str = Query("all"),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    audience: str = Query("all"),
+    category: str = Query("all"),
+    city: str = Query("all"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.messaging_audience_service import build_notifications_command_dataset
+
+    return await build_notifications_command_dataset(
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        audience=audience,
+        category=category,
+        city=city,
+        q=q,
+    )
+
+
+@router.get("/notifications/kpi/{kpi_key}")
+async def get_notifications_kpi(
+    kpi_key: str,
+    timeframe: str = Query("all"),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    audience: str = Query("all"),
+    category: str = Query("all"),
+    city: str = Query("all"),
+    q: str = Query(""),
+    user: User = Depends(current_user),
+):
+    from app.services.messaging_audience_service import get_notifications_kpi_drilldown
+
+    return await get_notifications_kpi_drilldown(
+        kpi_key,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        audience=audience,
+        category=category,
+        city=city,
+        q=q,
+    )
+
+
+@router.get("/notifications/recipients/search")
+async def search_notification_recipients(
+    audience: str = Query("all"),
+    city: str = Query("all"),
+    pincode: str = Query("all"),
+    area: str = Query("all"),
+    customer_type: str = Query("all"),
+    partner_type: str = Query("all"),
+    rider_type: str = Query("all"),
+    q: str = Query(""),
+    limit: int = Query(100, ge=1, le=500),
+    user: User = Depends(current_user),
+):
+    from app.services.messaging_audience_service import resolve_messaging_recipients
+
+    rows, meta = await resolve_messaging_recipients(
+        audience=audience,
+        city=city,
+        pincode=pincode,
+        area=area,
+        customer_type=customer_type,
+        partner_type=partner_type,
+        rider_type=rider_type,
+        search=q,
+        limit=limit,
+    )
+    return {"items": rows, **meta}
+
+
+@router.get("/notifications/activity-log")
+async def list_notification_activity_logs(
+    audience: str = Query("all"),
+    category: str = Query("all"),
+    timeframe: str = Query("all"),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    q: str = Query(""),
+    limit: int = Query(200, ge=1, le=500),
+    user: User = Depends(current_user),
+):
+    from app.services.messaging_audience_service import list_messaging_activity_logs
+
+    items = await list_messaging_activity_logs(
+        channel_group="notification",
+        audience=audience,
+        category=category,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        q=q,
+        limit=limit,
+    )
+    return {"items": items, "count": len(items)}
+
+
 @router.get("/notifications/campaigns")
 async def list_notification_campaigns(user: User = Depends(current_user)):
     return await notification_repository.list_campaigns()
@@ -3949,6 +4054,9 @@ async def list_notifications(user: User = Depends(current_user)):
 
 @router.post("/notifications/broadcast")
 async def broadcast_notification(payload: BroadcastPayload, user: User = Depends(current_user)):
+    from app.services.messaging_audience_service import extract_admin_actor
+
+    actor_details = extract_admin_actor(user)
     result = await notification_repository.broadcast(
         payload.audience or "All",
         payload.title or "Announcement",
@@ -3960,6 +4068,14 @@ async def broadcast_notification(payload: BroadcastPayload, user: User = Depends
         coupon_code=payload.couponCode,
         deep_link=payload.deepLink,
         priority=payload.priority or "normal",
+        audiences=payload.audiences,
+        recipient_ids=payload.recipientIds,
+        pincode=payload.pincode or "all",
+        area=payload.area or "all",
+        partner_type=payload.partnerType or "all",
+        rider_type=payload.riderType or "all",
+        image_url=payload.imageUrl,
+        actor=actor_details,
     )
     await audit_repository.log(
         await _actor(user),
@@ -3968,8 +4084,12 @@ async def broadcast_notification(payload: BroadcastPayload, user: User = Depends
         {
             "title": payload.title,
             "city": payload.city,
+            "pincode": payload.pincode,
             "segment": payload.segment,
+            "recipientIdsCount": len(payload.recipientIds or []),
             "couponCode": payload.couponCode,
+            "sentByName": actor_details["name"],
+            "sentByEmail": actor_details["email"],
         },
     )
     return result

@@ -48,6 +48,13 @@ class EmailRepository:
         attachment_name: Optional[str] = None,
         cc: Optional[List[str] | str] = None,
         email_id: Optional[str] = None,
+        sent_by: Optional[str] = None,
+        sent_by_email: Optional[str] = None,
+        sent_by_role: Optional[str] = None,
+        email_type: Optional[str] = None,
+        city: Optional[str] = None,
+        pincode: Optional[str] = None,
+        segment: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Record an outbound email dispatch in the database and emit real-time event."""
         clean_id = email_id or f"eml-{uuid.uuid4().hex[:12]}"
@@ -68,12 +75,19 @@ class EmailRepository:
             "cc": clean_cc,
             "audience": audience.strip().lower(),
             "category": category.strip().lower(),
+            "emailType": (email_type or category or "manual").strip().lower(),
+            "city": str(city or (metadata or {}).get("city") or ""),
+            "pincode": str(pincode or (metadata or {}).get("pincode") or ""),
+            "segment": str(segment or (metadata or {}).get("segment") or ""),
             "subject": subject,
             "htmlBody": html_body,
             "plainText": plain_text or "",
             "status": status,
             "method": method,
             "sender": sender or "official.quickpress@gmail.com",
+            "sentByName": sent_by or (metadata or {}).get("sentByName") or "System",
+            "sentByEmail": sent_by_email or (metadata or {}).get("sentByEmail") or "",
+            "sentByRole": sent_by_role or (metadata or {}).get("sentByRole") or "admin",
             "errorMessage": error_message,
             "metadata": metadata or {},
             "isReply": is_reply,
@@ -396,7 +410,7 @@ class EmailRepository:
         return doc
 
     async def create_campaign(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Create new marketing campaign record."""
+        """Create new marketing campaign record with full sender & audience targeting audit."""
         camp_id = f"cmp-{uuid.uuid4().hex[:10]}"
         now = now_iso()
         doc = {
@@ -404,9 +418,20 @@ class EmailRepository:
             "id": camp_id,
             "title": data.get("title") or "Promotional Broadcast",
             "audience": data.get("audience") or "all_customers",
+            "audiences": list(data.get("audiences") or []),
+            "emailType": data.get("emailType") or "offer",
+            "city": data.get("city") or "all",
+            "pincode": data.get("pincode") or "all",
+            "customerType": data.get("customerType") or "all",
             "subject": data.get("subject") or "QuickPress Exclusive Offer",
             "message": data.get("message") or "",
             "couponCode": data.get("couponCode") or "",
+            "ctaText": data.get("ctaText") or "",
+            "ctaUrl": data.get("ctaUrl") or "",
+            "sentById": data.get("sentById") or "admin",
+            "sentByName": data.get("sentByName") or "Admin",
+            "sentByEmail": data.get("sentByEmail") or "",
+            "sentByRole": data.get("sentByRole") or "admin",
             "status": "queued",  # "queued" | "sending" | "completed" | "failed"
             "totalRecipients": int(data.get("totalRecipients") or 0),
             "sentCount": 0,
@@ -560,9 +585,9 @@ DEFAULT_SYSTEM_TEMPLATES = [
         "audience": "customer",
         "category": "onboarding",
         "badgeLabel": "Welcome to QuickPress",
-        "headline": "Fresh Clothes, Zero Hassle! ✨",
+        "headline": "Fresh Clothes, Zero Hassle!",
         "subheadline": "Your on-demand doorstep laundry partner",
-        "subject": "Welcome to QuickPress! Here is Flat ₹50 Off ✨🧺",
+        "subject": "Welcome to QuickPress — Flat ₹50 Off Inside",
         "couponCode": "WELCOME50",
         "primaryColor": "#059669",
         "accentColor": "#10b981",
@@ -630,9 +655,9 @@ DEFAULT_SYSTEM_TEMPLATES = [
         "audience": "customer",
         "category": "finance",
         "badgeLabel": "Wallet Cashback",
-        "headline": "QuickPress Wallet Balance Credited! 💰",
+        "headline": "QuickPress Wallet Balance Credited",
         "subheadline": "Instant cashback credited to your account",
-        "subject": "₹{amount} Credited to Your QuickPress Wallet! ✨",
+        "subject": "₹{amount} Credited to Your QuickPress Wallet",
         "couponCode": "",
         "primaryColor": "#d97706",
         "accentColor": "#fbbf24",

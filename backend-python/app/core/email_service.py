@@ -556,6 +556,13 @@ async def dispatch_email(
         attachment_name=attachment_name,
         cc=cc,
         email_id=email_id,
+        sent_by=sent_by or (metadata or {}).get("sentByName"),
+        sent_by_email=(metadata or {}).get("sentByEmail"),
+        sent_by_role=(metadata or {}).get("sentByRole"),
+        email_type=(metadata or {}).get("emailType"),
+        city=(metadata or {}).get("city"),
+        pincode=(metadata or {}).get("pincode"),
+        segment=(metadata or {}).get("segment"),
     )
 
     return {
@@ -2688,25 +2695,37 @@ async def send_custom_admin_email(
     reply_to_id: Optional[str] = None,
     sent_by: Optional[str] = None,
     cc: Optional[List[str] | str] = None,
+    email_type: Optional[str] = None,
+    coupon_code: Optional[str] = None,
+    cta_text: Optional[str] = None,
+    cta_url: Optional[str] = None,
+    sent_by_email: Optional[str] = None,
+    sent_by_role: Optional[str] = None,
+    city: Optional[str] = None,
+    pincode: Optional[str] = None,
+    segment: Optional[str] = None,
+    attachment_bytes: Optional[bytes] = None,
+    attachment_name: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Allow Admin staff to compose custom outbound emails or reply directly to users."""
+    """Allow Admin staff to compose custom outbound emails, notices, alerts, or agreements."""
+    from app.services.messaging_audience_service import render_typed_email_body
+
     name = recipient_name or to_email.split("@")[0].capitalize()
-    formatted_html = f"""
-      <p style="font-size: 15px; color: #111827; margin: 0 0 12px 0; font-weight: 600;">
-        Hi {name},
-      </p>
-      <div style="font-size: 14px; color: #374151; line-height: 1.7; margin: 16px 0;">
-        {html_or_text_message}
-      </div>
-      <div style="margin-top: 24px; font-size: 14px; color: #4b5563;">
-        Best,<br>
-        <strong style="color: #111827;">Team QuickPress</strong>
-      </div>
-    """
+    resolved_type = email_type or category or "manual"
+    formatted_html, badge_label, headline = render_typed_email_body(
+        recipient_name=name,
+        email_type=resolved_type,
+        subject=subject,
+        message=html_or_text_message,
+        coupon_code=coupon_code,
+        cta_text=cta_text,
+        cta_url=cta_url,
+        sent_by_name=sent_by or "QuickPress Operations",
+    )
     html = _render_base_email(
         preheader_text=subject,
-        badge_label="QuickPress",
-        headline=subject,
+        badge_label=badge_label,
+        headline=headline,
         subheadline="",
         content_html=formatted_html,
     )
@@ -2718,6 +2737,18 @@ async def send_custom_admin_email(
         recipient_name=name,
         audience=audience,
         category=category,
+        metadata={
+            "emailType": resolved_type,
+            "sentByName": sent_by or "Admin",
+            "sentByEmail": sent_by_email or "",
+            "sentByRole": sent_by_role or "admin",
+            "city": city or "",
+            "pincode": pincode or "",
+            "segment": segment or "",
+            "couponCode": coupon_code or "",
+        },
+        attachment_bytes=attachment_bytes,
+        attachment_name=attachment_name,
         is_reply=bool(reply_to_id),
         reply_to_id=reply_to_id,
         sent_by=sent_by or "admin",

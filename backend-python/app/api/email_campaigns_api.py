@@ -15,11 +15,16 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 
 from app.core.deps import require_roles
-from app.models.user import Role
+from app.models.user import Role, User
 from app.core.email_rate_limiter import email_rate_limiter, get_client_ip
-from app.db.client import database
 from app.db.email_repositories import email_repository
 from app.core import email_service
+from app.services.messaging_audience_service import (
+    extract_admin_actor,
+    record_messaging_activity_log,
+    render_typed_email_body,
+    resolve_messaging_recipients,
+)
 from app.services.socket_service import sio
 
 logger = logging.getLogger(__name__)
@@ -33,92 +38,72 @@ router = APIRouter(
 
 class CreateCampaignPayload(BaseModel):
     title: str = Field(..., description="Campaign internal name / title")
-    audience: str = Field("all_customers", description="all_customers | repeat_customers | inactive_customers | all_partners | all_riders")
+    audience: str = Field("all_customers", description="all_customers | first_time | zero_orders | repeat_customers | vip | dormant | all_partners | all_riders | all")
+    audiences: Optional[List[str]] = Field(default=None, description="Multi-role list e.g. ['customer','partner','rider']")
+    recipientIds: Optional[List[str]] = Field(default=None, description="Explicit individual recipient IDs")
+    emailType: str = Field("offer", description="offer | promotion | announcement | notice | alert | agreement")
+    customerType: Optional[str] = Field("all", description="all | zero_orders | first_time | repeat_customers | vip | dormant")
+    partnerType: Optional[str] = Field("all")
+    riderType: Optional[str] = Field("all")
     subject: str = Field(..., description="Outbound email subject line")
     message: str = Field(..., description="Campaign announcement body text or HTML")
     couponCode: Optional[str] = Field(None, description="Optional promo voucher code")
+    ctaText: Optional[str] = Field(None, description="Optional primary CTA text")
+    ctaUrl: Optional[str] = Field(None, description="Optional primary CTA URL")
     city: Optional[str] = Field("all", description="Target city / operational area or 'all'")
+    pincode: Optional[str] = Field("all", description="Target pincode or 'all'")
+    area: Optional[str] = Field("all", description="Target zone/area or 'all'")
 
 
-async def _resolve_audience_recipients(audience: str, city: Optional[str] = "all") -> List[Dict[str, str]]:
-    """Fetch real recipient emails from database based on target audience filter and city."""
-    recipients: List[Dict[str, str]] = []
-    seen_emails = set()
-    city_lower = (city or "all").strip().lower()
+async def _resolve_audience_recipients(
+    audience: str,
+    city: Optional[str] = "all",
+    *,
+    audiences: Optional[List[str]] = None,
+    recipient_ids: Optional[List[str]] = None,
+    customer_type: Optional[str] = "all",
+    partner_type: Optional[str] = "all",
+    rider_type: Optional[str] = "all",
+    pincode: Optional[str] = "all",
+    area: Optional[str] = "all",
+) -> List[Dict[str, str]]:
+    """Fetch real recipient emails across users, partner_profiles & rider_profiles."""
+    effective_ctype = customer_type or "all"
+    aud_low = (audience or "").strip().lower()
+    if effective_ctype == "all" and aud_low in (
+        "repeat_customers",
+        "inactive_customers",
+        "first_time",
+        "zero_orders",
+        "vip",
+        "dormant",
+    ):
+        effective_ctype = aud_low
 
-    # Pre-calculate order frequency if targeting repeat customers
-    customer_order_counts: Dict[str, int] = {}
-    if audience in ("repeat_customers", "inactive_customers"):
-        try:
-            orders = await database.find_many("customer_orders", {})
-            for o in orders:
-                cid = str(o.get("customerId") or o.get("userId") or o.get("user_id") or "")
-                if cid:
-                    customer_order_counts[cid] = customer_order_counts.get(cid, 0) + 1
-        except Exception:
-            pass
-
-    try:
-        if audience in ("all_customers", "repeat_customers", "inactive_customers"):
-            users = await database.find_many("users", {})
-            for u in users:
-                email = str(u.get("email") or "").strip().lower()
-                role = str(u.get("role") or "customer").lower()
-                uid = str(u.get("_id") or u.get("id") or "")
-                user_city = str(u.get("city") or (u.get("address") or {}).get("city") or "").strip().lower()
-
-                # City filter
-                if city_lower != "all" and user_city and city_lower not in user_city:
-                    continue
-
-                if email and "@" in email and email not in seen_emails and role == "customer":
-                    cnt = customer_order_counts.get(uid, 0)
-                    if audience == "repeat_customers" and cnt < 2:
-                        continue
-                    if audience == "inactive_customers" and cnt > 0:
-                        continue
-
-                    seen_emails.add(email)
-                    recipients.append({
-                        "email": email,
-                        "name": u.get("name") or email.split("@")[0].capitalize(),
-                        "audience": "customer",
-                    })
-
-        elif audience == "all_partners":
-            partners = await database.find_many("partners", {})
-            for p in partners:
-                email = str(p.get("email") or p.get("contactEmail") or "").strip().lower()
-                pcity = str(p.get("city") or "").strip().lower()
-                if city_lower != "all" and pcity and city_lower not in pcity:
-                    continue
-                if email and "@" in email and email not in seen_emails:
-                    seen_emails.add(email)
-                    recipients.append({
-                        "email": email,
-                        "name": p.get("name") or "Store Partner",
-                        "audience": "partner",
-                    })
-
-        elif audience in ("all_riders", "captains"):
-            riders = await database.find_many("riders", {})
-            for r in riders:
-                email = str(r.get("email") or "").strip().lower()
-                rcity = str(r.get("city") or "").strip().lower()
-                if city_lower != "all" and rcity and city_lower not in rcity:
-                    continue
-                if email and "@" in email and email not in seen_emails:
-                    seen_emails.add(email)
-                    recipients.append({
-                        "email": email,
-                        "name": r.get("name") or "Delivery Captain",
-                        "audience": "rider",
-                    })
-
-    except Exception as exc:
-        logger.warning("Error resolving audience '%s': %s", audience, exc)
-
-    return recipients
+    rows, _ = await resolve_messaging_recipients(
+        audience=audience,
+        audiences=audiences,
+        recipient_ids=recipient_ids,
+        city=city or "all",
+        pincode=pincode or "all",
+        area=area or "all",
+        customer_type=effective_ctype,
+        partner_type=partner_type or "all",
+        rider_type=rider_type or "all",
+        require_email=True,
+        limit=2000,
+    )
+    return [
+        {
+            "id": str(r.get("id") or ""),
+            "email": str(r["email"]),
+            "name": str(r.get("name") or "QuickPress Member"),
+            "audience": str(r.get("role") or "customer"),
+            "city": str(r.get("city") or ""),
+            "pincode": str(r.get("pincode") or ""),
+        }
+        for r in rows
+    ]
 
 
 async def _run_campaign_worker(campaign_id: str, payload: Dict[str, Any], recipients: List[Dict[str, str]]) -> None:
@@ -129,35 +114,35 @@ async def _run_campaign_worker(campaign_id: str, payload: Dict[str, Any], recipi
     coupon = payload.get("couponCode")
     subject = payload.get("subject", "QuickPress Announcement")
     raw_message = payload.get("message", "")
+    email_type = str(payload.get("emailType") or "offer").lower()
+    cat_map = {
+        "notice": "alert",
+        "alert": "alert",
+        "agreement": "onboarding",
+        "offer": "manual",
+        "promotion": "manual",
+        "announcement": "manual",
+    }
+    log_category = cat_map.get(email_type, "manual")
+    sent_by_name = payload.get("sentByName") or "Admin"
+    sent_by_email = payload.get("sentByEmail") or ""
+    sent_by_role = payload.get("sentByRole") or "admin"
 
     for idx, rec in enumerate(recipients):
-        name = rec.get("name", "Valued Customer")
+        name = rec.get("name", "Valued Member")
         recipient_email = rec["email"]
         aud = rec.get("audience", "customer")
 
-        # Dynamic voucher block
-        voucher_html = ""
-        if coupon:
-            voucher_html = f"""
-              <div style="background: #f0fdf4; border: 2px dashed #059669; border-radius: 12px; padding: 18px; text-align: center; margin: 20px 0;">
-                <span style="font-size: 11px; font-weight: 800; color: #047857; text-transform: uppercase; letter-spacing: 1px;">Exclusive Promo Code</span>
-                <div style="font-family: monospace; font-size: 24px; font-weight: 900; color: #065f46; margin: 8px 0; letter-spacing: 2px;">{coupon}</div>
-                <span style="font-size: 12px; color: #334155;">Apply code at checkout on QuickPress App</span>
-              </div>
-            """
-
-        formatted_body = f"""
-          <p style="font-size: 15px; color: #1e293b; margin-top: 0;">
-            Hello <strong>{name}</strong>,
-          </p>
-          <div style="font-size: 14px; color: #334155; line-height: 1.7; margin: 16px 0;">
-            {raw_message}
-          </div>
-          {voucher_html}
-          <div style="text-align: center; margin: 24px 0;">
-            <a href="https://app.withquickpress.com" class="btn">Open QuickPress &amp; Book Now ➜</a>
-          </div>
-        """
+        formatted_body, badge_label, headline = render_typed_email_body(
+            recipient_name=name,
+            email_type=email_type,
+            subject=subject,
+            message=raw_message,
+            coupon_code=coupon,
+            cta_text=payload.get("ctaText") or ("Open QuickPress App" if aud == "customer" else ""),
+            cta_url=payload.get("ctaUrl") or ("https://app.withquickpress.com" if email_type in ("offer", "promotion") else ""),
+            sent_by_name=sent_by_name,
+        )
 
         try:
             res = await email_service.dispatch_email(
@@ -165,16 +150,27 @@ async def _run_campaign_worker(campaign_id: str, payload: Dict[str, Any], recipi
                 subject=subject,
                 html=email_service._render_base_email(
                     preheader_text=subject,
-                    badge_label="QuickPress Special",
-                    headline="Special Update from QuickPress ✨",
-                    subheadline="Exclusive notification & offers",
+                    badge_label=badge_label,
+                    headline=headline,
+                    subheadline="",
                     content_html=formatted_body,
                 ),
                 text=raw_message,
                 recipient_name=name,
                 audience=aud,
-                category="manual",
-                metadata={"campaignId": campaign_id, "couponCode": coupon},
+                category=log_category,
+                sent_by=sent_by_name,
+                metadata={
+                    "campaignId": campaign_id,
+                    "couponCode": coupon or "",
+                    "emailType": email_type,
+                    "sentByName": sent_by_name,
+                    "sentByEmail": sent_by_email,
+                    "sentByRole": sent_by_role,
+                    "city": rec.get("city") or payload.get("city") or "",
+                    "pincode": rec.get("pincode") or payload.get("pincode") or "",
+                    "segment": payload.get("customerType") or payload.get("audience") or "",
+                },
             )
 
             sent_inc = 1 if res.get("ok") else 0
@@ -190,7 +186,6 @@ async def _run_campaign_worker(campaign_id: str, payload: Dict[str, Any], recipi
             logger.warning("Failed dispatch in campaign #%s to %s: %s", campaign_id, recipient_email, err)
             await email_repository.update_campaign_progress(campaign_id, failed_delta=1)
 
-        # Broadcast progress live to Admin Socket room every 2 items
         if idx % 2 == 0 or idx == len(recipients) - 1:
             try:
                 camp = await email_repository.get_campaign(campaign_id)
@@ -198,7 +193,6 @@ async def _run_campaign_worker(campaign_id: str, payload: Dict[str, Any], recipi
             except Exception:
                 pass
 
-        # Brief rate-guard pause between emails to protect SMTP connection pool
         await asyncio.sleep(1.2)
 
     await email_repository.update_campaign_progress(campaign_id, status="completed")
@@ -236,25 +230,63 @@ async def create_and_launch_campaign(
     payload: CreateCampaignPayload,
     background_tasks: BackgroundTasks,
     request: Request,
+    user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
-    """Create and queue a marketing blast to targeted audience."""
+    """Create and queue a multi-role email campaign, notice, alert, or offer blast."""
     client_ip = get_client_ip(request)
     await email_rate_limiter.enforce(
         key=f"ip:{client_ip}:create_campaign",
         action="Create Marketing Campaign",
-        max_requests=5,
+        max_requests=10,
         window_seconds=300,
-        error_message="Campaign creation limit reached (5 per 5m). Please wait before launching another campaign.",
+        error_message="Campaign creation limit reached (10 per 5m). Please wait before launching another campaign.",
     )
 
-    recipients = await _resolve_audience_recipients(payload.audience, city=payload.city)
+    actor = extract_admin_actor(user)
+    recipients = await _resolve_audience_recipients(
+        payload.audience,
+        city=payload.city,
+        audiences=payload.audiences,
+        recipient_ids=payload.recipientIds,
+        customer_type=payload.customerType,
+        partner_type=payload.partnerType,
+        rider_type=payload.riderType,
+        pincode=payload.pincode,
+        area=payload.area,
+    )
     total_recipients = len(recipients)
 
     campaign_data = payload.model_dump()
     campaign_data["totalRecipients"] = total_recipients
+    campaign_data["sentById"] = actor["id"]
+    campaign_data["sentByName"] = actor["name"]
+    campaign_data["sentByEmail"] = actor["email"]
+    campaign_data["sentByRole"] = actor["role"]
 
     doc = await email_repository.create_campaign(campaign_data)
     campaign_id = doc["id"]
+
+    active_roles = sorted({r["audience"] for r in recipients}) or (payload.audiences or [payload.audience])
+    await record_messaging_activity_log(
+        actor=actor,
+        channel_group="email",
+        action_type="individual" if payload.recipientIds else "campaign",
+        category=payload.emailType or "offer",
+        audiences=active_roles,
+        title=payload.subject or payload.title,
+        message_preview=payload.message,
+        city=payload.city or "all",
+        pincode=payload.pincode or "all",
+        area=payload.area or "all",
+        customer_type=payload.customerType or "all",
+        partner_type=payload.partnerType or "all",
+        rider_type=payload.riderType or "all",
+        recipient_count=total_recipients,
+        delivered_count=total_recipients,
+        failed_count=0,
+        recipient_samples=[r["email"] for r in recipients[:6]],
+        metadata={"campaignId": campaign_id, "couponCode": payload.couponCode or ""},
+    )
 
     if total_recipients > 0:
         background_tasks.add_task(
@@ -268,6 +300,7 @@ async def create_and_launch_campaign(
         "ok": True,
         "campaignId": campaign_id,
         "totalRecipients": total_recipients,
+        "sentByName": actor["name"],
         "status": "queued" if total_recipients > 0 else "completed",
         "message": f"Campaign queued for {total_recipients} recipient{'s' if total_recipients != 1 else ''}.",
     }

@@ -11249,64 +11249,8 @@ class NotificationRepository:
         return list(groups.values())
 
     async def get_area_stats(self) -> List[Dict[str, Any]]:
-        # Fetch cities and users to compute live area-wise reach and campaigns
-        cities = await database.find_many("admin_cities", {})
-        users = await database.find_many("users", {})
-        campaigns = await self.list_campaigns()
-
-        stats_by_city: Dict[str, Dict[str, Any]] = {}
-
-        # Default operating cities
-        default_cities = ["Kanpur", "Lucknow", "Noida", "Delhi NCR", "Varanasi", "Prayagraj"]
-        for c in cities:
-            cname = c.get("city") or c.get("name")
-            if cname:
-                stats_by_city[cname] = {
-                    "city": cname,
-                    "status": c.get("status") or "Active",
-                    "userBase": 0,
-                    "campaignsCount": 0,
-                    "totalDispatched": 0,
-                    "avgOpenRate": "74%",
-                    "avgClickRate": "29%",
-                    "lastActive": "Recent",
-                }
-
-        for fallback in default_cities:
-            if fallback not in stats_by_city:
-                stats_by_city[fallback] = {
-                    "city": fallback,
-                    "status": "Active",
-                    "userBase": 0,
-                    "campaignsCount": 0,
-                    "totalDispatched": 0,
-                    "avgOpenRate": "72%",
-                    "avgClickRate": "26%",
-                    "lastActive": "Recent",
-                }
-
-        # Populate user counts per city
-        for u in users:
-            ucity = u.get("city") or (u.get("address") or {}).get("city")
-            if ucity and ucity in stats_by_city:
-                stats_by_city[ucity]["userBase"] += 1
-            elif stats_by_city.get("Kanpur"):
-                stats_by_city["Kanpur"]["userBase"] += 1
-
-        # Populate campaign counts per city
-        for camp in campaigns:
-            ccity = camp.get("city")
-            sent = int(camp.get("sentCount") or 0)
-            if ccity and ccity != "all" and ccity in stats_by_city:
-                stats_by_city[ccity]["campaignsCount"] += 1
-                stats_by_city[ccity]["totalDispatched"] += sent
-                stats_by_city[ccity]["lastActive"] = str(camp.get("createdAt") or "")[:10]
-            else:
-                for item in stats_by_city.values():
-                    item["campaignsCount"] += 1
-                    item["totalDispatched"] += max(1, sent // len(stats_by_city))
-
-        return list(stats_by_city.values())
+        from app.services.messaging_audience_service import get_real_area_summary
+        return await get_real_area_summary()
 
     async def broadcast(
         self,
@@ -11320,95 +11264,73 @@ class NotificationRepository:
         coupon_code: Optional[str] = None,
         deep_link: Optional[str] = None,
         priority: Optional[str] = "normal",
+        audiences: Optional[List[str]] = None,
+        recipient_ids: Optional[List[str]] = None,
+        pincode: Optional[str] = "all",
+        area: Optional[str] = "all",
+        partner_type: Optional[str] = "all",
+        rider_type: Optional[str] = "all",
+        image_url: Optional[str] = None,
+        actor: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
+        from app.services.messaging_audience_service import (
+            record_messaging_activity_log,
+            resolve_messaging_recipients,
+        )
+
         audience = (audience or "All").strip()
         audience_lower = audience.lower().rstrip("s")
-        city_lower = (city or "all").strip().lower()
-        segment_lower = (segment or "all").strip().lower()
-        
-        # 1. Fetch real users
-        all_users = await database.find_many("users", {})
+        resolved_actor = actor or {"id": "admin", "name": "Admin", "email": "", "role": "admin"}
 
-        # Compute order frequency for repeat vs new customers
-        customer_order_counts: Dict[str, int] = {}
-        if segment_lower in ("repeat_customers", "inactive_customers", "new_customers", "vip"):
-            try:
-                orders = await database.find_many("customer_orders", {})
-                for o in orders:
-                    cid = str(o.get("customerId") or o.get("userId") or o.get("user_id") or "")
-                    if cid:
-                        customer_order_counts[cid] = customer_order_counts.get(cid, 0) + 1
-            except Exception:
-                pass
-        
-        target_accounts: List[Dict[str, Any]] = []
-        for u in all_users:
-            user_id = str(u.get("_id") or u.get("id") or "")
-            if not user_id:
-                continue
-            role = str(u.get("role") or "customer").lower()
-            user_city = str(u.get("city") or (u.get("address") or {}).get("city") or "").strip().lower()
+        matched_recipients, resolve_meta = await resolve_messaging_recipients(
+            audience=audience,
+            audiences=audiences,
+            recipient_ids=recipient_ids,
+            city=city or "all",
+            pincode=pincode or "all",
+            area=area or "all",
+            customer_type=segment or "all",
+            partner_type=partner_type or "all",
+            rider_type=rider_type or "all",
+            limit=2000,
+        )
 
-            # City match filter
-            if city_lower != "all" and user_city and city_lower not in user_city:
-                continue
-
-            # Segment match filter for customers
-            if role == "customer":
-                order_cnt = customer_order_counts.get(user_id, 0)
-                if segment_lower == "repeat_customers" and order_cnt < 2:
-                    continue
-                elif segment_lower == "new_customers" and order_cnt > 1:
-                    continue
-                elif segment_lower == "inactive_customers" and order_cnt > 0:
-                    continue
-            
-            if audience_lower in ("all", "everyone"):
-                target_accounts.append({"id": user_id, "role": role})
-            elif audience_lower in ("customer", "all_customer") and role == "customer":
-                target_accounts.append({"id": user_id, "role": role})
-            elif audience_lower in ("partner", "all_partner") and role == "partner":
-                target_accounts.append({"id": user_id, "role": role})
-            elif audience_lower in ("rider", "all_rider", "riders") and role == "rider":
-                target_accounts.append({"id": user_id, "role": role})
-
-        # Also fallback to check partner_profiles & rider_profiles if not in users
-        if audience_lower in ("all", "everyone", "partner", "all_partner"):
-            partners = await database.find_many("partner_profiles", {})
-            for p in partners:
-                pid = str(p.get("userId") or p.get("_id") or "")
-                pcity = str(p.get("city") or "").strip().lower()
-                if city_lower != "all" and pcity and city_lower not in pcity:
-                    continue
-                if pid and not any(a["id"] == pid for a in target_accounts):
-                    target_accounts.append({"id": pid, "role": "partner"})
-
-        all_rider_ids = set()
-        if audience_lower in ("all", "everyone", "rider", "all_rider", "riders"):
-            riders = await database.find_many("rider_profiles", {})
-            for r in riders:
-                rid = str(r.get("riderId") or r.get("userId") or r.get("_id") or "")
-                rcity = str(r.get("city") or "").strip().lower()
-                if city_lower != "all" and rcity and city_lower not in rcity:
-                    continue
-                if rid:
-                    all_rider_ids.add(rid)
-                    if not any(a["id"] == rid for a in target_accounts):
-                        target_accounts.append({"id": rid, "role": "rider"})
+        target_accounts: List[Dict[str, Any]] = [
+            {
+                "id": str(rec.get("id") or rec.get("entityId") or ""),
+                "entityId": str(rec.get("entityId") or rec.get("id") or ""),
+                "role": str(rec.get("role") or "customer"),
+                "name": str(rec.get("name") or ""),
+                "phone": str(rec.get("phone") or ""),
+                "city": str(rec.get("city") or ""),
+            }
+            for rec in matched_recipients
+            if rec.get("id") or rec.get("entityId")
+        ]
 
         created_at = now_iso()
-        is_promo = any(w in (title + " " + message).lower() for w in ("offer", "off", "discount", "deal", "cashback", "sale", "coupon", "₹", "%"))
+        is_promo = any(
+            w in (title + " " + message + " " + str(category or "")).lower()
+            for w in ("offer", "promo", "off", "discount", "deal", "cashback", "sale", "coupon", "₹", "%")
+        )
         kind = "promotion" if is_promo else "broadcast"
-        effective_category = category or ("payment" if "surge" in (title + " " + message).lower() or "bonus" in (title + " " + message).lower() else "system")
+        effective_category = category or ("Promotional" if is_promo else "Announcement")
 
         campaign_id = new_id("ncamp")
         resolved_deep_link = deep_link or ("/offers" if is_promo else "/notifications")
 
-        # 2. Insert into customer-facing `notifications`, `rider_notifications` & `admin_notifications`
+        active_roles = sorted({a["role"] for a in target_accounts})
+        if recipient_ids:
+            audience_display = ", ".join(r.capitalize() + "s" for r in active_roles) or audience
+        elif audiences and len(audiences) > 0:
+            audience_display = "All Users" if len(audiences) >= 3 else ", ".join(str(a).capitalize() for a in audiences)
+        else:
+            audience_display = audience
+
+        # 2. Insert into customer/partner/rider `notifications`, `rider_notifications` & `admin_notifications`
         for account in target_accounts:
             notif_id = new_id("ntf")
-            
-            # Customer / User feed document
+
             user_notif_doc = {
                 "_id": notif_id,
                 "user_id": account["id"],
@@ -11420,13 +11342,14 @@ class NotificationRepository:
                 "message": message or "",
                 "couponCode": coupon_code,
                 "deepLink": resolved_deep_link,
+                "imageUrl": image_url or "",
+                "sentByName": resolved_actor.get("name"),
                 "created_at": created_at,
                 "read": False,
                 "read_at": None,
             }
             await database.insert("notifications", user_notif_doc)
 
-            # If this account is a rider, store directly in rider_notifications
             if account["role"] == "rider":
                 rider_notif_doc = {
                     "_id": f"rntf-admin-{notif_id}-{account['id']}",
@@ -11442,11 +11365,28 @@ class NotificationRepository:
                     "read": False,
                     "kind": effective_category,
                     "category": effective_category,
-                    "audience": audience,
+                    "audience": audience_display,
+                    "sentByName": resolved_actor.get("name"),
                 }
                 await database.insert("rider_notifications", rider_notif_doc)
 
-            # Admin log document
+            if account["role"] == "partner":
+                partner_notif_doc = {
+                    "_id": f"pntf-admin-{notif_id}-{account['id']}",
+                    "partnerId": account.get("entityId") or account["id"],
+                    "userId": account["id"],
+                    "title": title or "QuickPress Announcement",
+                    "message": message or "",
+                    "description": message or "",
+                    "category": effective_category,
+                    "couponCode": coupon_code,
+                    "deepLink": resolved_deep_link,
+                    "sentByName": resolved_actor.get("name"),
+                    "read": False,
+                    "createdAt": created_at,
+                }
+                await database.insert("partner_notifications", partner_notif_doc)
+
             admin_notif_doc = {
                 "_id": notif_id,
                 "accountId": account["id"],
@@ -11455,37 +11395,77 @@ class NotificationRepository:
                 "category": effective_category,
                 "title": title or "QuickPress Announcement",
                 "description": message or "",
+                "sentByName": resolved_actor.get("name"),
+                "sentByEmail": resolved_actor.get("email"),
                 "createdAt": created_at,
                 "read": False,
             }
             await database.insert(self.collection, admin_notif_doc)
 
-        # 3. Create persistent campaign tracking record
+        # 3. Create persistent campaign tracking record with exact sender metadata
         campaign_doc = {
             "_id": campaign_id,
             "id": campaign_id,
             "title": title or "QuickPress Announcement",
             "message": message or "",
-            "audience": audience,
+            "audience": audience_display,
+            "audiences": active_roles,
             "segment": segment or "all",
+            "partnerType": partner_type or "all",
+            "riderType": rider_type or "all",
             "city": city or "all",
+            "pincode": pincode or "all",
+            "area": area or "all",
+            "targetingMode": "individual" if recipient_ids else ("area_bulk" if (city and city != "all") or (pincode and pincode != "all") else "segment_bulk"),
+            "recipientIdsCount": len(recipient_ids or []),
             "category": effective_category,
             "channel": channel or "All Channels",
             "couponCode": coupon_code,
             "deepLink": resolved_deep_link,
+            "imageUrl": image_url or "",
             "priority": priority or "normal",
             "targetCount": len(target_accounts),
             "sentCount": len(target_accounts),
             "deliveredCount": len(target_accounts),
-            "openedCount": max(1, int(len(target_accounts) * 0.74)),
-            "clickedCount": max(0, int(len(target_accounts) * 0.28)),
+            "openedCount": 0,
+            "clickedCount": 0,
+            "roleCounts": resolve_meta.get("roleCounts") or {},
+            "sentById": resolved_actor.get("id"),
+            "sentByName": resolved_actor.get("name"),
+            "sentByEmail": resolved_actor.get("email"),
+            "sentByRole": resolved_actor.get("role"),
             "status": "Delivered",
             "createdAt": created_at,
         }
         await database.insert("admin_notification_campaigns", campaign_doc)
 
-        # 4. If audience includes riders, ensure generic broadcast doc is available in rider_notifications
-        if audience_lower in ("all", "everyone", "rider", "all_rider", "riders"):
+        await record_messaging_activity_log(
+            actor=resolved_actor,
+            channel_group="notification",
+            action_type="individual" if recipient_ids else "broadcast",
+            category=effective_category,
+            audiences=active_roles or [audience_display.lower()],
+            title=title or "QuickPress Announcement",
+            message_preview=message or "",
+            city=city or "all",
+            pincode=pincode or "all",
+            area=area or "all",
+            customer_type=segment or "all",
+            partner_type=partner_type or "all",
+            rider_type=rider_type or "all",
+            recipient_count=len(target_accounts),
+            delivered_count=len(target_accounts),
+            failed_count=0,
+            recipient_samples=[a["name"] or a["phone"] or a["id"] for a in target_accounts[:6]],
+            metadata={
+                "campaignId": campaign_id,
+                "channel": channel or "All Channels",
+                "couponCode": coupon_code or "",
+            },
+        )
+
+        # 4. If targeting all riders broadly (not individual subset), keep generic broadcast doc available
+        if not recipient_ids and (audience_lower in ("all", "everyone", "rider", "all_rider", "riders") or "rider" in (audiences or [])):
             gen_rider_doc = {
                 "_id": f"rntf-broadcast-{new_id('ntf')}",
                 "accountId": "all",
@@ -11500,78 +11480,79 @@ class NotificationRepository:
                 "read": False,
                 "kind": effective_category,
                 "category": effective_category,
-                "audience": audience,
+                "audience": audience_display,
                 "is_broadcast": True,
             }
             await database.insert("rider_notifications", gen_rider_doc)
 
-        # 5. Realtime Socket.IO Broadcast to all connected clients & rider cockpit
+        # 5. Realtime Socket.IO Broadcast
         try:
             from app.services.socket_service import (
                 sio,
                 broadcast_admin_notification_event,
-                EVENT_ADMIN_BROADCAST,
                 EVENT_NOTIFICATION_CREATED,
             )
             await broadcast_admin_notification_event(
                 title=title or "QuickPress Announcement",
                 message=message or "",
-                audience=audience,
+                audience=audience_display,
             )
-            rider_event = {
-                "title": title or "QuickPress Announcement",
-                "message": message or "",
-                "description": message or "",
-                "body": message or "",
-                "date": created_at,
-                "time": "Just now",
-                "read": False,
-                "kind": effective_category,
-                "category": effective_category,
-                "audience": audience,
-            }
-            await sio.emit(EVENT_NOTIFICATION_CREATED, rider_event, room="riders")
-
-            partner_event = {
-                "id": f"ntf-broadcast-{new_id('ntf')}",
-                "title": title or "QuickPress Announcement",
-                "message": message or "",
-                "description": message or "",
-                "body": message or "",
-                "date": created_at,
-                "time": "Just now",
-                "read": False,
-                "kind": "promo" if is_promo else "alert",
-                "category": effective_category,
-                "audience": audience,
-            }
-            await sio.emit(EVENT_NOTIFICATION_CREATED, partner_event, room="partners")
-            await sio.emit("notification:created", partner_event, room="partners")
+            if "rider" in active_roles or audience_lower in ("all", "everyone", "rider", "all_rider", "riders"):
+                await sio.emit(
+                    EVENT_NOTIFICATION_CREATED,
+                    {
+                        "title": title or "QuickPress Announcement",
+                        "message": message or "",
+                        "description": message or "",
+                        "body": message or "",
+                        "date": created_at,
+                        "time": "Just now",
+                        "read": False,
+                        "kind": effective_category,
+                        "category": effective_category,
+                        "audience": audience_display,
+                    },
+                    room="riders",
+                )
+            if "partner" in active_roles or audience_lower in ("all", "everyone", "partner", "all_partner"):
+                partner_event = {
+                    "id": f"ntf-broadcast-{new_id('ntf')}",
+                    "title": title or "QuickPress Announcement",
+                    "message": message or "",
+                    "description": message or "",
+                    "body": message or "",
+                    "date": created_at,
+                    "time": "Just now",
+                    "read": False,
+                    "kind": "promo" if is_promo else "alert",
+                    "category": effective_category,
+                    "audience": audience_display,
+                }
+                await sio.emit(EVENT_NOTIFICATION_CREATED, partner_event, room="partners")
+                await sio.emit("notification:created", partner_event, room="partners")
         except Exception:
             pass
 
         # 6. Mobile Native OS Push Dispatches (OneSignal + FCM + WebPush)
         target_uids = [str(a["id"]) for a in target_accounts if a.get("id")]
-
-        # 6a. OneSignal Segment & Device Broadcast
         try:
             from app.core.onesignal import send_onesignal_broadcast
-            await send_onesignal_broadcast(
-                title=title or "QuickPress Announcement",
-                body=message or "",
-                segment="Total Subscriptions",
-                data={
-                    "type": "broadcast",
-                    "category": effective_category,
-                    "url": resolved_deep_link,
-                    "isPromo": str(is_promo).lower(),
-                },
-                url=resolved_deep_link,
-            )
+            if not recipient_ids and (city in (None, "", "all")) and audience_lower in ("all", "everyone"):
+                await send_onesignal_broadcast(
+                    title=title or "QuickPress Announcement",
+                    body=message or "",
+                    segment="Total Subscriptions",
+                    data={
+                        "type": "broadcast",
+                        "category": effective_category,
+                        "url": resolved_deep_link,
+                        "isPromo": str(is_promo).lower(),
+                    },
+                    url=resolved_deep_link,
+                )
         except Exception as os_err:
             logger.warning("OneSignal broadcast dispatch notice: %s", os_err)
 
-        # 6b. Firebase Cloud Messaging (FCM)
         try:
             from app.core.fcm import send_fcm_push, send_topic_push
             if target_uids:
@@ -11586,7 +11567,7 @@ class NotificationRepository:
                         "channel_id": "quickpress_alerts",
                     },
                 )
-            if audience_lower in ("all", "everyone", "rider", "all_rider", "riders"):
+            if not recipient_ids and (city in (None, "", "all")) and (audience_lower in ("all", "everyone", "rider", "all_rider", "riders")):
                 await send_topic_push(
                     "all_riders",
                     title=title or "QuickPress Announcement",
@@ -11596,7 +11577,6 @@ class NotificationRepository:
         except Exception as fcm_err:
             logger.warning("FCM broadcast dispatch notice: %s", fcm_err)
 
-        # 6c. Native WebPush / PWA VAPID Push Dispatches
         try:
             from app.core.webpush import send_native_webpush
             for uid in target_uids[:50]:
@@ -11612,7 +11592,6 @@ class NotificationRepository:
         except Exception as wp_err:
             logger.warning("WebPush broadcast dispatch notice: %s", wp_err)
 
-        # 6d. Optional Mass WhatsApp Cloud API Dispatch when channel includes WhatsApp
         whatsapp_summary: Optional[Dict[str, Any]] = None
         if "whatsapp" in str(channel or "").lower():
             try:
@@ -11620,11 +11599,11 @@ class NotificationRepository:
                 from app.config import get_settings
 
                 settings = get_settings()
-                wa_recipients = await whatsapp_service.resolve_broadcast_recipients(
-                    audience=audience,
-                    city=city or "all",
-                    segment=segment or "all",
-                )
+                wa_recipients = [
+                    {"phone": r["phone"], "name": r["name"] or "Valued User"}
+                    for r in matched_recipients
+                    if r.get("phone")
+                ]
                 tpl_name = settings.whatsapp_promo_template if (coupon_code or is_promo) else settings.whatsapp_broadcast_template
                 whatsapp_summary = await whatsapp_service.send_bulk_whatsapp(
                     recipients=wa_recipients,
@@ -11637,7 +11616,14 @@ class NotificationRepository:
             except Exception as wa_err:
                 logger.warning("WhatsApp broadcast dispatch notice: %s", wa_err)
 
-        return {"ok": True, "reached": len(target_accounts), "campaignId": campaign_id, "whatsapp": whatsapp_summary}
+        return {
+            "ok": True,
+            "reached": len(target_accounts),
+            "roleCounts": resolve_meta.get("roleCounts") or {},
+            "campaignId": campaign_id,
+            "sentByName": resolved_actor.get("name"),
+            "whatsapp": whatsapp_summary,
+        }
 
 
 notification_repository = NotificationRepository()

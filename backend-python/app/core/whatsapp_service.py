@@ -624,70 +624,32 @@ class WhatsAppService:
         audience: str = "customers",
         city: str = "all",
         segment: str = "all",
+        pincode: str = "all",
+        recipient_ids: Optional[List[str]] = None,
+        audiences: Optional[List[str]] = None,
     ) -> List[Dict[str, str]]:
-        """Resolve deduplicated phone/name recipients across users, partners, and riders."""
-        from app.db.client import database
+        """Resolve deduplicated phone/name recipients across users, partner_profiles, and rider_profiles."""
+        from app.services.messaging_audience_service import resolve_messaging_recipients
 
-        audience_lower = (audience or "customers").strip().lower().rstrip("s")
-        city_lower = (city or "all").strip().lower()
-        segment_lower = (segment or "all").strip().lower()
-
-        recipients: List[Dict[str, str]] = []
-        all_users = await database.find_many("users", {})
-        order_counts: Dict[str, int] = {}
-        if segment_lower in ("repeat_customers", "inactive_customers", "new_customers", "vip"):
-            try:
-                orders = await database.find_many("customer_orders", {})
-                for o in orders:
-                    cid = str(o.get("customerId") or o.get("userId") or o.get("user_id") or "")
-                    if cid:
-                        order_counts[cid] = order_counts.get(cid, 0) + 1
-            except Exception:
-                pass
-
-        for u in all_users:
-            uid = str(u.get("_id") or u.get("id") or "")
-            role = str(u.get("role") or "customer").lower()
-            phone = str(u.get("phone") or "").strip()
-            if not phone:
-                continue
-            ucity = str(u.get("city") or (u.get("address") or {}).get("city") or "").strip().lower()
-            if city_lower != "all" and ucity and city_lower not in ucity:
-                continue
-
-            if role == "customer" and segment_lower in ("repeat_customers", "inactive_customers", "new_customers", "vip"):
-                cnt = order_counts.get(uid, 0)
-                if segment_lower == "repeat_customers" and cnt < 2:
-                    continue
-                if segment_lower == "new_customers" and cnt > 1:
-                    continue
-                if segment_lower == "inactive_customers" and cnt > 0:
-                    continue
-
-            if audience_lower in ("all", "everyone") or (
-                audience_lower in ("customer", "all_customer") and role == "customer"
-            ) or (
-                audience_lower in ("partner", "all_partner") and role == "partner"
-            ) or (
-                audience_lower in ("rider", "all_rider", "captain") and role == "rider"
-            ):
-                recipients.append({"phone": phone, "name": str(u.get("name") or "Valued User")})
-
-        if audience_lower in ("all", "everyone", "partner", "all_partner"):
-            for p in await database.find_many("partner_profiles", {}):
-                phone = str(p.get("phone") or p.get("ownerPhone") or "").strip()
-                pcity = str(p.get("city") or "").strip().lower()
-                if phone and (city_lower == "all" or not pcity or city_lower in pcity):
-                    recipients.append({"phone": phone, "name": str(p.get("ownerName") or p.get("storeName") or "Partner")})
-
-        if audience_lower in ("all", "everyone", "rider", "all_rider", "captain"):
-            for r in await database.find_many("rider_profiles", {}):
-                phone = str(r.get("phone") or "").strip()
-                rcity = str(r.get("city") or "").strip().lower()
-                if phone and (city_lower == "all" or not rcity or city_lower in rcity):
-                    recipients.append({"phone": phone, "name": str(r.get("name") or "Captain")})
-
-        return recipients
+        rows, _ = await resolve_messaging_recipients(
+            audience=audience,
+            audiences=audiences,
+            recipient_ids=recipient_ids,
+            city=city or "all",
+            pincode=pincode or "all",
+            customer_type=segment or "all",
+            require_phone=True,
+            limit=2000,
+        )
+        return [
+            {
+                "phone": str(r["phone"]),
+                "name": str(r.get("name") or "Valued User"),
+                "role": str(r.get("role") or "customer"),
+            }
+            for r in rows
+            if r.get("phone")
+        ]
 
     async def send_bulk_whatsapp(
         self,

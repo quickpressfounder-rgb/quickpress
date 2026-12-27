@@ -11,29 +11,130 @@ export type Campaign = {
   title: string;
   message: string;
   audience: string;
+  audiences?: string[];
   segment?: string;
   city?: string;
+  pincode?: string;
+  area?: string;
+  targetingMode?: string;
   channel: "In-App Feed" | "FCM Mobile Push" | "All Channels" | string;
-  category: "Promotional" | "Operational" | "Urgent" | "System" | string;
+  category: "Promotional" | "Offer" | "Announcement" | "Notice" | "Alert" | "Operational" | "System" | string;
   sent: number;
   opened: string;
   clicked?: string;
   couponCode?: string;
   deepLink?: string;
+  sentByName?: string;
+  sentByEmail?: string;
+  sentByRole?: string;
   status: "Delivered" | "Transmitting" | "Failed";
   date: string;
   time: string;
+  createdAt?: string;
 };
 
 export type AreaNotificationStat = {
   city: string;
   status: string;
+  customersCount?: number;
+  partnersCount?: number;
+  ridersCount?: number;
   userBase: number;
+  pincodes?: string[];
   campaignsCount: number;
   totalDispatched: number;
-  avgOpenRate: string;
-  avgClickRate: string;
+  avgOpenRate?: string;
+  avgClickRate?: string;
   lastActive: string;
+};
+
+export type MessagingRecipient = {
+  id: string;
+  entityId: string;
+  role: "customer" | "partner" | "rider";
+  name: string;
+  email: string;
+  phone: string;
+  city: string;
+  pincode: string;
+  area: string;
+  status: string;
+  orderCount?: number;
+  totalSpent?: number;
+  customerType?: "zero_orders" | "first_time" | "repeat_customers";
+  isVip?: boolean;
+  isDormant?: boolean;
+  kycStatus?: string;
+  fleetMode?: string;
+  fleetType?: string;
+};
+
+export type MessagingActivityLog = {
+  id: string;
+  channelGroup: "notification" | "email";
+  actionType: string;
+  category: string;
+  audiences: string[];
+  targetSummary: string;
+  city: string;
+  pincode: string;
+  area: string;
+  customerType: string;
+  title: string;
+  messagePreview: string;
+  recipientCount: number;
+  deliveredCount: number;
+  failedCount: number;
+  recipientSamples: string[];
+  sentById: string;
+  sentByName: string;
+  sentByEmail: string;
+  sentByRole: string;
+  createdAt: string;
+};
+
+export type NotificationsCommandDataset = {
+  ok: boolean;
+  todayIst: string;
+  summary: {
+    todaySent: number;
+    customerMessages: number;
+    partnerMessages: number;
+    riderMessages: number;
+    offersAndAnnouncements: number;
+    deliveryRate: number;
+    failedCount: number;
+    totalCampaigns: number;
+    totalReached: number;
+    audienceDirectoryCounts: {
+      customers: number;
+      partners: number;
+      riders: number;
+      firstTimeCustomers: number;
+      repeatCustomers: number;
+    };
+  };
+  charts: {
+    dailySeries: Array<{ date: string; campaigns: number; recipients: number }>;
+    categoryDistribution: Array<{ label: string; value: number }>;
+  };
+  campaigns: Array<Record<string, any>>;
+  activityLogs: MessagingActivityLog[];
+  areaStats: AreaNotificationStat[];
+  facets: { cities: string[]; pincodes: string[] };
+};
+
+export type NotificationsKpiDrilldownResponse = {
+  ok: boolean;
+  kpiKey: string;
+  meta: { title: string; formula: string; isCount: boolean };
+  todayIst: string;
+  headlineValue: number;
+  isCountHeadline: boolean;
+  rows: Array<Record<string, any>>;
+  activityLogs: MessagingActivityLog[];
+  areaStats: AreaNotificationStat[];
+  facets: { cities: string[]; pincodes: string[] };
 };
 
 type BackendCampaignDoc = {
@@ -152,28 +253,127 @@ export async function fetchCampaigns(): Promise<Campaign[]> {
   }
 }
 
+export async function fetchNotificationsCommand(params?: {
+  timeframe?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  audience?: string;
+  category?: string;
+  city?: string;
+  q?: string;
+}): Promise<NotificationsCommandDataset> {
+  const sp = new URLSearchParams();
+  if (params?.timeframe) sp.set("timeframe", params.timeframe);
+  if (params?.dateFrom) sp.set("date_from", params.dateFrom);
+  if (params?.dateTo) sp.set("date_to", params.dateTo);
+  if (params?.audience && params.audience !== "all") sp.set("audience", params.audience);
+  if (params?.category && params.category !== "all") sp.set("category", params.category);
+  if (params?.city && params.city !== "all") sp.set("city", params.city);
+  if (params?.q?.trim()) sp.set("q", params.q.trim());
+  const qs = sp.toString();
+  return await apiGetJson<NotificationsCommandDataset>(
+    `/api/admin/notifications/command${qs ? `?${qs}` : ""}`
+  );
+}
+
+export async function fetchNotificationsKpiDetail(
+  kpiKey: string,
+  params?: {
+    timeframe?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    audience?: string;
+    category?: string;
+    city?: string;
+    q?: string;
+  }
+): Promise<NotificationsKpiDrilldownResponse> {
+  const sp = new URLSearchParams();
+  if (params?.timeframe) sp.set("timeframe", params.timeframe);
+  if (params?.dateFrom) sp.set("date_from", params.dateFrom);
+  if (params?.dateTo) sp.set("date_to", params.dateTo);
+  if (params?.audience && params.audience !== "all") sp.set("audience", params.audience);
+  if (params?.category && params.category !== "all") sp.set("category", params.category);
+  if (params?.city && params.city !== "all") sp.set("city", params.city);
+  if (params?.q?.trim()) sp.set("q", params.q.trim());
+  const qs = sp.toString();
+  return await apiGetJson<NotificationsKpiDrilldownResponse>(
+    `/api/admin/notifications/kpi/${encodeURIComponent(kpiKey)}${qs ? `?${qs}` : ""}`
+  );
+}
+
+export async function searchNotificationRecipients(params?: {
+  audience?: string;
+  city?: string;
+  pincode?: string;
+  area?: string;
+  customerType?: string;
+  partnerType?: string;
+  riderType?: string;
+  q?: string;
+  limit?: number;
+}): Promise<{
+  items: MessagingRecipient[];
+  totalMatched: number;
+  roleCounts: Record<string, number>;
+  facets: { cities: string[]; pincodes: string[] };
+}> {
+  const sp = new URLSearchParams();
+  if (params?.audience) sp.set("audience", params.audience);
+  if (params?.city) sp.set("city", params.city);
+  if (params?.pincode) sp.set("pincode", params.pincode);
+  if (params?.area) sp.set("area", params.area);
+  if (params?.customerType) sp.set("customer_type", params.customerType);
+  if (params?.partnerType) sp.set("partner_type", params.partnerType);
+  if (params?.riderType) sp.set("rider_type", params.riderType);
+  if (params?.q?.trim()) sp.set("q", params.q.trim());
+  if (params?.limit) sp.set("limit", String(params.limit));
+  const qs = sp.toString();
+  return await apiGetJson(`/api/admin/notifications/recipients/search${qs ? `?${qs}` : ""}`);
+}
+
 export async function sendBroadcast(payload: {
   title: string;
   body: string;
   audience: string;
+  audiences?: string[];
+  recipientIds?: string[];
   channel?: string;
   category?: string;
   city?: string;
+  pincode?: string;
+  area?: string;
   segment?: string;
+  partnerType?: string;
+  riderType?: string;
   couponCode?: string;
   deepLink?: string;
+  imageUrl?: string;
   priority?: string;
 }) {
-  return await apiPostJson<{ ok: boolean; reached: number; campaignId?: string }>("/api/admin/notifications/broadcast", {
+  return await apiPostJson<{
+    ok: boolean;
+    reached: number;
+    roleCounts?: Record<string, number>;
+    campaignId?: string;
+    sentByName?: string;
+  }>("/api/admin/notifications/broadcast", {
     audience: payload.audience,
+    ...(payload.audiences ? { audiences: payload.audiences } : {}),
+    ...(payload.recipientIds && payload.recipientIds.length > 0 ? { recipientIds: payload.recipientIds } : {}),
     title: payload.title,
     message: payload.body,
     channel: payload.channel || "All Channels",
     category: payload.category || "Promotional",
     city: payload.city || "all",
+    pincode: payload.pincode || "all",
+    area: payload.area || "all",
     segment: payload.segment || "all",
+    partnerType: payload.partnerType || "all",
+    riderType: payload.riderType || "all",
     couponCode: payload.couponCode,
     deepLink: payload.deepLink,
+    imageUrl: payload.imageUrl,
     priority: payload.priority || "normal",
   });
 }

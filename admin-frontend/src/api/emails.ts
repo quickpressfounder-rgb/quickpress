@@ -3,6 +3,7 @@
  */
 
 import { apiGetJson, apiPostJson, apiPutJson, apiDeleteJson } from "./core/transport";
+import type { AreaNotificationStat, MessagingActivityLog, MessagingRecipient } from "./notifications";
 
 export type EmailLog = {
   id: string;
@@ -12,12 +13,19 @@ export type EmailLog = {
   cc?: string[] | string;
   audience: "customer" | "partner" | "rider" | "admin" | string;
   category: "order" | "finance" | "onboarding" | "security" | "alert" | "manual" | string;
+  emailType?: string;
+  city?: string;
+  pincode?: string;
+  segment?: string;
   subject: string;
   htmlBody: string;
   plainText?: string;
   status: "sent" | "failed" | string;
   method: "smtp" | "resend" | string;
   sender: string;
+  sentByName?: string;
+  sentByEmail?: string;
+  sentByRole?: string;
   errorMessage?: string;
   metadata?: Record<string, any>;
   isReply?: boolean;
@@ -97,9 +105,16 @@ export type EmailCampaign = {
   id: string;
   title: string;
   audience: string;
+  audiences?: string[];
+  emailType?: string;
+  city?: string;
+  pincode?: string;
+  customerType?: string;
   subject: string;
   message: string;
   couponCode?: string;
+  sentByName?: string;
+  sentByEmail?: string;
   status: "queued" | "sending" | "completed" | "failed" | string;
   totalRecipients: number;
   sentCount: number;
@@ -109,6 +124,103 @@ export type EmailCampaign = {
   createdAt: string;
   completedAt?: string;
 };
+
+export type EmailsCommandDataset = {
+  ok: boolean;
+  todayIst: string;
+  summary: {
+    todaySent: number;
+    customerEmails: number;
+    partnerEmails: number;
+    riderEmails: number;
+    noticesAndAgreements: number;
+    totalLogs: number;
+    sentCount: number;
+    failedCount: number;
+    openRate: number;
+    clickRate: number;
+    directoryCounts: { customers: number; partners: number; riders: number };
+  };
+  items: EmailLog[];
+  campaigns: EmailCampaign[];
+  activityLogs: MessagingActivityLog[];
+  areaStats: AreaNotificationStat[];
+  facets: { cities: string[]; pincodes: string[] };
+};
+
+export async function fetchEmailsCommand(params?: {
+  timeframe?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  audience?: string;
+  category?: string;
+  status?: string;
+  q?: string;
+}): Promise<EmailsCommandDataset> {
+  const sp = new URLSearchParams();
+  if (params?.timeframe) sp.set("timeframe", params.timeframe);
+  if (params?.dateFrom) sp.set("date_from", params.dateFrom);
+  if (params?.dateTo) sp.set("date_to", params.dateTo);
+  if (params?.audience && params.audience !== "all") sp.set("audience", params.audience);
+  if (params?.category && params.category !== "all") sp.set("category", params.category);
+  if (params?.status && params.status !== "all") sp.set("status", params.status);
+  if (params?.q?.trim()) sp.set("q", params.q.trim());
+  const qs = sp.toString();
+  return await apiGetJson<EmailsCommandDataset>(`/api/admin/emails/command${qs ? `?${qs}` : ""}`);
+}
+
+export async function searchEmailRecipients(params?: {
+  audience?: string;
+  city?: string;
+  pincode?: string;
+  area?: string;
+  customerType?: string;
+  partnerType?: string;
+  riderType?: string;
+  q?: string;
+  limit?: number;
+}): Promise<{
+  items: MessagingRecipient[];
+  totalMatched: number;
+  roleCounts: Record<string, number>;
+  facets: { cities: string[]; pincodes: string[] };
+}> {
+  const sp = new URLSearchParams();
+  if (params?.audience) sp.set("audience", params.audience);
+  if (params?.city) sp.set("city", params.city);
+  if (params?.pincode) sp.set("pincode", params.pincode);
+  if (params?.area) sp.set("area", params.area);
+  if (params?.customerType) sp.set("customer_type", params.customerType);
+  if (params?.partnerType) sp.set("partner_type", params.partnerType);
+  if (params?.riderType) sp.set("rider_type", params.riderType);
+  if (params?.q?.trim()) sp.set("q", params.q.trim());
+  if (params?.limit) sp.set("limit", String(params.limit));
+  const qs = sp.toString();
+  return await apiGetJson(`/api/admin/emails/recipients/search${qs ? `?${qs}` : ""}`);
+}
+
+export async function bulkSendEmails(payload: {
+  audience: string;
+  audiences?: string[];
+  recipientIds?: string[];
+  explicitEmails?: string[];
+  city?: string;
+  pincode?: string;
+  area?: string;
+  customerType?: string;
+  partnerType?: string;
+  riderType?: string;
+  emailType: string;
+  category?: string;
+  subject: string;
+  message: string;
+  couponCode?: string;
+  ctaText?: string;
+  ctaUrl?: string;
+  cc?: string;
+}): Promise<{ ok: boolean; total: number; matchedTotal: number; sent: number; failed: number; sentByName?: string }> {
+  return await apiPostJson("/api/admin/emails/bulk-send", payload);
+}
 
 export type EmailFilters = {
   audience?: string;
@@ -188,6 +300,12 @@ export async function sendCustomEmail(payload: {
   message: string;
   audience: string;
   category: string;
+  emailType?: string | undefined;
+  couponCode?: string | undefined;
+  ctaText?: string | undefined;
+  ctaUrl?: string | undefined;
+  city?: string | undefined;
+  pincode?: string | undefined;
 }): Promise<{ ok: boolean; emailId?: string; error?: string }> {
   return await apiPostJson<{ ok: boolean; emailId?: string; error?: string }>(
     "/api/admin/emails/send",
@@ -274,12 +392,22 @@ export async function fetchCampaigns(): Promise<EmailCampaign[]> {
 export async function createCampaign(payload: {
   title: string;
   audience: string;
+  audiences?: string[];
+  recipientIds?: string[];
+  emailType?: string;
+  customerType?: string;
+  partnerType?: string;
+  riderType?: string;
   subject: string;
   message: string;
   couponCode?: string | undefined;
+  ctaText?: string | undefined;
+  ctaUrl?: string | undefined;
   city?: string | undefined;
-}): Promise<{ ok: boolean; campaignId: string; totalRecipients: number; message: string }> {
-  return await apiPostJson<{ ok: boolean; campaignId: string; totalRecipients: number; message: string }>(
+  pincode?: string | undefined;
+  area?: string | undefined;
+}): Promise<{ ok: boolean; campaignId: string; totalRecipients: number; sentByName?: string; message: string }> {
+  return await apiPostJson<{ ok: boolean; campaignId: string; totalRecipients: number; sentByName?: string; message: string }>(
     "/api/admin/emails/campaigns",
     payload
   );
@@ -292,6 +420,7 @@ export async function createCampaign(payload: {
 export type MerchantAgreementRecord = {
   id: string;
   agreementId: string;
+  role?: "partner" | "rider" | string;
   partnerId: string;
   businessName: string;
   ownerName: string;
@@ -350,11 +479,13 @@ export type DispatchAgreementPayload = {
 export async function fetchMerchantAgreements(params?: {
   search?: string;
   status?: string;
+  role?: string;
 }): Promise<MerchantAgreementsResponse> {
   try {
     const query = new URLSearchParams();
     if (params?.search) query.set("search", params.search);
     if (params?.status) query.set("status", params.status);
+    if (params?.role && params.role !== "all") query.set("role", params.role);
     const qStr = query.toString();
     const res = await apiGetJson<MerchantAgreementsResponse>(
       `/api/admin/emails/agreements${qStr ? `?${qStr}` : ""}`

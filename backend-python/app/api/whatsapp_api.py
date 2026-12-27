@@ -51,7 +51,10 @@ class AdminWhatsAppSendPayload(BaseModel):
 
 class AdminWhatsAppBroadcastPayload(BaseModel):
     audience: str = Field("customers", description="customers | partners | riders | all | custom")
+    audiences: Optional[List[str]] = None
+    recipientIds: Optional[List[str]] = None
     city: Optional[str] = "all"
+    pincode: Optional[str] = "all"
     segment: Optional[str] = "all"
     templateName: str = Field("quickpress_announcement")
     title: str = Field("QuickPress Update")
@@ -171,6 +174,8 @@ async def admin_send_whatsapp(
     user: User = Depends(require_roles(Role.admin)),
 ):
     """Sends manual WhatsApp message via Meta Cloud API approved template or session text."""
+    from app.services.messaging_audience_service import extract_admin_actor, record_messaging_activity_log
+
     ok, msg_id, err = await whatsapp_service.send_admin_message(
         phone=payload.toPhone,
         recipient_name=payload.recipientName,
@@ -185,6 +190,20 @@ async def admin_send_whatsapp(
     )
     if not ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=err or "WhatsApp dispatch failed")
+    actor = extract_admin_actor(user)
+    await record_messaging_activity_log(
+        actor=actor,
+        channel_group="notification",
+        action_type="whatsapp_single",
+        category="WhatsApp",
+        audiences=["custom"],
+        title=payload.title or payload.templateName,
+        message_preview=payload.messageBody,
+        recipient_count=1,
+        delivered_count=1,
+        failed_count=0,
+        recipient_samples=[payload.toPhone],
+    )
     return {"ok": True, "messageId": msg_id, "recipient": payload.toPhone}
 
 
@@ -194,6 +213,8 @@ async def admin_broadcast_whatsapp(
     user: User = Depends(require_roles(Role.admin)),
 ):
     """Dispatches mass WhatsApp messages to filtered Customers, Partners, Riders, or custom phone list."""
+    from app.services.messaging_audience_service import extract_admin_actor, record_messaging_activity_log
+
     audience_lower = (payload.audience or "customers").strip().lower().rstrip("s")
     if audience_lower == "custom" and payload.phones:
         recipients = [{"phone": p.strip(), "name": "Valued User"} for p in payload.phones if p and p.strip()]
@@ -202,6 +223,9 @@ async def admin_broadcast_whatsapp(
             audience=payload.audience,
             city=payload.city or "all",
             segment=payload.segment or "all",
+            pincode=payload.pincode or "all",
+            recipient_ids=payload.recipientIds,
+            audiences=payload.audiences,
         )
 
     summary = await whatsapp_service.send_bulk_whatsapp(
@@ -214,27 +238,28 @@ async def admin_broadcast_whatsapp(
         coupon_code=payload.couponCode,
         mode=payload.mode,
     )
-    try:
-        from app.db.client import database
-
-        await database.insert("admin_audit_logs", {
-            "id": f"audit_{uuid.uuid4().hex[:10]}",
-            "action": "whatsapp.mass_broadcast",
-            "adminId": str(getattr(user, "id", "")),
-            "adminName": getattr(user, "name", None) or getattr(user, "email", None) or "Admin",
-            "audience": payload.audience,
-            "templateName": payload.templateName,
-            "total": summary.get("total", 0),
-            "sent": summary.get("sent", 0),
-            "failed": summary.get("failed", 0),
-            "createdAt": datetime.now(timezone.utc).isoformat(),
-        })
-    except Exception:
-        pass
+    actor = extract_admin_actor(user)
+    await record_messaging_activity_log(
+        actor=actor,
+        channel_group="notification",
+        action_type="whatsapp_broadcast",
+        category="WhatsApp",
+        audiences=payload.audiences or [payload.audience],
+        title=payload.title,
+        message_preview=payload.messageBody,
+        city=payload.city or "all",
+        pincode=payload.pincode or "all",
+        customer_type=payload.segment or "all",
+        recipient_count=int(summary.get("total", 0)),
+        delivered_count=int(summary.get("sent", 0)),
+        failed_count=int(summary.get("failed", 0)),
+        recipient_samples=[r["phone"] for r in recipients[:6]],
+    )
     return {
         "ok": True,
         "audience": payload.audience,
         "templateName": payload.templateName,
+        "sentByName": actor["name"],
         **summary,
     }
 
