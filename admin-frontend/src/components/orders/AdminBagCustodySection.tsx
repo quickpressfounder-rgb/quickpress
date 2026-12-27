@@ -111,10 +111,25 @@ export function AdminBagCustodySection({ order }: AdminBagCustodySectionProps) {
     "delivery_otp_verified",
   ].includes(rawStatus);
 
-  const isDoorstepVerified = Boolean(doorstep?.verified || order?.doorstepPiecesVerified || isPostPickup);
-  const isIntakeVerified = Boolean(partnerIntake?.verified || isStoreIntakeComplete);
+  const timelineArr: any[] = Array.isArray(order?.timeline) ? order.timeline : [];
+  const timelineDone = (needle: string) =>
+    timelineArr.some((s: any) => s?.done && String(s?.label || "").toLowerCase().includes(needle));
+
+  const isDoorstepVerified = Boolean(
+    doorstep?.verified ||
+      order?.doorstepPiecesVerified ||
+      isPostPickup ||
+      timelineDone("picked up") ||
+      timelineDone("processing")
+  );
+  const isIntakeVerified = Boolean(
+    partnerIntake?.verified ||
+      isStoreIntakeComplete ||
+      timelineDone("processing")
+  );
   const pickupCaptainName =
     doorstep?.verifiedBy ||
+    order?.ownRiderStaff?.name ||
     order?.rider1?.name ||
     (order?.rider && order.rider !== "Unassigned" ? order.rider : undefined) ||
     "Unassigned";

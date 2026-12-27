@@ -392,6 +392,66 @@ def _compute_real_order_financials(
     }
 
 
+_LIFECYCLE_STATUS_TOKENS = {
+    "placed", "pending", "pending_partner_acceptance", "new", "order_created",
+    "partner_accepted", "accepted", "store_accepted", "rider_searching",
+    "pickup_rider_assigning", "rider_pickup_assigning", "pickup_assigning",
+    "pickup_rider_assigned", "rider_assigned", "pickup_rider_accepted",
+    "rider_accepted", "arrived_pickup", "pickup_otp_pending", "picked_up", "picked up",
+    "pickup_otp_verified", "pickup_confirmed", "in_transit_to_store",
+    "at_partner", "at_store", "dropped_at_partner", "arrived_store",
+    "store_drop_confirmed", "intake_verified", "processing",
+    "processing_started", "in_wash", "dry_cleaning", "store_processing",
+    "quality_check", "packed", "ready", "ready_for_delivery", "ready-for-delivery",
+    "ready for delivery", "processing_completed", "completed", "delivery_rider_assigning",
+    "delivery_rider_assigned", "delivery_rider_accepted",
+    "delivery_rider_reassigning", "delivery_reassignment_required",
+    "delivery_failed", "delivery_rider_2_assigned", "handover_rider_assigned",
+    "handover_otp_pending", "dispatch_otp_pending", "out_for_delivery", "out for delivery",
+    "dispatch_otp_verified", "arrived_at_customer", "delivery_otp_pending",
+    "delivered", "delivery_otp_verified", "cancelled", "canceled",
+    "rejected", "no_rider_found", "refunded",
+}
+
+
+def sanitize_service_label(
+    raw_service: Any = None,
+    *,
+    order: Optional[Dict[str, Any]] = None,
+    items: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Resolve clean service label, ignoring any leaked raw lifecycle status token."""
+    candidates: List[Any] = [raw_service]
+    if order:
+        candidates.extend([order.get("serviceLabel"), order.get("serviceName"), order.get("service")])
+    item_list = items if items is not None else ((order or {}).get("items") or [])
+    if isinstance(item_list, list):
+        for it in item_list:
+            if isinstance(it, dict):
+                candidates.extend([it.get("serviceName"), it.get("service"), it.get("categoryName"), it.get("category")])
+    for c in candidates:
+        s = str(c or "").strip()
+        if not s:
+            continue
+        if s.lower() in _LIFECYCLE_STATUS_TOKENS:
+            continue
+        return s
+    return "Standard Laundry"
+
+
+def resolve_own_rider_staff(order: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    o = order or {}
+    staff = o.get("ownRiderStaff") or o.get("ownRider") or o.get("ownFleetStaff")
+    if isinstance(staff, dict) and (staff.get("name") or staff.get("phone")):
+        return {
+            "id": str(staff.get("id") or staff.get("_id") or ""),
+            "name": str(staff.get("name") or "Store Delivery Staff"),
+            "phone": str(staff.get("phone") or ""),
+            "assignedAt": staff.get("assignedAt") or staff.get("updatedAt") or "",
+        }
+    return None
+
+
 def to_admin_order_row(
     order: Dict[str, Any],
     *,
@@ -439,13 +499,44 @@ def to_admin_order_row(
         resolved_pay_status = raw_pay_status or "pending"
 
     items_list = order.get("items") or []
-    first_item = items_list[0] if items_list and isinstance(items_list[0], dict) else {}
-    resolved_service = (
-        order.get("serviceLabel")
-        or order.get("service")
-        or first_item.get("serviceName")
-        or first_item.get("service")
-        or "Standard Laundry"
+    resolved_service = sanitize_service_label(order=order, items=items_list)
+    clean_items = []
+    for it in items_list:
+        if isinstance(it, dict):
+            it_copy = dict(it)
+            it_srv = sanitize_service_label(it_copy.get("serviceName") or it_copy.get("service"), items=[it_copy])
+            if it_srv == "Standard Laundry" and resolved_service != "Standard Laundry":
+                it_srv = resolved_service
+            it_copy["serviceName"] = it_srv
+            it_copy["service"] = it_srv
+            clean_items.append(it_copy)
+        else:
+            clean_items.append(it)
+    fin_calc = _compute_real_order_financials(
+        order,
+        fin_doc=fin_doc,
+        settlement_doc=settlement_doc,
+        partner_doc=partner_doc,
+        ride_fare=ride_fare,
+    )
+    uses_own = bool(fin_calc.get("usesOwnRiders"))
+    partner_track = str(
+        order.get("partnerType")
+        or (partner_doc or {}).get("partnerType")
+        or ("franchise_collab" if (order.get("isCollabPartner") or (partner_doc or {}).get("isCollabPartner")) else "independent")
+    ).strip().lower()
+    if partner_track not in ("independent", "regional_chain", "franchise_collab"):
+        partner_track = "independent"
+    fleet_track = (
+        "own_fleet"
+        if uses_own
+        else ("two_way" if bool(order.get("reassignment") or order.get("isReassigned")) else "quickpress_fleet")
+    )
+    own_staff = resolve_own_rider_staff(order)
+    resolved_rider_name = (
+        f"{own_staff['name']} (Own Fleet)"
+        if (uses_own and own_staff and own_staff.get("name"))
+        else ("Own Store Fleet" if uses_own else ((rider or {}).get("name") or (order.get("deliveryRider") or {}).get("name") or "Unassigned"))
     )
     resolved_distance = float(
         order.get("distanceKm")
@@ -484,13 +575,16 @@ def to_admin_order_row(
         "partner": partner.get("name", "") or "QuickPress Main Hub",
         "partnerId": partner.get("id") or order.get("partnerId"),
         "partnerPhone": partner.get("phone", ""),
-        "rider": (rider or {}).get("name") or (order.get("deliveryRider") or {}).get("name") or "Unassigned",
+        "rider": resolved_rider_name,
         "riderId": (rider or {}).get("id") or order.get("riderId") or (order.get("deliveryRider") or {}).get("id"),
-        "riderPhone": (rider or {}).get("phone", "") or (order.get("deliveryRider") or {}).get("phone", ""),
+        "riderPhone": (own_staff or {}).get("phone") or (rider or {}).get("phone", "") or (order.get("deliveryRider") or {}).get("phone", ""),
         "status": order.get("status"),
         "statusLabel": status_label(order),
         "amount": totals.get("grandTotal", 0),
         "service": resolved_service,
+        "partnerTrack": partner_track,
+        "fleetTrack": fleet_track,
+        "ownRiderStaff": own_staff,
         "distanceKm": resolved_distance,
         "transactionId": resolved_txn_id,
         "settlementStatus": resolved_settlement_status,
@@ -500,7 +594,7 @@ def to_admin_order_row(
         "paymentMode": order.get("paymentMode") or payment.get("mode", "cod"),
         "paymentStatus": resolved_pay_status,
         "paymentReceived": pay_received,
-        "items": items_list,
+        "items": clean_items,
         "totals": totals,
         "cancellationReason": order.get("cancellationReason") or order.get("cancelledReason") or order.get("refundReason") or (order.get("meta") or {}).get("reason") or "",
         "cancelledReason": order.get("cancellationReason") or order.get("cancelledReason") or "",
@@ -527,13 +621,7 @@ def to_admin_order_row(
         "doorstepPiecesVerified": bool(order.get("doorstepPiecesVerified") or ((order.get("garmentVerification") or {}).get("doorstepPickup") or {}).get("verified")),
         "garmentDefects": order.get("garment_defects") or order.get("garmentDefects") or [],
         "hasDefectsReported": bool(order.get("hasDefectsReported") or order.get("garment_defects") or order.get("garmentDefects")),
-        "financials": _compute_real_order_financials(
-            order,
-            fin_doc=fin_doc,
-            settlement_doc=settlement_doc,
-            partner_doc=partner_doc,
-            ride_fare=ride_fare,
-        ),
+        "financials": fin_calc,
     }
 
 
@@ -1077,6 +1165,25 @@ class AdminOrderRepository:
     async def events(self, order_id: str) -> List[Dict[str, Any]]:
         """Full canonical audit trail for one order."""
         return await lifecycle.events_for(order_id)
+
+    async def add_note(self, order_id: str, note: str, admin_actor: str = "Admin") -> List[Dict[str, Any]]:
+        order = await self.find(order_id)
+        if order is None:
+            raise LookupError(f"Order {order_id} does not exist")
+        clean_note = note.strip()
+        if not clean_note:
+            raise ValueError("Note content is required")
+        now = now_iso()
+        await lifecycle.record_event(
+            order,
+            "ADMIN_NOTE",
+            actor_id=admin_actor,
+            actor_role="admin",
+            metadata={"note": clean_note, "adminActor": admin_actor},
+            at=now,
+        )
+        await audit_repository.log(admin_actor, "order.note", str(order["_id"]), {"note": clean_note})
+        return await self.events(str(order["_id"]))
 
 
 admin_order_repository = AdminOrderRepository()

@@ -14,6 +14,7 @@ import {
 import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import { adminNavItems, adminRoutes } from "../navigation/admin-routes";
 import { CRM_KPI_LIST } from "../lib/crm-kpis";
+import { ORDERS_KPI_LIST } from "../lib/orders-kpis";
 import { searchGlobal, type GlobalSearchResult } from "../api/dashboard";
 import type { Account } from "@/shared/types";
 
@@ -117,7 +118,7 @@ export function CommandPalette({
                   <Command.Item
                     key={`ord-${ord.id}`}
                     value={`order ${ord.code} ${ord.customer} ${ord.phone}`}
-                    onSelect={() => jumpTo(`${adminRoutes.orders}?inspect=${encodeURIComponent(ord.code || ord.id)}`)}
+                    onSelect={() => jumpTo(`/orders/${encodeURIComponent(ord.code || ord.id)}`)}
                     className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-foreground cursor-pointer data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground mt-1"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -208,6 +209,29 @@ export function CommandPalette({
                       <span className="text-muted-foreground text-[11px]">{c.phone}</span>
                     </div>
                     <span className="text-[10px] font-bold uppercase text-muted-foreground">Customer 360°</span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+
+            {/* Orders KPI Breakdown Pages */}
+            {canAccessModule("orders", account) && (
+              <Command.Group
+                heading="Orders & Dispatch KPIs"
+                className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+              >
+                {ORDERS_KPI_LIST.map((ok) => (
+                  <Command.Item
+                    key={`ord-kpi-${ok.key}`}
+                    value={`orders kpi ${ok.label} ${ok.shortLabel}`}
+                    onSelect={() => jumpTo(`/orders/kpi/${ok.key}`)}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-foreground cursor-pointer data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground mt-1"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <ClipboardList className="size-3.5 text-primary" />
+                      <span>Orders: {ok.label}</span>
+                    </div>
+                    <ArrowRight className="size-3 text-muted-foreground" />
                   </Command.Item>
                 ))}
               </Command.Group>

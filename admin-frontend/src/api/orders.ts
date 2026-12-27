@@ -44,15 +44,140 @@ export type AdminOrderFinancials = {
   isRealizedRevenue?: boolean;
 };
 
+export type OrdersTimeframe = "today" | "yesterday" | "7d" | "30d" | "this_month" | "all";
+
+export interface OrdersFilters {
+  timeframe: OrdersTimeframe;
+  dateFrom?: string;
+  dateTo?: string;
+  city: string;
+  service: string;
+  fleetTrack: string;
+  paymentMode: string;
+  q: string;
+}
+
+export const DEFAULT_ORDERS_FILTERS: OrdersFilters = {
+  timeframe: "all",
+  dateFrom: "",
+  dateTo: "",
+  city: "all",
+  service: "all",
+  fleetTrack: "all",
+  paymentMode: "all",
+  q: "",
+};
+
+export interface OrdersKpiDrilldownResponse {
+  ok: boolean;
+  kpiKey: string;
+  title: string;
+  headlineValue: number;
+  isCountHeadline: boolean;
+  formulaText: string;
+  components: Array<{
+    label: string;
+    amount: number;
+    isCount?: boolean;
+    tone: "positive" | "negative" | "neutral";
+  }>;
+  summaryGroups: Array<{ name: string; count?: number; total: number }>;
+  dayBreakdown: Array<{ date: string; count: number; amount: number }>;
+  cityBreakdown: Array<{ city: string; count: number; amount: number }>;
+  columns: Array<{ key: string; label: string }>;
+  rows: Array<Record<string, any>>;
+  totalRows: number;
+}
+
+const RAW_STATUS_SERVICE_BLACKLIST = new Set([
+  "placed",
+  "pending",
+  "pending_partner_acceptance",
+  "new",
+  "order_created",
+  "partner_accepted",
+  "accepted",
+  "store_accepted",
+  "rider_searching",
+  "pickup_rider_assigning",
+  "rider_pickup_assigning",
+  "pickup_assigning",
+  "pickup_rider_assigned",
+  "rider_assigned",
+  "pickup_rider_accepted",
+  "rider_accepted",
+  "arrived_pickup",
+  "pickup_otp_pending",
+  "picked_up",
+  "picked up",
+  "pickup_otp_verified",
+  "pickup_confirmed",
+  "in_transit_to_store",
+  "at_partner",
+  "at_store",
+  "dropped_at_partner",
+  "arrived_store",
+  "store_drop_confirmed",
+  "intake_verified",
+  "processing",
+  "processing_started",
+  "in_wash",
+  "store_processing",
+  "ready",
+  "ready_for_delivery",
+  "ready-for-delivery",
+  "ready for delivery",
+  "processing_completed",
+  "completed",
+  "delivery_rider_assigning",
+  "delivery_rider_assigned",
+  "delivery_rider_accepted",
+  "delivery_rider_reassigning",
+  "delivery_reassignment_required",
+  "delivery_failed",
+  "delivery_rider_2_assigned",
+  "handover_rider_assigned",
+  "handover_otp_pending",
+  "dispatch_otp_pending",
+  "out_for_delivery",
+  "out for delivery",
+  "dispatch_otp_verified",
+  "arrived_at_customer",
+  "delivery_otp_pending",
+  "delivered",
+  "delivery_otp_verified",
+  "cancelled",
+  "canceled",
+  "rejected",
+  "no_rider_found",
+  "refunded",
+]);
+
+function sanitizeServiceName(candidates: Array<any>, fallback = "Standard Laundry"): string {
+  for (const cand of candidates) {
+    const s = String(cand || "").trim();
+    if (!s) continue;
+    if (RAW_STATUS_SERVICE_BLACKLIST.has(s.toLowerCase())) continue;
+    return s;
+  }
+  return fallback;
+}
+
 export type AdminOrder = {
   id: string;
   code?: string;
+  userId?: string;
+  partnerId?: string;
+  riderId?: string;
   customer: string;
   phone: string;
   service: string;
   city: string;
   partner: string;
   rider: string;
+  partnerTrack?: string;
+  fleetTrack?: string;
+  ownRiderStaff?: { id?: string; name?: string; phone?: string; assignedAt?: string } | null;
   status: OrderStatus;
   rawStatus?: string;
   payment: "Paid" | "COD" | "Refunded";
@@ -141,9 +266,15 @@ export type GarmentDefect = {
 type AdminOrderRow = {
   id: string;
   code: string;
+  userId?: string;
+  partnerId?: string;
+  riderId?: string;
   customer: string;
   partner: string;
   rider: string;
+  partnerTrack?: string;
+  fleetTrack?: string;
+  ownRiderStaff?: { id?: string; name?: string; phone?: string; assignedAt?: string } | null;
   status: keyof typeof ORDER_STATUS_LABEL;
   statusLabel: string;
   service?: string;
@@ -271,12 +402,18 @@ function toAdminOrder(row: AdminOrderRow): AdminOrder {
   return {
     id: row.code,
     code: row.code,
+    ...(row.userId !== undefined ? { userId: row.userId } : {}),
+    ...(row.partnerId !== undefined ? { partnerId: row.partnerId } : {}),
+    ...(row.riderId !== undefined ? { riderId: row.riderId } : {}),
     customer: row.customer,
     phone: "",
-    service: row.service || "Standard Laundry",
+    service: sanitizeServiceName([row.service], "Standard Laundry"),
     city: row.city,
     partner: row.partner,
     rider: row.rider,
+    ...(row.partnerTrack !== undefined ? { partnerTrack: row.partnerTrack } : {}),
+    ...(row.fleetTrack !== undefined ? { fleetTrack: row.fleetTrack } : {}),
+    ...(row.ownRiderStaff !== undefined ? { ownRiderStaff: row.ownRiderStaff } : {}),
     status: isRefunded ? "Refunded" : isCancelledStatus ? "Cancelled" : (STATUS_LABEL[rawStatusLower] ?? "Pending"),
     rawStatus: row.status,
     payment: isRefunded ? "Refunded" : isCodMode ? "COD" : "Paid",
@@ -313,7 +450,7 @@ export async function fetchOrders(): Promise<AdminOrder[]> {
 }
 
 export type OrderDetail = AdminOrder & {
-  items: { name: string; service?: string; qty: number; price: string }[];
+  items: { name: string; service?: string; qty: number; unitPrice?: string; price: string; lineTotalNum?: number }[];
   timeline: { label: string; at: string; done: boolean }[];
   address: string;
   slot: string;
@@ -360,13 +497,21 @@ export type OrderDetail = AdminOrder & {
   pickupOtp?: string;
   deliveryOtp?: string;
   isReassigned?: boolean;
+  continuousRideStatus?: string;
   partnerData?: {
     id?: string;
     name?: string;
     phone?: string;
     address?: string;
     city?: string;
+    lat?: number | null;
+    lng?: number | null;
+    partnerType?: string;
+    deliveryFleetMode?: string;
   } | null;
+  customerCoords?: { lat: number; lng: number } | null;
+  slaFlags?: Record<string, any> | null;
+  riderLedger?: any[];
   riderData?: {
     id?: string;
     name?: string;
@@ -709,20 +854,26 @@ export async function fetchOrder(id: string): Promise<OrderDetail> {
 
   const itemsArr: any[] = Array.isArray(order.items) ? order.items : [];
   const firstItem = itemsArr[0] && typeof itemsArr[0] === "object" ? itemsArr[0] : {};
-  const resolvedService =
-    order.serviceLabel ||
-    order.service ||
-    firstItem.serviceName ||
-    firstItem.service ||
-    "Standard Laundry";
+  const resolvedService = sanitizeServiceName(
+    [order.serviceLabel, order.serviceName, order.service, firstItem.serviceName, firstItem.service],
+    "Standard Laundry"
+  );
 
   return {
     ...toAdminOrder({
       id: order.id || order._id,
       code: order.code,
+      userId: order.userId || order.user_id || order.customer?.id || "",
+      partnerId: order.partnerData?.id || order.partnerId || order.partner?.id || "",
+      riderId: order.rider1?.id || order.riderId || order.rider?.id || "",
       customer: order.customer?.name || order.customerName || "Customer",
-      partner: order.partner?.name || "QuickPress Partner",
-      rider: order.rider?.name ?? order.deliveryRider?.name ?? "Unassigned",
+      partner: order.partnerData?.name || order.partner?.name || "QuickPress Partner",
+      rider: order.ownRiderStaff?.name
+        ? `${order.ownRiderStaff.name} (Own Fleet)`
+        : order.rider1?.name ?? order.rider?.name ?? order.deliveryRider?.name ?? "Unassigned",
+      ...(order.partnerTrack !== undefined ? { partnerTrack: order.partnerTrack } : {}),
+      ...(order.fleetTrack !== undefined ? { fleetTrack: order.fleetTrack } : {}),
+      ...(order.ownRiderStaff !== undefined ? { ownRiderStaff: order.ownRiderStaff } : {}),
       status: order.status,
       statusLabel: ORDER_STATUS_LABEL[order.status as keyof typeof ORDER_STATUS_LABEL] ?? order.status,
       service: resolvedService,
@@ -794,24 +945,36 @@ export async function fetchOrder(id: string): Promise<OrderDetail> {
       (typeof order.otp?.delivery === "object" ? order.otp?.delivery?.code : order.otp?.delivery) ||
       "",
     isReassigned: Boolean(order.reassignment || order.isReassigned),
+    ...(order.continuousRideStatus !== undefined ? { continuousRideStatus: order.continuousRideStatus } : {}),
     items: itemsArr.map((item: any) => {
       const qty = Number(item.qty ?? item.quantity ?? 1) || 1;
-      const lineTotal = Number(item.total ?? item.lineTotal ?? qty * Number(item.price ?? item.unitPrice ?? 0)) || 0;
+      const unitNum = Number(item.price ?? item.unitPrice ?? 0) || 0;
+      const lineTotal = Number(item.total ?? item.lineTotal ?? qty * unitNum) || 0;
+      const itemSvc = sanitizeServiceName([item.serviceName, item.service], resolvedService);
       return {
         name: item.name || item.title || "Laundry Garment",
-        service: item.serviceName || item.service || resolvedService,
+        service: itemSvc,
         qty,
+        unitPrice: unitNum > 0 ? money(unitNum) : "—",
         price: money(lineTotal),
+        lineTotalNum: lineTotal,
       };
     }),
     timeline,
     partnerData: {
-      id: order.partnerId || order.partner?.id || "",
-      name: order.partner?.name || order.partnerName || "Partner Laundry Hub",
-      phone: order.partner?.phone || order.partnerPhone || "",
-      address: order.partner?.address || "",
-      city: order.partner?.city || order.city || "",
+      id: order.partnerData?.id || order.partnerId || order.partner?.id || "",
+      name: order.partnerData?.name || order.partner?.name || order.partnerName || "Partner Laundry Hub",
+      phone: order.partnerData?.phone || order.partner?.phone || order.partnerPhone || "",
+      address: order.partnerData?.address || order.partner?.address || "",
+      city: order.partnerData?.city || order.partner?.city || order.city || "",
+      lat: order.partnerData?.lat ?? null,
+      lng: order.partnerData?.lng ?? null,
+      partnerType: order.partnerData?.partnerType || order.partnerTrack || "independent",
+      deliveryFleetMode: order.partnerData?.deliveryFleetMode || "quickpress_fleet",
     },
+    customerCoords: order.customerCoords || null,
+    slaFlags: order.slaFlags || null,
+    riderLedger: Array.isArray(order.riderLedger) ? order.riderLedger : [],
     riderData: {
       id: order.riderId || order.rider?.id || "",
       name: order.rider?.name || (typeof order.rider === "string" ? order.rider : "Unassigned"),
@@ -1060,4 +1223,55 @@ export async function fetchOrderDefects(orderId: string): Promise<GarmentDefect[
   } catch {
     return [];
   }
+}
+
+export async function fetchOrdersKpiDetail(
+  kpiKey: string,
+  filters: Partial<OrdersFilters>,
+  search = "",
+  limit = 300
+): Promise<OrdersKpiDrilldownResponse> {
+  const sp = new URLSearchParams();
+  if (filters.timeframe && filters.timeframe !== "all") sp.set("timeframe", filters.timeframe);
+  if (filters.dateFrom) sp.set("date_from", filters.dateFrom);
+  if (filters.dateTo) sp.set("date_to", filters.dateTo);
+  if (filters.city && filters.city !== "all") sp.set("city", filters.city);
+  if (filters.service && filters.service !== "all") sp.set("service", filters.service);
+  if (filters.fleetTrack && filters.fleetTrack !== "all") sp.set("fleet_track", filters.fleetTrack);
+  if (filters.paymentMode && filters.paymentMode !== "all") sp.set("payment_mode", filters.paymentMode);
+  if (search.trim()) sp.set("search", search.trim());
+  sp.set("limit", String(limit));
+  const qs = sp.toString();
+  return apiGetJson<OrdersKpiDrilldownResponse>(`/api/admin/orders/kpi/${encodeURIComponent(kpiKey)}${qs ? `?${qs}` : ""}`);
+}
+
+export async function fetchOrderRiderLedger(orderId: string): Promise<any[]> {
+  try {
+    const res = await apiGetJson<{ orderId: string; entries: any[] }>(
+      `/api/admin/orders/${encodeURIComponent(orderId)}/rider-ledger`
+    );
+    return res.entries || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function addOrderNote(orderId: string, note: string): Promise<{ ok: boolean; auditTrail: any[] }> {
+  return apiPostJson(`/api/admin/orders/${encodeURIComponent(orderId)}/note`, { note });
+}
+
+export async function notifyOrderParty(
+  orderId: string,
+  payload: { target: "customer" | "partner" | "rider"; channel: "whatsapp" | "push"; title: string; message: string }
+): Promise<{ ok: boolean; deliveryStatus: string; error?: string; auditTrail: any[] }> {
+  return apiPostJson(`/api/admin/orders/${encodeURIComponent(orderId)}/notify`, payload);
+}
+
+export async function bulkAutoDispatchOrders(orderIds: string[]): Promise<{
+  ok: boolean;
+  dispatchedCount: number;
+  dispatched: string[];
+  skipped: Array<{ orderId: string; reason: string }>;
+}> {
+  return apiPostJson("/api/admin/orders/bulk-dispatch", { orderIds });
 }

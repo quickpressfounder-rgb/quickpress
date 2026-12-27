@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Response, status
+from pydantic import BaseModel
 
 
 from fastapi.security import HTTPAuthorizationCredentials
@@ -226,9 +227,91 @@ async def trigger_automation_engine(
 
 
 # -------------------------------------------------------------------- orders
+class OrderNotePayload(BaseModel):
+    note: str
+
+
+class OrderNotifyPayload(BaseModel):
+    target: str = "customer"  # customer | partner | rider
+    channel: str = "whatsapp"  # whatsapp | push
+    title: str = "QuickPress Order Update"
+    message: str
+
+
+class BulkOrderDispatchPayload(BaseModel):
+    orderIds: List[str]
+
+
 @router.get("/orders")
 async def list_orders(status_filter: Optional[str] = Query(default=None, alias="status"), user: User = Depends(current_user)):
     return await admin_order_repository.list(status_filter)
+
+
+@router.get("/orders/kpi/{kpi_key}")
+async def get_orders_kpi_detail_route(
+    kpi_key: str,
+    timeframe: str = Query("all"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    city: str = Query("all"),
+    service: str = Query("all"),
+    fleet_track: str = Query("all"),
+    payment_mode: str = Query("all"),
+    search: str = Query(""),
+    limit: int = Query(300, ge=1, le=500),
+    user: User = Depends(current_user),
+):
+    from app.services.orders_analytics_service import get_orders_kpi_drilldown
+
+    return await get_orders_kpi_drilldown(
+        kpi_key,
+        timeframe=timeframe,
+        date_from=date_from,
+        date_to=date_to,
+        city=city,
+        service=service,
+        fleet_track=fleet_track,
+        payment_mode=payment_mode,
+        search=search,
+        limit=limit,
+    )
+
+
+@router.post("/orders/bulk-dispatch")
+async def bulk_auto_dispatch_orders_route(
+    payload: BulkOrderDispatchPayload,
+    user: User = Depends(current_user),
+):
+    from app.services.smart_2ride_engine import smart_2ride_engine
+
+    actor_name = await _actor(user)
+    dispatched: List[str] = []
+    skipped: List[Dict[str, str]] = []
+
+    for oid in payload.orderIds[:50]:
+        order = await admin_order_repository.find(oid)
+        if order is None:
+            skipped.append({"orderId": oid, "reason": "Order not found"})
+            continue
+        if order.get("usesOwnRiders") is True or order.get("deliveryFleetMode") == "partner_own_fleet":
+            skipped.append({"orderId": str(order.get("code") or oid), "reason": "Partner Own-Fleet order"})
+            continue
+        st = str(order.get("status") or "").lower()
+        if st in ("delivered", "delivery_otp_verified", "cancelled", "canceled", "rejected", "refunded"):
+            skipped.append({"orderId": str(order.get("code") or oid), "reason": f"Terminal status ({st})"})
+            continue
+        canon_id = str(order["_id"])
+        try:
+            if st in ("ready_for_delivery", "ready", "processing_completed", "delivery_rider_assigning", "delivery_rider_reassigning", "delivery_reassignment_required"):
+                await smart_2ride_engine.create_ride_2_delivery(canon_id)
+            else:
+                await smart_2ride_engine.create_ride_1_pickup(canon_id)
+            dispatched.append(str(order.get("code") or canon_id))
+        except Exception as err:
+            skipped.append({"orderId": str(order.get("code") or oid), "reason": str(err)[:120]})
+
+    await audit_repository.log(actor_name, "orders.bulk_dispatch", f"{len(dispatched)} orders", {"dispatched": dispatched, "skipped": skipped})
+    return {"ok": True, "dispatchedCount": len(dispatched), "dispatched": dispatched, "skipped": skipped}
 
 
 @router.get("/orders/{order_id}")
@@ -269,7 +352,9 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
         if f_val > 0:
             ride_fare_sum = round(ride_fare_sum + f_val, 2)
 
-    from app.db.admin_repositories import _compute_real_order_financials, status_label
+    from app.db.admin_repositories import _compute_real_order_financials, resolve_own_rider_staff, sanitize_service_label, status_label
+    from app.services.orders_analytics_service import compute_order_sla_flags, format_order_audit_events
+    from app.db.rider_earnings_ledger import rider_earnings_ledger
     real_financials = _compute_real_order_financials(
         order,
         fin_doc=fin_doc,
@@ -399,14 +484,33 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
     admin_timeline = lifecycle._timeline(order, _ADMIN_STAGES)
 
     items_list = order.get("items") or []
-    first_item = items_list[0] if items_list and isinstance(items_list[0], dict) else {}
-    resolved_service_label = (
-        order.get("serviceLabel")
-        or order.get("service")
-        or first_item.get("serviceName")
-        or first_item.get("service")
-        or "Standard Laundry"
-    )
+    resolved_service_label = sanitize_service_label(order=order, items=items_list)
+    clean_items = []
+    for it in items_list:
+        if isinstance(it, dict):
+            it_copy = dict(it)
+            it_srv = sanitize_service_label(it_copy.get("serviceName") or it_copy.get("service"), items=[it_copy])
+            if it_srv == "Standard Laundry" and resolved_service_label != "Standard Laundry":
+                it_srv = resolved_service_label
+            it_copy["serviceName"] = it_srv
+            it_copy["service"] = it_srv
+            clean_items.append(it_copy)
+        else:
+            clean_items.append(it)
+
+    own_staff = resolve_own_rider_staff(order)
+    customer_id_val = str(order.get("userId") or order.get("user_id") or (order.get("customer") or {}).get("id") or "")
+    partner_block = order.get("partner") if isinstance(order.get("partner"), dict) else {}
+    addr_block = order.get("address") if isinstance(order.get("address"), dict) else {}
+    partner_lat = (partner_doc or {}).get("latitude") if (partner_doc or {}).get("latitude") is not None else (partner_doc or {}).get("lat", partner_block.get("latitude"))
+    partner_lng = (partner_doc or {}).get("longitude") if (partner_doc or {}).get("longitude") is not None else (partner_doc or {}).get("lng", partner_block.get("longitude"))
+    cust_lat = addr_block.get("lat") if addr_block.get("lat") is not None else addr_block.get("latitude")
+    cust_lng = addr_block.get("lng") if addr_block.get("lng") is not None else addr_block.get("longitude")
+    rider_ledger_entries = await rider_earnings_ledger.get_by_order(canonical_id)
+    if not rider_ledger_entries and order.get("code"):
+        rider_ledger_entries = await rider_earnings_ledger.get_by_order(str(order.get("code")))
+    sla_flags = compute_order_sla_flags(order, {"rider": (rider1_info or {}).get("name") or "Unassigned", "paymentMode": order.get("paymentMode"), "paymentReceived": real_financials["paymentReceived"], "financials": real_financials})
+    formatted_audit = format_order_audit_events(audit_trail, fallback_order=order)
     resolved_bag_tag = (
         order.get("bagTag")
         or ((order.get("garmentVerification") or {}).get("doorstepPickup") or {}).get("bagTag")
@@ -430,11 +534,14 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
     return {
         **{k: v for k, v in order.items() if k != "_id"},
         "id": canonical_id,
+        "userId": customer_id_val,
+        "items": clean_items,
         "serviceLabel": resolved_service_label,
         "statusLabel": status_label(order),
         "timeline": admin_timeline,
-        "auditTrail": audit_trail,
+        "auditTrail": formatted_audit,
         "rides": sanitized_rides,
+        "riderLedger": rider_ledger_entries,
         "settlement": sanitized_settlement,
         "settlementStatus": resolved_stl_status,
         "transactionId": resolved_txn_id,
@@ -454,6 +561,21 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
                 else "Full Continuous Ride (Captain 1)"
             )
         ),
+        "ownRiderStaff": own_staff,
+        "partnerTrack": str(order.get("partnerType") or (partner_doc or {}).get("partnerType") or "independent"),
+        "partnerData": {
+            "id": str((partner_doc or {}).get("_id") or partner_id_val or ""),
+            "name": (partner_doc or {}).get("businessName") or (partner_doc or {}).get("name") or partner_block.get("name") or "Partner Laundry Hub",
+            "phone": (partner_doc or {}).get("phone") or partner_block.get("phone") or "",
+            "address": (partner_doc or {}).get("address") or partner_block.get("address") or "",
+            "city": (partner_doc or {}).get("city") or partner_block.get("city") or addr_block.get("city") or "",
+            "lat": partner_lat,
+            "lng": partner_lng,
+            "partnerType": str(order.get("partnerType") or (partner_doc or {}).get("partnerType") or "independent"),
+            "deliveryFleetMode": str(order.get("deliveryFleetMode") or (partner_doc or {}).get("deliveryFleetMode") or ("partner_own_fleet" if real_financials["usesOwnRiders"] else "quickpress_fleet")),
+        },
+        "customerCoords": {"lat": cust_lat, "lng": cust_lng} if (cust_lat is not None and cust_lng is not None) else None,
+        "slaFlags": sla_flags,
         "dispatchOtp": dispatch_otp,
         "pickupOtp": pickup_otp,
         "deliveryOtp": delivery_otp,
@@ -461,6 +583,103 @@ async def get_order(order_id: str, user: User = Depends(current_user)):
         "rider2": rider2_info,
         "reviews360": reviews_360,
     }
+
+
+@router.post("/orders/{order_id}/note")
+async def add_order_note_route(
+    order_id: str,
+    payload: OrderNotePayload,
+    user: User = Depends(current_user),
+):
+    from app.services.orders_analytics_service import format_order_audit_events
+
+    actor_name = await _actor(user)
+    try:
+        raw_events = await admin_order_repository.add_note(order_id, payload.note, admin_actor=actor_name)
+    except LookupError as err:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err))
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+    return {"ok": True, "auditTrail": format_order_audit_events(raw_events)}
+
+
+@router.post("/orders/{order_id}/notify")
+async def notify_order_party_route(
+    order_id: str,
+    payload: OrderNotifyPayload,
+    user: User = Depends(current_user),
+):
+    from app.db.client import database
+    from app.config import get_settings
+    from app.core.whatsapp_service import whatsapp_service
+    from app.services import order_lifecycle as lifecycle
+    from app.services.orders_analytics_service import format_order_audit_events
+
+    order = await admin_order_repository.find(order_id)
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Order {order_id} does not exist")
+
+    target_role = payload.target.strip().lower()
+    if target_role not in ("customer", "partner", "rider"):
+        raise HTTPException(status_code=400, detail="target must be customer, partner, or rider")
+
+    cust_block = order.get("customer") if isinstance(order.get("customer"), dict) else {}
+    prt_block = order.get("partner") if isinstance(order.get("partner"), dict) else {}
+    rdr_block = order.get("rider") if isinstance(order.get("rider"), dict) else {}
+
+    if target_role == "customer":
+        target_id = str(order.get("userId") or order.get("user_id") or cust_block.get("id") or "")
+        phone = str(cust_block.get("phone") or order.get("customerPhone") or "")
+        name = str(cust_block.get("name") or order.get("customerName") or "Customer")
+    elif target_role == "partner":
+        target_id = str(prt_block.get("id") or order.get("partnerId") or "")
+        phone = str(prt_block.get("phone") or order.get("partnerPhone") or "")
+        name = str(prt_block.get("name") or order.get("partnerName") or "Partner Store")
+    else:
+        target_id = str(order.get("deliveryRiderId") or order.get("riderId") or rdr_block.get("id") or "")
+        phone = str(rdr_block.get("phone") or (order.get("deliveryRider") or {}).get("phone") or "")
+        name = str(rdr_block.get("name") or (order.get("deliveryRider") or {}).get("name") or "Delivery Captain")
+
+    delivery_status = "dispatched"
+    wa_err: Optional[str] = None
+    ch = payload.channel.strip().lower()
+    if ch == "whatsapp":
+        settings = get_settings()
+        if not phone:
+            raise HTTPException(status_code=400, detail=f"No phone number available for {target_role}.")
+        ok, _msg_id, err = await whatsapp_service.send_admin_message(
+            phone=phone,
+            recipient_name=name,
+            template_name=settings.whatsapp_broadcast_template,
+            message_body=payload.message,
+            order_id=str(order.get("code") or order["_id"]),
+            title=payload.title or f"Order #{order.get('code') or order['_id']}",
+            mode="template" if settings.whatsapp_use_templates else "text",
+        )
+        delivery_status = "sent" if ok else "failed"
+        wa_err = err
+    else:
+        await database.insert_one("user_notifications", {
+            "_id": f"unotif_{order['_id']}_{target_role}_{int(datetime.now(timezone.utc).timestamp())}",
+            "userId": target_id,
+            "role": target_role,
+            "title": payload.title,
+            "body": payload.message,
+            "read": False,
+            "createdAt": datetime.now(timezone.utc).isoformat(),
+        })
+
+    actor_name = await _actor(user)
+    await lifecycle.record_event(
+        order,
+        "ADMIN_OUTREACH",
+        actor_id=actor_name,
+        actor_role="admin",
+        metadata={"note": f"[{ch.upper()} -> {target_role.title()}] {payload.message[:140]}", "adminActor": actor_name},
+    )
+    await audit_repository.log(actor_name, "order.notify", str(order["_id"]), {"target": target_role, "channel": ch, "status": delivery_status})
+    events = await admin_order_repository.events(str(order["_id"]))
+    return {"ok": delivery_status != "failed", "deliveryStatus": delivery_status, "error": wa_err, "auditTrail": format_order_audit_events(events)}
 
 
 @router.get("/orders/{order_id}/invoice")
