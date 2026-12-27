@@ -781,7 +781,8 @@ async def build_riders_command_dataset(
             continue
         seen_oids.add(oid)
         ocode = _safe_str(o.get("code") or oid)
-        opid = _safe_str((o.get("partner") or {}).get("id") or o.get("partnerId") or o.get("partner_id"))
+        o_partner = o.get("partner") if isinstance(o.get("partner"), dict) else {}
+        opid = _safe_str(o_partner.get("id") or o.get("partnerId") or o.get("partner_id"))
         p_doc = partner_lookup.get(opid) or partner_lookup.get(opid.upper())
         rf = _compute_real_order_financials(
             o,
@@ -1038,9 +1039,11 @@ async def build_riders_command_dataset(
             st_o = _safe_str(o.get("status")).lower()
             is_dlv = st_o in ("delivered", "delivery_otp_verified")
             total_distance_km = round(total_distance_km + float(o.get("distanceKm") or 0.0), 2)
-            if _safe_str(o.get("pickupRiderId") or (o.get("pickupRider") or {}).get("id")).lower() in r_tokens:
+            o_pickup_rider = o.get("pickupRider") if isinstance(o.get("pickupRider"), dict) else {}
+            o_delivery_rider = o.get("deliveryRider") if isinstance(o.get("deliveryRider"), dict) else {}
+            if _safe_str(o.get("pickupRiderId") or o_pickup_rider.get("id")).lower() in r_tokens:
                 pickups_cnt += 1
-            if _safe_str(o.get("deliveryRiderId") or (o.get("deliveryRider") or {}).get("id")).lower() in r_tokens:
+            if _safe_str(o.get("deliveryRiderId") or o_delivery_rider.get("id")).lower() in r_tokens:
                 deliveries_cnt += 1
             if ymd:
                 dt_pt = daily_trend_map.setdefault(ymd, {"date": ymd, "orders": 0, "revenue": 0.0, "todayTrips": 0})

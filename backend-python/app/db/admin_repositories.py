@@ -4276,10 +4276,11 @@ class AdminRiderRepository:
         # Map rides & earnings ledger entries to this rider
         ride_order_hits: Set[str] = set()
         for rd in (rides_raw or []):
+            rd_rider = rd.get("rider") if isinstance(rd.get("rider"), dict) else {}
             r_cands = {
                 str(rd.get("riderId") or "").lower(),
                 str(rd.get("driverId") or "").lower(),
-                str((rd.get("rider") or {}).get("id") or "").lower(),
+                str(rd_rider.get("id") or "").lower(),
             }
             if r_cands & cand_lower:
                 if rd.get("orderId"):
@@ -4303,16 +4304,23 @@ class AdminRiderRepository:
 
         matched_orders: List[Tuple[Dict[str, Any], Dict[str, Any], str, float]] = []
         for o in (orders_all or []):
-            cname = str((o.get("customer") or {}).get("name") or o.get("customerName") or "")
+            o_cust = o.get("customer") if isinstance(o.get("customer"), dict) else {}
+            o_rdr = o.get("rider") if isinstance(o.get("rider"), dict) else {}
+            o_pr = o.get("pickupRider") if isinstance(o.get("pickupRider"), dict) else {}
+            o_dr = o.get("deliveryRider") if isinstance(o.get("deliveryRider"), dict) else {}
+            o_prt = o.get("partner") if isinstance(o.get("partner"), dict) else {}
+            cname = str(o_cust.get("name") or o.get("customerName") or "")
             ocode = str(o.get("code") or o.get("_id") or "")
             if cname == "Test Customer" or ocode == "QP-8BD3":
                 continue
             oid = str(o.get("_id") or o.get("id") or ocode)
-            own_st = resolve_own_rider_staff(o) or {}
+            own_st = resolve_own_rider_staff(o)
+            if not isinstance(own_st, dict):
+                own_st = {}
             ord_tokens = {
-                str((o.get("rider") or {}).get("id") or "").lower(),
-                str((o.get("pickupRider") or {}).get("id") or "").lower(),
-                str((o.get("deliveryRider") or {}).get("id") or "").lower(),
+                str(o_rdr.get("id") or "").lower(),
+                str(o_pr.get("id") or "").lower(),
+                str(o_dr.get("id") or "").lower(),
                 str(o.get("riderId") or "").lower(),
                 str(o.get("rider_id") or "").lower(),
                 str(o.get("pickupRiderId") or "").lower(),
@@ -4320,13 +4328,13 @@ class AdminRiderRepository:
                 str(o.get("assignedRiderId") or "").lower(),
                 str(o.get("ownRiderCashCollectedBy") or "").lower(),
                 str(own_st.get("id") or "").lower(),
-                re.sub(r"\D+", "", str((o.get("rider") or {}).get("phone") or ""))[-10:],
+                re.sub(r"\D+", "", str(o_rdr.get("phone") or ""))[-10:],
                 re.sub(r"\D+", "", str(own_st.get("phone") or ""))[-10:],
             }
             if not (ord_tokens & cand_lower) and oid not in ride_order_hits and ocode not in ride_order_hits:
                 continue
 
-            pid_o = str((o.get("partner") or {}).get("id") or o.get("partnerId") or "")
+            pid_o = str(o_prt.get("id") or o.get("partnerId") or "")
             rf = _compute_real_order_financials(
                 o,
                 fin_doc=fin_by_oid.get(oid),
@@ -4354,16 +4362,28 @@ class AdminRiderRepository:
         wallet_bal = float((wallet_doc or {}).get("balance", doc.get("walletRaw", 0.0)))
         cod_cash = float((wallet_doc or {}).get("codCashInHand", (profile_doc or {}).get("floatingCash", doc.get("codCashRaw", 0.0))))
 
+        def _safe_addr_str(val: Any, fallback: str) -> str:
+            if isinstance(val, dict):
+                return str(val.get("formatted") or val.get("addressLine") or val.get("line") or fallback)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+            return fallback
+
         # Real Trips list reconciled with _compute_real_order_financials & rider_earnings_ledger
-        trips_list = [
-            {
+        trips_list = []
+        for o, _, ymd, ord_earn in matched_orders:
+            o_prt = o.get("partner") if isinstance(o.get("partner"), dict) else {}
+            o_cust = o.get("customer") if isinstance(o.get("customer"), dict) else {}
+            pickup_addr = _safe_addr_str(o_prt.get("address") if o_prt else o.get("partnerAddress"), "Partner Store")
+            drop_addr = _safe_addr_str(o.get("address") or o.get("pickupAddress"), "Customer Address")
+            trips_list.append({
                 "id": str(o.get("_id") or o.get("id")),
                 "orderCode": o.get("code") or f"QP{str(o.get('_id', ''))[:4].upper()}",
                 "service": sanitize_service_label(order=o),
-                "partner": (o.get("partner") or {}).get("name") or o.get("partnerName") or "Store Partner",
-                "customer": (o.get("customer") or {}).get("name") or o.get("customerName") or "Customer",
-                "pickupAddress": ((o.get("partner") or {}).get("address") or {}).get("formatted") or "Partner Store",
-                "dropAddress": (o.get("address") or {}).get("formatted") or (o.get("address") or {}).get("addressLine") or (o.get("pickupAddress") or {}).get("line") or "Customer Address",
+                "partner": o_prt.get("name") or o.get("partnerName") or "Store Partner",
+                "customer": o_cust.get("name") or o.get("customerName") or "Customer",
+                "pickupAddress": pickup_addr,
+                "dropAddress": drop_addr,
                 "distanceKm": float(o.get("distanceKm") or 0.0),
                 "earning": ord_earn,
                 "tip": float(o.get("tip") or 0.0),
@@ -4372,9 +4392,7 @@ class AdminRiderRepository:
                 "placedAt": o.get("createdAt") or o.get("created_at") or doc.get("registrationTimestamp"),
                 "deliveredAt": o.get("updatedAt") or o.get("updated_at") or doc.get("lastLoginTimestamp"),
                 "ymd": ymd,
-            }
-            for o, _, ymd, ord_earn in matched_orders
-        ]
+            })
 
         tot_earnings = 0.0 if is_own_fleet else round(sum(float(t["earning"]) for t in trips_list), 2)
         today_trips_cnt = sum(1 for t in trips_list if t["ymd"] == today_ymd)
