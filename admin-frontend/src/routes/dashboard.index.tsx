@@ -20,29 +20,19 @@ import { toast } from "sonner";
 
 import { AdminShell } from "../components/AdminShell";
 import {
-  AdaptiveDistributionChart,
-  FinancialPerformanceChart,
-  OrdersBarChart,
-  RevenueAreaChart,
+  EYRIS_CHART_PALETTE,
+  EyrisCapsuleSparkline,
+  EyrisCategoryDonutChart,
+  EyrisRevenueOrdersChart,
+  EyrisSegmentationLineChart,
+  EyrisStackedBarChart,
 } from "../components/AdminCharts";
-import { StatusPill } from "../components/AdminUI";
 import { AnimatedCounter } from "../components/ui/AnimatedCounter";
 import { DateRangeControl } from "../components/ui/DateRangeControl";
-import {
-  PanelCard,
-  ScopedFilterBar,
-  TappableKpiTile,
-} from "../components/layout/PagePrimitives";
-import {
-  fetchDashboardSummary,
-  fetchLatestOrderRows,
-  fetchOrdersSeries,
-  fetchRevenueSeries,
-} from "../api/dashboard";
-import {
-  fetchFinanceV2Overview,
-  type FinanceV2Filters,
-} from "../api/finance-v2";
+import { PanelCard, TappableKpiTile } from "../components/layout/PagePrimitives";
+import { fetchDashboardSummary, fetchLatestOrderRows } from "../api/dashboard";
+import { fetchFinanceV2Overview, type FinanceV2Filters } from "../api/finance-v2";
+import { readSession } from "../api/core/session-store";
 import { DASHBOARD_KPI_LIST, type DashboardKpiKey } from "../lib/dashboard-kpis";
 import { adminRoutes } from "../navigation/admin-routes";
 import { adminHead } from "../lib/head";
@@ -58,7 +48,7 @@ export const Route = createFileRoute("/dashboard/")({
 
 type TimeframeOption = "today" | "yesterday" | "7d" | "30d" | "this_month" | "all";
 type PaymentModeOption = "all" | "online" | "cod" | "wallet";
-type BottomRightTab = "distribution" | "cities" | "stores" | "captains";
+type BottomTab = "orders" | "stores" | "cities" | "captains";
 
 function resolveStageId(stage: { stageId?: number; id?: string }, idx: number): number {
   if (typeof stage.stageId === "number" && stage.stageId >= 1 && stage.stageId <= 11) {
@@ -80,77 +70,38 @@ function resolveStageId(stage: { stageId?: number; id?: string }, idx: number): 
   return (stage.id && slugMap[stage.id]) || idx + 1;
 }
 
-function getPipelineStageStyle(stageId: number, hasItems: boolean) {
-  if (!hasItems) {
-    return {
-      card: "bg-card/60 border-border hover:bg-card hover:border-foreground/20",
-      countText: "text-muted-foreground",
-      dot: "bg-muted-foreground",
-    };
-  }
-  if (stageId === 10) {
-    return {
-      card: "bg-linear-to-b from-rose-50/80 to-white border-rose-300 hover:border-rose-500 shadow-2xs",
-      countText: "text-rose-700",
-      dot: "bg-rose-500",
-    };
-  }
-  if (stageId === 11) {
-    return {
-      card: "bg-linear-to-b from-amber-50/80 to-white border-amber-300 hover:border-amber-500 shadow-2xs",
-      countText: "text-amber-700",
-      dot: "bg-amber-500",
-    };
-  }
-  if (stageId === 9) {
-    return {
-      card: "bg-linear-to-b from-emerald-50/80 to-white border-emerald-300 hover:border-emerald-500 shadow-2xs",
-      countText: "text-emerald-700",
-      dot: "bg-emerald-500",
-    };
-  }
-  if (stageId === 7 || stageId === 8) {
-    return {
-      card: "bg-linear-to-b from-blue-50/80 to-white border-blue-300 hover:border-blue-500 shadow-2xs",
-      countText: "text-blue-700",
-      dot: "bg-emerald-500",
-    };
-  }
-  if (stageId >= 4 && stageId <= 6) {
-    return {
-      card: "bg-linear-to-b from-purple-50/80 to-white border-purple-300 hover:border-purple-500 shadow-2xs",
-      countText: "text-purple-700",
-      dot: "bg-emerald-500",
-    };
-  }
-  return {
-    card: "bg-linear-to-b from-sky-50/80 to-white border-sky-300 hover:border-sky-500 shadow-2xs",
-    countText: "text-sky-700",
-    dot: "bg-emerald-500",
-  };
+function getPipelineDotColor(stageId: number, hasItems: boolean): string {
+  if (!hasItems) return "bg-[#d5d7da]";
+  if (stageId === 10) return "bg-[#eb4137]";
+  if (stageId === 11) return "bg-[#f59e0b]";
+  if (stageId === 9) return "bg-[#00a85b]";
+  return "bg-[#286cf0]";
+}
+
+function getStatusDotColor(status: string): string {
+  const s = String(status || "").toLowerCase();
+  if (s.includes("deliv") || s.includes("complet") || s.includes("paid")) return "bg-[#00a85b]";
+  if (s.includes("cancel") || s.includes("fail") || s.includes("refund")) return "bg-[#eb4137]";
+  if (s.includes("pend") || s.includes("search") || s.includes("wait")) return "bg-[#f59e0b]";
+  return "bg-[#286cf0]";
 }
 
 export function DashboardPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const [comparisonOn, setComparisonOn] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [dateFilter, setDateFilter] = useState<TimeframeOption>("today");
+  const [dateFilter, setDateFilter] = useState<TimeframeOption>("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-
   const [cityFilter, setCityFilter] = useState<string>("all");
   const [serviceFilter, setServiceFilter] = useState<string>("all");
   const [paymentMode, setPaymentMode] = useState<PaymentModeOption>("all");
 
-  const [chartWindow, setChartWindow] = useState<"7d" | "30d" | "all">("7d");
-  const [financeChartMode, setFinanceChartMode] = useState<
-    "rev_profit" | "collections" | "payout_split"
-  >("rev_profit");
-
-  const [bottomTab, setBottomTab] = useState<BottomRightTab>("distribution");
-  const [distChartMode, setDistChartMode] = useState<"bar" | "ring">("ring");
-  const [distDimension, setDistDimension] = useState<"category" | "city">("category");
+  const [chartWindow, setChartWindow] = useState<"7d" | "30d" | "all">("all");
+  const [donutDim, setDonutDim] = useState<"category" | "city">("category");
+  const [bottomTab, setBottomTab] = useState<BottomTab>("orders");
 
   const [acknowledgedAlerts, setAcknowledgedAlerts] = useState<Record<string, boolean>>(() => {
     try {
@@ -161,6 +112,8 @@ export function DashboardPage() {
     }
   });
 
+  const adminSession = typeof window !== "undefined" ? readSession("admin") : null;
+  const adminFirstName = (adminSession?.account?.name || "Admin").split(" ")[0] || "Admin";
   const hasCustomDates = Boolean(dateFrom || dateTo);
 
   const finOverviewFilters: FinanceV2Filters = {
@@ -182,16 +135,7 @@ export function DashboardPage() {
   };
 
   const summaryQuery = useQuery({
-    queryKey: [
-      "admin",
-      "dashboard",
-      "summary",
-      dateFilter,
-      dateFrom,
-      dateTo,
-      cityFilter,
-      serviceFilter,
-    ],
+    queryKey: ["admin", "dashboard", "summary", dateFilter, dateFrom, dateTo, cityFilter, serviceFilter],
     queryFn: () =>
       fetchDashboardSummary({
         date: hasCustomDates ? "all" : dateFilter,
@@ -224,30 +168,6 @@ export function DashboardPage() {
     staleTime: 45000,
   });
 
-  const serviceRevenueSeriesQuery = useQuery({
-    queryKey: ["admin", "dashboard", "revenue", chartWindow, cityFilter, serviceFilter],
-    queryFn: () =>
-      fetchRevenueSeries({
-        period: chartWindow,
-        city: cityFilter,
-        service: serviceFilter,
-      }),
-    enabled: serviceFilter !== "all",
-    staleTime: 45000,
-  });
-
-  const ordersSeriesQuery = useQuery({
-    queryKey: ["admin", "dashboard", "orders-series", chartWindow, cityFilter, serviceFilter],
-    queryFn: () =>
-      fetchOrdersSeries({
-        period: chartWindow,
-        city: cityFilter,
-        service: serviceFilter,
-      }),
-    placeholderData: keepPreviousData,
-    staleTime: 45000,
-  });
-
   const latestOrdersQuery = useQuery({
     queryKey: ["admin", "dashboard", "latest-order-rows", cityFilter],
     queryFn: () => fetchLatestOrderRows(cityFilter),
@@ -262,8 +182,7 @@ export function DashboardPage() {
   const finKpis = finData?.kpis;
 
   const count = (n?: number) => Number(n ?? 0).toLocaleString("en-IN");
-  const currency = (n?: number) =>
-    `₹${Math.round(Number(n ?? 0)).toLocaleString("en-IN")}`;
+  const currency = (n?: number) => `₹${Math.round(Number(n ?? 0)).toLocaleString("en-IN")}`;
 
   const toggleAlertRead = (alertId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -288,7 +207,6 @@ export function DashboardPage() {
     next["sla_delayed"] = true;
     next["pending_partners"] = true;
     next["unassigned_orders"] = true;
-    next["pending_payouts"] = true;
     setAcknowledgedAlerts(next);
     try {
       localStorage.setItem("qp_dashboard_read_alerts", JSON.stringify(next));
@@ -354,7 +272,7 @@ export function DashboardPage() {
     return Array.from(set);
   }, [finData?.availableCities, data?.cityBreakdown]);
 
-  // Financial & Operational KPIs (9 Executive Cards)
+  // Real Reconciled Metrics
   const useFinNumbers = serviceFilter === "all";
   const realizedRevenue = useFinNumbers
     ? Number(finKpis?.revenue?.amount ?? data?.periodRevenue ?? data?.todayRevenue ?? 0)
@@ -411,78 +329,45 @@ export function DashboardPage() {
 
   const paidRefunds = Number(finKpis?.refund?.amount ?? data?.revenueSnapshot?.refunds ?? 0);
   const refundsCount = Number(finKpis?.refund?.count ?? 0);
-  const discountBurn = Number(finKpis?.discount?.amount ?? 0);
 
-  // Payment Mix Ratio
   const mixTotal = Math.max(1, bankUpiIn + codIn + walletIn);
   const onlinePct = Math.round((bankUpiIn / mixTotal) * 100);
   const codPct = Math.round((codIn / mixTotal) * 100);
   const walletPct = Math.max(0, 100 - onlinePct - codPct);
+  const collectionRatePct =
+    realizedRevenue > 0 ? Math.min(100, Math.round((receivedTotal / realizedRevenue) * 100)) : 100;
 
   const chronologicalDayWise = useMemo(() => {
     const raw = finTrendQuery.data?.dayWise || [];
     return [...raw].sort((a, b) => a.date.localeCompare(b.date));
   }, [finTrendQuery.data?.dayWise]);
 
-  const distributionData = useMemo(() => {
-    if (distDimension === "city") {
+  const donutRows = useMemo(() => {
+    if (donutDim === "city") {
       const finCities = finData?.cityWise || [];
       if (finCities.length > 0) {
-        return finCities.map((c) => ({
+        return finCities.slice(0, 4).map((c) => ({
           label: c.city,
           value: Math.round(Number(c.revenue || 0)),
           count: Number(c.orders || 0),
         }));
       }
-      return (data?.cityBreakdown || []).map((c) => ({
+      return (data?.cityBreakdown || []).slice(0, 4).map((c) => ({
         label: c.city,
         value: Math.round(Number(c.revenue || 0)),
         count: Number(c.orders || 0),
       }));
     }
-    return (data?.categoryBreakdown || []).map((cat) => ({
+    return (data?.categoryBreakdown || []).slice(0, 4).map((cat) => ({
       label: cat.category,
       value: Math.round(Number(cat.revenue || 0)),
       count: Number(cat.orders || 0),
     }));
-  }, [distDimension, finData?.cityWise, data?.cityBreakdown, data?.categoryBreakdown]);
+  }, [donutDim, finData?.cityWise, data?.cityBreakdown, data?.categoryBreakdown]);
 
   const twoRide = data?.twoRideStatus || {
-    ride1: {
-      label: "Customer → Store Pickup",
-      searching: 0,
-      offerSent: 0,
-      assigned: 0,
-      timeout: 0,
-      rejected: 0,
-      noRider: 0,
-    },
-    ride2: {
-      label: "Store → Customer Delivery",
-      searching: 0,
-      offerSent: 0,
-      assigned: 0,
-      timeout: 0,
-      rejected: 0,
-      noRider: 0,
-    },
-  };
-
-  const isFiltered =
-    dateFilter !== "today" ||
-    hasCustomDates ||
-    cityFilter !== "all" ||
-    serviceFilter !== "all" ||
-    paymentMode !== "all";
-
-  const resetFilters = () => {
-    setDateFilter("today");
-    setDateFrom("");
-    setDateTo("");
-    setCityFilter("all");
-    setServiceFilter("all");
-    setPaymentMode("all");
-    toast.info("Dashboard filters reset to Today");
+    ride1: { label: "Customer → Store Pickup", searching: 0, offerSent: 0, assigned: 0, timeout: 0, rejected: 0, noRider: 0 },
+    ride2: { label: "Store → Customer Delivery", searching: 0, offerSent: 0, assigned: 0, timeout: 0, rejected: 0, noRider: 0 },
   };
 
   const handleRefresh = async () => {
@@ -508,27 +393,18 @@ export function DashboardPage() {
       ["KPI", "Net Business Profit", "", String(netProfit), `Margin ${profitMarginPct}%`].join(","),
       ["KPI", "Total Money Received", "", String(receivedTotal), `UPI ₹${bankUpiIn} | Cash ₹${codIn}`].join(","),
       ["KPI", "Cash & Bank Position", "", String(cashAndBankTotal), `Bank ₹${bankEscrowTotal} | Float ₹${cashInHand}`].join(","),
-      ["KPI", "Pending Payouts & Settlements", "", String(totalPendingPayouts), `Total ₹${combinedPayoutsTotal} | Paid ₹${settledPayouts}`].join(","),
+      ["KPI", "Pending Payouts", "", String(totalPendingPayouts), `Total ₹${combinedPayoutsTotal} | Paid ₹${settledPayouts}`].join(","),
       ["KPI", "GST, TCS & TDS Tax", "", String(taxTotal), `Net Payable ₹${netTaxPayable}`].join(","),
-      ["KPI", "Paid Refunds", String(refundsCount), String(paidRefunds), `Discounts ₹${discountBurn}`].join(","),
-      ...(finData?.cityWise || []).map((c) =>
-        [
-          "City",
-          `"${String(c.city || "").replace(/"/g, '""')}"`,
-          String(c.orders || 0),
-          String(c.revenue || 0),
-          `"Profit ₹${c.profit} | Delivered ${c.delivered}"`,
-        ].join(",")
-      ),
+      ["KPI", "Paid Refunds", String(refundsCount), String(paidRefunds), ""].join(","),
     ];
     const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `QuickPress_Executive_Dashboard_${scopeLabel}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `QuickPress_Dashboard_${scopeLabel}_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success("Exported Executive Dashboard CSV");
+    toast.success("Exported Dashboard CSV");
   };
 
   const openKpiPage = (key: DashboardKpiKey) => {
@@ -545,138 +421,124 @@ export function DashboardPage() {
     });
   };
 
-  const currentDateStr = new Date().toLocaleDateString("en-IN", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-
   const kpiMetaByKey = useMemo(() => {
     const map: Record<string, (typeof DASHBOARD_KPI_LIST)[number]> = {};
     for (const item of DASHBOARD_KPI_LIST) map[item.key] = item;
     return map;
   }, []);
 
+  const currentFullDate = new Date().toLocaleDateString("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  const revDelta = data?.revenueTrend?.changePct ?? 0;
+  const ordDelta = data?.ordersTrend?.changePct ?? 0;
+
   return (
     <AdminShell
       title="Executive Dashboard"
-      subtitle={`One-view business health, financials & order lifecycle · ${currentDateStr}`}
-      actions={
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className="inline-flex items-center gap-1.5 h-8.5 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground transition-colors hover:bg-accent cursor-pointer"
-          >
-            <RefreshCw
-              className={`size-3.5 ${
-                summaryQuery.isFetching || finSummaryQuery.isFetching || isRefreshing
-                  ? "animate-spin text-primary"
-                  : ""
-              }`}
-            />
-            <span>Refresh</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportDashboardCsv}
-            className="inline-flex items-center gap-1.5 h-8.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-2xs transition-colors hover:bg-primary/90 cursor-pointer"
-          >
-            <Download className="size-3.5" />
-            <span>Export CSV</span>
-          </button>
-        </div>
-      }
+      subtitle="Operations, Revenue & Dispatch Health"
     >
-      <div className="space-y-5">
+      <div className="space-y-4">
         {/* =========================================================================
-            1. SINGLE-LINE UNIFIED BUSINESS FILTER TOOLBAR
+            ROW 0: EYRIS GREETING + COMPARISON SWITCHER + TIME RANGE & FILTERS
         ========================================================================= */}
-        <ScopedFilterBar
-          singleLine
-          showReset={isFiltered}
-          onReset={resetFilters}
-          resetLabel="Reset"
-        >
-          {/* Segmented Timeframe Control */}
-          <div className="flex items-center gap-0.5 rounded-xl border border-input bg-background p-0.5 shrink-0">
-            {(
-              [
-                { id: "today", label: "Today" },
-                { id: "yesterday", label: "Yesterday" },
-                { id: "7d", label: "7D" },
-                { id: "30d", label: "30D" },
-                { id: "this_month", label: "Month" },
-                { id: "all", label: "All" },
-              ] as const
-            ).map((d) => {
-              const active = !hasCustomDates && dateFilter === d.id;
-              return (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => {
-                    setDateFrom("");
-                    setDateTo("");
-                    setDateFilter(d.id);
-                    if (d.id === "30d" || d.id === "this_month") setChartWindow("30d");
-                    else if (d.id === "all") setChartWindow("all");
-                    else setChartWindow("7d");
-                  }}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                    active
-                      ? "bg-primary text-primary-foreground shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground hover:bg-accent"
-                  }`}
-                >
-                  {d.label}
-                </button>
-              );
-            })}
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div>
+            <h4 className="text-[20px] font-semibold leading-7 tracking-tight text-[#171717]">
+              Hey, {adminFirstName}
+            </h4>
+            <p className="mt-0.5 text-[14px] font-normal leading-[21px] text-[#717680]">
+              {currentFullDate}
+            </p>
           </div>
 
-          {/* Portal-rendered Custom Date Range Picker (never clipped by overflow-x-auto) */}
-          <DateRangeControl
-            dateFrom={dateFrom}
-            dateTo={dateTo}
-            onApply={(f, t) => {
-              setDateFrom(f);
-              setDateTo(t);
-            }}
-            onClear={() => {
-              setDateFrom("");
-              setDateTo("");
-            }}
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Eyris Comparison Switcher */}
+            <div className="flex items-center gap-2">
+              <span className="text-[14px] font-normal text-[#171717]">Comparison:</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={comparisonOn}
+                onClick={() => setComparisonOn((p) => !p)}
+                className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  comparisonOn ? "bg-[#286cf0]" : "bg-[#e5e5e5]"
+                }`}
+              >
+                <span
+                  className={`inline-block size-4 transform rounded-full bg-white shadow transition-transform ${
+                    comparisonOn ? "translate-x-5" : "translate-x-0.5"
+                  }`}
+                />
+              </button>
+            </div>
 
-          {/* Right Selectors pushed right on single horizontal row */}
-          <div className="flex items-center gap-1.5 ml-auto shrink-0">
-            <div className="flex items-center gap-1 h-8 rounded-xl border border-input bg-background px-2">
-              <MapPin className="size-3.5 text-muted-foreground shrink-0" />
+            {/* Eyris Time Range Selector */}
+            <div className="flex items-center gap-2">
+              <span className="text-[14px] font-normal text-[#171717]">Time Range:</span>
+              <select
+                value={hasCustomDates ? "all" : dateFilter}
+                onChange={(e) => {
+                  const val = e.target.value as TimeframeOption;
+                  setDateFrom("");
+                  setDateTo("");
+                  setDateFilter(val);
+                  if (val === "30d" || val === "this_month") setChartWindow("30d");
+                  else if (val === "all") setChartWindow("all");
+                  else setChartWindow("7d");
+                }}
+                aria-label="Time Range"
+                className="h-9 rounded-lg border border-[#d5d7da] bg-white px-3 text-[14px] font-medium text-[#171717] focus:border-[#286cf0] focus:outline-none cursor-pointer"
+              >
+                <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="7d">Last 7 Days</option>
+                <option value="30d">Last 30 Days</option>
+                <option value="this_month">This Month</option>
+                <option value="all">All Time</option>
+              </select>
+            </div>
+
+            {/* QuickPress Operational Filters (Date Range, City, Service, Payment, Export) */}
+            <DateRangeControl
+              dateFrom={dateFrom}
+              dateTo={dateTo}
+              onApply={(f, t) => {
+                setDateFrom(f);
+                setDateTo(t);
+              }}
+              onClear={() => {
+                setDateFrom("");
+                setDateTo("");
+              }}
+            />
+
+            <div className="flex items-center gap-1.5 h-9 rounded-lg border border-[#d5d7da] bg-white px-2.5">
+              <MapPin className="size-3.5 text-[#717680] shrink-0" />
               <select
                 value={cityFilter}
                 onChange={(e) => setCityFilter(e.target.value)}
-                aria-label="Filter by city"
-                className="bg-transparent text-xs font-bold text-foreground focus:outline-none cursor-pointer max-w-[115px]"
+                aria-label="City"
+                className="bg-transparent text-[13px] font-medium text-[#171717] focus:outline-none cursor-pointer"
               >
                 <option value="all">All Cities</option>
                 {availableCities.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
+                  <option key={c} value={c}>{c}</option>
                 ))}
               </select>
             </div>
 
-            <div className="flex items-center gap-1 h-8 rounded-xl border border-input bg-background px-2">
-              <SlidersHorizontal className="size-3.5 text-muted-foreground shrink-0" />
+            <div className="flex items-center gap-1.5 h-9 rounded-lg border border-[#d5d7da] bg-white px-2.5">
+              <SlidersHorizontal className="size-3.5 text-[#717680] shrink-0" />
               <select
                 value={serviceFilter}
                 onChange={(e) => setServiceFilter(e.target.value)}
-                aria-label="Filter by service"
-                className="bg-transparent text-xs font-bold text-foreground focus:outline-none cursor-pointer max-w-[115px]"
+                aria-label="Service"
+                className="bg-transparent text-[13px] font-medium text-[#171717] focus:outline-none cursor-pointer"
               >
                 <option value="all">All Services</option>
                 <option value="Wash & Fold">Wash &amp; Fold</option>
@@ -688,13 +550,13 @@ export function DashboardPage() {
               </select>
             </div>
 
-            <div className="flex items-center gap-1 h-8 rounded-xl border border-input bg-background px-2">
-              <CreditCard className="size-3.5 text-muted-foreground shrink-0" />
+            <div className="flex items-center gap-1.5 h-9 rounded-lg border border-[#d5d7da] bg-white px-2.5">
+              <CreditCard className="size-3.5 text-[#717680] shrink-0" />
               <select
                 value={paymentMode}
                 onChange={(e) => setPaymentMode(e.target.value as PaymentModeOption)}
-                aria-label="Filter by payment mode"
-                className="bg-transparent text-xs font-bold text-foreground focus:outline-none cursor-pointer max-w-[110px]"
+                aria-label="Payment"
+                className="bg-transparent text-[13px] font-medium text-[#171717] focus:outline-none cursor-pointer"
               >
                 <option value="all">All Payments</option>
                 <option value="online">Online / UPI</option>
@@ -702,51 +564,73 @@ export function DashboardPage() {
                 <option value="wallet">Wallet</option>
               </select>
             </div>
+
+            <button
+              type="button"
+              onClick={handleRefresh}
+              className="inline-flex h-9 items-center justify-center rounded-lg border border-[#d5d7da] bg-white px-2.5 text-[#171717] hover:bg-[#fafafa] cursor-pointer"
+              title="Refresh live data"
+            >
+              <RefreshCw
+                className={`size-4 ${
+                  summaryQuery.isFetching || finSummaryQuery.isFetching || isRefreshing
+                    ? "animate-spin text-[#286cf0]"
+                    : ""
+                }`}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportDashboardCsv}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#286cf0] hover:bg-[#1f56c0] px-3 text-[13px] font-medium text-white cursor-pointer transition-colors"
+            >
+              <Download className="size-3.5" />
+              <span>Export</span>
+            </button>
           </div>
-        </ScopedFilterBar>
+        </div>
 
         {/* =========================================================================
-            2. CONDITIONAL TRIAGE BAR (ONLY WHEN INCIDENTS EXIST)
+            CONDITIONAL TRIAGE ALERTS (ONLY WHEN INCIDENTS EXIST)
         ========================================================================= */}
         {activeAlerts.length > 0 && (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-rose-200/70">
-              <div className="flex items-center gap-2 text-xs font-black text-rose-900">
-                <AlertTriangle className="size-4 text-rose-600 shrink-0" />
+          <div className="rounded-lg border border-[#eb4137]/30 bg-[#eb4137]/[0.04] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#eb4137]/20">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#eb4137]">
+                <AlertTriangle className="size-4 shrink-0" />
                 <span>Action Required ({activeAlerts.length})</span>
               </div>
               <button
                 type="button"
                 onClick={markAllAlertsRead}
-                className="text-[11px] font-bold text-rose-800 hover:underline cursor-pointer"
+                className="text-xs font-medium text-[#171717] hover:underline cursor-pointer"
               >
                 Acknowledge all
               </button>
             </div>
-
             <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               {activeAlerts.map((alert) => (
                 <div
                   key={alert.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-background px-3 py-2.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#e5e5e5] bg-white px-3 py-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="font-bold text-foreground truncate">{alert.title}</p>
-                    <p className="text-[11px] text-muted-foreground truncate">{alert.description}</p>
+                    <p className="font-semibold text-[#171717] truncate">{alert.title}</p>
+                    <p className="text-[11px] text-[#717680] truncate">{alert.description}</p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => navigate({ to: alert.actionRoute })}
-                      className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                      className="rounded-md bg-[#286cf0] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#1f56c0] cursor-pointer"
                     >
                       {alert.actionText}
                     </button>
                     <button
                       type="button"
                       onClick={(e) => toggleAlertRead(alert.id, e)}
-                      title="Acknowledge"
-                      className="rounded-lg p-1 text-muted-foreground hover:bg-muted cursor-pointer"
+                      className="rounded-md p-1 text-[#717680] hover:bg-[#f5f5f5] cursor-pointer"
                     >
                       <Check className="size-3.5" />
                     </button>
@@ -758,279 +642,465 @@ export function DashboardPage() {
         )}
 
         {/* =========================================================================
-            3. 9 EXECUTIVE KPI CARDS (3 x 3 GRID, ANIMATED COUNTERS, FULL KPI DRILLDOWN)
+            ROW 1: 4 PRIMARY EYRIS DOUBLE-LAYERED KPI CARDS + 5 SECONDARY CARDS
         ========================================================================= */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {/* 1. Realized Revenue */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {(() => {
             const Icon = kpiMetaByKey["revenue"]!.icon;
             return (
               <TappableKpiTile
                 label="Realized Revenue (GMV)"
                 value={<AnimatedCounter value={realizedRevenue} format="inr" />}
-                tone="primary"
-                icon={<Icon className="size-4" />}
+                icon={<Icon className="size-5" />}
+                deltaPct={data?.revenueTrend ? revDelta : undefined}
+                comparisonLabel={`AOV ${currency(averageOrderValue)}`}
+                showComparison={comparisonOn}
+                subtext={data?.revenueTrend ? undefined : <span>AOV {currency(averageOrderValue)}</span>}
                 onClick={() => openKpiPage("revenue")}
-                badge={
-                  data?.revenueTrend ? (
-                    <span
-                      className={`inline-flex items-center gap-0.5 text-[11px] font-bold ${
-                        data.revenueTrend.changePct >= 0 ? "text-emerald-700" : "text-destructive"
-                      }`}
-                    >
-                      {data.revenueTrend.changePct >= 0 ? (
-                        <ArrowUpRight className="size-3.5" />
-                      ) : (
-                        <ArrowDownRight className="size-3.5" />
-                      )}
-                      {data.revenueTrend.changePct > 0 ? "+" : ""}
-                      {data.revenueTrend.changePct}%
-                    </span>
-                  ) : undefined
-                }
-                subtext={
-                  <>
-                    <span>
-                      Avg Order <strong className="text-foreground">{currency(averageOrderValue)}</strong>
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-bold text-foreground">
-                      <span>Open Details</span>
-                      <ArrowRight className="size-3" />
-                    </span>
-                  </>
-                }
               />
             );
           })()}
 
-          {/* 2. Net Business Profit */}
           {(() => {
             const Icon = kpiMetaByKey["profit"]!.icon;
             return (
               <TappableKpiTile
                 label="Net Business Profit"
                 value={<AnimatedCounter value={netProfit} format="inr" />}
-                tone={netProfit >= 0 ? "primary" : "danger"}
-                icon={<Icon className="size-4" />}
+                tone={netProfit < 0 ? "danger" : "default"}
+                icon={<Icon className="size-5" />}
+                deltaPct={profitMarginPct}
+                comparisonLabel={`Comm ${currency(data?.platformCommission)}`}
+                showComparison={comparisonOn}
                 onClick={() => openKpiPage("profit")}
-                subtext={
-                  <>
-                    <span>
-                      Margin{" "}
-                      <strong className={netProfit >= 0 ? "text-emerald-700" : "text-destructive"}>
-                        {profitMarginPct}%
-                      </strong>{" "}
-                      · Comm {currency(data?.platformCommission)}
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-bold text-foreground">
-                      <span>Open Details</span>
-                      <ArrowRight className="size-3" />
-                    </span>
-                  </>
-                }
               />
             );
           })()}
 
-          {/* 3. Total Money Received (NEW KPI #7) */}
-          {(() => {
-            const Icon = kpiMetaByKey["received"]!.icon;
-            return (
-              <TappableKpiTile
-                label="Total Money Received"
-                value={<AnimatedCounter value={receivedTotal} format="inr" />}
-                icon={<Icon className="size-4" />}
-                onClick={() => openKpiPage("received")}
-                subtext={
-                  <>
-                    <span>
-                      UPI <strong className="text-foreground">{currency(bankUpiIn + walletIn)}</strong> · Cash{" "}
-                      <strong className="text-foreground">{currency(codIn)}</strong>
-                    </span>
-                    <span className="text-muted-foreground">
-                      Due {currency(pendingReceivables)}
-                    </span>
-                  </>
-                }
-              />
-            );
-          })()}
-
-          {/* 4. Cash & Bank Position */}
-          {(() => {
-            const Icon = kpiMetaByKey["cash_bank"]!.icon;
-            return (
-              <TappableKpiTile
-                label="Cash & Bank Liquidity"
-                value={<AnimatedCounter value={cashAndBankTotal} format="inr" />}
-                icon={<Icon className="size-4" />}
-                onClick={() => openKpiPage("cash_bank")}
-                subtext={
-                  <>
-                    <span>
-                      Bank/Escrow <strong className="text-foreground">{currency(bankEscrowTotal)}</strong>
-                    </span>
-                    <span>
-                      Cash Float <strong className="text-foreground">{currency(cashInHand)}</strong>
-                    </span>
-                  </>
-                }
-              />
-            );
-          })()}
-
-          {/* 5. Orders & Fulfillment */}
           {(() => {
             const Icon = kpiMetaByKey["orders"]!.icon;
             return (
               <TappableKpiTile
                 label="Orders & Fulfillment"
                 value={<AnimatedCounter value={totalOrdersScoped} format="number" />}
-                icon={<Icon className="size-4" />}
+                icon={<Icon className="size-5" />}
+                deltaPct={data?.ordersTrend ? ordDelta : fulfillmentRate}
+                comparisonLabel={`${count(deliveredScoped)} delivered (${fulfillmentRate}%)`}
+                showComparison={comparisonOn}
                 onClick={() => openKpiPage("orders")}
-                badge={
-                  data?.ordersTrend ? (
-                    <span
-                      className={`inline-flex items-center gap-0.5 text-[11px] font-bold ${
-                        data.ordersTrend.changePct >= 0 ? "text-emerald-700" : "text-destructive"
-                      }`}
-                    >
-                      {data.ordersTrend.changePct >= 0 ? (
-                        <ArrowUpRight className="size-3.5" />
-                      ) : (
-                        <ArrowDownRight className="size-3.5" />
-                      )}
-                      {data.ordersTrend.changePct > 0 ? "+" : ""}
-                      {data.ordersTrend.changePct}%
-                    </span>
-                  ) : undefined
-                }
-                subtext={
-                  <>
-                    <span>
-                      Delivered <strong className="text-foreground">{count(deliveredScoped)} ({fulfillmentRate}%)</strong>
-                    </span>
-                    <span>
-                      Live <strong className="text-foreground">{count(data?.liveOrders)}</strong>
-                    </span>
-                  </>
-                }
               />
             );
           })()}
 
-          {/* 6. Captains & Stores Ready */}
-          {(() => {
-            const Icon = kpiMetaByKey["fleet_stores"]!.icon;
-            return (
-              <TappableKpiTile
-                label="Captains & Stores Ready"
-                value={
-                  <span className="inline-flex items-baseline gap-1">
-                    <AnimatedCounter value={onlineRiders} />
-                    <span className="text-base font-bold text-muted-foreground">/ {count(totalRiders)}</span>
-                  </span>
-                }
-                icon={<Icon className="size-4" />}
-                onClick={() => openKpiPage("fleet_stores")}
-                subtext={
-                  <>
-                    <span>
-                      Free <strong className="text-emerald-700">{count(availableRiders)}</strong> · Busy{" "}
-                      <strong className="text-foreground">{count(busyRiders)}</strong>
-                    </span>
-                    <span>
-                      Stores Open <strong className="text-foreground">{count(activePartners)}</strong>
-                    </span>
-                  </>
-                }
-              />
-            );
-          })()}
-
-          {/* 7. Pending Partner & Captain Payouts (decrements live as settled in Finance/Wallet) */}
           {(() => {
             const Icon = kpiMetaByKey["payouts"]!.icon;
             return (
               <TappableKpiTile
                 label="Pending Payouts & Settlements"
                 value={<AnimatedCounter value={totalPendingPayouts} format="inr" />}
-                icon={<Icon className="size-4" />}
+                icon={<Icon className="size-5" />}
+                showComparison={comparisonOn}
+                subtext={
+                  <>
+                    <span>Total {currency(combinedPayoutsTotal)}</span>
+                    <span className="text-[#00a85b] font-semibold">Paid {currency(settledPayouts)}</span>
+                  </>
+                }
                 onClick={() => openKpiPage("payouts")}
-                subtext={
-                  <>
-                    <span>
-                      Total <strong className="text-foreground">{currency(combinedPayoutsTotal)}</strong>
-                    </span>
-                    <span>
-                      Paid <strong className="text-emerald-700">{currency(settledPayouts)}</strong>
-                    </span>
-                  </>
-                }
-              />
-            );
-          })()}
-
-          {/* 8. GST, TCS & TDS Statutory (NEW KPI #8) */}
-          {(() => {
-            const Icon = kpiMetaByKey["tax"]!.icon;
-            return (
-              <TappableKpiTile
-                label="GST, TCS & TDS Statutory"
-                value={<AnimatedCounter value={taxTotal} format="inr" />}
-                icon={<Icon className="size-4" />}
-                onClick={() => openKpiPage("tax")}
-                subtext={
-                  <>
-                    <span>
-                      Net Payable <strong className="text-foreground">{currency(netTaxPayable)}</strong>
-                    </span>
-                    <span>
-                      Challans <strong className="text-foreground">{currency(challansPaid)}</strong>
-                    </span>
-                  </>
-                }
-              />
-            );
-          })()}
-
-          {/* 9. Paid Refunds & Discounts (NEW KPI #9) */}
-          {(() => {
-            const Icon = kpiMetaByKey["refund"]!.icon;
-            return (
-              <TappableKpiTile
-                label="Paid Refunds & Discounts"
-                value={<AnimatedCounter value={paidRefunds} format="inr" />}
-                tone={paidRefunds > 0 ? "danger" : "default"}
-                icon={<Icon className="size-4" />}
-                onClick={() => openKpiPage("refund")}
-                subtext={
-                  <>
-                    <span>
-                      Refunded <strong className="text-foreground">{count(refundsCount)} orders</strong>
-                    </span>
-                    <span>
-                      Discounts <strong className="text-foreground">{currency(discountBurn)}</strong>
-                    </span>
-                  </>
-                }
               />
             );
           })()}
         </div>
 
+        {/* Remaining 5 Tappable Reconciled Eyris KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <TappableKpiTile
+            label="Total Money Received"
+            value={<AnimatedCounter value={receivedTotal} format="inr" />}
+            icon={(() => {
+              const Icon = kpiMetaByKey["received"]!.icon;
+              return <Icon className="size-5" />;
+            })()}
+            showComparison={comparisonOn}
+            subtext={
+              <>
+                <span>UPI {currency(bankUpiIn + walletIn)}</span>
+                <span>Due {currency(pendingReceivables)}</span>
+              </>
+            }
+            onClick={() => openKpiPage("received")}
+          />
+
+          <TappableKpiTile
+            label="Cash & Bank Liquidity"
+            value={<AnimatedCounter value={cashAndBankTotal} format="inr" />}
+            icon={(() => {
+              const Icon = kpiMetaByKey["cash_bank"]!.icon;
+              return <Icon className="size-5" />;
+            })()}
+            showComparison={comparisonOn}
+            subtext={
+              <>
+                <span>Bank {currency(bankEscrowTotal)}</span>
+                <span>Cash {currency(cashInHand)}</span>
+              </>
+            }
+            onClick={() => openKpiPage("cash_bank")}
+          />
+
+          <TappableKpiTile
+            label="Captains & Stores Ready"
+            value={`${onlineRiders} / ${count(totalRiders)}`}
+            icon={(() => {
+              const Icon = kpiMetaByKey["fleet_stores"]!.icon;
+              return <Icon className="size-5" />;
+            })()}
+            showComparison={comparisonOn}
+            subtext={
+              <>
+                <span>{availableRiders} Free · {busyRiders} Busy</span>
+                <span>{activePartners} Open</span>
+              </>
+            }
+            onClick={() => openKpiPage("fleet_stores")}
+          />
+
+          <TappableKpiTile
+            label="GST, TCS & TDS Statutory"
+            value={<AnimatedCounter value={taxTotal} format="inr" />}
+            icon={(() => {
+              const Icon = kpiMetaByKey["tax"]!.icon;
+              return <Icon className="size-5" />;
+            })()}
+            showComparison={comparisonOn}
+            subtext={
+              <>
+                <span>Payable {currency(netTaxPayable)}</span>
+                <span>Challan {currency(challansPaid)}</span>
+              </>
+            }
+            onClick={() => openKpiPage("tax")}
+          />
+
+          <TappableKpiTile
+            label="Paid Refunds & Discounts"
+            value={<AnimatedCounter value={paidRefunds} format="inr" />}
+            tone={paidRefunds > 0 ? "danger" : "default"}
+            icon={(() => {
+              const Icon = kpiMetaByKey["refund"]!.icon;
+              return <Icon className="size-5" />;
+            })()}
+            showComparison={comparisonOn}
+            subtext={
+              <>
+                <span>{count(refundsCount)} refunded</span>
+                <span className="text-[#286cf0] font-medium">Audit →</span>
+              </>
+            }
+            onClick={() => openKpiPage("refund")}
+          />
+        </div>
+
         {/* =========================================================================
-            4. 11-STAGE COLOR-CODED ORDER LIFECYCLE PIPELINE + TWO-RIDE TELEMETRY
+            ROW 2: REVENUE & ORDERS (2/3) + TOP SELLING CATEGORIES (1/3)
+        ========================================================================= */}
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <PanelCard
+            className="xl:col-span-2"
+            title="Revenue & Orders"
+            actions={
+              <div className="flex rounded-lg border border-[#d5d7da] bg-white p-0.5 text-xs font-medium">
+                {(["7d", "30d", "all"] as const).map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => setChartWindow(w)}
+                    className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                      chartWindow === w
+                        ? "bg-[#286cf0] text-white"
+                        : "text-[#717680] hover:text-[#171717]"
+                    }`}
+                  >
+                    {w === "7d" ? "7D" : w === "30d" ? "30D" : "All"}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            {/* Metric Row separated by Eyris vertical divider */}
+            <div className="mb-4 flex flex-wrap items-center gap-8">
+              <div>
+                <p className="text-[14px] font-normal text-[#717680]">Total Revenue</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="text-[20px] font-semibold leading-7 text-[#171717] tabular-nums">
+                    {currency(realizedRevenue)}
+                  </span>
+                  {comparisonOn ? (
+                    <span
+                      className={`inline-flex items-center gap-0.5 rounded-[6px] px-2 py-0.5 text-[12px] font-semibold ${
+                        revDelta >= 0
+                          ? "bg-[#05eb7624] text-[#00a85b]"
+                          : "bg-[#eb41371a] text-[#eb4137]"
+                      }`}
+                    >
+                      {revDelta >= 0 ? (
+                        <ArrowUpRight className="size-3" />
+                      ) : (
+                        <ArrowDownRight className="size-3" />
+                      )}
+                      {revDelta > 0 ? `+${revDelta}%` : `${revDelta}%`}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="hidden sm:block h-12 w-px bg-[#e5e5e5]" />
+
+              <div>
+                <p className="text-[14px] font-normal text-[#717680]">Total Orders</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="text-[20px] font-semibold leading-7 text-[#171717] tabular-nums">
+                    {count(totalOrdersScoped)}
+                  </span>
+                  {comparisonOn ? (
+                    <span
+                      className={`inline-flex items-center gap-0.5 rounded-[6px] px-2 py-0.5 text-[12px] font-semibold ${
+                        ordDelta >= 0
+                          ? "bg-[#05eb7624] text-[#00a85b]"
+                          : "bg-[#eb41371a] text-[#eb4137]"
+                      }`}
+                    >
+                      {ordDelta >= 0 ? (
+                        <ArrowUpRight className="size-3" />
+                      ) : (
+                        <ArrowDownRight className="size-3" />
+                      )}
+                      {ordDelta > 0 ? `+${ordDelta}%` : `${ordDelta}%`}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <EyrisRevenueOrdersChart
+              data={chronologicalDayWise}
+              loading={finTrendQuery.isLoading}
+            />
+          </PanelCard>
+
+          <PanelCard
+            className="xl:col-span-1"
+            title="Top Selling Services"
+            actions={
+              <div className="flex rounded-lg border border-[#d5d7da] bg-white p-0.5 text-[11px] font-medium">
+                {(["category", "city"] as const).map((dim) => (
+                  <button
+                    key={dim}
+                    type="button"
+                    onClick={() => setDonutDim(dim)}
+                    className={`rounded-md px-2 py-1 capitalize cursor-pointer ${
+                      donutDim === dim ? "bg-[#286cf0] text-white" : "text-[#717680]"
+                    }`}
+                  >
+                    {dim}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            <EyrisCategoryDonutChart
+              data={donutRows}
+              loading={summaryQuery.isLoading || finSummaryQuery.isLoading}
+            />
+
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#e5e5e5] text-[12px] font-semibold uppercase tracking-wide text-[#717680]">
+                    <th className="py-2 pr-2">{donutDim === "city" ? "CITY" : "SERVICE"}</th>
+                    <th className="py-2 px-2 text-right">ORDERS</th>
+                    <th className="py-2 pl-2 text-right">REVENUE</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e5e5] text-[14px]">
+                  {donutRows.map((row, idx) => (
+                    <tr key={row.label} className="h-[38px]">
+                      <td className="py-2 pr-2 font-medium text-[#717680]">
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            className="size-3 rounded-full shrink-0"
+                            style={{
+                              backgroundColor:
+                                EYRIS_CHART_PALETTE[idx % EYRIS_CHART_PALETTE.length],
+                            }}
+                          />
+                          <span className="truncate max-w-[140px]">{row.label}</span>
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 text-right font-medium text-[#171717] tabular-nums">
+                        {count(row.count)}
+                      </td>
+                      <td className="py-2 pl-2 text-right font-medium text-[#171717] tabular-nums">
+                        {currency(row.value)}
+                      </td>
+                    </tr>
+                  ))}
+                  {donutRows.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="py-6 text-center text-xs text-[#717680]">
+                        No sales breakdown records in scope.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </PanelCard>
+        </div>
+
+        {/* =========================================================================
+            ROW 3: 3 EQUAL EYRIS CHART CARDS
+            1. Average Order Value (Stacked Bar)
+            2. Collections Trajectory (Dual Line)
+            3. Fulfillment & Payment Mix (Green Capsule Sparkline + Channel List)
+        ========================================================================= */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+          {/* Card 1: Average Order Value (Stacked Bar) */}
+          <PanelCard title="Average Order Value">
+            <div className="mb-3 space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="text-[20px] font-semibold leading-7 text-[#171717] tabular-nums">
+                  {currency(averageOrderValue)}
+                </span>
+                {comparisonOn ? (
+                  <span className="inline-flex items-center gap-0.5 rounded-[6px] bg-[#05eb7624] px-2 py-0.5 text-[12px] font-semibold text-[#00a85b]">
+                    <ArrowUpRight className="size-3" />
+                    {fulfillmentRate}% Fulfilled
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-[14px] text-[#717680]">
+                Store/Captain share vs margin per day
+              </p>
+            </div>
+            <EyrisStackedBarChart
+              data={chronologicalDayWise}
+              loading={finTrendQuery.isLoading}
+            />
+          </PanelCard>
+
+          {/* Card 2: Revenue vs Collection Trajectory */}
+          <PanelCard title="Collections & Cashflow">
+            <div className="mb-3 flex flex-wrap items-center gap-6">
+              <div>
+                <p className="text-[14px] font-normal text-[#717680]">Online / UPI</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="text-[20px] font-semibold text-[#171717] tabular-nums">
+                    {currency(bankUpiIn + walletIn)}
+                  </span>
+                  {comparisonOn ? (
+                    <span className="rounded-[6px] bg-[#05eb7624] px-2 py-0.5 text-[12px] font-semibold text-[#00a85b]">
+                      {onlinePct + walletPct}%
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <div className="h-12 w-px bg-[#e5e5e5]" />
+              <div>
+                <p className="text-[14px] font-normal text-[#717680]">COD Cash</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="text-[20px] font-semibold text-[#171717] tabular-nums">
+                    {currency(codIn)}
+                  </span>
+                  {comparisonOn ? (
+                    <span className="rounded-[6px] bg-[#eb41371a] px-2 py-0.5 text-[12px] font-semibold text-[#eb4137]">
+                      {codPct}%
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <EyrisSegmentationLineChart
+              data={chronologicalDayWise}
+              loading={finTrendQuery.isLoading}
+            />
+          </PanelCard>
+
+          {/* Card 3: Order Velocity & Payment Channels (Capsule Sparkline) */}
+          <PanelCard title="Order Velocity & Channels">
+            <div className="mb-3 flex flex-wrap items-center gap-6">
+              <div>
+                <p className="text-[14px] font-normal text-[#717680]">Delivered</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="text-[20px] font-semibold text-[#171717] tabular-nums">
+                    {count(deliveredScoped)}
+                  </span>
+                  {comparisonOn ? (
+                    <span className="rounded-[6px] bg-[#05eb7624] px-2 py-0.5 text-[12px] font-semibold text-[#00a85b]">
+                      ↑ {fulfillmentRate}%
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <div className="h-12 w-px bg-[#e5e5e5]" />
+              <div>
+                <p className="text-[14px] font-normal text-[#717680]">Collected Ratio</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="text-[20px] font-semibold text-[#171717] tabular-nums">
+                    {collectionRatePct}%
+                  </span>
+                  {comparisonOn ? (
+                    <span className="rounded-[6px] bg-[#05eb7624] px-2 py-0.5 text-[12px] font-semibold text-[#00a85b]">
+                      {count(data?.liveOrders)} Live
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <EyrisCapsuleSparkline
+              data={chronologicalDayWise}
+              loading={finTrendQuery.isLoading}
+            />
+
+            <div className="mt-4 space-y-2 text-[14px]">
+              {[
+                { label: "UPI & Razorpay", value: currency(bankUpiIn), note: `${onlinePct}%`, good: true },
+                { label: "COD Cash Float", value: currency(codIn), note: `${codPct}%`, good: true },
+                { label: "QuickPress Wallet", value: currency(walletIn), note: `${walletPct}%`, good: true },
+                { label: "Pending Receivables", value: currency(pendingReceivables), note: pendingReceivables > 0 ? "Due" : "Clear", good: pendingReceivables <= 0 },
+              ].map((ch) => (
+                <div key={ch.label} className="flex items-center justify-between gap-2">
+                  <span className="text-[#717680]">{ch.label}</span>
+                  <div className="flex items-center gap-3 tabular-nums">
+                    <span className="font-medium text-[#171717]">{ch.value}</span>
+                    <span
+                      className={`text-[12px] font-semibold ${
+                        ch.good ? "text-[#00a85b]" : "text-[#eb4137]"
+                      }`}
+                    >
+                      {ch.note}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </PanelCard>
+        </div>
+
+        {/* =========================================================================
+            ROW 4: ORDER LIFECYCLE PIPELINE + TWO-LEG TELEMETRY
         ========================================================================= */}
         <PanelCard
           title="Order Lifecycle Pipeline"
-          description="Real-time mutually-exclusive order stage distribution across pickup, wash, delivery, and terminal states (Click any stage to filter Orders)"
+          description="Mutually-exclusive stage distribution (Click any stage to filter Orders)"
           icon={<Layers className="size-4" />}
           actions={
             <button
               type="button"
               onClick={() => void navigate({ to: adminRoutes.orders })}
-              className="inline-flex items-center gap-1 text-xs font-bold text-foreground hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-[#286cf0] hover:underline cursor-pointer"
             >
               <span>Open Orders Board</span>
               <ArrowRight className="size-3.5" />
@@ -1043,7 +1113,6 @@ export function DashboardPage() {
                 const stageId = resolveStageId(stage, idx);
                 const countVal = Number(stage.count || 0);
                 const hasItems = countVal > 0;
-                const style = getPipelineStageStyle(stageId, hasItems);
 
                 return (
                   <button
@@ -1059,23 +1128,23 @@ export function DashboardPage() {
                         } as any,
                       })
                     }
-                    className={`group relative flex flex-col items-center justify-between rounded-xl border p-2.5 text-center transition-all duration-150 cursor-pointer active:scale-95 ${style.card}`}
+                    className={`group flex flex-col items-center justify-between rounded-lg border p-2.5 text-center transition-colors cursor-pointer ${
+                      hasItems
+                        ? "border-[#d5d7da] bg-white hover:border-[#286cf0]"
+                        : "border-[#e5e5e5] bg-[#fafafa] hover:bg-white"
+                    }`}
                   >
                     <div className="flex items-center justify-between w-full mb-1">
-                      <span className="text-[9px] font-black text-muted-foreground font-mono">
-                        #{stageId}
-                      </span>
-                      {hasItems && (
-                        <span className={`size-1.5 rounded-full ${style.dot}`} />
-                      )}
+                      <span className="text-[10px] font-mono text-[#717680]">#{stageId}</span>
+                      <span className={`size-2 rounded-full ${getPipelineDotColor(stageId, hasItems)}`} />
                     </div>
-
                     <AnimatedCounter
                       value={countVal}
-                      className={`text-xl font-black transition-transform group-hover:scale-105 tabular-nums ${style.countText}`}
+                      className={`text-lg font-semibold tabular-nums ${
+                        hasItems ? "text-[#171717]" : "text-[#717680]"
+                      }`}
                     />
-
-                    <span className="mt-1.5 text-[11px] font-bold text-muted-foreground leading-tight line-clamp-2 min-h-[28px] flex items-center justify-center">
+                    <span className="mt-1 text-[11px] font-medium text-[#717680] leading-tight line-clamp-2 min-h-[28px] flex items-center justify-center">
                       {stage.label}
                     </span>
                   </button>
@@ -1083,477 +1152,287 @@ export function DashboardPage() {
               })}
             </div>
 
-            {/* Compact Two-Ride Dispatch Strip */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {[
-                {
-                  code: "Leg 1",
-                  title: "Customer → Store Pickup",
-                  metrics: twoRide.ride1,
-                },
-                {
-                  code: "Leg 2",
-                  title: "Store → Customer Delivery",
-                  metrics: twoRide.ride2,
-                },
-              ].map((leg) => (
-                <div
-                  key={leg.code}
-                  className="rounded-xl border border-border bg-card px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="flex size-7 items-center justify-center rounded-lg bg-background border border-border text-foreground font-black text-[11px]">
-                      <Navigation className="size-3.5" />
-                    </span>
-                    <div>
-                      <p className="text-xs font-black text-foreground">
-                        {leg.code}: {leg.title}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        Searching {leg.metrics.searching} · Offers Sent {leg.metrics.offerSent}
-                      </p>
+                { code: "Leg 1", title: "Customer → Store Pickup", metrics: twoRide.ride1 },
+                { code: "Leg 2", title: "Store → Customer Delivery", metrics: twoRide.ride2 },
+              ].map((leg) => {
+                const issues = leg.metrics.timeout + leg.metrics.rejected + leg.metrics.noRider;
+                return (
+                  <div
+                    key={leg.code}
+                    className="rounded-lg border border-[#e5e5e5] bg-[#fafafa] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="flex size-8 items-center justify-center rounded-lg border border-[#d5d7da] bg-white text-[#171717]">
+                        <Navigation className="size-4" />
+                      </span>
+                      <div>
+                        <p className="text-[13px] font-semibold text-[#171717]">
+                          {leg.code}: {leg.title}
+                        </p>
+                        <p className="text-[12px] text-[#717680]">
+                          Searching {leg.metrics.searching} · Offers Sent {leg.metrics.offerSent}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-5 text-xs tabular-nums">
+                      <div className="text-right">
+                        <p className="text-[11px] font-medium text-[#717680]">Assigned</p>
+                        <p className="font-semibold text-[#00a85b]">{leg.metrics.assigned}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[11px] font-medium text-[#717680]">Issues</p>
+                        <p className={`font-semibold ${issues > 0 ? "text-[#eb4137]" : "text-[#717680]"}`}>
+                          {issues}
+                        </p>
+                      </div>
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-4 text-xs tabular-nums">
-                    <div className="text-right">
-                      <p className="text-[10px] font-bold uppercase text-muted-foreground">
-                        Assigned
-                      </p>
-                      <p className="font-black text-emerald-700">{leg.metrics.assigned}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[10px] font-bold uppercase text-muted-foreground">
-                        Issues
-                      </p>
-                      <p
-                        className={`font-black ${
-                          leg.metrics.timeout + leg.metrics.rejected + leg.metrics.noRider > 0
-                            ? "text-destructive"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        {leg.metrics.timeout + leg.metrics.rejected + leg.metrics.noRider}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </PanelCard>
 
         {/* =========================================================================
-            5. DUAL INTERACTIVE ANALYTICS GRAPHS (7 + 5)
+            ROW 5: EYRIS TABLE SECTION — RECENT ORDERS & TOP STORES / CITIES / CAPTAINS
         ========================================================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <PanelCard
-            className="lg:col-span-7"
-            title="Revenue, Collections & Profit Trajectory"
-            description={
-              serviceFilter !== "all"
-                ? `Service revenue trajectory (${serviceFilter})`
-                : "Interactive financial trend — switch view or window"
-            }
-            actions={
-              <div className="flex flex-wrap items-center gap-1.5">
-                {serviceFilter === "all" && (
-                  <div className="flex rounded-xl border border-input bg-background p-0.5 text-[11px] font-bold">
-                    {(
-                      [
-                        { id: "rev_profit", label: "Rev & Profit" },
-                        { id: "collections", label: "Collections" },
-                        { id: "payout_split", label: "Payouts" },
-                      ] as const
-                    ).map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => setFinanceChartMode(m.id)}
-                        className={`rounded-lg px-2 py-1 transition-colors cursor-pointer ${
-                          financeChartMode === m.id
-                            ? "bg-primary text-primary-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+        <div className="rounded-lg border border-[#e5e5e5] bg-white overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 border-b border-[#e5e5e5]">
+            <h5 className="text-[18px] font-semibold leading-7 text-[#171717]">
+              {bottomTab === "orders"
+                ? "Recent Platform Orders"
+                : bottomTab === "stores"
+                ? "Top Performing Partner Stores"
+                : bottomTab === "cities"
+                ? "City Territory Breakdown"
+                : "Top Performing Captains"}
+            </h5>
 
-                <div className="flex rounded-xl border border-input bg-background p-0.5 text-[11px] font-bold">
-                  {(["7d", "30d", "all"] as const).map((w) => (
-                    <button
-                      key={w}
-                      type="button"
-                      onClick={() => setChartWindow(w)}
-                      className={`rounded-lg px-2 py-1 transition-colors cursor-pointer ${
-                        chartWindow === w
-                          ? "bg-accent text-accent-foreground"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {w === "7d" ? "7D" : w === "30d" ? "30D" : "All"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            }
-          >
-            {serviceFilter !== "all" ? (
-              <RevenueAreaChart
-                data={serviceRevenueSeriesQuery.data}
-                loading={serviceRevenueSeriesQuery.isLoading}
-              />
-            ) : (
-              <FinancialPerformanceChart
-                data={chronologicalDayWise}
-                loading={finTrendQuery.isLoading}
-                mode={financeChartMode}
-              />
-            )}
-          </PanelCard>
-
-          <PanelCard
-            className="lg:col-span-5"
-            title="Order Volume & Collection Mix"
-            description="Orders vs cancellations plus UPI / Cash / Wallet ratio"
-          >
-            <div className="space-y-4">
-              <div className="rounded-xl border border-border bg-card p-3 space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span className="text-muted-foreground uppercase tracking-wider">
-                    Payment Mix ({currency(bankUpiIn + codIn + walletIn)})
-                  </span>
-                  <span className="text-foreground font-mono">
-                    {onlinePct}% UPI · {codPct}% Cash
-                  </span>
-                </div>
-
-                <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden flex">
-                  <div
-                    className="bg-blue-600 transition-all duration-300"
-                    style={{ width: `${onlinePct}%` }}
-                    title={`Online / UPI: ${currency(bankUpiIn)}`}
-                  />
-                  <div
-                    className="bg-amber-500 transition-all duration-300"
-                    style={{ width: `${codPct}%` }}
-                    title={`COD Cash: ${currency(codIn)}`}
-                  />
-                  {walletPct > 0 && (
-                    <div
-                      className="bg-emerald-500 transition-all duration-300"
-                      style={{ width: `${walletPct}%` }}
-                      title={`Wallet: ${currency(walletIn)}`}
-                    />
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2 rounded-full bg-blue-600" />
-                    Online/UPI: <strong className="text-foreground">{currency(bankUpiIn)}</strong>
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2 rounded-full bg-amber-500" />
-                    COD Cash: <strong className="text-foreground">{currency(codIn)}</strong>
-                  </span>
-                  {walletIn > 0 && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="size-2 rounded-full bg-emerald-500" />
-                      Wallet: <strong className="text-foreground">{currency(walletIn)}</strong>
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <OrdersBarChart
-                data={ordersSeriesQuery.data}
-                loading={ordersSeriesQuery.isLoading}
-              />
+            <div className="flex rounded-lg border border-[#d5d7da] bg-white p-0.5 text-xs font-medium">
+              {(
+                [
+                  { id: "orders", label: "Recent Orders" },
+                  { id: "stores", label: "Top Stores" },
+                  { id: "cities", label: "Cities" },
+                  { id: "captains", label: "Captains" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setBottomTab(t.id)}
+                  className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                    bottomTab === t.id
+                      ? "bg-[#286cf0] text-white"
+                      : "text-[#717680] hover:text-[#171717]"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
-          </PanelCard>
-        </div>
+          </div>
 
-        {/* =========================================================================
-            6. BOTTOM ONE-VIEW GRID: RECENT ORDERS + ADAPTIVE DISTRIBUTION & LEADERS
-        ========================================================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <PanelCard
-            className="lg:col-span-6"
-            title="Recent Orders"
-            description="Tap any order row to open full 360° timeline & custody"
-            actions={
-              <button
-                type="button"
-                onClick={() => void navigate({ to: adminRoutes.orders })}
-                className="text-xs font-bold text-foreground hover:underline cursor-pointer"
-              >
-                View All →
-              </button>
-            }
-          >
-            {(latestOrdersQuery.data || []).length === 0 ? (
-              <div className="py-10 text-center text-xs text-muted-foreground">
-                No recent orders available.
-              </div>
-            ) : (
-              <div className="-mx-5 -my-5 overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-border bg-card text-[11px] font-bold text-muted-foreground">
-                    <tr>
-                      <th className="py-2.5 px-4">Order</th>
-                      <th className="py-2.5 px-3">Customer / City</th>
-                      <th className="py-2.5 px-3">Store</th>
-                      <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-4 text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {(latestOrdersQuery.data || []).slice(0, 7).map((o) => (
+          {bottomTab === "orders" && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="h-[40.5px] bg-[#fafafa] border-b border-[#e5e5e5] text-[12px] font-semibold uppercase tracking-[0.05em] text-[#717680]">
+                    <th className="py-3 px-6">ORDER</th>
+                    <th className="py-3 px-6">CUSTOMER</th>
+                    <th className="py-3 px-6">STORE PARTNER</th>
+                    <th className="py-3 px-6 text-right">AMOUNT</th>
+                    <th className="py-3 px-6 text-right">STATUS</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e5e5] text-[14px]">
+                  {(latestOrdersQuery.data || []).slice(0, 8).map((o) => {
+                    const stLabel = o.statusLabel || o.status || "Placed";
+                    return (
                       <tr
                         key={o.id}
                         onClick={() =>
                           void navigate({
-                            to: adminRoutes.orders,
-                            search: { inspect: o.id } as any,
+                            to: "/orders/$orderId" as any,
+                            params: { orderId: o.code || o.id } as any,
                           })
                         }
-                        className="hover:bg-card transition-colors cursor-pointer"
+                        className="h-[64px] hover:bg-black/[0.016] transition-colors cursor-pointer"
                       >
-                        <td className="py-2.5 px-4 font-mono font-black text-foreground whitespace-nowrap">
-                          #{o.code || o.id}
+                        <td className="py-3 px-6">
+                          <div className="flex items-center gap-3">
+                            <span className="flex size-8 items-center justify-center rounded-lg border border-[#d5d7da] bg-white text-[11px] font-mono font-semibold text-[#171717] shrink-0">
+                              #
+                            </span>
+                            <div>
+                              <p className="font-semibold text-[#171717]">#{o.code || o.id}</p>
+                              <p className="text-[12px] text-[#717680]">
+                                {String(o.paymentMode || "cod").toUpperCase()}
+                              </p>
+                            </div>
+                          </div>
                         </td>
-                        <td className="py-2.5 px-3 max-w-[150px]">
-                          <p className="font-bold text-foreground truncate">{o.customer}</p>
-                          <p className="text-[10px] text-muted-foreground truncate">
-                            {o.city || "—"} · {String(o.paymentMode || "cod").toUpperCase()}
+                        <td className="py-3 px-6">
+                          <p className="font-medium text-[#171717] truncate max-w-[200px]">
+                            {o.customer}
                           </p>
+                          <p className="text-[12px] text-[#717680] truncate">{o.city || "—"}</p>
                         </td>
-                        <td className="py-2.5 px-3 max-w-[140px]">
-                          <p className="font-medium text-foreground truncate">{o.partner}</p>
-                          <p className="text-[10px] text-muted-foreground truncate">
+                        <td className="py-3 px-6">
+                          <p className="font-medium text-[#171717] truncate max-w-[220px]">
+                            {o.partner || "QuickPress Hub"}
+                          </p>
+                          <p className="text-[12px] text-[#717680] truncate">
                             {o.rider || "Unassigned"}
                           </p>
                         </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <StatusPill value={o.statusLabel || o.status} />
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-black text-foreground tabular-nums whitespace-nowrap">
+                        <td className="py-3 px-6 text-right font-semibold text-[#171717] tabular-nums">
                           {currency(o.amount)}
                         </td>
+                        <td className="py-3 px-6 text-right">
+                          <span className="inline-flex h-[22px] items-center gap-1.5 rounded-[6px] border border-[#d5d7da] bg-transparent px-2 text-[12px] font-semibold text-[#171717]">
+                            <span className={`size-2 rounded-full ${getStatusDotColor(stLabel)}`} />
+                            <span>{stLabel}</span>
+                          </span>
+                        </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </PanelCard>
-
-          <PanelCard
-            className="lg:col-span-6"
-            title="Revenue Share & Performance Leaders"
-            description="Interactive distribution charts & top operating hubs/stores/captains"
-            actions={
-              <div className="flex rounded-xl border border-input bg-background p-0.5 text-[11px] font-bold">
-                {(
-                  [
-                    { id: "distribution", label: "Chart" },
-                    { id: "cities", label: "Cities" },
-                    { id: "stores", label: "Stores" },
-                    { id: "captains", label: "Captains" },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setBottomTab(t.id)}
-                    className={`rounded-lg px-2 py-1 transition-colors cursor-pointer ${
-                      bottomTab === t.id
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            }
-          >
-            {bottomTab === "distribution" && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex rounded-lg border border-input bg-background p-0.5 text-[11px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setDistDimension("category")}
-                      className={`rounded-md px-2.5 py-0.5 cursor-pointer ${
-                        distDimension === "category"
-                          ? "bg-accent text-foreground"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      By Category
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDistDimension("city")}
-                      className={`rounded-md px-2.5 py-0.5 cursor-pointer ${
-                        distDimension === "city"
-                          ? "bg-accent text-foreground"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      By City
-                    </button>
-                  </div>
-
-                  <div className="flex rounded-lg border border-input bg-background p-0.5 text-[11px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setDistChartMode("ring")}
-                      className={`rounded-md px-2 py-0.5 cursor-pointer ${
-                        distChartMode === "ring"
-                          ? "bg-primary text-primary-foreground"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Ring
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDistChartMode("bar")}
-                      className={`rounded-md px-2 py-0.5 cursor-pointer ${
-                        distChartMode === "bar"
-                          ? "bg-primary text-primary-foreground"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Bar
-                    </button>
-                  </div>
-                </div>
-
-                <AdaptiveDistributionChart
-                  data={distributionData}
-                  loading={summaryQuery.isLoading || finSummaryQuery.isLoading}
-                  mode={distChartMode}
-                  centerLabel={distDimension === "city" ? "City GMV" : "Services"}
-                  valueFormat="inr"
-                />
-              </div>
-            )}
-
-            {bottomTab === "cities" && (
-              <div className="-mx-5 -my-5 overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-border bg-card text-[11px] font-bold text-muted-foreground">
+                    );
+                  })}
+                  {(latestOrdersQuery.data || []).length === 0 && (
                     <tr>
-                      <th className="py-2.5 px-4">City</th>
-                      <th className="py-2.5 px-3 text-right">Orders</th>
-                      <th className="py-2.5 px-3 text-right">Revenue</th>
-                      <th className="py-2.5 px-3 text-right">Fleet / Stores</th>
-                      <th className="py-2.5 px-4 text-right">SLA</th>
+                      <td colSpan={5} className="py-10 text-center text-xs text-[#717680]">
+                        No recent orders available.
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {(data?.cityBreakdown || []).map((c) => {
-                      const finCity = (finData?.cityWise || []).find(
-                        (fc) => fc.city.toLowerCase() === (c.city || "").toLowerCase()
-                      );
-                      return (
-                        <tr
-                          key={c.city}
-                          onClick={() => void navigate({ to: adminRoutes.cities })}
-                          className="hover:bg-card transition-colors cursor-pointer"
-                        >
-                          <td className="py-2.5 px-4 font-bold text-foreground">
-                            <p>{c.city}</p>
-                            <p className="text-[10px] font-normal text-muted-foreground">
-                              Top: {c.topService || "Steam Iron"}
-                            </p>
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-semibold tabular-nums">
-                            {finCity?.orders ?? c.orders}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-black text-foreground tabular-nums">
-                            {currency(finCity?.revenue ?? c.revenue)}
-                          </td>
-                          <td className="py-2.5 px-3 text-right text-muted-foreground tabular-nums">
-                            {c.activeRiders}R / {c.activePartners}S
-                          </td>
-                          <td className="py-2.5 px-4 text-right tabular-nums">
-                            {c.delayedOrders > 0 ? (
-                              <span className="font-bold text-destructive">{c.delayedOrders} Late</span>
-                            ) : (
-                              <span className="font-semibold text-emerald-700">On Time</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-            {bottomTab === "stores" && (
-              <div className="space-y-2">
-                {(data?.topPartners || []).length === 0 ? (
-                  <p className="py-8 text-center text-xs text-muted-foreground">
-                    No store throughput data yet.
-                  </p>
-                ) : (
-                  (data?.topPartners || []).slice(0, 5).map((partner, idx) => (
-                    <div
+          {bottomTab === "stores" && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="h-[40.5px] bg-[#fafafa] border-b border-[#e5e5e5] text-[12px] font-semibold uppercase tracking-[0.05em] text-[#717680]">
+                    <th className="py-3 px-6">PARTNER STORE</th>
+                    <th className="py-3 px-6">CITY</th>
+                    <th className="py-3 px-6 text-right">ORDERS</th>
+                    <th className="py-3 px-6 text-right">REVENUE</th>
+                    <th className="py-3 px-6 text-right">RATING</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e5e5] text-[14px]">
+                  {(data?.topPartners || []).slice(0, 6).map((partner, idx) => (
+                    <tr
                       key={partner.id}
                       onClick={() =>
                         void navigate({
-                          to: adminRoutes.partners,
-                          search: { id: partner.id } as any,
+                          to: "/partners/$partnerId" as any,
+                          params: { partnerId: partner.id } as any,
                         })
                       }
-                      className="flex items-center justify-between rounded-xl border border-border bg-card px-3.5 py-2.5 hover:border-foreground/30 transition-colors cursor-pointer"
+                      className="h-[64px] hover:bg-black/[0.016] transition-colors cursor-pointer"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="flex size-7 items-center justify-center rounded-lg bg-accent text-accent-foreground font-black text-xs shrink-0">
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-foreground truncate">
-                            {partner.name}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                            <span>{partner.city}</span>
-                            <span>·</span>
-                            <Star className="size-3 text-amber-500 fill-amber-500 shrink-0" />
-                            <span>{partner.rating}</span>
-                          </p>
+                      <td className="py-3 px-6">
+                        <div className="flex items-center gap-3">
+                          <span className="flex size-8 items-center justify-center rounded-lg border border-[#d5d7da] bg-white text-xs font-semibold text-[#171717]">
+                            {idx + 1}
+                          </span>
+                          <span className="font-semibold text-[#171717]">{partner.name}</span>
                         </div>
-                      </div>
-                      <div className="text-right text-xs shrink-0 tabular-nums">
-                        <p className="font-black text-foreground">{partner.orders} orders</p>
-                        <p className="text-[11px] font-bold text-emerald-700">
-                          {currency(partner.revenue)}
-                        </p>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
+                      </td>
+                      <td className="py-3 px-6 text-[#717680]">{partner.city}</td>
+                      <td className="py-3 px-6 text-right font-medium text-[#171717] tabular-nums">
+                        {partner.orders}
+                      </td>
+                      <td className="py-3 px-6 text-right font-semibold text-[#00a85b] tabular-nums">
+                        {currency(partner.revenue)}
+                      </td>
+                      <td className="py-3 px-6 text-right">
+                        <span className="inline-flex h-[22px] items-center gap-1 rounded-[6px] border border-[#d5d7da] px-2 text-[12px] font-semibold text-[#171717]">
+                          <Star className="size-3 text-[#f59e0b] fill-[#f59e0b]" />
+                          <span>{partner.rating}</span>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-            {bottomTab === "captains" && (
-              <div className="space-y-2">
-                {(data?.topRiders || []).length === 0 ? (
-                  <p className="py-8 text-center text-xs text-muted-foreground">
-                    No captain trip data yet.
-                  </p>
-                ) : (
-                  (data?.topRiders || []).slice(0, 5).map((rider, idx) => (
-                    <div
+          {bottomTab === "cities" && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="h-[40.5px] bg-[#fafafa] border-b border-[#e5e5e5] text-[12px] font-semibold uppercase tracking-[0.05em] text-[#717680]">
+                    <th className="py-3 px-6">CITY</th>
+                    <th className="py-3 px-6 text-right">ORDERS</th>
+                    <th className="py-3 px-6 text-right">REVENUE</th>
+                    <th className="py-3 px-6 text-right">FLEET / STORES</th>
+                    <th className="py-3 px-6 text-right">SLA STATUS</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e5e5] text-[14px]">
+                  {(data?.cityBreakdown || []).map((c) => {
+                    const finCity = (finData?.cityWise || []).find(
+                      (fc) => fc.city.toLowerCase() === (c.city || "").toLowerCase()
+                    );
+                    return (
+                      <tr
+                        key={c.city}
+                        onClick={() => void navigate({ to: adminRoutes.cities })}
+                        className="h-[64px] hover:bg-black/[0.016] transition-colors cursor-pointer"
+                      >
+                        <td className="py-3 px-6">
+                          <p className="font-semibold text-[#171717]">{c.city}</p>
+                          <p className="text-[12px] text-[#717680]">Top: {c.topService || "Steam Iron"}</p>
+                        </td>
+                        <td className="py-3 px-6 text-right font-medium text-[#171717] tabular-nums">
+                          {finCity?.orders ?? c.orders}
+                        </td>
+                        <td className="py-3 px-6 text-right font-semibold text-[#171717] tabular-nums">
+                          {currency(finCity?.revenue ?? c.revenue)}
+                        </td>
+                        <td className="py-3 px-6 text-right text-[#717680] tabular-nums">
+                          {c.activeRiders}R / {c.activePartners}S
+                        </td>
+                        <td className="py-3 px-6 text-right">
+                          <span className="inline-flex h-[22px] items-center gap-1.5 rounded-[6px] border border-[#d5d7da] px-2 text-[12px] font-semibold text-[#171717]">
+                            <span
+                              className={`size-2 rounded-full ${
+                                c.delayedOrders > 0 ? "bg-[#eb4137]" : "bg-[#00a85b]"
+                              }`}
+                            />
+                            <span>{c.delayedOrders > 0 ? `${c.delayedOrders} Late` : "On Time"}</span>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {bottomTab === "captains" && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="h-[40.5px] bg-[#fafafa] border-b border-[#e5e5e5] text-[12px] font-semibold uppercase tracking-[0.05em] text-[#717680]">
+                    <th className="py-3 px-6">CAPTAIN</th>
+                    <th className="py-3 px-6 text-right">ON-TIME RATE</th>
+                    <th className="py-3 px-6 text-right">DELIVERIES</th>
+                    <th className="py-3 px-6 text-right">RATING</th>
+                    <th className="py-3 px-6 text-right">STATUS</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e5e5] text-[14px]">
+                  {(data?.topRiders || []).slice(0, 6).map((rider, idx) => (
+                    <tr
                       key={rider.id}
                       onClick={() =>
                         void navigate({
@@ -1561,35 +1440,42 @@ export function DashboardPage() {
                           search: { id: rider.id } as any,
                         })
                       }
-                      className="flex items-center justify-between rounded-xl border border-border bg-card px-3.5 py-2.5 hover:border-foreground/30 transition-colors cursor-pointer"
+                      className="h-[64px] hover:bg-black/[0.016] transition-colors cursor-pointer"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="flex size-7 items-center justify-center rounded-lg bg-accent text-accent-foreground font-black text-xs shrink-0">
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-foreground truncate">{rider.name}</p>
-                          <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                            <span>On-Time: {rider.onTimeRate}</span>
-                            <span>·</span>
-                            <Star className="size-3 text-amber-500 fill-amber-500 shrink-0" />
-                            <span>{rider.rating}</span>
-                          </p>
+                      <td className="py-3 px-6">
+                        <div className="flex items-center gap-3">
+                          <span className="flex size-8 items-center justify-center rounded-lg border border-[#d5d7da] bg-white text-xs font-semibold text-[#171717]">
+                            {idx + 1}
+                          </span>
+                          <span className="font-semibold text-[#171717]">{rider.name}</span>
                         </div>
-                      </div>
-                      <div className="text-right text-xs shrink-0 tabular-nums">
-                        <p className="font-black text-foreground">{rider.deliveries} trips</p>
-                        <p className="text-[11px] font-semibold text-emerald-700">Active</p>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-          </PanelCard>
+                      </td>
+                      <td className="py-3 px-6 text-right font-medium text-[#171717] tabular-nums">
+                        {rider.onTimeRate}
+                      </td>
+                      <td className="py-3 px-6 text-right font-semibold text-[#171717] tabular-nums">
+                        {rider.deliveries} trips
+                      </td>
+                      <td className="py-3 px-6 text-right">
+                        <span className="inline-flex h-[22px] items-center gap-1 rounded-[6px] border border-[#d5d7da] px-2 text-[12px] font-semibold text-[#171717]">
+                          <Star className="size-3 text-[#f59e0b] fill-[#f59e0b]" />
+                          <span>{rider.rating}</span>
+                        </span>
+                      </td>
+                      <td className="py-3 px-6 text-right">
+                        <span className="inline-flex h-[22px] items-center gap-1.5 rounded-[6px] border border-[#d5d7da] px-2 text-[12px] font-semibold text-[#171717]">
+                          <span className="size-2 rounded-full bg-[#00a85b]" />
+                          <span>Active</span>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </AdminShell>
   );
 }
-

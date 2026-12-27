@@ -286,11 +286,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="bg-white" suppressHydrationWarning>
+    <html lang="en" className="light bg-[#fafafa]" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
-      <body className="min-h-screen bg-white text-foreground antialiased selection:bg-primary/20" suppressHydrationWarning>
+      <body className="min-h-screen bg-[#fafafa] text-[#717680] text-[14px] leading-[21px] antialiased selection:bg-[#286cf0]/15 selection:text-[#171717]" suppressHydrationWarning>
         {children}
         <Scripts />
       </body>
