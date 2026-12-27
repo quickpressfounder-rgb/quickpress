@@ -208,8 +208,8 @@ def generate_rider_agreement_pdf(data: Dict[str, Any]) -> bytes:
         pass
 
     company_name = company_name or "QuickPress"
-    signatory_name = signatory_name or "Authorized Signatory"
-    signatory_designation = signatory_designation or "Platform Authorized Signatory"
+    signatory_name = signatory_name or "Director"
+    signatory_designation = signatory_designation or "Director"
     comp_cin_str = f"CIN: {comp_cin} · " if comp_cin else ""
     comp_address_str = f"Regd. Office: {comp_address}" if comp_address else "Platform Operations"
 

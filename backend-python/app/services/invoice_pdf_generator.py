@@ -104,7 +104,7 @@ def get_live_company_profile(override: Optional[Dict[str, Any]] = None) -> Dict[
             if comp.get("stateCode"):
                 profile["state_code"] = comp["stateCode"]
             profile["sac_code"] = comp.get("sacCode") or "9997"
-            profile["signatory_name"] = comp.get("authorizedSignatoryName") or "Authorized Signatory"
+            profile["signatory_name"] = comp.get("authorizedSignatoryName") or ""
             profile["signatory_designation"] = comp.get("authorizedSignatoryDesignation") or "Director"
             profile["signature_url"] = comp.get("digitalSignatureUrl") or ""
             profile["seal_url"] = comp.get("companySealUrl") or ""
@@ -839,8 +839,13 @@ def generate_commission_invoice_pdf(data: Dict[str, Any]) -> bytes:
 
     # Digital Signature Badge
     legal_disp = str(company.get("legal_name") or COMPANY_LEGAL_NAME or "QuickPress")
-    sig_person = str(company.get("signatory_name") or "Authorized Signatory")
-    sig_role = str(company.get("signatory_designation") or "Authorized Signatory")
+    sig_person = str(company.get("signatory_name") or "").strip()
+    sig_role = str(company.get("signatory_designation") or "Director").strip() or "Director"
+    sig_line = (
+        f"{sig_person} ({sig_role})"
+        if sig_person and sig_person.lower() not in ("director", "authorized signatory")
+        else sig_role
+    )
     comp_contact_email = str(company.get("email") or COMPANY_EMAIL or "official.quickpress@gmail.com")
     sig_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "authorized_signature.png")
     if os.path.exists(sig_path):
@@ -849,10 +854,10 @@ def generate_commission_invoice_pdf(data: Dict[str, Any]) -> bytes:
             Spacer(1, 2),
             RLImage(sig_path, width=72, height=36),
             Spacer(1, 2),
-            Paragraph(f"<i>Authorised Signatory</i><br/>{sig_person} ({sig_role})", body_style),
+            Paragraph(sig_line, body_style),
         ]
     else:
-        sig_col = Paragraph(f"<b>For {legal_disp}</b><br/><br/><i>Digitally signed & authorized</i><br/>{sig_person} ({sig_role})", body_style)
+        sig_col = Paragraph(f"<b>For {legal_disp}</b><br/><br/>{sig_line}", body_style)
 
     sig_data = [
         [

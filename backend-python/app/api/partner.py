@@ -4347,7 +4347,7 @@ async def _execute_partner_agreement_signature(profile: dict, body: dict) -> dic
                     "signedAt": now_iso,
                     "signatureUrl": signature_url,
                     "status": "digitally_executed",
-                    "signatory": "Himanshu Pal",
+                    "signatory": (await admin_settings_repository.get_company_profile()).get("authorizedSignatoryName") or "Director",
                     "version": agreement_version,
                     "updatedAt": now_iso,
                 },

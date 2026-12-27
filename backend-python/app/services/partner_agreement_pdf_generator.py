@@ -192,8 +192,8 @@ def generate_partner_agreement_pdf(data: Dict[str, Any]) -> bytes:
 
     company_name = company_name or "QuickPress"
     comp_address = comp_address or "Registered Office Address"
-    signatory_name = signatory_name or "Authorized Signatory"
-    signatory_designation = signatory_designation or "Platform Authorized Signatory"
+    signatory_name = signatory_name or "Director"
+    signatory_designation = signatory_designation or "Director"
 
     comp_meta_parts = []
     if comp_cin:

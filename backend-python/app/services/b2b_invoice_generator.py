@@ -429,8 +429,13 @@ def generate_b2b_invoice_pdf(invoice_data: Dict[str, Any], client_data: Optional
     # 6. Terms & Authorized Signatory Footer
     jurisdiction = str(company.get("jurisdiction_city") or company.get("state") or "Kasganj, Uttar Pradesh")
     inv_terms_txt = str(company.get("invoice_terms") or "approved credit terms")
-    sig_person = str(company.get("signatory_name") or "Authorized Corporate Signatory")
-    sig_role = str(company.get("signatory_designation") or "Authorized Corporate Signatory")
+    sig_person = str(company.get("signatory_name") or "").strip()
+    sig_role = str(company.get("signatory_designation") or "Director").strip() or "Director"
+    sig_line = (
+        f"{sig_person} ({sig_role})"
+        if sig_person and sig_person.lower() not in ("director", "authorized signatory", "authorized corporate signatory")
+        else sig_role
+    )
 
     terms_p = [
         Paragraph("<b>TERMS OF SERVICE & PAYMENT:</b>", meta_label),
@@ -444,8 +449,8 @@ def generate_b2b_invoice_pdf(invoice_data: Dict[str, Any], client_data: Optional
         Spacer(1, 10),
         Paragraph(f"For <b>{legal_name}</b>", ParagraphStyle("SignCo", fontName=FONT_BOLD, fontSize=8, leading=11, alignment=2, textColor=colors.HexColor("#0f172a"))),
         Spacer(1, 20),
-        Paragraph(f"<b>{sig_person}</b>", ParagraphStyle("SignCap", fontName=FONT_REGULAR, fontSize=7, leading=9, alignment=2, textColor=colors.HexColor("#475569"))),
-        Paragraph(f"<font size=6 color='#94a3b8'>{sig_role} &bull; Official Corporate Seal</font>", ParagraphStyle("Seal", fontName=FONT_REGULAR, fontSize=6, leading=8, alignment=2, textColor=colors.HexColor("#94a3b8"))),
+        Paragraph(f"<b>{sig_line}</b>", ParagraphStyle("SignCap", fontName=FONT_REGULAR, fontSize=7, leading=9, alignment=2, textColor=colors.HexColor("#475569"))),
+        Paragraph("<font size=6 color='#94a3b8'>Official Corporate Seal</font>", ParagraphStyle("Seal", fontName=FONT_REGULAR, fontSize=6, leading=8, alignment=2, textColor=colors.HexColor("#94a3b8"))),
     ]
 
     footer_table = Table([[terms_p, sign_p]], colWidths=[330, 193])

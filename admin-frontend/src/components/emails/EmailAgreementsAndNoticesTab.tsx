@@ -82,7 +82,7 @@ export function EmailAgreementsAndNoticesTab({
     acceptanceRate: 0,
     gateway: "Hostinger Business API",
     cc: "official.quickpress@gmail.com",
-    signatory: "Himanshu Pal",
+    signatory: "Director",
   };
 
   const resendMutation = useMutation({

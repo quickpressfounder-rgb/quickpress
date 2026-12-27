@@ -34,11 +34,10 @@ export function CompanyLegalPreviewCard({
               key={item.id}
               type="button"
               onClick={() => setMode(item.id)}
-              className={`h-7 rounded-md px-2.5 text-[11px] font-semibold cursor-pointer transition-colors ${
-                mode === item.id
-                  ? "bg-[#171717] text-white"
-                  : "bg-white border border-[#d5d7da] text-[#535862] hover:text-[#171717]"
-              }`}
+              className={`h-7 rounded-md px-2.5 text-[11px] font-semibold cursor-pointer transition-colors ${mode === item.id
+                ? "bg-[#171717] text-white"
+                : "bg-white border border-[#d5d7da] text-[#535862] hover:text-[#171717]"
+                }`}
             >
               {item.label}
             </button>
@@ -175,7 +174,11 @@ export function CompanyLegalPreviewCard({
                 For {legalName}
               </p>
               <p className="text-[10px] text-[#717680]">
-                {company.authorizedSignatoryName || "Authorized Signatory"} ({company.authorizedSignatoryDesignation || "Director"})
+                {company.authorizedSignatoryName?.trim() &&
+                company.authorizedSignatoryName.trim().toLowerCase() !== "director" &&
+                company.authorizedSignatoryName.trim().toLowerCase() !== "authorized signatory"
+                  ? `${company.authorizedSignatoryName.trim()} (${company.authorizedSignatoryDesignation || "Director"})`
+                  : company.authorizedSignatoryDesignation || "Director"}
               </p>
             </div>
           </div>

@@ -512,7 +512,7 @@ async def list_merchant_agreements(
     settings = get_settings()
     from app.db.admin_repositories import get_company_legal_profile
     comp_profile = await get_company_legal_profile()
-    active_signatory = comp_profile.get("authorizedSignatoryName") or settings.company_signatory_name or "Himanshu Pal"
+    active_signatory = comp_profile.get("authorizedSignatoryName") or comp_profile.get("authorizedSignatoryDesignation") or settings.company_signatory_name or "Director"
     active_legal_name = comp_profile.get("legalName") or settings.company_legal_name or "QuickPress"
 
     role_l = (role or "all").strip().lower()
@@ -777,7 +777,7 @@ async def dispatch_agreement_letter(payload: DispatchAgreementPayload, request: 
                 "state": payload.state or "Uttar Pradesh",
                 "address": payload.address or "",
                 "status": "digitally_executed" if sig_url else "dispatched_pending",
-                "signatory": settings.company_signatory_name or "Himanshu Pal",
+                "signatory": settings.company_signatory_name or "Director",
                 "lastDispatchedAt": now_iso,
                 "version": "QP-SLA-2026.4",
                 "updatedAt": now_iso,

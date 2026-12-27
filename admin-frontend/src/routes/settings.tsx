@@ -124,8 +124,8 @@ export function SettingsPage() {
       tollFreePhone: "+91 9258730561",
       grievanceOfficerName: "Himanshu Pal",
       grievanceOfficerPhone: "+91 9258730561",
-      authorizedSignatoryName: "Himanshu Pal",
-      authorizedSignatoryDesignation: "Founder & Director",
+      authorizedSignatoryName: "",
+      authorizedSignatoryDesignation: "Director",
       state: "Uttar Pradesh",
       stateCode: "09",
       websiteUrl: "https://withquickpress.com",
@@ -838,10 +838,11 @@ export function SettingsPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-[#e5e5e5]">
                   <div className="space-y-1">
-                    <label className="font-semibold text-[#171717]">Authorized Signatory Name</label>
+                    <label className="font-semibold text-[#171717]">Authorized Signatory Name (Optional)</label>
                     <input
                       disabled={!allowEdit}
                       value={company.authorizedSignatoryName}
+                      placeholder="Leave blank to print only Director"
                       onChange={(e) => updateCompany({ authorizedSignatoryName: e.target.value })}
                       className="w-full h-9 rounded-lg border border-[#d5d7da] bg-white px-3 text-[#171717]"
                     />
