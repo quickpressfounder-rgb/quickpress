@@ -278,7 +278,6 @@ def _classify_admin_request(method: str, path: str) -> Optional[Tuple[str, str]]
         or p.startswith("/api/membership-finance")
         or p.startswith("/api/anomaly")
         or p.startswith("/api/unit-economics")
-        or p.startswith("/api/b2b/admin")
     ):
         if m == "GET":
             return "finance-engine", "read"
