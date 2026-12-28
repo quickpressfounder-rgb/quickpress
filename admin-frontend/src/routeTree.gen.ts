@@ -32,6 +32,8 @@ import { Route as DashboardKpiKeyRouteImport } from './routes/dashboard.$kpiKey'
 import { Route as DeliveryKitsIndexRouteImport } from './routes/delivery-kits.index'
 import { Route as FinanceEngineIndexRouteImport } from './routes/finance-engine.index'
 import { Route as FinanceEngineKpiKeyRouteImport } from './routes/finance-engine.$kpiKey'
+import { Route as FinanceEngineScopeRouteImport } from './routes/finance-engine.scope'
+import { Route as FinanceEngineTodayPayoutsRouteImport } from './routes/finance-engine.today-payouts'
 import { Route as LeadsIndexRouteImport } from './routes/leads.index'
 import { Route as NotificationsIndexRouteImport } from './routes/notifications.index'
 import { Route as NotificationsSettingsRouteImport } from './routes/notifications.settings'
@@ -53,6 +55,8 @@ import { Route as CrmEntityTypeEntityIdRouteImport } from './routes/crm.$entityT
 import { Route as CrmKpiKpiKeyRouteImport } from './routes/crm.kpi.$kpiKey'
 import { Route as CustomersKpiKpiKeyRouteImport } from './routes/customers.kpi.$kpiKey'
 import { Route as DeliveryKitsKpiKpiKeyRouteImport } from './routes/delivery-kits.kpi.$kpiKey'
+import { Route as FinanceEnginePartnerPartnerIdRouteImport } from './routes/finance-engine.partner.$partnerId'
+import { Route as FinanceEngineRiderRiderIdRouteImport } from './routes/finance-engine.rider.$riderId'
 import { Route as LeadsSourceCollectionLeadIdRouteImport } from './routes/leads.$sourceCollection.$leadId'
 import { Route as LeadsKpiKpiKeyRouteImport } from './routes/leads.kpi.$kpiKey'
 import { Route as NotificationsRoleIndexRouteImport } from './routes/notifications.$role.index'
@@ -183,6 +187,17 @@ const FinanceEngineKpiKeyRoute = FinanceEngineKpiKeyRouteImport.update({
   path: '/finance-engine/$kpiKey',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FinanceEngineScopeRoute = FinanceEngineScopeRouteImport.update({
+  id: '/finance-engine/scope',
+  path: '/finance-engine/scope',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinanceEngineTodayPayoutsRoute =
+  FinanceEngineTodayPayoutsRouteImport.update({
+    id: '/finance-engine/today-payouts',
+    path: '/finance-engine/today-payouts',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const LeadsIndexRoute = LeadsIndexRouteImport.update({
   id: '/leads/',
   path: '/leads/',
@@ -288,6 +303,18 @@ const DeliveryKitsKpiKpiKeyRoute = DeliveryKitsKpiKpiKeyRouteImport.update({
   path: '/delivery-kits/kpi/$kpiKey',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FinanceEnginePartnerPartnerIdRoute =
+  FinanceEnginePartnerPartnerIdRouteImport.update({
+    id: '/finance-engine/partner/$partnerId',
+    path: '/finance-engine/partner/$partnerId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const FinanceEngineRiderRiderIdRoute =
+  FinanceEngineRiderRiderIdRouteImport.update({
+    id: '/finance-engine/rider/$riderId',
+    path: '/finance-engine/rider/$riderId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const LeadsSourceCollectionLeadIdRoute =
   LeadsSourceCollectionLeadIdRouteImport.update({
     id: '/leads/$sourceCollection/$leadId',
@@ -379,6 +406,8 @@ export interface FileRoutesByFullPath {
   '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
+  '/finance-engine/scope': typeof FinanceEngineScopeRoute
+  '/finance-engine/today-payouts': typeof FinanceEngineTodayPayoutsRoute
   '/notifications/settings': typeof NotificationsSettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/partners/$partnerId': typeof PartnersPartnerIdRoute
@@ -406,6 +435,8 @@ export interface FileRoutesByFullPath {
   '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
   '/customers/kpi/$kpiKey': typeof CustomersKpiKpiKeyRoute
   '/delivery-kits/kpi/$kpiKey': typeof DeliveryKitsKpiKpiKeyRoute
+  '/finance-engine/partner/$partnerId': typeof FinanceEnginePartnerPartnerIdRoute
+  '/finance-engine/rider/$riderId': typeof FinanceEngineRiderRiderIdRoute
   '/leads/$sourceCollection/$leadId': typeof LeadsSourceCollectionLeadIdRoute
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
@@ -439,6 +470,8 @@ export interface FileRoutesByTo {
   '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
+  '/finance-engine/scope': typeof FinanceEngineScopeRoute
+  '/finance-engine/today-payouts': typeof FinanceEngineTodayPayoutsRoute
   '/notifications/settings': typeof NotificationsSettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/partners/$partnerId': typeof PartnersPartnerIdRoute
@@ -466,6 +499,8 @@ export interface FileRoutesByTo {
   '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
   '/customers/kpi/$kpiKey': typeof CustomersKpiKpiKeyRoute
   '/delivery-kits/kpi/$kpiKey': typeof DeliveryKitsKpiKpiKeyRoute
+  '/finance-engine/partner/$partnerId': typeof FinanceEnginePartnerPartnerIdRoute
+  '/finance-engine/rider/$riderId': typeof FinanceEngineRiderRiderIdRoute
   '/leads/$sourceCollection/$leadId': typeof LeadsSourceCollectionLeadIdRoute
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
@@ -500,6 +535,8 @@ export interface FileRoutesById {
   '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
+  '/finance-engine/scope': typeof FinanceEngineScopeRoute
+  '/finance-engine/today-payouts': typeof FinanceEngineTodayPayoutsRoute
   '/notifications/settings': typeof NotificationsSettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/partners/$partnerId': typeof PartnersPartnerIdRoute
@@ -527,6 +564,8 @@ export interface FileRoutesById {
   '/crm/kpi/$kpiKey': typeof CrmKpiKpiKeyRoute
   '/customers/kpi/$kpiKey': typeof CustomersKpiKpiKeyRoute
   '/delivery-kits/kpi/$kpiKey': typeof DeliveryKitsKpiKpiKeyRoute
+  '/finance-engine/partner/$partnerId': typeof FinanceEnginePartnerPartnerIdRoute
+  '/finance-engine/rider/$riderId': typeof FinanceEngineRiderRiderIdRoute
   '/leads/$sourceCollection/$leadId': typeof LeadsSourceCollectionLeadIdRoute
   '/leads/kpi/$kpiKey': typeof LeadsKpiKpiKeyRoute
   '/orders/kpi/$kpiKey': typeof OrdersKpiKpiKeyRoute
@@ -562,6 +601,8 @@ export interface FileRouteTypes {
     | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
+    | '/finance-engine/scope'
+    | '/finance-engine/today-payouts'
     | '/notifications/settings'
     | '/orders/$orderId'
     | '/partners/$partnerId'
@@ -589,6 +630,8 @@ export interface FileRouteTypes {
     | '/crm/kpi/$kpiKey'
     | '/customers/kpi/$kpiKey'
     | '/delivery-kits/kpi/$kpiKey'
+    | '/finance-engine/partner/$partnerId'
+    | '/finance-engine/rider/$riderId'
     | '/leads/$sourceCollection/$leadId'
     | '/leads/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
@@ -622,6 +665,8 @@ export interface FileRouteTypes {
     | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
+    | '/finance-engine/scope'
+    | '/finance-engine/today-payouts'
     | '/notifications/settings'
     | '/orders/$orderId'
     | '/partners/$partnerId'
@@ -649,6 +694,8 @@ export interface FileRouteTypes {
     | '/crm/kpi/$kpiKey'
     | '/customers/kpi/$kpiKey'
     | '/delivery-kits/kpi/$kpiKey'
+    | '/finance-engine/partner/$partnerId'
+    | '/finance-engine/rider/$riderId'
     | '/leads/$sourceCollection/$leadId'
     | '/leads/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
@@ -682,6 +729,8 @@ export interface FileRouteTypes {
     | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
+    | '/finance-engine/scope'
+    | '/finance-engine/today-payouts'
     | '/notifications/settings'
     | '/orders/$orderId'
     | '/partners/$partnerId'
@@ -709,6 +758,8 @@ export interface FileRouteTypes {
     | '/crm/kpi/$kpiKey'
     | '/customers/kpi/$kpiKey'
     | '/delivery-kits/kpi/$kpiKey'
+    | '/finance-engine/partner/$partnerId'
+    | '/finance-engine/rider/$riderId'
     | '/leads/$sourceCollection/$leadId'
     | '/leads/kpi/$kpiKey'
     | '/orders/kpi/$kpiKey'
@@ -743,6 +794,8 @@ export interface RootRouteChildren {
   CustomersCustomerIdRoute: typeof CustomersCustomerIdRoute
   DashboardKpiKeyRoute: typeof DashboardKpiKeyRoute
   FinanceEngineKpiKeyRoute: typeof FinanceEngineKpiKeyRoute
+  FinanceEngineScopeRoute: typeof FinanceEngineScopeRoute
+  FinanceEngineTodayPayoutsRoute: typeof FinanceEngineTodayPayoutsRoute
   NotificationsSettingsRoute: typeof NotificationsSettingsRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
   PartnersPartnerIdRoute: typeof PartnersPartnerIdRoute
@@ -770,6 +823,8 @@ export interface RootRouteChildren {
   CrmKpiKpiKeyRoute: typeof CrmKpiKpiKeyRoute
   CustomersKpiKpiKeyRoute: typeof CustomersKpiKpiKeyRoute
   DeliveryKitsKpiKpiKeyRoute: typeof DeliveryKitsKpiKpiKeyRoute
+  FinanceEnginePartnerPartnerIdRoute: typeof FinanceEnginePartnerPartnerIdRoute
+  FinanceEngineRiderRiderIdRoute: typeof FinanceEngineRiderRiderIdRoute
   LeadsSourceCollectionLeadIdRoute: typeof LeadsSourceCollectionLeadIdRoute
   LeadsKpiKpiKeyRoute: typeof LeadsKpiKpiKeyRoute
   OrdersKpiKpiKeyRoute: typeof OrdersKpiKpiKeyRoute
@@ -949,6 +1004,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinanceEngineKpiKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/finance-engine/scope': {
+      id: '/finance-engine/scope'
+      path: '/finance-engine/scope'
+      fullPath: '/finance-engine/scope'
+      preLoaderRoute: typeof FinanceEngineScopeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/finance-engine/today-payouts': {
+      id: '/finance-engine/today-payouts'
+      path: '/finance-engine/today-payouts'
+      fullPath: '/finance-engine/today-payouts'
+      preLoaderRoute: typeof FinanceEngineTodayPayoutsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/leads/': {
       id: '/leads/'
       path: '/leads'
@@ -1096,6 +1165,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DeliveryKitsKpiKpiKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/finance-engine/partner/$partnerId': {
+      id: '/finance-engine/partner/$partnerId'
+      path: '/finance-engine/partner/$partnerId'
+      fullPath: '/finance-engine/partner/$partnerId'
+      preLoaderRoute: typeof FinanceEnginePartnerPartnerIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/finance-engine/rider/$riderId': {
+      id: '/finance-engine/rider/$riderId'
+      path: '/finance-engine/rider/$riderId'
+      fullPath: '/finance-engine/rider/$riderId'
+      preLoaderRoute: typeof FinanceEngineRiderRiderIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/leads/$sourceCollection/$leadId': {
       id: '/leads/$sourceCollection/$leadId'
       path: '/leads/$sourceCollection/$leadId'
@@ -1215,6 +1298,8 @@ const rootRouteChildren: RootRouteChildren = {
   CustomersCustomerIdRoute: CustomersCustomerIdRoute,
   DashboardKpiKeyRoute: DashboardKpiKeyRoute,
   FinanceEngineKpiKeyRoute: FinanceEngineKpiKeyRoute,
+  FinanceEngineScopeRoute: FinanceEngineScopeRoute,
+  FinanceEngineTodayPayoutsRoute: FinanceEngineTodayPayoutsRoute,
   NotificationsSettingsRoute: NotificationsSettingsRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
   PartnersPartnerIdRoute: PartnersPartnerIdRoute,
@@ -1242,6 +1327,8 @@ const rootRouteChildren: RootRouteChildren = {
   CrmKpiKpiKeyRoute: CrmKpiKpiKeyRoute,
   CustomersKpiKpiKeyRoute: CustomersKpiKpiKeyRoute,
   DeliveryKitsKpiKpiKeyRoute: DeliveryKitsKpiKpiKeyRoute,
+  FinanceEnginePartnerPartnerIdRoute: FinanceEnginePartnerPartnerIdRoute,
+  FinanceEngineRiderRiderIdRoute: FinanceEngineRiderRiderIdRoute,
   LeadsSourceCollectionLeadIdRoute: LeadsSourceCollectionLeadIdRoute,
   LeadsKpiKpiKeyRoute: LeadsKpiKpiKeyRoute,
   OrdersKpiKpiKeyRoute: OrdersKpiKpiKeyRoute,

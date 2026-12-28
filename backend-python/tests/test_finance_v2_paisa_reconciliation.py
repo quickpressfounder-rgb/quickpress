@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import uuid
 
 import pytest
@@ -264,3 +264,204 @@ async def test_finance_v2_area_pincode_filters_and_tax_separation() -> None:
         assert res_pin.json()["rows"][0]["orderCode"] == "QP2002"
         assert res_pin.json()["rows"][0]["partnerPassThroughGst"] == 25.0
         assert res_pin.json()["rows"][0]["reconciliationVariance"] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_finance_v4_payout_cycles_cod_deposits_and_global_txs() -> None:
+    from app.services.finance_v4_rosters import normalize_locality_name
+
+    assert normalize_locality_name("Soron Gate, Near Clock Tower, Kasganj, Kasganj", "Kasganj", "207123") == "Soron Gate"
+
+    for col in (
+        "users",
+        "admin_staff",
+        "customer_orders",
+        "order_financials",
+        "order_settlements",
+        "partner_profiles",
+        "partners",
+        "stores",
+        "rider_profiles",
+        "riders",
+        "wallet_transactions",
+        "cod_deposits",
+        "cod_collections",
+        "rider_deposit_orders",
+        "financial_payout_disbursals",
+        "financial_expenses",
+        "gst_challan_payments",
+    ):
+        await database.delete_many(col, {})
+
+    uid = uuid.uuid4().hex[:8]
+    admin = await user_repository.create(
+        User(
+            id=f"fin4-admin-{uid}",
+            firebase_uid=f"fb4-{uid}",
+            role=Role.super_admin,
+            phone="+919900112244",
+            email=f"fin4-{uid}@withquickpress.com",
+            display_name="Finance Director",
+            photo_url=None,
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+        )
+    )
+    token, _ = create_access_token(admin.id, admin.role.value)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    now_utc = datetime.now(timezone.utc)
+    dt_8d_ago = (now_utc - timedelta(days=8)).isoformat()
+    dt_2d_ago = (now_utc - timedelta(days=2)).isoformat()
+    dt_today = now_utc.isoformat()
+
+    await database.insert_one(
+        "partner_profiles",
+        {"_id": "prt-cyc-1", "id": "prt-cyc-1", "businessName": "Matured Star Laundry", "city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+    )
+    await database.insert_one(
+        "rider_profiles",
+        {"_id": "rdr-cyc-1", "id": "rdr-cyc-1", "fullName": "Captain Ajay", "phone": "+919111222333", "city": "Kasganj", "cashInHand": 500.0},
+    )
+
+    # Order A: Delivered 8 days ago -> Partner 7-day cycle MATURED + Rider 1-day MATURED + COD cash 500
+    await database.insert_one(
+        "customer_orders",
+        {
+            "_id": "ord-v4-old",
+            "id": "ord-v4-old",
+            "code": "QP4001",
+            "status": "delivered",
+            "paymentMode": "cod",
+            "paymentStatus": "paid",
+            "createdAt": dt_8d_ago,
+            "deliveredAt": dt_8d_ago,
+            "partnerId": "prt-cyc-1",
+            "partner": {"id": "prt-cyc-1", "name": "Matured Star Laundry", "city": "Kasganj", "area": "Soron Gate, Near Clock Tower, Kasganj", "pincode": "207123"},
+            "address": {"city": "Kasganj", "area": "Soron Gate, Near Clock Tower, Kasganj", "pincode": "207123"},
+            "deliveryRider": {"id": "rdr-cyc-1", "name": "Captain Ajay"},
+            "financialSnapshot": {
+                "grandTotal": 500.0,
+                "itemsSubtotal": 450.0,
+                "deliveryFee": 35.0,
+                "platformFee": 15.0,
+                "laundryGst": 0.0,
+                "platformFeeGst": 2.7,
+                "deliveryGst": 0.0,
+                "totalGst": 2.7,
+                "commission": 90.0,
+                "commissionGst": 16.2,
+                "tcsDeduction": 0.0,
+                "tdsDeduction": 0.0,
+                "partnerAmount": 343.80,
+                "riderAmount": 45.0,
+                "gatewayFee": 0.0,
+            },
+        },
+    )
+
+    # Order B: Delivered 2 days ago -> Partner still in 7d cycle (accruing), Rider 1d cycle MATURED
+    await database.insert_one(
+        "customer_orders",
+        {
+            "_id": "ord-v4-mid",
+            "id": "ord-v4-mid",
+            "code": "QP4002",
+            "status": "delivered",
+            "paymentMode": "online",
+            "paymentStatus": "paid",
+            "createdAt": dt_2d_ago,
+            "deliveredAt": dt_2d_ago,
+            "partnerId": "prt-cyc-1",
+            "partner": {"id": "prt-cyc-1", "name": "Matured Star Laundry", "city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+            "address": {"city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+            "deliveryRider": {"id": "rdr-cyc-1", "name": "Captain Ajay"},
+            "financialSnapshot": {
+                "grandTotal": 300.0,
+                "itemsSubtotal": 285.0,
+                "deliveryFee": 0.0,
+                "platformFee": 15.0,
+                "laundryGst": 0.0,
+                "platformFeeGst": 2.7,
+                "deliveryGst": 0.0,
+                "totalGst": 2.7,
+                "commission": 57.0,
+                "commissionGst": 10.26,
+                "tcsDeduction": 0.0,
+                "tdsDeduction": 0.0,
+                "partnerAmount": 217.74,
+                "riderAmount": 35.0,
+                "gatewayFee": 0.0,
+            },
+        },
+    )
+
+    # Real Wallet Transaction to verify global cross-app transactions feed
+    await database.insert_one(
+        "wallet_transactions",
+        {
+            "_id": "wtx-v4-1",
+            "id": "wtx-v4-1",
+            "kind": "admin-adjustment",
+            "title": "CRM Courtesy Credit",
+            "amount": 150.0,
+            "method": "wallet",
+            "direction": "credit",
+            "status": "success",
+            "user_id": admin.id,
+            "created_at": dt_today,
+            "reference": "tx_v4_test",
+        },
+    )
+
+    app = create_app()
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        ov = (await client.get("/api/finance-v2/overview", headers=headers)).json()
+        po = (await client.get("/api/finance-v2/payouts", headers=headers)).json()
+        tp = (await client.get("/api/finance-v2/today-payouts", headers=headers)).json()
+
+        # Single-source parity: Partner & Rider totals match 100% between One-View & Payouts
+        assert ov["kpis"]["partner_payout"]["amount"] == round(343.80 + 217.74, 2)
+        assert sum(p["netPayable"] for p in po["partners"]) == ov["kpis"]["partner_payout"]["amount"]
+        assert ov["kpis"]["rider_payout"]["amount"] == round(45.0 + 35.0, 2)
+        assert sum(r["netPayable"] for r in po["riders"]) == ov["kpis"]["rider_payout"]["amount"]
+
+        # Cycle maturity verification: Partner 7d matured = 343.80, accruing = 217.74; Rider 1d matured = 80.0
+        prt_row = next(p for p in po["partners"] if p["partnerId"] == "prt-cyc-1")
+        assert prt_row["maturedPayable"] == 343.80
+        assert prt_row["accruingPayable"] == 217.74
+        assert tp["summary"]["partnerDueToday"] == 343.80
+        assert tp["summary"]["riderDueToday"] == 80.0
+
+        # COD Vault shows 500 collected before deposit, then 200 after ₹300 deposit
+        assert ov["kpis"]["cod_vault"]["amount"] == 500.0
+        dep_res = await client.post(
+            "/api/finance-v2/cod/record-deposit",
+            headers=headers,
+            json={"riderId": "rdr-cyc-1", "amount": 300.0, "mode": "CASH_HUB", "reference": "HUB-RCPT-1"},
+        )
+        assert dep_res.status_code == 200
+
+        ov_after = (await client.get("/api/finance-v2/overview", headers=headers)).json()
+        assert ov_after["kpis"]["cod_vault"]["amount"] == 200.0
+
+        # Partner & Rider detail pages + Global Transactions + Scope detail
+        p_det = await client.get("/api/finance-v2/partner/prt-cyc-1", headers=headers)
+        assert p_det.status_code == 200
+        assert len(p_det.json()["orders"]) == 2
+
+        r_det = await client.get("/api/finance-v2/rider/rdr-cyc-1", headers=headers)
+        assert r_det.status_code == 200
+        assert r_det.json()["rider"]["codPendingCash"] == 200.0
+        assert len(r_det.json()["codDeposits"]) == 1
+
+        tx_res = await client.get("/api/finance-v2/transactions", headers=headers)
+        assert tx_res.status_code == 200
+        assert any(t["eventType"] == "Admin Adjustment" for t in tx_res.json()["rows"])
+        assert any(t["eventType"] == "COD Deposit" for t in tx_res.json()["rows"])
+
+        sc_res = await client.get("/api/finance-v2/scope-detail?area=Soron%20Gate", headers=headers)
+        assert sc_res.status_code == 200
+        assert len(sc_res.json()["orders"]) == 2

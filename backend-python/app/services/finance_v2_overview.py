@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date as date_cls, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.rbac_guard import get_active_staff_area_scope
@@ -22,6 +22,17 @@ from app.services.finance_precision import (
     paise_to_inr,
     sum_paise,
     to_paise,
+)
+from app.services.finance_v4_rosters import (
+    _digits10,
+    _parse_ymd_date,
+    build_cod_custody_ledger,
+    build_global_finance_transactions,
+    build_partner_payout_roster,
+    build_rider_payout_roster,
+    normalize_locality_name,
+    resolve_partner_display_name,
+    resolve_rider_display_name,
 )
 from app.services.order_finance_guards import (
     is_order_cancelled_or_refunded,
@@ -132,7 +143,14 @@ def resolve_partner_track(order: Dict[str, Any], partner_doc: Dict[str, Any]) ->
 def resolve_order_area_and_pincode(order: Dict[str, Any], partner_doc: Dict[str, Any]) -> Tuple[str, str]:
     addr = order.get("address") if isinstance(order.get("address"), dict) else {}
     prt_snap = order.get("partner") if isinstance(order.get("partner"), dict) else {}
-    area = str(
+    city_hint = str(
+        prt_snap.get("city")
+        or addr.get("city")
+        or order.get("city")
+        or partner_doc.get("city")
+        or ""
+    ).strip()
+    raw_area = str(
         addr.get("area")
         or addr.get("locality")
         or addr.get("sublocality")
@@ -150,6 +168,7 @@ def resolve_order_area_and_pincode(order: Dict[str, Any], partner_doc: Dict[str,
         or partner_doc.get("pincode")
         or ""
     ).strip()
+    area = normalize_locality_name(raw_area, city_hint, pincode)
     return area or "Unspecified Area", pincode
 
 
@@ -245,13 +264,20 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         fin_raw,
         stl_raw,
         partners_raw,
+        partners_legacy_raw,
         stores_raw,
         riders_raw,
+        riders_legacy_raw,
         rides_raw,
         disbursals_raw,
         bonuses_raw,
         comp_raw,
         cod_colls_raw,
+        cod_deposits_raw,
+        rider_deposit_orders_raw,
+        wallet_txns_raw,
+        partner_wallets_raw,
+        rider_wallets_raw,
         bank_accounts_raw,
         expenses_raw,
         challans_raw,
@@ -273,13 +299,20 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         database.find_many("order_financials", {}),
         database.find_many("order_settlements", {}),
         database.find_many("partner_profiles", {}),
+        database.find_many("partners", {}),
         database.find_many("stores", {}),
         database.find_many("rider_profiles", {}),
+        database.find_many("riders", {}),
         database.find_many("rides", {}),
         database.find_many("financial_payout_disbursals", {}),
         database.find_many("financial_bonus_incentives", {}),
         database.find_many("financial_customer_compensations", {}),
         database.find_many("cod_collections", {}),
+        database.find_many("cod_deposits", {}),
+        database.find_many("rider_deposit_orders", {}),
+        database.find_many("wallet_transactions", {}),
+        database.find_many("partner_wallets", {}),
+        database.find_many("rider_wallets", {}),
         database.find_many("bank_accounts", {}),
         database.find_many("financial_expenses", {}),
         database.find_many("gst_challan_payments", {}),
@@ -302,22 +335,26 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         orders_raw = await database.find_many("orders", {})
 
     partner_by_id: Dict[str, Dict[str, Any]] = {}
-    for p in (stores_raw or []) + (partners_raw or []):
+    for p in (partners_legacy_raw or []) + (stores_raw or []) + (partners_raw or []):
         for k in (p.get("_id"), p.get("partnerId"), p.get("id")):
             if k:
                 partner_by_id[str(k)] = {**(partner_by_id.get(str(k)) or {}), **p}
 
     rider_by_id: Dict[str, Dict[str, Any]] = {}
-    for r in riders_raw or []:
+    for r in (riders_legacy_raw or []) + (riders_raw or []):
         for k in (r.get("_id"), r.get("riderId"), r.get("id")):
             if k:
-                rider_by_id[str(k)] = r
+                rider_by_id[str(k)] = {**(rider_by_id.get(str(k)) or {}), **r}
 
     user_by_id: Dict[str, Dict[str, Any]] = {}
+    user_by_phone: Dict[str, Dict[str, Any]] = {}
     for u in users_raw or []:
         for k in (u.get("_id"), u.get("id")):
             if k:
                 user_by_id[str(k)] = u
+        ph10 = _digits10(u.get("phone"))
+        if ph10:
+            user_by_phone[ph10] = u
 
     fin_by_oid: Dict[str, Dict[str, Any]] = {}
     for f in fin_raw or []:
@@ -552,6 +589,13 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     rules_dict = (rules_doc or {}).get("rules") if isinstance((rules_doc or {}).get("rules"), dict) else {}
     discount_cfg = rules_dict.get("discount", {}) or {}
     platform_coupon_share_pct = float(discount_cfg.get("platformCouponSharePercent", 100.0))
+    stl_rules_cfg = rules_dict.get("settlement", {}) or rules_dict.get("partnerSettlement", {}) or {}
+    rider_rules_cfg = rules_dict.get("riderPayout", {}) or {}
+    partner_cycle_days = max(1, int(stl_rules_cfg.get("partnerCycleDays") or 7))
+    rider_cycle_days = max(1, int(rider_rules_cfg.get("cycleDays") or 1))
+    cod_float_limit = float(rider_rules_cfg.get("codFloatLimit") or (rules_dict.get("cod") or {}).get("maxCashLimit") or 3000.0)
+    today_ist_date = datetime.now(IST).date()
+    today_ist_ymd = today_ist_date.isoformat()
 
     all_cities_raw = sorted({
         str((o.get("partner") or {}).get("city") or (o.get("address") or {}).get("city") or o.get("city") or "").strip()
@@ -596,8 +640,21 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             or "Kasganj"
         ).strip()
         area_name, pin_code = resolve_order_area_and_pincode(o, prt)
-        partner_display = str((o.get("partner") or {}).get("name") or prt.get("businessName") or prt.get("storeName") or "Store")
-        rider_display = str((o.get("deliveryRider") or {}).get("name") or (o.get("rider") or {}).get("name") or rdr.get("fullName") or rdr.get("name") or ("Own Store Fleet" if real_fin.get("usesOwnRiders") else "Unassigned"))
+        partner_display = resolve_partner_display_name(
+            pid,
+            prt,
+            user_by_id,
+            user_by_phone,
+            str((o.get("partner") or {}).get("name") or ""),
+        )
+        rider_display = resolve_rider_display_name(
+            rid,
+            rdr,
+            user_by_id,
+            user_by_phone,
+            str((o.get("deliveryRider") or {}).get("name") or (o.get("rider") or {}).get("name") or ""),
+            uses_own_fleet=bool(real_fin.get("usesOwnRiders")),
+        )
 
         city_ok_for_facet = (
             (all_cities_scope or not allowed_cities_set or city_name.lower() in allowed_cities_set)
@@ -748,11 +805,28 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         if is_paid_ref and refund_amt <= 0.0:
             refund_amt = resolve_order_grand_total(o, fin_doc)
 
+        maturity_ymd = to_ist_date_str(o.get("deliveredAt") or o.get("completedAt") or o.get("createdAt")) or ymd or today_ist_ymd
+        maturity_dt = _parse_ymd_date(maturity_ymd)
+        if maturity_dt:
+            partner_unlock_dt = maturity_dt + timedelta(days=partner_cycle_days)
+            rider_unlock_dt = maturity_dt + timedelta(days=rider_cycle_days)
+            partner_matured = partner_unlock_dt <= today_ist_date
+            rider_matured = rider_unlock_dt <= today_ist_date
+            partner_unlock_str = partner_unlock_dt.isoformat()
+            rider_unlock_str = rider_unlock_dt.isoformat()
+        else:
+            partner_matured = False
+            rider_matured = False
+            partner_unlock_str = ""
+            rider_unlock_str = ""
+
         evaluated_orders.append({
             "orderId": oid,
             "orderCode": code,
             "ymd": ymd or "Unknown",
+            "maturityYmd": maturity_ymd,
             "createdAt": o.get("createdAt") or o.get("created_at") or "",
+            "deliveredAt": o.get("deliveredAt") or o.get("completedAt") or "",
             "status": str(o.get("status") or "placed").lower(),
             "city": city_name,
             "area": area_name,
@@ -763,9 +837,9 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "customerId": str(o.get("userId") or o.get("user_id") or (o.get("customer") or {}).get("id") or ""),
             "customerName": str(o.get("customerName") or (o.get("customer") or {}).get("name") or "Customer"),
             "partnerId": pid,
-            "partnerName": str((o.get("partner") or {}).get("name") or prt.get("businessName") or prt.get("storeName") or "Store"),
+            "partnerName": partner_display,
             "riderId": rid,
-            "riderName": str((o.get("deliveryRider") or {}).get("name") or (o.get("rider") or {}).get("name") or rdr.get("fullName") or rdr.get("name") or ("Own Store Fleet" if uses_own else "Unassigned")),
+            "riderName": rider_display,
             "paymentMode": pay_mode,
             "paymentRef": str(pay_block.get("razorpayPaymentId") or pay_block.get("transactionId") or (fin_doc or {}).get("transactionRef") or ""),
             "settlementUtr": str((stl_state or {}).get("partnerUtr") or ""),
@@ -773,9 +847,13 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "partnerSettledAmount": round(partner_settled_amt, 2),
             "partnerPendingAmount": round(partner_pending_amt, 2),
             "partnerSettled": partner_settled,
+            "partnerMatured": partner_matured,
+            "partnerUnlockDate": partner_unlock_str,
             "riderSettledAmount": round(rider_settled_amt, 2),
             "riderPendingAmount": round(rider_pending_amt, 2),
             "riderSettled": rider_settled,
+            "riderMatured": rider_matured,
+            "riderUnlockDate": rider_unlock_str,
             "retainedFee": round(retained_fee, 2),
             "isPaidRefund": is_paid_ref,
             "refundAmount": round(refund_amt, 2) if is_paid_ref else 0.0,
@@ -1003,30 +1081,25 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "ymd": ymd or "Unknown",
         })
 
-    # COD custody & Bank Accounts (filtered by rider city/date if needed, bank accounts show live corporate balances)
-    cod_rows: List[Dict[str, Any]] = []
-    for cc in cod_colls_raw or []:
-        ymd = to_ist_date_str(cc.get("collected_at") or cc.get("created_at"))
-        if not date_in_range(ymd, start_ymd, end_ymd):
-            continue
-        rid = str(cc.get("rider_id") or "")
-        rdr = rider_by_id.get(rid) or {}
-        r_city = str(rdr.get("city") or "")
-        if filters.city and filters.city.lower() != "all" and r_city and r_city.lower() != filters.city.strip().lower():
-            continue
-        cod_rows.append({
-            "id": str(cc.get("id") or cc.get("_id") or ""),
-            "orderId": str(cc.get("order_id") or ""),
-            "riderId": rid,
-            "riderName": str(rdr.get("fullName") or rdr.get("name") or rid or "Captain"),
-            "city": r_city or "Kasganj",
-            "collected": round(float(cc.get("collected_amount") or 0.0), 2),
-            "deposited": round(float(cc.get("deposited_amount") or 0.0), 2),
-            "pending": round(float(cc.get("pending_amount") or 0.0), 2),
-            "status": str(cc.get("status") or "CASH_COLLECTED"),
-            "utr": str(cc.get("bank_utr") or ""),
-            "ymd": ymd or "Unknown",
-        })
+    # COD custody & Bank Accounts (synthesized across cod_collections, delivered COD orders, cod_deposits, rider_deposit_orders, wallet_transactions)
+    cod_custody = build_cod_custody_ledger(
+        evaluated_orders=evaluated_orders,
+        cod_colls_raw=cod_colls_raw or [],
+        cod_deposits_raw=cod_deposits_raw or [],
+        rider_deposit_orders_raw=rider_deposit_orders_raw or [],
+        wallet_txns_raw=wallet_txns_raw or [],
+        rider_by_id=rider_by_id,
+        user_by_id=user_by_id,
+        user_by_phone=user_by_phone,
+        filters_city=filters.city,
+        start_ymd=start_ymd,
+        end_ymd=end_ymd,
+        date_in_range_fn=date_in_range,
+        to_ist_date_fn=to_ist_date_str,
+    )
+    cod_rows: List[Dict[str, Any]] = cod_custody["codRows"]
+    cod_deposit_events: List[Dict[str, Any]] = cod_custody["codDepositEvents"]
+    rider_cod_summary: List[Dict[str, Any]] = cod_custody["riderCodSummary"]
 
     bank_rows: List[Dict[str, Any]] = [
         {
@@ -1085,8 +1158,9 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     rider_pending_payout = paise_to_inr(sum_paise(eo["riderPendingAmount"] for eo in realized_orders))
 
     bank_accounts_balance = paise_to_inr(sum_paise(b["balance"] for b in bank_rows))
-    cod_pending_vault = paise_to_inr(sum_paise(c["pending"] for c in cod_rows)) if cod_rows else cod_cash_received
-    cod_deposited_to_bank = paise_to_inr(sum_paise(c["deposited"] for c in cod_rows))
+    cod_collected_total = cod_custody["totalCollected"] if cod_rows else cod_cash_received
+    cod_deposited_to_bank = cod_custody["totalDeposited"]
+    cod_pending_vault = cod_custody["totalPending"] if cod_rows else max(0.0, paise_to_inr(to_paise(cod_cash_received) - to_paise(cod_deposited_to_bank)))
     challans_paid_total = paise_to_inr(sum_paise(c["totalAmount"] for c in challan_rows))
     expenses_total = paise_to_inr(sum_paise(e["totalAmount"] for e in expense_rows))
     expense_itc_total = paise_to_inr(sum_paise(e.get("itcAmount", 0.0) for e in expense_rows))
@@ -1286,6 +1360,13 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "pincode": eo["pincode"],
             "status": eo["status"],
             "isRealized": fin["isRealizedRevenue"],
+            "isRefunded": eo["isPaidRefund"],
+            "refundAmount": eo["refundAmount"],
+            "refundReason": eo["refundReason"],
+            "partnerMatured": eo["partnerMatured"],
+            "partnerUnlockDate": eo["partnerUnlockDate"],
+            "riderMatured": eo["riderMatured"],
+            "riderUnlockDate": eo["riderUnlockDate"],
             "paymentMode": eo["paymentMode"].upper(),
             "paymentRef": eo["paymentRef"],
             "customerName": eo["customerName"],
@@ -1341,6 +1422,79 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         "balancedOrdersCount": sum(1 for r in order_audit_rows if r["isBalanced"]),
         "unbalancedOrdersCount": sum(1 for r in order_audit_rows if not r["isBalanced"]),
     }
+
+    partner_payout_roster = build_partner_payout_roster(
+        partner_by_id=partner_by_id,
+        evaluated_orders=evaluated_orders,
+        bonus_rows=bonus_rows,
+        partner_wallets_raw=partner_wallets_raw or [],
+        disbursals_raw=disbursals_raw or [],
+        user_by_id=user_by_id,
+        user_by_phone=user_by_phone,
+        partner_cycle_days=partner_cycle_days,
+        filters_city=filters.city,
+        filters_partner_id=filters.partner_id,
+        all_cities_scope=all_cities_scope,
+        allowed_cities_set=allowed_cities_set,
+    )
+    rider_payout_roster = build_rider_payout_roster(
+        rider_by_id=rider_by_id,
+        evaluated_orders=evaluated_orders,
+        bonus_rows=bonus_rows,
+        rider_wallets_raw=rider_wallets_raw or [],
+        disbursals_raw=disbursals_raw or [],
+        cod_by_rider_map=cod_custody["byRiderMap"],
+        user_by_id=user_by_id,
+        user_by_phone=user_by_phone,
+        rider_cycle_days=rider_cycle_days,
+        cod_float_limit=cod_float_limit,
+        filters_city=filters.city,
+        filters_rider_id=filters.rider_id,
+        all_cities_scope=all_cities_scope,
+        allowed_cities_set=allowed_cities_set,
+    )
+    global_transactions = build_global_finance_transactions(
+        evaluated_orders=evaluated_orders,
+        wallet_txns_raw=wallet_txns_raw or [],
+        cod_deposit_events=cod_deposit_events,
+        disbursals_raw=disbursals_raw or [],
+        paid_memberships=paid_memberships,
+        mem_txns_raw=mem_txns_raw or [],
+        referral_rows=referral_rows,
+        refund_rows=refund_rows,
+        expense_rows=expense_rows,
+        challan_rows=challan_rows,
+        bonus_rows=bonus_rows,
+        comp_rows=comp_rows,
+        partner_by_id=partner_by_id,
+        rider_by_id=rider_by_id,
+        user_by_id=user_by_id,
+        user_by_phone=user_by_phone,
+        start_ymd=start_ymd,
+        end_ymd=end_ymd,
+        filters_city=filters.city,
+        date_in_range_fn=date_in_range,
+        to_ist_date_fn=to_ist_date_str,
+        all_cities_scope=all_cities_scope,
+        allowed_cities_set=allowed_cities_set,
+    )
+
+    partner_matured_total = paise_to_inr(sum_paise(p["maturedPayable"] for p in partner_payout_roster))
+    partner_accruing_total = paise_to_inr(sum_paise(p["accruingPayable"] for p in partner_payout_roster))
+    rider_matured_total = paise_to_inr(sum_paise(r["maturedPayable"] for r in rider_payout_roster))
+    rider_accruing_total = paise_to_inr(sum_paise(r["accruingPayable"] for r in rider_payout_roster))
+    today_payout_due_total = paise_to_inr(to_paise(partner_matured_total) + to_paise(rider_matured_total))
+    partners_due_count = sum(1 for p in partner_payout_roster if p["maturedPayable"] > 0.01)
+    riders_due_count = sum(1 for r in rider_payout_roster if r["maturedPayable"] > 0.01)
+    settled_today_total = paise_to_inr(
+        sum_paise(
+            float(d.get("amount") or 0.0)
+            for d in (disbursals_raw or [])
+            if str(d.get("status") or "").upper() == "PAID"
+            and to_ist_date_str(d.get("paidAt") or d.get("createdAt")) == today_ist_ymd
+        )
+    )
+    riders_holding_cod_count = sum(1 for r in rider_cod_summary if r["pendingCashInHand"] > 0.01)
 
     kpis = {
         "revenue": {
@@ -1475,6 +1629,28 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "count": len(refund_rows),
             "subtext": f"{len(refund_rows)} Paid Refunds (Unpaid COD excluded)",
         },
+        "today_payouts": {
+            "key": "today_payouts",
+            "label": "Today Payouts Due",
+            "amount": today_payout_due_total,
+            "partnerDue": partner_matured_total,
+            "riderDue": rider_matured_total,
+            "partnerAccruing": partner_accruing_total,
+            "riderAccruing": rider_accruing_total,
+            "partnerCount": partners_due_count,
+            "riderCount": riders_due_count,
+            "settledToday": settled_today_total,
+            "subtext": f"{partners_due_count} Partners (7d) · {riders_due_count} Captains (1d)",
+        },
+        "cod_vault": {
+            "key": "cod_vault",
+            "label": "COD Vault Pending",
+            "amount": cod_pending_vault,
+            "collectedTotal": cod_collected_total,
+            "depositedTotal": cod_deposited_to_bank,
+            "ridersHoldingCount": riders_holding_cod_count,
+            "subtext": f"Collected ₹{cod_collected_total:,.0f} · Deposited ₹{cod_deposited_to_bank:,.0f}",
+        },
     }
 
     return {
@@ -1490,6 +1666,10 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "partnerId": filters.partner_id,
             "riderId": filters.rider_id,
         },
+        "todayYmd": today_ist_ymd,
+        "partnerCycleDays": partner_cycle_days,
+        "riderCycleDays": rider_cycle_days,
+        "codFloatLimit": cod_float_limit,
         "availableCities": available_cities,
         "availableAreas": sorted(available_areas_set),
         "availablePincodes": sorted(available_pins_set),
@@ -1507,6 +1687,13 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         "areaWise": area_wise_rows,
         "orderAuditRows": order_audit_rows,
         "orderAuditSummary": order_audit_summary,
+        "partnerPayoutRoster": partner_payout_roster,
+        "riderPayoutRoster": rider_payout_roster,
+        "codDepositEvents": cod_deposit_events,
+        "riderCodSummary": rider_cod_summary,
+        "globalTransactions": global_transactions,
+        "disbursalsRaw": disbursals_raw or [],
+        "walletTxnsRaw": wallet_txns_raw or [],
         "evaluatedOrders": evaluated_orders,
         "realizedOrders": realized_orders,
         "paidMemberships": paid_memberships,
@@ -1520,6 +1707,7 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         "bankRows": bank_rows,
         "partnerById": partner_by_id,
         "riderById": rider_by_id,
+        "userById": user_by_id,
         "couponsCatalog": coupons_raw or [],
     }
 

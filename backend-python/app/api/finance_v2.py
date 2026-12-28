@@ -15,6 +15,14 @@ from app.services.finance_v2_drilldown import (
     get_finance_v2_order_audit,
 )
 from app.services.finance_v2_overview import FinanceV2Filters, build_finance_v2_dataset
+from app.services.finance_v4_details import (
+    get_finance_v2_global_transactions,
+    get_finance_v2_partner_detail,
+    get_finance_v2_rider_detail,
+    get_finance_v2_scope_detail,
+    get_finance_v2_today_payouts,
+    record_finance_v2_cod_deposit,
+)
 from app.services.unified_finance_service import unified_finance_service
 
 router = APIRouter(prefix="/finance-v2", tags=["finance-v2"])
@@ -74,6 +82,9 @@ async def finance_v2_overview(
     ds = await build_finance_v2_dataset(filters)
     return {
         "ok": True,
+        "todayYmd": ds["todayYmd"],
+        "partnerCycleDays": ds["partnerCycleDays"],
+        "riderCycleDays": ds["riderCycleDays"],
         "filtersApplied": ds["filtersApplied"],
         "availableCities": ds["availableCities"],
         "availableAreas": ds["availableAreas"],
@@ -85,6 +96,7 @@ async def finance_v2_overview(
         "cityWise": ds["cityWise"],
         "areaWise": ds["areaWise"],
         "orderAuditSummary": ds["orderAuditSummary"],
+        "globalTransactions": ds["globalTransactions"][:120],
     }
 
 
@@ -193,6 +205,95 @@ async def finance_v2_simulate(
     return {"ok": True, "quote": quote}
 
 
+@router.get("/transactions", summary="Global Cross-App Financial Transactions Stream")
+async def finance_v2_transactions(
+    timeframe: str = Query(default="all"),
+    date_from: Optional[str] = Query(default=None),
+    date_to: Optional[str] = Query(default=None),
+    city: str = Query(default="all"),
+    area: str = Query(default="all"),
+    pincode: str = Query(default="all"),
+    partner_track: str = Query(default="all"),
+    payment_mode: str = Query(default="all"),
+    partner_id: str = Query(default="all"),
+    rider_id: str = Query(default="all"),
+    source_app: str = Query(default="all"),
+    search: str = Query(default=""),
+    limit: int = Query(default=250, ge=1, le=500),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    filters = _make_filters(
+        timeframe, date_from, date_to, city, area, pincode, partner_track, payment_mode, partner_id, rider_id
+    )
+    return await get_finance_v2_global_transactions(filters, source_app=source_app, search=search, limit=limit)
+
+
+@router.get("/today-payouts", summary="Today Matured Partner (7-Day) & Captain (1-Day T+1) Payout Queue")
+async def finance_v2_today_payouts(
+    timeframe: str = Query(default="all"),
+    date_from: Optional[str] = Query(default=None),
+    date_to: Optional[str] = Query(default=None),
+    city: str = Query(default="all"),
+    area: str = Query(default="all"),
+    pincode: str = Query(default="all"),
+    partner_track: str = Query(default="all"),
+    payment_mode: str = Query(default="all"),
+    partner_id: str = Query(default="all"),
+    rider_id: str = Query(default="all"),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    filters = _make_filters(
+        timeframe, date_from, date_to, city, area, pincode, partner_track, payment_mode, partner_id, rider_id
+    )
+    return await get_finance_v2_today_payouts(filters)
+
+
+@router.get("/partner/{partner_id}", summary="Partner 360 Finance & 7-Day Cycle Dossier")
+async def finance_v2_partner_detail(
+    partner_id: str,
+    timeframe: str = Query(default="all"),
+    date_from: Optional[str] = Query(default=None),
+    date_to: Optional[str] = Query(default=None),
+    city: str = Query(default="all"),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    filters = _make_filters(timeframe=timeframe, date_from=date_from, date_to=date_to, city=city)
+    return await get_finance_v2_partner_detail(partner_id, filters)
+
+
+@router.get("/rider/{rider_id}", summary="Captain 360 Earnings, COD Deposits & 1-Day Payout Dossier")
+async def finance_v2_rider_detail(
+    rider_id: str,
+    timeframe: str = Query(default="all"),
+    date_from: Optional[str] = Query(default=None),
+    date_to: Optional[str] = Query(default=None),
+    city: str = Query(default="all"),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    filters = _make_filters(timeframe=timeframe, date_from=date_from, date_to=date_to, city=city)
+    return await get_finance_v2_rider_detail(rider_id, filters)
+
+
+@router.get("/scope-detail", summary="Scoped Area/PIN, City, or Day Full Financial Detail")
+async def finance_v2_scope_detail(
+    timeframe: str = Query(default="all"),
+    date_from: Optional[str] = Query(default=None),
+    date_to: Optional[str] = Query(default=None),
+    city: str = Query(default="all"),
+    area: str = Query(default="all"),
+    pincode: str = Query(default="all"),
+    partner_track: str = Query(default="all"),
+    payment_mode: str = Query(default="all"),
+    partner_id: str = Query(default="all"),
+    rider_id: str = Query(default="all"),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    filters = _make_filters(
+        timeframe, date_from, date_to, city, area, pincode, partner_track, payment_mode, partner_id, rider_id
+    )
+    return await get_finance_v2_scope_detail(filters)
+
+
 @router.get("/payouts", summary="Partner Payables, Rider Payables, COD Vault & Bank Accounts")
 async def finance_v2_payouts(
     timeframe: str = Query(default="all"),
@@ -207,25 +308,17 @@ async def finance_v2_payouts(
     rider_id: str = Query(default="all"),
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
-    from app.api.finance_engine import get_payouts_overview
-    payouts_data = await get_payouts_overview()
     ds = await build_finance_v2_dataset(
         _make_filters(timeframe, date_from, date_to, city, area, pincode, partner_track, payment_mode, partner_id, rider_id)
     )
-    partners_list = payouts_data.get("partners") or []
-    riders_list = payouts_data.get("riders") or []
-    if city and city.lower() != "all":
-        c_l = city.strip().lower()
-        partners_list = [p for p in partners_list if str(p.get("city") or "").strip().lower() in ("", c_l)]
-        riders_list = [r for r in riders_list if str(r.get("city") or "").strip().lower() in ("", c_l)]
-    if partner_id and partner_id.lower() != "all":
-        partners_list = [p for p in partners_list if str(p.get("partnerId") or p.get("id") or "") == partner_id]
-    if rider_id and rider_id.lower() != "all":
-        riders_list = [r for r in riders_list if str(r.get("riderId") or r.get("id") or "") == rider_id]
     return {
         "ok": True,
-        "cycle": payouts_data.get("cycle") or {},
-        "payoutKpis": payouts_data.get("kpis") or {},
+        "cycle": {
+            "todayYmd": ds["todayYmd"],
+            "partnerCycleDays": ds["partnerCycleDays"],
+            "riderCycleDays": ds["riderCycleDays"],
+            "payoutDay": "7-Day Rolling (Partners) · 1-Day T+1 (Captains)",
+        },
         "availableCities": ds["availableCities"],
         "availableAreas": ds["availableAreas"],
         "availablePincodes": ds["availablePincodes"],
@@ -235,12 +328,27 @@ async def finance_v2_payouts(
             "partner": ds["kpis"]["partner_payout"],
             "rider": ds["kpis"]["rider_payout"],
             "cashBank": ds["kpis"]["cash_bank"],
+            "todayPayouts": ds["kpis"]["today_payouts"],
+            "codVault": ds["kpis"]["cod_vault"],
         },
-        "partners": partners_list,
-        "riders": riders_list,
+        "partners": ds["partnerPayoutRoster"],
+        "riders": ds["riderPayoutRoster"],
         "codVault": ds["codRows"],
+        "codDepositEvents": ds["codDepositEvents"],
+        "riderCodSummary": ds["riderCodSummary"],
         "bankAccounts": ds["bankRows"],
     }
+
+
+@router.post("/cod/record-deposit", summary="Record & Verify Captain COD Cash / UPI Deposit")
+async def finance_v2_record_cod_deposit(
+    body: Dict[str, Any],
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    admin_id = str(getattr(user, "id", None) or getattr(user, "email", None) or "super_admin")
+    res = await record_finance_v2_cod_deposit(body, admin_id)
+    await _invalidate_finance_caches()
+    return res
 
 
 @router.post("/payouts/disburse", summary="Record Bank UTR Payout Disbursal")

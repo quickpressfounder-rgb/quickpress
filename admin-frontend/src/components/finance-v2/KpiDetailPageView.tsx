@@ -128,6 +128,13 @@ export function KpiDetailPageView({
   };
 
   const switchKpi = (targetKey: FinanceKpiKey) => {
+    if (targetKey === "today_payouts") {
+      void navigate({
+        to: "/finance-engine/today-payouts" as any,
+        search: buildSearchParams(filters),
+      });
+      return;
+    }
     void navigate({
       to: "/finance-engine/$kpiKey",
       params: { kpiKey: targetKey },
@@ -714,18 +721,32 @@ export function KpiDetailPageView({
                           <span>Inspect</span>
                           <ExternalLink className="size-3" />
                         </button>
-                      ) : row.partnerId || row.riderId ? (
+                      ) : row.partnerId ? (
                         <button
                           type="button"
                           onClick={() =>
                             void navigate({
-                              to: "/finance-engine" as any,
-                              search: { tab: "settlements" } as any,
+                              to: "/finance-engine/partner/$partnerId" as any,
+                              params: { partnerId: String(row.partnerId) } as any,
                             })
                           }
                           className="inline-flex items-center gap-1 rounded-md border border-[#d5d7da] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#286cf0] hover:bg-[#fafafa] cursor-pointer"
                         >
-                          <span>Settle</span>
+                          <span>Partner 360°</span>
+                          <ExternalLink className="size-3" />
+                        </button>
+                      ) : row.riderId ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void navigate({
+                              to: "/finance-engine/rider/$riderId" as any,
+                              params: { riderId: String(row.riderId) } as any,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-md border border-[#d5d7da] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#286cf0] hover:bg-[#fafafa] cursor-pointer"
+                        >
+                          <span>Captain 360°</span>
                           <ExternalLink className="size-3" />
                         </button>
                       ) : (

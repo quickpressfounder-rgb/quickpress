@@ -804,6 +804,108 @@ async def get_finance_v2_kpi_drilldown(
             })
         summary_groups = sorted(by_reason.values(), key=lambda x: x["total"], reverse=True)
 
+    elif key == "today_payouts":
+        formula_text = (
+            f"Partner Orders Matured ({ds.get('partnerCycleDays', 7)}-Day Rolling Cycle) + "
+            f"Captain Trips Matured ({ds.get('riderCycleDays', 1)}-Day T+1 Cycle)"
+        )
+        components = [
+            {"label": "Partners Matured Due", "amount": kpi["partnerDue"], "tone": "positive"},
+            {"label": "Captains Matured Due", "amount": kpi["riderDue"], "tone": "positive"},
+            {"label": "Partners In 7d Cycle", "amount": kpi["partnerAccruing"], "tone": "neutral"},
+            {"label": "Captains In 1d Cycle", "amount": kpi["riderAccruing"], "tone": "neutral"},
+            {"label": "Settled Today (UTR)", "amount": kpi["settledToday"], "tone": "positive"},
+        ]
+        summary_groups = [
+            {"name": f"Partners Due Today ({kpi['partnerCount']})", "orders": kpi["partnerCount"], "total": kpi["partnerDue"]},
+            {"name": f"Captains Due Today ({kpi['riderCount']})", "orders": kpi["riderCount"], "total": kpi["riderDue"]},
+        ]
+        columns = [
+            {"key": "date", "label": "Unlock Date"},
+            {"key": "ref", "label": "Role / ID"},
+            {"key": "party", "label": "Partner Store / Captain"},
+            {"key": "bank", "label": "Bank / UPI"},
+            {"key": "city", "label": "City"},
+            {"key": "status", "label": "Cycle Status"},
+            {"key": "amount", "label": "Due Today"},
+        ]
+        for p in ds.get("partnerPayoutRoster") or []:
+            if p["maturedPayable"] <= 0.01:
+                continue
+            _add_breakdown(ds.get("todayYmd") or "Today", p["city"], p["maturedPayable"], len(p["maturedOrderIds"]))
+            bd = p.get("bankDetails") or {}
+            rows.append({
+                "id": p["partnerId"],
+                "partnerId": p["partnerId"],
+                "date": ds.get("todayYmd") or "Today",
+                "ref": f"PARTNER ({p['cycleDays']}d)",
+                "party": p["businessName"],
+                "bank": bd.get("upiId") or f"{bd.get('bankName', '')} {bd.get('accountNumberMasked', '')}".strip() or "—",
+                "city": p["city"],
+                "status": p["status"],
+                "amount": p["maturedPayable"],
+            })
+        for r in ds.get("riderPayoutRoster") or []:
+            if r["maturedPayable"] <= 0.01:
+                continue
+            _add_breakdown(ds.get("todayYmd") or "Today", r["city"], r["maturedPayable"], len(r["maturedOrderIds"]))
+            bd = r.get("bankDetails") or {}
+            rows.append({
+                "id": r["riderId"],
+                "riderId": r["riderId"],
+                "date": ds.get("todayYmd") or "Today",
+                "ref": f"CAPTAIN ({r['cycleDays']}d)",
+                "party": r["riderName"],
+                "bank": bd.get("upiId") or f"{bd.get('bankName', '')} {bd.get('accountNumberMasked', '')}".strip() or "—",
+                "city": r["city"],
+                "status": r["status"],
+                "amount": r["maturedPayable"],
+            })
+
+    elif key == "cod_vault":
+        formula_text = "Realized COD Cash Collected by Captains − Verified Cash / Razorpay Deposits"
+        components = [
+            {"label": "Pending Cash in Hand", "amount": kpi["amount"], "tone": "negative" if kpi["amount"] > 0 else "positive"},
+            {"label": "Total COD Collected", "amount": kpi["collectedTotal"], "tone": "neutral"},
+            {"label": "Total Deposited", "amount": kpi["depositedTotal"], "tone": "positive"},
+            {"label": "Captains Holding Cash", "amount": kpi["ridersHoldingCount"], "isCount": True, "tone": "neutral"},
+        ]
+        summary_groups = [
+            {
+                "name": rc["riderName"],
+                "city": rc["city"],
+                "orders": rc["ordersCount"],
+                "settled": rc["deposited"],
+                "pending": rc["pendingCashInHand"],
+                "total": rc["collected"],
+            }
+            for rc in (ds.get("riderCodSummary") or [])
+        ]
+        columns = [
+            {"key": "date", "label": "Date"},
+            {"key": "ref", "label": "Order ID"},
+            {"key": "party", "label": "Captain"},
+            {"key": "city", "label": "City"},
+            {"key": "inflow", "label": "Collected"},
+            {"key": "settled", "label": "Deposited"},
+            {"key": "amount", "label": "Pending Cash"},
+        ]
+        for c in cod_rows:
+            _add_breakdown(c["ymd"], c["city"], c["pending"], 1)
+            rows.append({
+                "id": c["id"],
+                "orderId": c.get("orderId") or None,
+                "orderCode": c.get("orderCode") or c.get("orderId"),
+                "date": c["ymd"],
+                "ref": f"#{c.get('orderCode') or c.get('orderId')}",
+                "party": c["riderName"],
+                "city": c["city"],
+                "inflow": c["collected"],
+                "settled": c["deposited"],
+                "amount": c["pending"],
+                "status": c["status"],
+            })
+
     # Apply search filter over generated rows
     q = search.strip().lower()
     if q:

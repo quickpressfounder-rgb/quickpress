@@ -137,7 +137,9 @@ function getAvatarInitials(name?: string, email?: string): string {
 
 export const FINANCE_SUB_ITEMS = [
   { id: "overview", label: "One-View Overview", tab: "overview", search: { tab: "overview" } },
+  { id: "today-payouts", label: "Today Payouts", tab: "today-payouts", search: { tab: "today-payouts" } },
   { id: "payouts", label: "Payouts & Cash Vault", tab: "settlements", search: { tab: "settlements" } },
+  { id: "order-audit", label: "Paisa Order Audit", tab: "order-audit", search: { tab: "order-audit" } },
   { id: "rules", label: "Fresh Finance Rules", tab: "rules", search: { tab: "rules" } },
   { id: "tax-center", label: "Expenses & Tax", tab: "tax-center", search: { tab: "tax-center" } },
 ] as const;
@@ -363,11 +365,17 @@ function SidebarNav({
                                       const isSubActive =
                                         isFinanceRoute &&
                                         (currentFinanceTab === sub.tab ||
-                                          (!currentFinanceTab && sub.tab === "overview") ||
+                                          (!currentFinanceTab &&
+                                            sub.tab === "overview" &&
+                                            (pathname === "/finance-engine" || pathname === "/finance-engine/")) ||
+                                          (sub.tab === "today-payouts" &&
+                                            pathname.startsWith("/finance-engine/today-payouts")) ||
                                           (sub.tab === "settlements" &&
                                             (currentFinanceTab === "payouts" ||
                                               currentFinanceTab === "settlements" ||
-                                              currentFinanceTab === "cod")));
+                                              currentFinanceTab === "cod" ||
+                                              pathname.startsWith("/finance-engine/partner") ||
+                                              pathname.startsWith("/finance-engine/rider"))));
                                       return (
                                         <Link
                                           key={sub.id}

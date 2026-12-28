@@ -321,7 +321,12 @@ export function PaisaAuditLedgerView() {
                       </div>
                     </td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#171717]">
-                      {formatExactInr(r.customerPaid)}
+                      <div>{formatExactInr(r.customerPaid)}</div>
+                      {r.isRefunded ? (
+                        <div className="text-[10px] font-semibold text-[#eb4137]">
+                          REFUNDED {formatExactInr(r.refundAmount || 0)}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="py-2.5 px-3 text-right tabular-nums">
                       <div className="font-medium text-[#171717]">

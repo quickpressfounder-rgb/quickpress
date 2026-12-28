@@ -254,8 +254,16 @@ export function FreshFinanceRulesView() {
                   <option value="platform">Platform Funded</option>
                 </select>
               </div>
+              <RuleNumField
+                label="Partner Cycle Hold (Days)"
+                value={draft.settlement?.partnerCycleDays ?? draft.partnerSettlement?.partnerCycleDays ?? 7}
+                onChange={(val) => {
+                  setPath(["settlement", "partnerCycleDays"], Math.max(1, Math.round(val)));
+                  setPath(["partnerSettlement", "partnerCycleDays"], Math.max(1, Math.round(val)));
+                }}
+              />
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#717680] mb-1">
                   Settlement Payout Cycle
                 </label>
                 <select
@@ -264,10 +272,10 @@ export function FreshFinanceRulesView() {
                     setPath(["settlement", "cycle"], e.target.value);
                     setPath(["partnerSettlement", "cycle"], e.target.value);
                   }}
-                  className="h-9 w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground"
+                  className="h-8 w-full rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-semibold text-[#171717]"
                 >
-                  <option value="WEEKLY">Weekly (Wednesday Bank Cycle)</option>
-                  <option value="BIWEEKLY">Bi-Weekly</option>
+                  <option value="WEEKLY">Weekly (7-Day Rolling Cycle)</option>
+                  <option value="BIWEEKLY">Bi-Weekly (14-Day Cycle)</option>
                   <option value="DAILY">Daily (T+1)</option>
                 </select>
               </div>
@@ -323,6 +331,16 @@ export function FreshFinanceRulesView() {
                 label="Captain Commission Rate (%)"
                 value={Math.round(num(draft.commission?.captainCommissionRate, 0) * 100)}
                 onChange={(val) => setPath(["commission", "captainCommissionRate"], val / 100)}
+              />
+              <RuleNumField
+                label="Captain Payout Cycle (Days)"
+                value={draft.riderPayout?.cycleDays ?? 1}
+                onChange={(val) => setPath(["riderPayout", "cycleDays"], Math.max(1, Math.round(val)))}
+              />
+              <RuleNumField
+                label="COD Float Hold Limit (₹)"
+                value={draft.riderPayout?.codFloatLimit ?? 3000}
+                onChange={(val) => setPath(["riderPayout", "codFloatLimit"], Math.max(0, val))}
               />
             </div>
           </PanelCard>

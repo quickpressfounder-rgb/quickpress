@@ -1,43 +1,55 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import {
   Banknote,
   Building2,
+  CalendarCheck2,
   CheckCircle2,
   Download,
+  ExternalLink,
   Landmark,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   Truck,
+  Vault,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   addFinanceV2BankAccount,
   deleteFinanceV2BankAccount,
-  disburseFinanceV2Payout,
   fetchFinanceV2Payouts,
+  type FinanceCodDepositEvent,
+  type FinancePartnerRosterRow,
+  type FinanceRiderCodSummary,
+  type FinanceRiderRosterRow,
   type FinanceV2Filters,
 } from "@/api/finance-v2";
 import { PageHeaderBar, PanelCard, TappableKpiTile } from "@/components/layout/PagePrimitives";
 import { useStaffPermissions } from "@/lib/rbac";
 import { DEFAULT_FINANCE_FILTERS, FinanceGlobalFilterBar } from "./FinanceGlobalFilterBar";
 import { downloadFinanceCsv, formatExactInr } from "./kpiMeta";
+import {
+  CycleStatusBadge,
+  DisburseUtrModal,
+  RecordCodDepositModal,
+  type CodDepositTarget,
+  type DisburseTarget,
+} from "./PayoutModals";
 
 export function PayoutsAndCashVaultView() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<FinanceV2Filters>(DEFAULT_FINANCE_FILTERS);
   const [subTab, setSubTab] = useState<"partners" | "riders" | "cod" | "banks">("partners");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "DUE_TODAY" | "CYCLE_ACTIVE" | "SETTLED">("all");
+  const [activeOnly, setActiveOnly] = useState<boolean>(true);
 
-  const [disburseTarget, setDisburseTarget] = useState<{
-    entityId: string;
-    entityType: "partner" | "rider";
-    name: string;
-    amount: number;
-  } | null>(null);
-  const [utrInput, setUtrInput] = useState("");
-  const [modeInput, setModeInput] = useState("IMPS");
-
+  const [disburseTarget, setDisburseTarget] = useState<DisburseTarget | null>(null);
+  const [codTarget, setCodTarget] = useState<CodDepositTarget | null>(null);
   const [showAddBank, setShowAddBank] = useState(false);
   const [bankForm, setBankForm] = useState({
     bankName: "",
@@ -56,23 +68,6 @@ export function PayoutsAndCashVaultView() {
 
   const { canPay } = useStaffPermissions();
   const allowPay = canPay("finance-engine");
-
-  const disburseMutation = useMutation({
-    mutationFn: (payload: Parameters<typeof disburseFinanceV2Payout>[0]) => {
-      if (!allowPay) {
-        return Promise.reject(new Error("Requires finance-engine:payment permission"));
-      }
-      return disburseFinanceV2Payout(payload);
-    },
-    onSuccess: () => {
-      toast.success("Payout disbursed with Bank UTR and synced to ledger.");
-      setDisburseTarget(null);
-      setUtrInput("");
-      void queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
-      void queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
-    },
-    onError: (err: any) => toast.error(err?.message || "Failed to disburse payout"),
-  });
 
   const addBankMutation = useMutation({
     mutationFn: (payload: Parameters<typeof addFinanceV2BankAccount>[0]) => {
@@ -112,31 +107,58 @@ export function PayoutsAndCashVaultView() {
   });
 
   const data = payoutsQuery.data;
-  const partners: any[] = data?.partners || [];
-  const riders: any[] = data?.riders || [];
+  const allPartners: FinancePartnerRosterRow[] = data?.partners || [];
+  const allRiders: FinanceRiderRosterRow[] = data?.riders || [];
   const codVault: any[] = data?.codVault || [];
+  const codDeposits: FinanceCodDepositEvent[] = data?.codDepositEvents || [];
+  const riderCodSummary: FinanceRiderCodSummary[] = data?.riderCodSummary || [];
   const bankAccounts: any[] = data?.bankAccounts || [];
+
   const partnerKpi = data?.summary?.partner;
   const riderKpi = data?.summary?.rider;
   const cashKpi = data?.summary?.cashBank;
+  const todayKpi = data?.summary?.todayPayouts;
+  const codKpi = data?.summary?.codVault;
+
+  const q = search.trim().toLowerCase();
+
+  const partners = allPartners.filter((p) => {
+    if (activeOnly && !p.hasActivity) return false;
+    if (statusFilter !== "all" && p.status !== statusFilter) return false;
+    if (q) {
+      const hay = `${p.businessName} ${p.partnerId} ${p.ownerName} ${p.phone} ${p.city} ${p.area} ${p.utr}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const riders = allRiders.filter((r) => {
+    if (activeOnly && !r.hasActivity) return false;
+    if (statusFilter !== "all" && r.status !== statusFilter) return false;
+    if (q) {
+      const hay = `${r.riderName} ${r.riderId} ${r.phone} ${r.city} ${r.vehicle} ${r.utr}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
 
   const handleExportActiveSubTab = () => {
     const stamp = new Date().toISOString().slice(0, 10);
     if (subTab === "partners") {
       downloadFinanceCsv(
         `QuickPress_Partner_Payouts_${stamp}.csv`,
-        ["Partner Store", "City", "GST / Track", "Orders", "Gross GMV", "Commission+Tax", "Net Payable", "Status", "UTR"],
+        ["Partner Store", "ID", "Phone", "City", "Orders", "GMV", "Deductions", "7d Matured", "In Cycle", "Net Payable", "Status", "UTR"],
         partners.map((p) => [
-          p.businessName || p.partnerName || p.name,
+          p.businessName,
+          p.partnerId,
+          p.phone,
           p.city,
-          p.gstRegistrationType || p.gstType || p.taxType || "Unregistered",
-          p.orderCount || 0,
-          Number(p.grossRevenue ?? p.grossGmv ?? 0),
-          Number(p.commissionDeducted ?? p.commission ?? 0) +
-            Number(p.commissionGst ?? 0) +
-            Number(p.tdsDeducted ?? p.tds ?? 0) +
-            Number(p.tcsDeducted ?? p.tcs ?? 0),
-          Number(p.netPayable || 0),
+          p.orderCount,
+          p.grossRevenue,
+          Number(p.commissionDeducted + p.commissionGst + p.tdsDeducted + p.tcsDeducted).toFixed(2),
+          p.maturedPayable,
+          p.accruingPayable,
+          p.netPayable,
           p.status,
           p.utr || "",
         ])
@@ -144,14 +166,17 @@ export function PayoutsAndCashVaultView() {
     } else if (subTab === "riders") {
       downloadFinanceCsv(
         `QuickPress_Captain_Payouts_${stamp}.csv`,
-        ["Captain", "City", "Trips", "Base+Surge", "Bonus", "Net Payable", "Status", "UTR"],
+        ["Captain", "ID", "Phone", "City", "Trips", "1d Matured", "Today Trips", "Net Payable", "COD Pending", "Status", "UTR"],
         riders.map((r) => [
-          r.riderName || r.name,
+          r.riderName,
+          r.riderId,
+          r.phone,
           r.city,
-          r.tripCount || 0,
-          Number(r.baseFare || 0) + Number(r.distanceSurge || 0),
-          Number(r.bonusAmount || 0),
-          Number(r.netPayable || 0),
+          r.tripCount,
+          r.maturedPayable,
+          r.accruingPayable,
+          r.netPayable,
+          r.codPendingCash,
           r.status,
           r.utr || "",
         ])
@@ -159,8 +184,8 @@ export function PayoutsAndCashVaultView() {
     } else if (subTab === "cod") {
       downloadFinanceCsv(
         `QuickPress_COD_Vault_${stamp}.csv`,
-        ["Date", "Order ID", "Captain", "City", "Collected", "Deposited", "Pending Vault", "Status"],
-        codVault.map((c) => [c.ymd, c.orderId, c.riderName, c.city, c.collected, c.deposited, c.pending, c.status])
+        ["Date", "Order ID", "Captain", "City", "Collected", "Deposited", "Pending Cash", "Status"],
+        codVault.map((c) => [c.ymd, c.orderCode || c.orderId, c.riderName, c.city, c.collected, c.deposited, c.pending, c.status])
       );
     }
   };
@@ -168,8 +193,8 @@ export function PayoutsAndCashVaultView() {
   return (
     <div className="space-y-4">
       <PageHeaderBar
-        eyebrow="Treasury & UTR Settlement"
-        title="Payouts, COD Vault & Bank Accounts"
+        eyebrow="7-Day Partners · 1-Day T+1 Captains · COD Vault"
+        title="Payouts, COD Deposits & Bank Accounts"
         actions={
           <>
             <button
@@ -181,6 +206,14 @@ export function PayoutsAndCashVaultView() {
                 className={`size-3.5 ${payoutsQuery.isFetching ? "animate-spin text-[#286cf0]" : ""}`}
               />
               <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void navigate({ to: "/finance-engine/today-payouts" as any })}
+              className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-[#286cf0] hover:bg-[#1f5ad1] px-3 text-xs font-semibold text-white cursor-pointer"
+            >
+              <CalendarCheck2 className="size-3.5" />
+              <span>Today Payouts Queue</span>
             </button>
             {subTab !== "banks" && (
               <button
@@ -206,8 +239,8 @@ export function PayoutsAndCashVaultView() {
         availableRiders={data?.availableRiders || []}
       />
 
-      {/* Top 3 Real Position Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      {/* Top 5 Equal Treasury Tiles (Single-Source Parity with One-View!) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
         <TappableKpiTile
           label="Partner Payouts"
           icon={<Building2 className="size-4" />}
@@ -221,9 +254,8 @@ export function PayoutsAndCashVaultView() {
           }
           onClick={() => setSubTab("partners")}
         />
-
         <TappableKpiTile
-          label="Rider Payouts (QuickPress Fleet)"
+          label="Captain Payouts"
           icon={<Truck className="size-4" />}
           active={subTab === "riders"}
           value={formatExactInr(riderKpi?.amount)}
@@ -235,49 +267,110 @@ export function PayoutsAndCashVaultView() {
           }
           onClick={() => setSubTab("riders")}
         />
-
+        <TappableKpiTile
+          label="Today Payouts Due"
+          icon={<CalendarCheck2 className="size-4" />}
+          tone={Number(todayKpi?.amount || 0) > 0 ? "primary" : "default"}
+          value={formatExactInr(todayKpi?.amount)}
+          subtext={todayKpi?.subtext || "7d Partners · 1d Captains"}
+          onClick={() => void navigate({ to: "/finance-engine/today-payouts" as any })}
+        />
+        <TappableKpiTile
+          label="COD Cash Vault Pending"
+          icon={<Vault className="size-4" />}
+          tone={Number(codKpi?.amount || 0) > 0 ? "warning" : "default"}
+          active={subTab === "cod"}
+          value={formatExactInr(codKpi?.amount)}
+          subtext={codKpi?.subtext || "Collected vs Deposited"}
+          onClick={() => setSubTab("cod")}
+        />
         <TappableKpiTile
           label="Cash & Bank Liquidity"
           icon={<Landmark className="size-4" />}
-          tone="primary"
-          active={subTab === "cod" || subTab === "banks"}
+          active={subTab === "banks"}
           value={formatExactInr(cashKpi?.amount)}
-          subtext={
-            <span>
-              Banks {formatExactInr(cashKpi?.bankAccountsBalance)} · Escrow {formatExactInr(cashKpi?.bankEscrowNet)} · Cash{" "}
-              {formatExactInr(cashKpi?.cashInHand)}
-            </span>
-          }
+          subtext={`Escrow ${formatExactInr(cashKpi?.bankEscrowNet)} · Banks ${formatExactInr(cashKpi?.bankAccountsBalance)}`}
           onClick={() => setSubTab("banks")}
         />
       </div>
 
-      {/* Eyris Sub-navigation */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#e5e5e5] pb-2.5">
-        {[
-          { id: "partners", label: `Partners (${partners.length})` },
-          { id: "riders", label: `Captains (${riders.length})` },
-          { id: "cod", label: `COD Cash Vault (${codVault.length})` },
-          { id: "banks", label: `Bank Accounts (${bankAccounts.length})` },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setSubTab(tab.id as any)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === tab.id
-                ? "bg-[#286cf0] text-white"
-                : "bg-white border border-[#e5e5e5] text-[#171717] hover:border-[#d5d7da]"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Sub-Tabs + Live Search + Status Filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e5e5] pb-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: "partners", label: `Partners (${partners.length})` },
+            { id: "riders", label: `Captains (${riders.length})` },
+            { id: "cod", label: `COD Cash Vault (${riderCodSummary.length})` },
+            { id: "banks", label: `Bank Accounts (${bankAccounts.length})` },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSubTab(tab.id as any)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                subTab === tab.id
+                  ? "bg-[#286cf0] text-white"
+                  : "bg-white border border-[#e5e5e5] text-[#171717] hover:border-[#d5d7da]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {(subTab === "partners" || subTab === "riders") && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-0.5">
+              {[
+                { id: "all", label: "All" },
+                { id: "DUE_TODAY", label: "Due Today" },
+                { id: "CYCLE_ACTIVE", label: "In Cycle" },
+                { id: "SETTLED", label: "Settled" },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setStatusFilter(st.id as any)}
+                  className={`h-7 rounded-md px-2 text-[11px] font-semibold cursor-pointer ${
+                    statusFilter === st.id
+                      ? "bg-white text-[#286cf0] shadow-xs border border-[#e5e5e5]"
+                      : "text-[#717680]"
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#717680] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={activeOnly}
+                onChange={(e) => setActiveOnly(e.target.checked)}
+              />
+              <span>With Balance / Orders</span>
+            </label>
+
+            <div className="relative w-56">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-[#717680]" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  subTab === "partners"
+                    ? "Search partner, phone, city..."
+                    : "Search captain, phone, UTR..."
+                }
+                className="h-8 w-full rounded-lg border border-[#d5d7da] bg-white pl-8 pr-3 text-xs text-[#171717]"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Partner Payables Table */}
       {subTab === "partners" && (
-        <PanelCard title="Partner Store Payables">
+        <PanelCard title="Partner Store Payables (Click Any Row for Full Settlement & Order History)">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#e5e5e5] bg-[#fafafa] text-[#717680] font-semibold">
@@ -286,101 +379,98 @@ export function PayoutsAndCashVaultView() {
                   <th className="py-2.5 px-3">GST / Track</th>
                   <th className="py-2.5 px-3 text-right">Orders</th>
                   <th className="py-2.5 px-3 text-right">Gross GMV</th>
-                  <th className="py-2.5 px-3 text-right">Commission + Tax</th>
+                  <th className="py-2.5 px-3 text-right">7d Matured</th>
+                  <th className="py-2.5 px-3 text-right">In 7d Cycle</th>
                   <th className="py-2.5 px-3 text-right">Net Payable</th>
-                  <th className="py-2.5 px-3">Status / UTR</th>
+                  <th className="py-2.5 px-3">Cycle Status</th>
                   <th className="py-2.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e5e5e5]/70">
                 {partners.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-[#717680]">
-                      No partner payout records available.
+                    <td colSpan={9} className="p-8 text-center text-[#717680]">
+                      No partner payout records match the current filter.
                     </td>
                   </tr>
                 ) : (
-                  partners.map((p) => {
-                    const displayName = String(
-                      p.businessName || p.partnerName || p.name || "QuickPress Partner Store"
-                    );
-                    const isSettled = p.status === "PAID" || p.status === "SETTLED";
-                    const grossSales = Number(p.grossRevenue ?? p.grossGmv ?? 0);
-                    const totalDeductions =
-                      Number(p.commissionDeducted ?? p.commission ?? 0) +
-                      Number(p.commissionGst ?? 0) +
-                      Number(p.tdsDeducted ?? p.tds ?? 0) +
-                      Number(p.tcsDeducted ?? p.tcs ?? 0);
-                    return (
-                      <tr key={p.partnerId || p.id} className="hover:bg-[#fafafa]">
-                        <td className="py-2.5 px-3">
-                          <p className="font-semibold text-[#171717]">{displayName}</p>
-                          <p className="text-[11px] text-[#717680]">{p.city}</p>
-                        </td>
-                        <td className="py-2.5 px-3 text-[#717680]">
-                          {p.gstRegistrationType || p.gstType || p.taxType || "Unregistered"}
-                          {p.usesOwnRiders ? " · Own Fleet" : ""}
-                        </td>
-                        <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
-                          {p.orderCount || 0}
-                        </td>
-                        <td className="py-2.5 px-3 text-right tabular-nums text-[#171717]">
-                          {formatExactInr(grossSales)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
-                          {formatExactInr(totalDeductions)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#171717]">
-                          {formatExactInr(p.netPayable)}
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold border ${
-                              isSettled
-                                ? "bg-[#05ac5f]/8 text-[#048a4c] border-[#05ac5f]/30"
-                                : "bg-amber-50 text-amber-800 border-amber-200"
-                            }`}
+                  partners.map((p) => (
+                    <tr
+                      key={p.partnerId}
+                      onClick={() =>
+                        void navigate({
+                          to: "/finance-engine/partner/$partnerId" as any,
+                          params: { partnerId: p.partnerId } as any,
+                        })
+                      }
+                      className="hover:bg-[#fafafa] cursor-pointer"
+                    >
+                      <td className="py-2.5 px-3">
+                        <p className="font-semibold text-[#286cf0] hover:underline flex items-center gap-1">
+                          <span>{p.businessName}</span>
+                          <ExternalLink className="size-3 opacity-60" />
+                        </p>
+                        <p className="text-[11px] text-[#717680]">
+                          {p.phone || p.partnerId} · {p.city}
+                        </p>
+                      </td>
+                      <td className="py-2.5 px-3 text-[#717680]">
+                        {p.gstRegistrationType}
+                        {p.usesOwnRiders ? " · Own Fleet" : ""}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
+                        {p.orderCount}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#171717]">
+                        {formatExactInr(p.grossRevenue)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#286cf0]">
+                        {formatExactInr(p.maturedPayable)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-amber-700">
+                        {formatExactInr(p.accruingPayable)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#171717]">
+                        {formatExactInr(p.netPayable)}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <CycleStatusBadge
+                          status={p.status}
+                          cycleDays={p.cycleDays}
+                          unlockDate={p.nextUnlockDate}
+                          utr={p.utr}
+                        />
+                      </td>
+                      <td
+                        className="py-2.5 px-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {p.netPayable > 0.01 ? (
+                          <button
+                            type="button"
+                            disabled={!allowPay}
+                            onClick={() =>
+                              setDisburseTarget({
+                                entityId: p.partnerId,
+                                entityType: "partner",
+                                name: p.businessName,
+                                amount: p.maturedPayable > 0.01 ? p.maturedPayable : p.netPayable,
+                                ...(p.maturedOrderIds.length ? { orderIds: p.maturedOrderIds } : {}),
+                              })
+                            }
+                            className="rounded-lg bg-[#286cf0] hover:bg-[#1f5ad1] disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
                           >
-                            {p.status}
-                            {p.utr ? ` (${p.utr})` : ""}
+                            {p.maturedPayable > 0.01 ? "Settle UTR" : "Advance UTR"}
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#717680]">
+                            <CheckCircle2 className="size-3.5 text-[#05ac5f]" />
+                            {p.status === "SETTLED" ? "Settled" : "Clear"}
                           </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-right">
-                          {!isSettled && Number(p.netPayable || 0) > 0 ? (
-                            <button
-                              type="button"
-                              disabled={!allowPay}
-                              title={
-                                !allowPay
-                                  ? "Requires finance-engine:payment permission"
-                                  : "Settle Partner Payout"
-                              }
-                              onClick={() => {
-                                if (!allowPay) {
-                                  toast.error("Requires finance-engine:payment permission");
-                                  return;
-                                }
-                                setDisburseTarget({
-                                  entityId: String(p.partnerId || p.id),
-                                  entityType: "partner",
-                                  name: displayName,
-                                  amount: Number(p.netPayable || 0),
-                                });
-                              }}
-                              className="rounded-lg bg-[#286cf0] hover:bg-[#1f5ad1] disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
-                            >
-                              Settle UTR
-                            </button>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#717680]">
-                              <CheckCircle2 className="size-3.5 text-[#05ac5f]" />
-                              Done
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
+                        )}
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
@@ -390,148 +480,122 @@ export function PayoutsAndCashVaultView() {
 
       {/* Rider Payables Table */}
       {subTab === "riders" && (
-        <PanelCard title="Delivery Captain Payables">
+        <PanelCard title="Delivery Captain Payables (Click Any Row for Trips, COD Deposits & Payouts)">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#e5e5e5] bg-[#fafafa] text-[#717680] font-semibold">
                 <tr>
                   <th className="py-2.5 px-3">Delivery Captain</th>
                   <th className="py-2.5 px-3 text-right">Trips</th>
-                  <th className="py-2.5 px-3 text-right">Base + Surge</th>
-                  <th className="py-2.5 px-3 text-right">Bonus</th>
+                  <th className="py-2.5 px-3 text-right">1d Matured</th>
+                  <th className="py-2.5 px-3 text-right">Today Accruing</th>
                   <th className="py-2.5 px-3 text-right">Net Payable</th>
-                  <th className="py-2.5 px-3">Status / UTR</th>
-                  <th className="py-2.5 px-3 text-right">Action</th>
+                  <th className="py-2.5 px-3 text-right">COD Cash in Hand</th>
+                  <th className="py-2.5 px-3">1d Status</th>
+                  <th className="py-2.5 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e5e5e5]/70">
                 {riders.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-[#717680]">
-                      No rider payout records available.
+                    <td colSpan={8} className="p-8 text-center text-[#717680]">
+                      No captain payout records match the current filter.
                     </td>
                   </tr>
                 ) : (
-                  riders.map((r) => {
-                    const isSettled = r.status === "PAID" || r.status === "SETTLED";
-                    return (
-                      <tr key={r.riderId || r.id} className="hover:bg-[#fafafa]">
-                        <td className="py-2.5 px-3">
-                          <p className="font-semibold text-[#171717]">
-                            {r.riderName || r.name}
-                          </p>
-                          <p className="text-[11px] text-[#717680]">{r.city}</p>
-                        </td>
-                        <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
-                          {r.tripCount || 0}
-                        </td>
-                        <td className="py-2.5 px-3 text-right tabular-nums text-[#171717]">
-                          {formatExactInr((r.baseFare || 0) + (r.distanceSurge || 0))}
-                        </td>
-                        <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
-                          {formatExactInr(r.bonusAmount)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#171717]">
-                          {formatExactInr(r.netPayable)}
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold border ${
-                              isSettled
-                                ? "bg-[#05ac5f]/8 text-[#048a4c] border-[#05ac5f]/30"
-                                : "bg-amber-50 text-amber-800 border-amber-200"
-                            }`}
-                          >
-                            {r.status}
-                            {r.utr ? ` (${r.utr})` : ""}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-right">
-                          {!isSettled && Number(r.netPayable || 0) > 0 ? (
-                            <button
-                              type="button"
-                              disabled={!allowPay}
-                              title={
-                                !allowPay
-                                  ? "Requires finance-engine:payment permission"
-                                  : "Disburse Rider Payout"
-                              }
-                              onClick={() => {
-                                if (!allowPay) {
-                                  toast.error("Requires finance-engine:payment permission");
-                                  return;
-                                }
-                                setDisburseTarget({
-                                  entityId: String(r.riderId || r.id),
-                                  entityType: "rider",
-                                  name: String(r.riderName || r.name),
-                                  amount: Number(r.netPayable || 0),
-                                });
-                              }}
-                              className="rounded-lg bg-[#286cf0] hover:bg-[#1f5ad1] disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
-                            >
-                              Disburse UTR
-                            </button>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#717680]">
-                              <CheckCircle2 className="size-3.5 text-[#05ac5f]" />
-                              Done
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </PanelCard>
-      )}
-
-      {/* COD Vault Table */}
-      {subTab === "cod" && (
-        <PanelCard title="COD Cash Vault Reconciliation">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#e5e5e5] bg-[#fafafa] text-[#717680] font-semibold">
-                <tr>
-                  <th className="py-2.5 px-3">Date</th>
-                  <th className="py-2.5 px-3">Order ID</th>
-                  <th className="py-2.5 px-3">Captain</th>
-                  <th className="py-2.5 px-3 text-right">Collected</th>
-                  <th className="py-2.5 px-3 text-right">Deposited</th>
-                  <th className="py-2.5 px-3 text-right">Pending Vault</th>
-                  <th className="py-2.5 px-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#e5e5e5]/70">
-                {codVault.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="p-8 text-center text-[#717680]">
-                      No COD cash collections logged in this timeframe.
-                    </td>
-                  </tr>
-                ) : (
-                  codVault.map((c) => (
-                    <tr key={c.id} className="hover:bg-[#fafafa]">
-                      <td className="py-2.5 px-3 font-mono text-[#717680]">{c.ymd}</td>
-                      <td className="py-2.5 px-3 font-mono font-semibold text-[#171717]">
-                        {c.orderId}
+                  riders.map((r) => (
+                    <tr
+                      key={r.riderId}
+                      onClick={() =>
+                        void navigate({
+                          to: "/finance-engine/rider/$riderId" as any,
+                          params: { riderId: r.riderId } as any,
+                        })
+                      }
+                      className="hover:bg-[#fafafa] cursor-pointer"
+                    >
+                      <td className="py-2.5 px-3">
+                        <p className="font-semibold text-[#286cf0] hover:underline flex items-center gap-1">
+                          <span>{r.riderName}</span>
+                          <ExternalLink className="size-3 opacity-60" />
+                        </p>
+                        <p className="text-[11px] text-[#717680]">
+                          {r.phone || r.riderId} · {r.city} · {r.vehicle}
+                        </p>
                       </td>
-                      <td className="py-2.5 px-3 font-medium text-[#171717]">
-                        {c.riderName} ({c.city})
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
+                        {r.tripCount}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-[#171717]">
-                        {formatExactInr(c.collected)}
+                      <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#286cf0]">
+                        {formatExactInr(r.maturedPayable)}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-[#05ac5f]">
-                        {formatExactInr(c.deposited)}
+                      <td className="py-2.5 px-3 text-right tabular-nums text-amber-700">
+                        {formatExactInr(r.accruingPayable)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#171717]">
-                        {formatExactInr(c.pending)}
+                        {formatExactInr(r.netPayable)}
                       </td>
-                      <td className="py-2.5 px-3 text-[#717680]">{c.status}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums">
+                        <span
+                          className={
+                            r.codPendingCash > 0 ? "font-semibold text-[#eb4137]" : "text-[#05ac5f]"
+                          }
+                        >
+                          {formatExactInr(r.codPendingCash)}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <CycleStatusBadge
+                          status={r.status}
+                          cycleDays={r.cycleDays}
+                          unlockDate={r.nextUnlockDate}
+                          utr={r.utr}
+                        />
+                      </td>
+                      <td
+                        className="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {r.codPendingCash > 0 ? (
+                          <button
+                            type="button"
+                            disabled={!allowPay}
+                            onClick={() =>
+                              setCodTarget({
+                                riderId: r.riderId,
+                                riderName: r.riderName,
+                                pendingCash: r.codPendingCash,
+                              })
+                            }
+                            className="rounded-lg border border-[#d5d7da] bg-white hover:bg-[#fafafa] disabled:opacity-50 px-2.5 py-1 text-[11px] font-semibold text-[#171717] cursor-pointer"
+                          >
+                            Deposit
+                          </button>
+                        ) : null}
+                        {r.netPayable > 0.01 ? (
+                          <button
+                            type="button"
+                            disabled={!allowPay}
+                            onClick={() =>
+                              setDisburseTarget({
+                                entityId: r.riderId,
+                                entityType: "rider",
+                                name: r.riderName,
+                                amount: r.maturedPayable > 0.01 ? r.maturedPayable : r.netPayable,
+                                ...(r.maturedOrderIds.length ? { orderIds: r.maturedOrderIds } : {}),
+                              })
+                            }
+                            className="rounded-lg bg-[#286cf0] hover:bg-[#1f5ad1] disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                          >
+                            Disburse UTR
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#717680]">
+                            <CheckCircle2 className="size-3.5 text-[#05ac5f]" />
+                            {r.status === "SETTLED" ? "Settled" : "Clear"}
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))
                 )}
@@ -539,6 +603,176 @@ export function PayoutsAndCashVaultView() {
             </table>
           </div>
         </PanelCard>
+      )}
+
+      {/* Real COD Cash Vault & Captain Deposit Tracker */}
+      {subTab === "cod" && (
+        <div className="space-y-4">
+          <PanelCard title="Captain COD Custody Summary & Deposit Controls">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#e5e5e5] bg-[#fafafa] text-[#717680] font-semibold">
+                  <tr>
+                    <th className="py-2.5 px-3">Delivery Captain</th>
+                    <th className="py-2.5 px-3 text-right">COD Orders</th>
+                    <th className="py-2.5 px-3 text-right">Collected Cash</th>
+                    <th className="py-2.5 px-3 text-right">Deposited</th>
+                    <th className="py-2.5 px-3 text-right">Pending Cash in Hand</th>
+                    <th className="py-2.5 px-3">Last Deposit Ref</th>
+                    <th className="py-2.5 px-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e5e5]/70">
+                  {riderCodSummary.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="p-8 text-center text-[#717680]">
+                        No COD cash custody records in selected range.
+                      </td>
+                    </tr>
+                  ) : (
+                    riderCodSummary.map((rc) => (
+                      <tr
+                        key={rc.riderKey}
+                        onClick={() =>
+                          void navigate({
+                            to: "/finance-engine/rider/$riderId" as any,
+                            params: { riderId: rc.riderId } as any,
+                          })
+                        }
+                        className="hover:bg-[#fafafa] cursor-pointer"
+                      >
+                        <td className="py-2.5 px-3">
+                          <span className="font-semibold text-[#286cf0] hover:underline">
+                            {rc.riderName}
+                          </span>
+                          <div className="text-[11px] text-[#717680]">
+                            {rc.phone || rc.riderId} · {rc.city}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
+                          {rc.ordersCount}
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums font-medium text-[#171717]">
+                          {formatExactInr(rc.collected)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums text-[#05ac5f] font-semibold">
+                          {formatExactInr(rc.deposited)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#eb4137]">
+                          {formatExactInr(rc.pendingCashInHand)}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-[#717680]">
+                          {rc.lastDepositRef
+                            ? `${rc.lastDepositAt} · ${rc.lastDepositMode} (${rc.lastDepositRef})`
+                            : "No deposits yet"}
+                        </td>
+                        <td
+                          className="py-2.5 px-3 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            disabled={!allowPay || rc.pendingCashInHand <= 0}
+                            onClick={() =>
+                              setCodTarget({
+                                riderId: rc.riderId,
+                                riderName: rc.riderName,
+                                pendingCash: rc.pendingCashInHand,
+                              })
+                            }
+                            className="rounded-lg bg-[#05ac5f] hover:bg-[#048a4c] disabled:opacity-45 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                          >
+                            Record Deposit
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </PanelCard>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <PanelCard title={`Verified Captain Deposit Log (${codDeposits.length})`}>
+              <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#e5e5e5] bg-[#fafafa] text-[#717680] font-semibold sticky top-0">
+                    <tr>
+                      <th className="py-2 px-3">Date</th>
+                      <th className="py-2 px-3">Captain</th>
+                      <th className="py-2 px-3">Mode / Ref</th>
+                      <th className="py-2 px-3 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e5e5e5]/70">
+                    {codDeposits.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="p-6 text-center text-[#717680]">
+                          No verified captain cash/UPI deposits yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      codDeposits.map((dp) => (
+                        <tr key={dp.id} className="hover:bg-[#fafafa]">
+                          <td className="py-2 px-3 font-mono text-[#717680]">{dp.ymd}</td>
+                          <td className="py-2 px-3 font-medium text-[#171717]">{dp.riderName}</td>
+                          <td className="py-2 px-3 font-mono text-[11px] text-[#717680]">
+                            {dp.mode} · {dp.reference}
+                          </td>
+                          <td className="py-2 px-3 text-right tabular-nums font-semibold text-[#05ac5f]">
+                            {formatExactInr(dp.amount)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </PanelCard>
+
+            <PanelCard title={`Realized COD Order Collections (${codVault.length})`}>
+              <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#e5e5e5] bg-[#fafafa] text-[#717680] font-semibold sticky top-0">
+                    <tr>
+                      <th className="py-2 px-3">Date</th>
+                      <th className="py-2 px-3">Order</th>
+                      <th className="py-2 px-3">Captain</th>
+                      <th className="py-2 px-3 text-right">Collected</th>
+                      <th className="py-2 px-3 text-right">Pending</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e5e5e5]/70">
+                    {codVault.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="p-6 text-center text-[#717680]">
+                          No COD cash collections in timeframe.
+                        </td>
+                      </tr>
+                    ) : (
+                      codVault.map((c) => (
+                        <tr key={c.id} className="hover:bg-[#fafafa]">
+                          <td className="py-2 px-3 font-mono text-[#717680]">{c.ymd}</td>
+                          <td className="py-2 px-3 font-mono font-semibold text-[#286cf0]">
+                            {c.orderCode || c.orderId}
+                          </td>
+                          <td className="py-2 px-3 text-[#171717]">{c.riderName}</td>
+                          <td className="py-2 px-3 text-right tabular-nums text-[#171717]">
+                            {formatExactInr(c.collected)}
+                          </td>
+                          <td className="py-2 px-3 text-right tabular-nums font-semibold text-[#eb4137]">
+                            {formatExactInr(c.pending)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </PanelCard>
+          </div>
+        </div>
       )}
 
       {/* Bank Accounts Panel */}
@@ -549,11 +783,6 @@ export function PayoutsAndCashVaultView() {
             <button
               type="button"
               disabled={!allowPay}
-              title={
-                !allowPay
-                  ? "Requires finance-engine:payment permission"
-                  : "Add Corporate Bank Account"
-              }
               onClick={() => {
                 if (!allowPay) {
                   toast.error("Requires finance-engine:payment permission");
@@ -561,7 +790,7 @@ export function PayoutsAndCashVaultView() {
                 }
                 setShowAddBank((v) => !v);
               }}
-              className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-[#171717] disabled:opacity-50 disabled:cursor-not-allowed px-3 text-xs font-semibold text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-[#171717] disabled:opacity-50 px-3 text-xs font-semibold text-white cursor-pointer"
             >
               <Plus className="size-3.5" />
               <span>Add Corporate Bank Account</span>
@@ -645,19 +874,8 @@ export function PayoutsAndCashVaultView() {
                       <button
                         type="button"
                         disabled={!allowPay}
-                        title={
-                          !allowPay
-                            ? "Requires finance-engine:payment permission"
-                            : "Remove Bank Account"
-                        }
-                        onClick={() => {
-                          if (!allowPay) {
-                            toast.error("Requires finance-engine:payment permission");
-                            return;
-                          }
-                          deleteBankMutation.mutate(acc.id);
-                        }}
-                        className="p-1.5 rounded-lg border border-[#d5d7da] text-[#717680] hover:text-[#eb4137] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        onClick={() => deleteBankMutation.mutate(acc.id)}
+                        className="p-1.5 rounded-lg border border-[#d5d7da] text-[#717680] hover:text-[#eb4137] disabled:opacity-50 cursor-pointer"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -670,75 +888,16 @@ export function PayoutsAndCashVaultView() {
         </PanelCard>
       )}
 
-      {/* UTR Disbursal Modal */}
-      {disburseTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-[#e5e5e5] bg-white p-5 space-y-4 shadow-xl">
-            <h3 className="text-base font-semibold text-[#171717]">
-              Settle {disburseTarget.entityType === "partner" ? "Partner" : "Captain"} Payout
-            </h3>
-            <p className="text-xs text-[#717680]">
-              Recording real bank payout for{" "}
-              <strong className="text-[#171717]">{disburseTarget.name}</strong> of{" "}
-              <strong className="text-[#05ac5f]">{formatExactInr(disburseTarget.amount)}</strong>.
-            </p>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-semibold uppercase text-[#717680] mb-1">
-                  Bank UTR / Transaction Ref
-                </label>
-                <input
-                  value={utrInput}
-                  onChange={(e) => setUtrInput(e.target.value)}
-                  placeholder="Enter bank UTR reference number"
-                  className="h-9 w-full rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-mono text-[#171717]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold uppercase text-[#717680] mb-1">
-                  Transfer Rail
-                </label>
-                <select
-                  value={modeInput}
-                  onChange={(e) => setModeInput(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[#d5d7da] bg-white px-3 text-xs font-semibold text-[#171717]"
-                >
-                  <option value="IMPS">IMPS</option>
-                  <option value="NEFT">NEFT</option>
-                  <option value="RTGS">RTGS</option>
-                  <option value="UPI">UPI</option>
-                  <option value="RAZORPAYX">RazorpayX</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDisburseTarget(null)}
-                className="h-8 rounded-lg border border-[#d5d7da] px-3.5 text-xs font-medium text-[#171717] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!utrInput.trim() || disburseMutation.isPending}
-                onClick={() =>
-                  disburseMutation.mutate({
-                    entityId: disburseTarget.entityId,
-                    entityType: disburseTarget.entityType,
-                    amount: disburseTarget.amount,
-                    utr: utrInput.trim(),
-                    mode: modeInput,
-                  })
-                }
-                className="h-8 rounded-lg bg-[#286cf0] hover:bg-[#1f5ad1] px-4 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-              >
-                Confirm UTR Disbursal
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <DisburseUtrModal
+        key={disburseTarget ? `${disburseTarget.entityId}-${disburseTarget.amount}` : "none"}
+        target={disburseTarget}
+        onClose={() => setDisburseTarget(null)}
+      />
+      <RecordCodDepositModal
+        key={codTarget ? `${codTarget.riderId}-${codTarget.pendingCash}` : "cod-none"}
+        target={codTarget}
+        onClose={() => setCodTarget(null)}
+      />
     </div>
   );
 }

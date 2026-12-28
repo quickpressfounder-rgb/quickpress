@@ -24,7 +24,9 @@ export type FinanceKpiKey =
   | "cash_bank"
   | "partner_payout"
   | "rider_payout"
+  | "today_payouts"
   | "tax"
+  | "cod_vault"
   | "membership"
   | "discount"
   | "coupon"
@@ -57,6 +59,149 @@ export interface FinanceAreaRow {
   profit: number;
 }
 
+export interface FinanceGlobalTransaction {
+  txId: string;
+  timestamp: string;
+  ymd: string;
+  sourceApp: string;
+  eventType: string;
+  title: string;
+  direction: "credit" | "debit" | "payout" | "tax" | "refund";
+  amount: number;
+  paymentMode: string;
+  status: string;
+  entityType: string;
+  entityId: string;
+  orderId: string;
+  orderCode: string;
+  partnerId: string;
+  riderId: string;
+  customerId: string;
+  actorName: string;
+  counterpartyName: string;
+  city: string;
+  area: string;
+  pincode: string;
+  reference: string;
+}
+
+export interface FinanceBankInfo {
+  accountHolder: string;
+  bankName: string;
+  accountNumberMasked: string;
+  ifsc: string;
+  upiId: string;
+  verified: boolean;
+}
+
+export interface FinancePartnerRosterRow {
+  partnerId: string;
+  partnerKey: string;
+  businessName: string;
+  ownerName: string;
+  phone: string;
+  city: string;
+  area: string;
+  pincode: string;
+  gstRegistrationType: string;
+  gstin: string;
+  isGstRegistered: boolean;
+  usesOwnRiders: boolean;
+  track: string;
+  bankDetails: FinanceBankInfo;
+  orderCount: number;
+  grossRevenue: number;
+  commissionDeducted: number;
+  commissionGst: number;
+  tdsDeducted: number;
+  tcsDeducted: number;
+  laundryGst: number;
+  bonusAmount: number;
+  totalEarned: number;
+  settledAmount: number;
+  netPayable: number;
+  maturedPayable: number;
+  accruingPayable: number;
+  nextUnlockDate: string;
+  cycleDays: number;
+  maturedOrderIds: string[];
+  status: string;
+  utr: string;
+  paidAt: string;
+  walletBalance: number;
+  hasActivity: boolean;
+}
+
+export interface FinanceRiderRosterRow {
+  riderId: string;
+  riderKey: string;
+  riderName: string;
+  phone: string;
+  city: string;
+  vehicle: string;
+  usesOwnFleet: boolean;
+  bankDetails: FinanceBankInfo;
+  tripCount: number;
+  baseFare: number;
+  distanceSurge: number;
+  tips: number;
+  bonusAmount: number;
+  totalEarned: number;
+  settledAmount: number;
+  netPayable: number;
+  maturedPayable: number;
+  accruingPayable: number;
+  nextUnlockDate: string;
+  cycleDays: number;
+  maturedOrderIds: string[];
+  codCollected: number;
+  codDeposited: number;
+  codPendingCash: number;
+  codLastDepositAt: string;
+  codLastDepositRef: string;
+  codHoldWarning: boolean;
+  status: string;
+  utr: string;
+  paidAt: string;
+  walletBalance: number;
+  hasActivity: boolean;
+}
+
+export interface FinanceCodDepositEvent {
+  id: string;
+  riderId: string;
+  riderKey: string;
+  riderName: string;
+  city: string;
+  amount: number;
+  mode: string;
+  reference: string;
+  status: string;
+  isVerified: boolean;
+  verifiedBy: string;
+  notes: string;
+  ymd: string;
+  createdAt: string;
+  source: string;
+}
+
+export interface FinanceRiderCodSummary {
+  riderId: string;
+  riderKey: string;
+  riderName: string;
+  phone: string;
+  city: string;
+  ordersCount: number;
+  collected: number;
+  deposited: number;
+  pendingCashInHand: number;
+  profileCashInHand: number;
+  depositsCount: number;
+  lastDepositAt: string;
+  lastDepositRef: string;
+  lastDepositMode: string;
+}
+
 export interface FinanceOrderAuditRow {
   orderId: string;
   orderCode: string;
@@ -66,6 +211,13 @@ export interface FinanceOrderAuditRow {
   pincode: string;
   status: string;
   isRealized: boolean;
+  isRefunded?: boolean;
+  refundAmount?: number;
+  refundReason?: string;
+  partnerMatured?: boolean;
+  partnerUnlockDate?: string;
+  riderMatured?: boolean;
+  riderUnlockDate?: string;
   paymentMode: string;
   paymentRef: string;
   customerName: string;
@@ -124,6 +276,9 @@ export interface FinanceOrderAuditSummary {
 
 export interface FinanceOverviewResponse {
   ok: boolean;
+  todayYmd?: string;
+  partnerCycleDays?: number;
+  riderCycleDays?: number;
   filtersApplied: Record<string, any>;
   availableCities: string[];
   availableAreas: string[];
@@ -158,6 +313,158 @@ export interface FinanceOverviewResponse {
   }>;
   areaWise: FinanceAreaRow[];
   orderAuditSummary: FinanceOrderAuditSummary;
+  globalTransactions?: FinanceGlobalTransaction[];
+}
+
+export interface FinanceTodayPayoutsResponse {
+  ok: boolean;
+  todayYmd: string;
+  partnerCycleDays: number;
+  riderCycleDays: number;
+  filtersApplied: Record<string, any>;
+  availableCities: string[];
+  availableAreas: string[];
+  availablePincodes: string[];
+  summary: {
+    totalDueToday: number;
+    partnerDueToday: number;
+    riderDueToday: number;
+    partnersDueCount: number;
+    ridersDueCount: number;
+    partnerAccruing: number;
+    riderAccruing: number;
+    settledTodayAmount: number;
+    settledTodayCount: number;
+  };
+  partnersDue: FinancePartnerRosterRow[];
+  partnersAccruing: FinancePartnerRosterRow[];
+  ridersDue: FinanceRiderRosterRow[];
+  ridersAccruing: FinanceRiderRosterRow[];
+  settledToday: Array<{
+    id: string;
+    entityId: string;
+    entityType: string;
+    name: string;
+    amount: number;
+    utr: string;
+    mode: string;
+    paidAt: string;
+  }>;
+}
+
+export interface FinancePartnerDetailResponse {
+  ok: boolean;
+  partner: FinancePartnerRosterRow;
+  partnerCycleDays: number;
+  orders: Array<{
+    orderId: string;
+    orderCode: string;
+    date: string;
+    maturityDate: string;
+    unlockDate: string;
+    matured: boolean;
+    status: string;
+    isRealized: boolean;
+    isRefunded: boolean;
+    refundAmount: number;
+    paymentMode: string;
+    customerName: string;
+    area: string;
+    pincode: string;
+    itemsSubtotal: number;
+    customerPaid: number;
+    commission: number;
+    commissionGst: number;
+    tcs: number;
+    tds: number;
+    partnerNetPayout: number;
+    settledAmount: number;
+    pendingAmount: number;
+    settled: boolean;
+    utr: string;
+  }>;
+  disbursals: Array<{
+    id: string;
+    amount: number;
+    utr: string;
+    mode: string;
+    notes: string;
+    status: string;
+    paidAt: string;
+    paidBy: string;
+    orderIds: string[];
+  }>;
+  walletTransactions: FinanceGlobalTransaction[];
+}
+
+export interface FinanceRiderDetailResponse {
+  ok: boolean;
+  rider: FinanceRiderRosterRow;
+  riderCycleDays: number;
+  trips: Array<{
+    orderId: string;
+    orderCode: string;
+    date: string;
+    maturityDate: string;
+    unlockDate: string;
+    matured: boolean;
+    status: string;
+    isRealized: boolean;
+    paymentMode: string;
+    customerName: string;
+    partnerName: string;
+    area: string;
+    pincode: string;
+    customerPaid: number;
+    riderNetPayout: number;
+    settledAmount: number;
+    pendingAmount: number;
+    settled: boolean;
+    utr: string;
+  }>;
+  codCollections: Array<{
+    id: string;
+    orderId: string;
+    orderCode: string;
+    ymd: string;
+    collected: number;
+    deposited: number;
+    pending: number;
+    status: string;
+    utr: string;
+  }>;
+  codDeposits: FinanceCodDepositEvent[];
+  disbursals: Array<{
+    id: string;
+    amount: number;
+    utr: string;
+    mode: string;
+    notes: string;
+    status: string;
+    paidAt: string;
+    paidBy: string;
+    orderIds: string[];
+  }>;
+}
+
+export interface FinanceGlobalTransactionsResponse {
+  ok: boolean;
+  filtersApplied: Record<string, any>;
+  sourceCounts: Record<string, number>;
+  rows: FinanceGlobalTransaction[];
+  totalRows: number;
+}
+
+export interface FinanceScopeDetailResponse {
+  ok: boolean;
+  filtersApplied: Record<string, any>;
+  kpis: Record<FinanceKpiKey, FinanceKpiCardData>;
+  orderAuditSummary: FinanceOrderAuditSummary;
+  orders: FinanceOrderAuditRow[];
+  partners: FinancePartnerRosterRow[];
+  riders: FinanceRiderRosterRow[];
+  codDeposits: FinanceCodDepositEvent[];
+  transactions: FinanceGlobalTransaction[];
 }
 
 export interface FinanceOrderAuditResponse {
@@ -314,6 +621,65 @@ export async function fetchFinanceV2Payouts(filters: FinanceV2Filters) {
   return apiGetJson<any>(`/api/finance-v2/payouts${buildFilterQuery(filters)}`);
 }
 
+export async function fetchFinanceV2TodayPayouts(
+  filters: FinanceV2Filters
+): Promise<FinanceTodayPayoutsResponse> {
+  return apiGetJson<FinanceTodayPayoutsResponse>(
+    `/api/finance-v2/today-payouts${buildFilterQuery(filters)}`
+  );
+}
+
+export async function fetchFinanceV2PartnerDetail(
+  partnerId: string,
+  filters: Partial<FinanceV2Filters> = {}
+): Promise<FinancePartnerDetailResponse> {
+  return apiGetJson<FinancePartnerDetailResponse>(
+    `/api/finance-v2/partner/${encodeURIComponent(partnerId)}${buildFilterQuery(filters)}`
+  );
+}
+
+export async function fetchFinanceV2RiderDetail(
+  riderId: string,
+  filters: Partial<FinanceV2Filters> = {}
+): Promise<FinanceRiderDetailResponse> {
+  return apiGetJson<FinanceRiderDetailResponse>(
+    `/api/finance-v2/rider/${encodeURIComponent(riderId)}${buildFilterQuery(filters)}`
+  );
+}
+
+export async function fetchFinanceV2Transactions(
+  filters: FinanceV2Filters,
+  sourceApp = "all",
+  search = "",
+  limit = 250
+): Promise<FinanceGlobalTransactionsResponse> {
+  return apiGetJson<FinanceGlobalTransactionsResponse>(
+    `/api/finance-v2/transactions${buildFilterQuery(filters, {
+      source_app: sourceApp,
+      search,
+      limit,
+    })}`
+  );
+}
+
+export async function fetchFinanceV2ScopeDetail(
+  filters: Partial<FinanceV2Filters>
+): Promise<FinanceScopeDetailResponse> {
+  return apiGetJson<FinanceScopeDetailResponse>(
+    `/api/finance-v2/scope-detail${buildFilterQuery(filters)}`
+  );
+}
+
+export async function recordFinanceV2CodDeposit(payload: {
+  riderId: string;
+  amount: number;
+  mode: string;
+  reference?: string;
+  notes?: string;
+}) {
+  return apiPostJson<any>("/api/finance-v2/cod/record-deposit", payload);
+}
+
 export async function disburseFinanceV2Payout(payload: {
   entityId: string;
   entityType: "partner" | "rider";
@@ -321,6 +687,7 @@ export async function disburseFinanceV2Payout(payload: {
   utr: string;
   mode: string;
   notes?: string;
+  orderIds?: string[];
 }) {
   return apiPostJson<any>("/api/finance-v2/payouts/disburse", payload);
 }

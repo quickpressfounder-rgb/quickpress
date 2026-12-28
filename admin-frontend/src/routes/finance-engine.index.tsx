@@ -1,25 +1,32 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
-import { FileSpreadsheet, LayoutGrid, Receipt, Sliders, Wallet } from "lucide-react";
+import { CalendarCheck2, FileSpreadsheet, LayoutGrid, Receipt, Wallet } from "lucide-react";
 
 import { AdminShell } from "../components/AdminShell";
 import { requireAdminSession } from "../lib/require-admin-session";
 import { adminHead } from "../lib/head";
 import { OneViewCommandCenter } from "../components/finance-v2/OneViewCommandCenter";
+import { TodayPayoutsView } from "../components/finance-v2/TodayPayoutsView";
 import { PaisaAuditLedgerView } from "../components/finance-v2/PaisaAuditLedgerView";
 import { PayoutsAndCashVaultView } from "../components/finance-v2/PayoutsAndCashVaultView";
 import { FreshFinanceRulesView } from "../components/finance-v2/FreshFinanceRulesView";
 import { ExpensesAndTaxView } from "../components/finance-v2/ExpensesAndTaxView";
 import { useStaffPermissions } from "../lib/rbac";
 
-type FinanceTab = "overview" | "order-audit" | "settlements" | "rules" | "tax-center";
+type FinanceTab =
+  | "overview"
+  | "today-payouts"
+  | "settlements"
+  | "order-audit"
+  | "tax-center"
+  | "rules";
 
-const FINANCE_TABS: Array<{ id: FinanceTab; label: string; icon: any }> = [
+const PRIMARY_FIVE_TABS: Array<{ id: FinanceTab; label: string; icon: any }> = [
   { id: "overview", label: "One-View Position", icon: LayoutGrid },
+  { id: "today-payouts", label: "Today Payouts", icon: CalendarCheck2 },
+  { id: "settlements", label: "Payouts & Vault", icon: Wallet },
   { id: "order-audit", label: "Paisa Order Audit", icon: FileSpreadsheet },
-  { id: "settlements", label: "Payouts & Cash Vault", icon: Wallet },
-  { id: "rules", label: "Fresh Finance Rules", icon: Sliders },
-  { id: "tax-center", label: "Expenses & Tax", icon: Receipt },
+  { id: "tax-center", label: "Tax & Rules", icon: Receipt },
 ];
 
 export const Route = createFileRoute("/finance-engine/")({
@@ -28,14 +35,15 @@ export const Route = createFileRoute("/finance-engine/")({
   head: () =>
     adminHead(
       "Finance Engine",
-      "One-View Business Financial Position, Paisa Order Audit, Payouts, Rules & Tax"
+      "One-View Business Financial Position, Today Payouts, Paisa Order Audit, COD Vault, Rules & Tax"
     ),
   component: FinanceEnginePage,
 });
 
 function resolveTab(raw?: string | null): FinanceTab {
+  if (raw === "today-payouts" || raw === "today") return "today-payouts";
   if (raw === "order-audit" || raw === "audit" || raw === "ledger") return "order-audit";
-  if (raw === "settlements" || raw === "payouts") return "settlements";
+  if (raw === "settlements" || raw === "payouts" || raw === "cod") return "settlements";
   if (raw === "rules") return "rules";
   if (raw === "tax-center" || raw === "expenses" || raw === "reports") return "tax-center";
   return "overview";
@@ -74,35 +82,64 @@ export function FinanceEnginePage() {
   return (
     <AdminShell title="Finance Engine">
       <div className="space-y-4">
-        {/* Eyris Clean Underline Tab Bar */}
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-[#e5e5e5]">
-          {FINANCE_TABS.map((tab) => {
+        {/* Uniform 5-Column Equal-Size Main Tab Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {PRIMARY_FIVE_TABS.map((tab) => {
             const Icon = tab.icon;
-            const active = activeTab === tab.id;
+            const active =
+              activeTab === tab.id || (tab.id === "tax-center" && activeTab === "rules");
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => handleSelectTab(tab.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                className={`h-10 w-full inline-flex items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer ${
                   active
-                    ? "border-[#286cf0] text-[#286cf0]"
-                    : "border-transparent text-[#717680] hover:text-[#171717]"
+                    ? "border-[#286cf0] bg-[#286cf0] text-white"
+                    : "border-[#e5e5e5] bg-white text-[#171717] hover:border-[#d5d7da] hover:bg-[#fafafa]"
                 }`}
               >
-                <Icon className="size-3.5" />
-                <span>{tab.label}</span>
+                <Icon className="size-3.5 shrink-0" />
+                <span className="truncate">{tab.label}</span>
               </button>
             );
           })}
         </div>
 
+        {(activeTab === "tax-center" || activeTab === "rules") && (
+          <div className="inline-flex items-center rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-0.5">
+            <button
+              type="button"
+              onClick={() => handleSelectTab("tax-center")}
+              className={`h-7 rounded-md px-3 text-xs font-semibold cursor-pointer ${
+                activeTab === "tax-center"
+                  ? "bg-white text-[#286cf0] shadow-xs border border-[#e5e5e5]"
+                  : "text-[#717680] hover:text-[#171717]"
+              }`}
+            >
+              Expenses &amp; Tax Ledger
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab("rules")}
+              className={`h-7 rounded-md px-3 text-xs font-semibold cursor-pointer ${
+                activeTab === "rules"
+                  ? "bg-white text-[#286cf0] shadow-xs border border-[#e5e5e5]"
+                  : "text-[#717680] hover:text-[#171717]"
+              }`}
+            >
+              Fresh Finance Rules (7d / 1d Cycles)
+            </button>
+          </div>
+        )}
+
         {/* Active View */}
         {activeTab === "overview" && <OneViewCommandCenter />}
-        {activeTab === "order-audit" && <PaisaAuditLedgerView />}
+        {activeTab === "today-payouts" && <TodayPayoutsView />}
         {activeTab === "settlements" && <PayoutsAndCashVaultView />}
-        {activeTab === "rules" && <FreshFinanceRulesView />}
+        {activeTab === "order-audit" && <PaisaAuditLedgerView />}
         {activeTab === "tax-center" && <ExpensesAndTaxView />}
+        {activeTab === "rules" && <FreshFinanceRulesView />}
       </div>
     </AdminShell>
   );
