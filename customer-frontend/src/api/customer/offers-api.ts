@@ -77,9 +77,34 @@ export async function fetchCoupons(): Promise<Coupon[]> {
 }
 
 /** POST /api/offers/{code}/apply */
-export async function applyCoupon(code: string) {
-  await apiPostJson<unknown>(`/api/offers/${encodeURIComponent(code)}/apply`, {});
-  return { ok: true as const, code };
+export async function applyCoupon(
+  code: string,
+  context?: { cartTotal?: number; city?: string; pincode?: string; userId?: string },
+): Promise<{
+  ok: boolean;
+  code: string;
+  discount: number;
+  savedForCheckout?: boolean;
+  minOrder?: number;
+  message?: string;
+}> {
+  const clean = code.trim().toUpperCase();
+  const result = await apiPostJson<{
+    ok?: boolean;
+    code?: string;
+    discount?: number;
+    savedForCheckout?: boolean;
+    minOrder?: number;
+    message?: string;
+  }>(`/api/offers/${encodeURIComponent(clean)}/apply`, context ?? {});
+  return {
+    ok: result?.ok === true,
+    code: String(result?.code || clean),
+    discount: Number(result?.discount ?? 0),
+    ...(result?.savedForCheckout ? { savedForCheckout: true } : {}),
+    ...(result?.minOrder != null ? { minOrder: Number(result.minOrder) } : {}),
+    ...(result?.message ? { message: String(result.message) } : {}),
+  };
 }
 
 export { scratchLoyaltyCard, redeemLoyaltyPoints };

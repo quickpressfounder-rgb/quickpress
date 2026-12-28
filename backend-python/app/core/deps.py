@@ -17,6 +17,12 @@ from app.db.repositories import (
     users,
 )
 from app.models.user import PartnerStatus, Role, User, UserStatus
+from app.services.account_restriction import (
+    is_restriction_exempt_path,
+    raise_if_account_restricted,
+    request_path_ctx,
+    resolve_account_restriction,
+)
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -131,6 +137,18 @@ async def current_user(
             )
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account not found")
+
+    # Enforce Account Restriction (Suspended / Blocked) BEFORE generic session checks so active
+    # users receive structured 403 ACCOUNT_RESTRICTED notice instead of a silent 401 bounce.
+    if user.role in (Role.customer, Role.partner, Role.rider):
+        req_path = request_path_ctx.get("")
+        if not is_restriction_exempt_path(req_path):
+            restriction = await resolve_account_restriction(role=user.role.value, user=user)
+            if restriction:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=restriction,
+                )
 
     # Instant session termination: reject tokens issued before user's last logout (with 10-second grace tolerance)
     iat = payload.get("iat", 0)
@@ -280,6 +298,8 @@ async def require_active_partner(user: User = Depends(current_user)) -> User:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Forbidden: Partner access required",
         )
+    if user.role == Role.partner:
+        await raise_if_account_restricted(role="partner", user=user)
 
     # Check partner profile in MongoDB
     partner_doc = await database.find_one("partner_profiles", {"userId": user.id})
@@ -315,6 +335,8 @@ async def require_approved_rider(user: User = Depends(current_user)) -> User:
         )
     if user.role in ADMIN_ROLES:
         return user
+
+    await raise_if_account_restricted(role="rider", user=user)
 
     profile = await find_rider_profile_for_user(
         user_id=user.id,

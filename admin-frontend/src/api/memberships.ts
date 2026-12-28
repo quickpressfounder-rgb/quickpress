@@ -83,6 +83,8 @@ export interface MembershipSubscriberItem {
   totalOrders?: number;
   totalSaved?: number;
   city?: string;
+  accountStatus?: string;
+  accountReason?: string;
 }
 
 export interface MembershipSubscribersResponse {
@@ -127,6 +129,7 @@ export interface AdminGrantPayload {
   billingCycle?: "monthly" | "yearly";
   validityDays?: number;
   reason?: string;
+  extend?: boolean;
 }
 
 // ------------------------------------------------------------------ API Calls
@@ -155,6 +158,7 @@ export async function fetchMembershipSubscribers(params?: {
   q?: string | undefined;
   status?: string | undefined;
   planId?: string | undefined;
+  includeAll?: boolean | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
 }): Promise<MembershipSubscribersResponse> {
@@ -162,6 +166,7 @@ export async function fetchMembershipSubscribers(params?: {
   if (params?.q) query.set("q", params.q);
   if (params?.status) query.set("status", params.status);
   if (params?.planId) query.set("plan_id", params.planId);
+  if (params?.includeAll) query.set("include_all", "true");
   if (params?.limit) query.set("limit", String(params.limit));
   if (params?.offset) query.set("offset", String(params.offset));
 
@@ -172,14 +177,41 @@ export async function grantCustomerMembership(
   userId: string,
   payload: AdminGrantPayload
 ): Promise<MembershipSubscriberItem> {
-  return apiPostJson<MembershipSubscriberItem>(`/api/admin/memberships/subscribers/${userId}/grant`, payload);
+  return apiPostJson<MembershipSubscriberItem>(
+    `/api/admin/memberships/subscribers/${encodeURIComponent(userId)}/grant`,
+    payload
+  );
+}
+
+export async function extendCustomerMembership(
+  userId: string,
+  payload: AdminGrantPayload
+): Promise<MembershipSubscriberItem> {
+  return apiPostJson<MembershipSubscriberItem>(
+    `/api/admin/memberships/subscribers/${encodeURIComponent(userId)}/extend`,
+    { ...payload, extend: true }
+  );
 }
 
 export async function revokeCustomerMembership(
   userId: string,
   reason?: string
 ): Promise<{ ok: boolean; message: string }> {
-  return apiPostJson<{ ok: boolean; message: string }>(`/api/admin/memberships/subscribers/${userId}/revoke`, { reason });
+  return apiPostJson<{ ok: boolean; message: string }>(
+    `/api/admin/memberships/subscribers/${encodeURIComponent(userId)}/revoke`,
+    reason ? { reason } : {}
+  );
+}
+
+export async function updateCustomerMembershipAccountStatus(
+  userId: string,
+  status: "active" | "suspended" | "blocked",
+  reason?: string
+): Promise<{ status: string; entityId: string; newStatus: string }> {
+  return apiPostJson<{ status: string; entityId: string; newStatus: string }>(
+    `/api/admin/memberships/subscribers/${encodeURIComponent(userId)}/account-status`,
+    reason ? { status, reason } : { status }
+  );
 }
 
 export async function fetchMembershipTransactions(params?: {

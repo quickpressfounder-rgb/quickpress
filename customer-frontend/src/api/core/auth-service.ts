@@ -11,6 +11,7 @@ import type { AccountRole, AuthSession, RequestOtpResult } from "@/shared/types"
 import { ApiError } from "./errors";
 import { activeSessionRole, clearSession, readSession, writeSession } from "./session-store";
 import { apiGetJson, apiPostJson, registerSessionRefreshHandler } from "./transport";
+import { clearRestrictionNotice, emitAccountRestricted } from "./account-restriction";
 import { onesignalLogin, onesignalLogout } from "./onesignal";
 import { clearCache } from "../customer/api/cache";
 import { isOnline } from "../customer/api/network";
@@ -166,6 +167,10 @@ export async function refreshSession(explicitRole?: AccountRole): Promise<AuthSe
       );
       return persist(next);
     } catch (err: any) {
+      if (err instanceof ApiError && err.restriction) {
+        emitAccountRestricted(err.restriction);
+        return null;
+      }
       if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.kind === "unauthorized")) {
         const msg = String(err.message || "").toLowerCase();
         if (msg.includes("terminated") || msg.includes("not found") || msg.includes("suspended") || msg.includes("blocked") || msg.includes("revoked")) {
@@ -206,8 +211,13 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
 
   try {
     const account = await fetchCurrentUser();
+    clearRestrictionNotice(target);
     return persist({ ...stored, account });
   } catch (error: any) {
+    if (error instanceof ApiError && error.restriction) {
+      emitAccountRestricted(error.restriction);
+      return null;
+    }
     if (error instanceof ApiError && (error.status === 401 || error.kind === "unauthorized")) {
       const refreshed = await refreshSession(target);
       if (refreshed) return refreshed;
@@ -232,5 +242,6 @@ export async function logout(explicitRole?: AccountRole): Promise<void> {
   }
   await onesignalLogout();
   clearCache();
+  clearRestrictionNotice(target);
   clearSession(target);
 }

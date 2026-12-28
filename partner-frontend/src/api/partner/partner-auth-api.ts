@@ -47,14 +47,17 @@ function toPartnerSession(session: AuthSession): PartnerSession {
     (hasRealPartnerId && acc?.status !== "not_registered" && (session as any).status !== "not_registered")
   );
 
-  const isSuspended = Boolean(acc?.status === "suspended" || (session as any)?.status === "suspended");
-  const status = isSuspended
-    ? "suspended"
-    : (isVerified
-      ? "active"
-      : (isOnboarded
-        ? (acc?.status === "rejected" || (session as any)?.status === "rejected" ? "rejected" : "pending_verification")
-        : "not_registered"));
+  const rawAccStatus = String(acc?.status || (session as any)?.status || "").trim().toLowerCase();
+  const isSuspended = Boolean(rawAccStatus === "suspended" || rawAccStatus === "blocked");
+  const status = rawAccStatus === "blocked"
+    ? "blocked"
+    : isSuspended
+      ? "suspended"
+      : (isVerified
+        ? "active"
+        : (isOnboarded
+          ? (rawAccStatus === "rejected" ? "rejected" : "pending_verification")
+          : "not_registered"));
 
   const cached = getCachedPartnerProfile();
   const rawAccountName = acc?.name ?? "";

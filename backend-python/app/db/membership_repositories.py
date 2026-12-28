@@ -626,7 +626,21 @@ class MembershipRepository:
     # ------------------------------------------------------------ membership
 
     async def _document(self, user: User) -> Optional[Dict[str, Any]]:
-        return await database.collection(MEMBERSHIPS).find_one({"user_id": user.id})
+        docs = await database.find_many(MEMBERSHIPS, {"user_id": user.id})
+        if not docs:
+            return None
+        if len(docs) == 1:
+            return docs[0]
+        canonical_id = f"mbs-{user.id}"
+        docs.sort(
+            key=lambda d: (
+                1 if str(d.get("status") or "").lower() == "active" else 0,
+                1 if str(d.get("_id") or "") == canonical_id else 0,
+                str(d.get("updated_at") or d.get("started_at") or ""),
+            ),
+            reverse=True,
+        )
+        return docs[0]
 
     async def _expire_if_needed(self, document: Dict[str, Any]) -> Dict[str, Any]:
         if str(document.get("status")) != "active":
@@ -838,13 +852,19 @@ class MembershipRepository:
 
     def _transaction_model(self, document: Dict[str, Any]) -> MembershipTransaction:
         kind = str(document.get("type") or "subscribe")
+        kind_map = {
+            "admin_grant": "subscribe",
+            "admin_extend": "renew",
+            "admin_revoke": "cancel",
+        }
+        mapped_kind = kind_map.get(kind, kind)
         payment_status = str(document.get("payment_status") or "paid")
         billing = str(document.get("billing_cycle") or "monthly")
         return MembershipTransaction(
             id=str(document.get("_id")),
             planId=str(document.get("plan_id") or FREE_PLAN_ID),  # type: ignore[arg-type]
             planName=str(document.get("plan_name") or "Membership"),
-            type=kind if kind in ("subscribe", "renew", "upgrade", "cancel", "expire") else "subscribe",  # type: ignore[arg-type]
+            type=mapped_kind if mapped_kind in ("subscribe", "renew", "upgrade", "cancel", "expire") else "subscribe",  # type: ignore[arg-type]
             billingCycle=billing if billing in ("monthly", "quarterly", "yearly") else "monthly",  # type: ignore[arg-type]
             amount=int(document.get("amount") or 0),
             paymentStatus=(  # type: ignore[arg-type]
@@ -926,10 +946,16 @@ class MembershipRepository:
             "payment_reference": payment_reference,
             "updated_at": now.isoformat(),
         }
-        # Only one active membership per customer: a single upserted document.
+        # Only one active membership per customer: clean duplicates then upsert canonical mbs-<uid>.
+        canonical_id = f"mbs-{user.id}"
+        all_user_docs = await database.find_many(MEMBERSHIPS, {"user_id": user.id})
+        for d in (all_user_docs or []):
+            did = str(d.get("_id") or "")
+            if did and did != canonical_id:
+                await database.delete_one(MEMBERSHIPS, {"_id": did})
         await database.collection(MEMBERSHIPS).update_one(
-            {"user_id": user.id},
-            {"$set": {k: v for k, v in document.items() if k != "_id"}, "$setOnInsert": {"_id": document["_id"]}},
+            {"_id": canonical_id},
+            {"$set": {k: v for k, v in document.items() if k != "_id"}, "$setOnInsert": {"_id": canonical_id}},
             upsert=True,
         )
 
@@ -975,7 +1001,7 @@ class MembershipRepository:
             raise MembershipConflict("The Free plan can't be cancelled.", 409)
 
         now = utcnow().isoformat()
-        await database.collection(MEMBERSHIPS).update_one(
+        await database.collection(MEMBERSHIPS).update_many(
             {"user_id": user.id},
             {
                 "$set": {

@@ -73,6 +73,10 @@ export function PaisaAuditLedgerView() {
         "Delivery GST",
         "Platform Fee GST",
         "Discounts Total",
+        "Coupon Discount",
+        "Extra Discount",
+        "Other Subsidy",
+        "Waived Surge",
         "Customer Paid",
         "Commission %",
         "Platform Commission",
@@ -92,6 +96,7 @@ export function PaisaAuditLedgerView() {
         "QP Tax Held Total",
         "Gateway Fee",
         "Delivery Subsidy",
+        "Platform Gross Margin",
         "Platform Net Margin",
         "Variance",
         "Balanced",
@@ -118,6 +123,10 @@ export function PaisaAuditLedgerView() {
         r.deliveryGst,
         r.platformFeeGst,
         r.discountTotal,
+        r.couponDiscount,
+        r.extraDiscount ?? r.memberDiscount + r.instantDiscount,
+        r.otherDiscount ?? r.deliverySubsidy,
+        r.waivedSurgeAmount ?? 0,
         r.customerPaid,
         r.commissionRatePct,
         r.platformCommission,
@@ -137,6 +146,7 @@ export function PaisaAuditLedgerView() {
         r.quickpressTaxHeld,
         r.gatewayFee,
         r.deliverySubsidy,
+        r.platformGrossMargin ?? r.platformNetMargin,
         r.platformNetMargin,
         r.reconciliationVariance,
         r.isBalanced ? "BALANCED" : "MISMATCH",
@@ -230,11 +240,10 @@ export function PaisaAuditLedgerView() {
           <div className="flex flex-wrap items-center gap-2">
             {summary ? (
               <span
-                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
-                  isZeroVariance
-                    ? "border-[#05ac5f]/30 bg-[#05ac5f]/8 text-[#048a4c]"
-                    : "border-[#eb4137]/30 bg-[#eb4137]/8 text-[#eb4137]"
-                }`}
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${isZeroVariance
+                  ? "border-[#05ac5f]/30 bg-[#05ac5f]/8 text-[#048a4c]"
+                  : "border-[#eb4137]/30 bg-[#eb4137]/8 text-[#eb4137]"
+                  }`}
               >
                 {isZeroVariance ? (
                   <CheckCircle2 className="size-3.5" />
@@ -251,11 +260,10 @@ export function PaisaAuditLedgerView() {
             <button
               type="button"
               onClick={() => setIncludeRefunded((v) => !v)}
-              className={`h-8 rounded-lg border px-2.5 text-xs font-medium cursor-pointer transition-colors ${
-                includeRefunded
-                  ? "border-[#286cf0]/30 bg-[#286cf0]/8 text-[#286cf0]"
-                  : "border-[#d5d7da] bg-white text-[#717680] hover:text-[#171717]"
-              }`}
+              className={`h-8 rounded-lg border px-2.5 text-xs font-medium cursor-pointer transition-colors ${includeRefunded
+                ? "border-[#286cf0]/30 bg-[#286cf0]/8 text-[#286cf0]"
+                : "border-[#d5d7da] bg-white text-[#717680] hover:text-[#171717]"
+                }`}
             >
               {includeRefunded ? "Include Refunded" : "Refunded Hidden"}
             </button>
@@ -263,11 +271,10 @@ export function PaisaAuditLedgerView() {
             <button
               type="button"
               onClick={() => setOnlyUnbalanced((v) => !v)}
-              className={`h-8 rounded-lg border px-2.5 text-xs font-medium cursor-pointer transition-colors ${
-                onlyUnbalanced
-                  ? "border-[#eb4137] bg-[#eb4137]/8 text-[#eb4137]"
-                  : "border-[#d5d7da] bg-white text-[#171717] hover:bg-[#fafafa]"
-              }`}
+              className={`h-8 rounded-lg border px-2.5 text-xs font-medium cursor-pointer transition-colors ${onlyUnbalanced
+                ? "border-[#eb4137] bg-[#eb4137]/8 text-[#eb4137]"
+                : "border-[#d5d7da] bg-white text-[#171717] hover:bg-[#fafafa]"
+                }`}
             >
               {onlyUnbalanced ? "Showing Mismatches" : "Only Mismatches"}
             </button>
@@ -301,11 +308,12 @@ export function PaisaAuditLedgerView() {
                   <th className="py-2.5 px-3">City · Area · PIN</th>
                   <th className="py-2.5 px-3">Mode / Entities</th>
                   <th className="py-2.5 px-3 text-right">Customer Paid</th>
+                  <th className="py-2.5 px-3 text-right">Disc (Cpn/Ext/Sub)</th>
                   <th className="py-2.5 px-3 text-right">Partner Net</th>
                   <th className="py-2.5 px-3 text-right">Rider Net</th>
                   <th className="py-2.5 px-3 text-right">QP Tax Held</th>
                   <th className="py-2.5 px-3 text-right">Gateway</th>
-                  <th className="py-2.5 px-3 text-right">Net Margin</th>
+                  <th className="py-2.5 px-3 text-right">Gross → Net Margin</th>
                   <th className="py-2.5 px-3 text-right">Proof</th>
                 </tr>
               </thead>
@@ -345,6 +353,27 @@ export function PaisaAuditLedgerView() {
                       ) : null}
                     </td>
                     <td className="py-2.5 px-3 text-right tabular-nums">
+                      {(() => {
+                        const cpn = Number(r.couponDiscount || 0);
+                        const ext = Number(r.extraDiscount ?? r.memberDiscount + r.instantDiscount);
+                        const sub = Number(r.otherDiscount ?? r.deliverySubsidy ?? 0);
+                        const tot = cpn + ext + sub;
+                        if (tot <= 0.005) {
+                          return <span className="text-[#717680]">₹0.00</span>;
+                        }
+                        return (
+                          <div>
+                            <div className="font-medium text-[#171717]">-{formatExactInr(tot)}</div>
+                            <div className="text-[10px] text-[#717680]">
+                              {cpn > 0 ? `Cpn ${formatExactInr(cpn)} ` : ""}
+                              {ext > 0 ? `Ext ${formatExactInr(ext)} ` : ""}
+                              {sub > 0 ? `Sub ${formatExactInr(sub)}` : ""}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums">
                       <div className="font-medium text-[#171717]">
                         {formatExactInr(r.partnerNetPayout)}
                       </div>
@@ -370,12 +399,19 @@ export function PaisaAuditLedgerView() {
                     <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
                       {formatExactInr(r.gatewayFee)}
                     </td>
-                    <td
-                      className={`py-2.5 px-3 text-right tabular-nums font-semibold ${
-                        r.platformNetMargin >= 0 ? "text-[#05ac5f]" : "text-[#eb4137]"
-                      }`}
-                    >
-                      {formatExactInr(r.platformNetMargin)}
+                    <td className="py-2.5 px-3 text-right tabular-nums">
+                      <div
+                        className={`font-semibold ${r.platformNetMargin >= 0 ? "text-[#05ac5f]" : "text-[#eb4137]"
+                          }`}
+                      >
+                        {formatExactInr(r.platformNetMargin)}
+                      </div>
+                      {typeof r.platformGrossMargin === "number" &&
+                        Math.abs(r.platformGrossMargin - r.platformNetMargin) > 0.01 ? (
+                        <div className="text-[10px] text-[#717680]">
+                          Gross {formatExactInr(r.platformGrossMargin)}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
                       {r.isBalanced ? (
@@ -447,7 +483,15 @@ export function PaisaAuditLedgerView() {
                 />
                 <AuditLine label="Delivery GST" val={selectedOrder.deliveryGst} />
                 <AuditLine label="Platform Fee GST (18%)" val={selectedOrder.platformFeeGst} />
-                <AuditLine label="Coupon / Member / Instant Discounts" val={-selectedOrder.discountTotal} negative />
+                <AuditLine label="Coupon Discount" val={-selectedOrder.couponDiscount} negative />
+                <AuditLine
+                  label="Extra Discount (VIP Member / Instant)"
+                  val={-(selectedOrder.extraDiscount ?? selectedOrder.memberDiscount + selectedOrder.instantDiscount)}
+                  negative
+                />
+                {Number(selectedOrder.waivedSurgeAmount || 0) > 0 ? (
+                  <AuditLine label="Surge / Rush Fee Waived (Plus)" val={0} />
+                ) : null}
                 <div className="flex justify-between pt-2 border-t border-[#e5e5e5] font-semibold text-[#171717]">
                   <span>Total Customer Paid ({selectedOrder.paymentMode.toUpperCase()})</span>
                   <span className="tabular-nums">{formatExactInr(selectedOrder.customerPaid)}</span>
@@ -530,7 +574,10 @@ export function PaisaAuditLedgerView() {
                   </span>
                 </div>
                 <AuditLine label="Razorpay / Gateway MDR Fee" val={selectedOrder.gatewayFee} />
-                <AuditLine label="Delivery Subsidy Absorbed" val={selectedOrder.deliverySubsidy} />
+                <AuditLine label="Platform Delivery Subsidy" val={selectedOrder.otherDiscount ?? selectedOrder.deliverySubsidy} />
+                {typeof selectedOrder.platformGrossMargin === "number" ? (
+                  <AuditLine label="Platform Gross Operating Margin" val={selectedOrder.platformGrossMargin} />
+                ) : null}
               </div>
 
               {/* Block 5: Zero-Sum Proof */}
@@ -538,11 +585,10 @@ export function PaisaAuditLedgerView() {
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-[#171717]">Zero-Sum Proof Summary</span>
                   <span
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
-                      selectedOrder.isBalanced
-                        ? "border-[#05ac5f]/30 bg-[#05ac5f]/8 text-[#048a4c]"
-                        : "border-[#eb4137]/30 bg-[#eb4137]/8 text-[#eb4137]"
-                    }`}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${selectedOrder.isBalanced
+                      ? "border-[#05ac5f]/30 bg-[#05ac5f]/8 text-[#048a4c]"
+                      : "border-[#eb4137]/30 bg-[#eb4137]/8 text-[#eb4137]"
+                      }`}
                   >
                     Variance {formatExactInr(selectedOrder.reconciliationVariance)}
                   </span>

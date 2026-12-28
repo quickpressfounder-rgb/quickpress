@@ -32,6 +32,8 @@ import {
 import { verifyCustomerOtp } from "@/lib/customer-auth";
 import { updateProfile } from "@/api/customer/profile-api";
 import { readSession, writeSession } from "@/api/core/session-store";
+import { ACCOUNT_RESTRICTED_EVENT, readRestrictionNotice } from "@/api/core/account-restriction";
+import { ApiError } from "@/api/core/errors";
 import { CACHE_KEYS, writeCache } from "@/api/customer/api/cache";
 import { readLocation } from "@/api/customer/location";
 import type { AuthSession } from "@/shared/types";
@@ -212,6 +214,10 @@ function AuthScreen() {
                     await requestOtp(`${country.code}${phone}`);
                     setStep("otp");
                   } catch (err: any) {
+                    if ((err instanceof ApiError && err.restriction) || readRestrictionNotice("customer")) {
+                      void navigate({ to: "/account-restricted", replace: true });
+                      return;
+                    }
                     const message = err?.message || "Failed to send verification OTP. Please try again.";
                     toast.error(message);
                   } finally {
@@ -281,6 +287,15 @@ function PhoneStep({
   const [touched, setTouched] = useState(false);
   const invalid = touched && phone.length > 0 && !valid;
 
+  // Redirect immediately if this session/login is restricted
+  useEffect(() => {
+    const onRestricted = () => {
+      void navigate({ to: "/account-restricted", replace: true });
+    };
+    window.addEventListener(ACCOUNT_RESTRICTED_EVENT, onRestricted);
+    return () => window.removeEventListener(ACCOUNT_RESTRICTED_EVENT, onRestricted);
+  }, [navigate]);
+
   // Pre-warm Firebase Google Auth SDK & auto-login (restored session or redirect Google callback).
   useEffect(() => {
     warmUpGoogleAuth();
@@ -307,6 +322,10 @@ function PhoneStep({
         });
       })
       .catch((cause: any) => {
+        if (active && ((cause instanceof ApiError && cause.restriction) || readRestrictionNotice("customer"))) {
+          void navigate({ to: "/account-restricted", replace: true });
+          return;
+        }
         if (active && cause?.message) {
           setSocialError(String(cause.message));
         }
@@ -326,6 +345,10 @@ function PhoneStep({
       const session = await (provider === "google" ? loginWithGoogle(referralCode) : loginWithApple(referralCode));
       onSuccessSession(session);
     } catch (cause: any) {
+      if ((cause instanceof ApiError && cause.restriction) || readRestrictionNotice("customer")) {
+        void navigate({ to: "/account-restricted", replace: true });
+        return;
+      }
       const code = String(cause?.code || "");
       const msg = String(cause?.message || "");
       if (code.includes("popup-closed") || msg.includes("popup-closed") || msg.includes("cancelled") || msg.includes("Redirecting")) {
@@ -633,6 +656,10 @@ function OtpStep({
         onSuccessSession(session);
       }, 450);
     } catch (cause: unknown) {
+      if ((cause instanceof ApiError && cause.restriction) || readRestrictionNotice("customer")) {
+        void navigate({ to: "/account-restricted", replace: true });
+        return;
+      }
       setVerifying(false);
       setDigits(Array(6).fill(""));
       inputs.current[0]?.focus();

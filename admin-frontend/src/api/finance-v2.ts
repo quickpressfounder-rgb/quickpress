@@ -19,6 +19,7 @@ export interface FinanceV2Filters {
 export type FinanceKpiKey =
   | "revenue"
   | "profit"
+  | "net_profit"
   | "received"
   | "orders"
   | "cash_bank"
@@ -30,6 +31,8 @@ export type FinanceKpiKey =
   | "membership"
   | "discount"
   | "coupon"
+  | "extra_discount"
+  | "other_discount"
   | "refer"
   | "refund";
 
@@ -54,9 +57,14 @@ export interface FinanceAreaRow {
   quickpressTax: number;
   partnerTaxPassThrough: number;
   tcsTds: number;
+  couponDiscount?: number;
+  extraDiscount?: number;
+  otherDiscount?: number;
   discount: number;
   refund: number;
+  grossProfit?: number;
   profit: number;
+  netProfit?: number;
 }
 
 export interface FinanceGlobalTransaction {
@@ -248,6 +256,9 @@ export interface FinanceOrderAuditRow {
   couponDiscount: number;
   memberDiscount: number;
   instantDiscount: number;
+  extraDiscount?: number;
+  otherDiscount?: number;
+  waivedSurgeAmount?: number;
   customerPaid: number;
   platformCommission: number;
   commissionRatePct: number;
@@ -267,6 +278,7 @@ export interface FinanceOrderAuditRow {
   quickpressTaxHeld: number;
   gatewayFee: number;
   deliverySubsidy: number;
+  platformGrossMargin?: number;
   platformNetMargin: number;
   componentMargin: number;
   snapshotVariance: number;
@@ -299,6 +311,14 @@ export interface FinanceOverviewResponse {
   availablePartners: Array<{ id: string; name: string }>;
   availableRiders: Array<{ id: string; name: string }>;
   kpis: Record<FinanceKpiKey, FinanceKpiCardData>;
+  pnlWaterfall?: Array<{
+    key: string;
+    label: string;
+    category: string;
+    amount: number;
+    pctOfRevenue?: number;
+    tone: string;
+  }>;
   dayWise: Array<{
     date: string;
     orders: number;
@@ -307,11 +327,17 @@ export interface FinanceOverviewResponse {
     received: number;
     partnerPayout: number;
     riderPayout: number;
+    couponDiscount?: number;
+    extraDiscount?: number;
+    otherDiscount?: number;
     discount: number;
+    membershipNet?: number;
     tax: number;
     refund: number;
     expenses: number;
+    grossProfit?: number;
     profit: number;
+    netProfit?: number;
   }>;
   cityWise: Array<{
     city: string;
@@ -320,9 +346,14 @@ export interface FinanceOverviewResponse {
     revenue: number;
     partnerPayout: number;
     riderPayout: number;
+    couponDiscount?: number;
+    extraDiscount?: number;
+    otherDiscount?: number;
     discount: number;
     refund: number;
+    grossProfit?: number;
     profit: number;
+    netProfit?: number;
   }>;
   areaWise: FinanceAreaRow[];
   orderAuditSummary: FinanceOrderAuditSummary;

@@ -23,6 +23,7 @@ import {
   subscribeSession,
   writeSession,
 } from "@/api/core/session-store";
+import { clearRestrictionNotice, emitAccountRestricted } from "@/api/core/account-restriction";
 import { apiGetJson } from "@/api/core/transport";
 import { initRiderSocket, subscribeRiderStatus, disconnectRiderSocket, syncRiderSocketAuth } from "@/lib/rider-socket";
 import { onesignalLogin, onesignalLogout } from "@/api/core/onesignal";
@@ -213,9 +214,18 @@ export function RiderProvider({ children }: { children: ReactNode }) {
           if (restored.isSuspended || restored.status === "suspended" || restored.status === "blocked") {
             setCaptainOnlineStatus(false);
             stopFloatingBubble();
-            setSession(null);
-            clearSession("rider");
-            clearSession();
+            emitAccountRestricted({
+              code: "ACCOUNT_RESTRICTED",
+              restricted: true,
+              accountStatus: restored.status === "blocked" ? "blocked" : "suspended",
+              role: "rider",
+              entityId: restored.riderId,
+              name: restored.fullName,
+              phone: restored.phone,
+              reason: "Your Captain account is restricted by QuickPress Trust & Safety.",
+              message: "Your Captain account is restricted. Please view notice or contact Support.",
+            });
+            setSession(restored);
             return;
           }
           setSession(restored);
@@ -538,6 +548,7 @@ export function RiderProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => {
     signedOutRef.current = true;
+    clearRestrictionNotice("rider");
     const currentRefresh = (readSession("rider") || readSession())?.refreshToken;
     disconnectRiderSocket();
     setCaptainOnlineStatus(false);

@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AccountRestrictedRouteImport } from './routes/account-restricted'
 import { Route as AddressesRouteImport } from './routes/addresses'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CartRouteImport } from './routes/cart'
@@ -51,6 +52,11 @@ const IndexRoute = IndexRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountRestrictedRoute = AccountRestrictedRouteImport.update({
+  id: '/account-restricted',
+  path: '/account-restricted',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AddressesRoute = AddressesRouteImport.update({
@@ -212,6 +218,7 @@ const TrackOrderIdRoute = TrackOrderIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/account-restricted': typeof AccountRestrictedRoute
   '/addresses': typeof AddressesRoute
   '/auth': typeof AuthRoute
   '/cart': typeof CartRoute
@@ -247,6 +254,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/account-restricted': typeof AccountRestrictedRoute
   '/addresses': typeof AddressesRoute
   '/auth': typeof AuthRoute
   '/cart': typeof CartRoute
@@ -283,6 +291,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/account-restricted': typeof AccountRestrictedRoute
   '/addresses': typeof AddressesRoute
   '/auth': typeof AuthRoute
   '/cart': typeof CartRoute
@@ -320,6 +329,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/account-restricted'
     | '/addresses'
     | '/auth'
     | '/cart'
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/account-restricted'
     | '/addresses'
     | '/auth'
     | '/cart'
@@ -390,6 +401,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/account-restricted'
     | '/addresses'
     | '/auth'
     | '/cart'
@@ -426,6 +438,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AccountRestrictedRoute: typeof AccountRestrictedRoute
   AddressesRoute: typeof AddressesRoute
   AuthRoute: typeof AuthRoute
   CartRoute: typeof CartRoute
@@ -473,6 +486,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account-restricted': {
+      id: '/account-restricted'
+      path: '/account-restricted'
+      fullPath: '/account-restricted'
+      preLoaderRoute: typeof AccountRestrictedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/addresses': {
@@ -698,6 +718,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AccountRestrictedRoute: AccountRestrictedRoute,
   AddressesRoute: AddressesRoute,
   AuthRoute: AuthRoute,
   CartRoute: CartRoute,

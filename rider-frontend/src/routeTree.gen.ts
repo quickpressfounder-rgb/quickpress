@@ -31,6 +31,7 @@ import { Route as PermissionsRouteImport } from './routes/permissions'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegistrationRouteImport } from './routes/registration'
 import { Route as SupportRouteImport } from './routes/support'
+import { Route as SuspendedRouteImport } from './routes/suspended'
 import { Route as VerificationRouteImport } from './routes/verification'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as AgreementSignRouteImport } from './routes/agreement.sign'
@@ -146,6 +147,11 @@ const SupportRoute = SupportRouteImport.update({
   path: '/support',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SuspendedRoute = SuspendedRouteImport.update({
+  id: '/suspended',
+  path: '/suspended',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VerificationRoute = VerificationRouteImport.update({
   id: '/verification',
   path: '/verification',
@@ -190,6 +196,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof ProfileRoute
   '/registration': typeof RegistrationRoute
   '/support': typeof SupportRoute
+  '/suspended': typeof SuspendedRoute
   '/verification': typeof VerificationRoute
   '/wallet': typeof WalletRoute
   '/agreement/sign': typeof AgreementSignRoute
@@ -218,6 +225,7 @@ export interface FileRoutesByTo {
   '/profile': typeof ProfileRoute
   '/registration': typeof RegistrationRoute
   '/support': typeof SupportRoute
+  '/suspended': typeof SuspendedRoute
   '/verification': typeof VerificationRoute
   '/wallet': typeof WalletRoute
   '/agreement/sign': typeof AgreementSignRoute
@@ -247,6 +255,7 @@ export interface FileRoutesById {
   '/profile': typeof ProfileRoute
   '/registration': typeof RegistrationRoute
   '/support': typeof SupportRoute
+  '/suspended': typeof SuspendedRoute
   '/verification': typeof VerificationRoute
   '/wallet': typeof WalletRoute
   '/agreement/sign': typeof AgreementSignRoute
@@ -277,6 +286,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/registration'
     | '/support'
+    | '/suspended'
     | '/verification'
     | '/wallet'
     | '/agreement/sign'
@@ -305,6 +315,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/registration'
     | '/support'
+    | '/suspended'
     | '/verification'
     | '/wallet'
     | '/agreement/sign'
@@ -333,6 +344,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/registration'
     | '/support'
+    | '/suspended'
     | '/verification'
     | '/wallet'
     | '/agreement/sign'
@@ -362,6 +374,7 @@ export interface RootRouteChildren {
   ProfileRoute: typeof ProfileRoute
   RegistrationRoute: typeof RegistrationRoute
   SupportRoute: typeof SupportRoute
+  SuspendedRoute: typeof SuspendedRoute
   VerificationRoute: typeof VerificationRoute
   WalletRoute: typeof WalletRoute
   AgreementSignRoute: typeof AgreementSignRoute
@@ -524,6 +537,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/suspended': {
+      id: '/suspended'
+      path: '/suspended'
+      fullPath: '/suspended'
+      preLoaderRoute: typeof SuspendedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/verification': {
       id: '/verification'
       path: '/verification'
@@ -578,6 +598,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProfileRoute: ProfileRoute,
   RegistrationRoute: RegistrationRoute,
   SupportRoute: SupportRoute,
+  SuspendedRoute: SuspendedRoute,
   VerificationRoute: VerificationRoute,
   WalletRoute: WalletRoute,
   AgreementSignRoute: AgreementSignRoute,

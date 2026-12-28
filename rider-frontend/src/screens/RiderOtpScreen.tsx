@@ -5,7 +5,9 @@ import { toast } from "sonner";
 
 import { useRiderContext } from "../context/RiderContext";
 import { sendOtp, verifyOtp } from "../api/rider/rider-auth-api";
-import { clearSession, readSession } from "../api/core/session-store";
+import { emitAccountRestricted, readRestrictionNotice } from "../api/core/account-restriction";
+import { ApiError } from "../api/core/errors";
+import { readSession } from "../api/core/session-store";
 import { resolvePostAuthDestination } from "../lib/auth-guard";
 import { QuickPressLogo } from "../components/common/QuickPressLogo";
 import { useLanguage } from "../lib/i18n";
@@ -118,18 +120,27 @@ export function RiderOtpScreen() {
       setIsInvalid(false);
       setInvalidMsg(null);
       if (sessionResult.isSuspended || sessionResult.status === "suspended" || sessionResult.status === "blocked") {
-        clearSession("rider");
-        clearSession();
-        const suspendedMsg = t("auth.accountSuspended", "Your Captain account is suspended. Please contact QuickPress Support.");
-        setIsInvalid(true);
-        setInvalidMsg(suspendedMsg);
-        toast.error(suspendedMsg);
-        navigate({ to: "/auth", replace: true });
+        emitAccountRestricted({
+          code: "ACCOUNT_RESTRICTED",
+          restricted: true,
+          accountStatus: sessionResult.status === "blocked" ? "blocked" : "suspended",
+          role: "rider",
+          entityId: sessionResult.riderId,
+          name: sessionResult.fullName,
+          phone: sessionResult.phone || effectivePhone,
+          reason: "Your Captain account has been restricted by Fleet Operations.",
+          message: "Your Captain account is restricted. Please view the Notice details.",
+        });
+        navigate({ to: "/suspended", replace: true });
         return;
       }
       const dest = resolvePostAuthDestination(sessionResult);
       navigate({ to: dest, replace: true });
     } catch (err: any) {
+      if ((err instanceof ApiError && err.restriction) || readRestrictionNotice("rider")) {
+        navigate({ to: "/suspended", replace: true });
+        return;
+      }
       setIsInvalid(true);
       const msg = err?.message || t("Invalid OTP code. Please enter a valid 6-digit OTP.");
       setInvalidMsg(msg);

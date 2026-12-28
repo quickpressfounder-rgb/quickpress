@@ -904,6 +904,9 @@ async def check_partner_registered(phone: str = Query(...)) -> dict:
         or ""
     )
 
+    from app.services.account_restriction import resolve_account_restriction
+
+    restriction = await resolve_account_restriction(role="partner", phone=norm_phone)
     return {
         "ok": True,
         "phone": norm_phone,
@@ -911,6 +914,10 @@ async def check_partner_registered(phone: str = Query(...)) -> dict:
         "isOnboarded": is_onboarded,
         "isVerified": is_verified,
         "businessName": business_name,
+        "restricted": bool(restriction),
+        "status": restriction["accountStatus"] if restriction else ((matched_doc or u_doc or {}).get("status") or ("active" if is_verified else "pending")),
+        "reason": restriction["reason"] if restriction else None,
+        "restriction": restriction,
     }
 
 

@@ -80,6 +80,7 @@ export function OneViewCommandCenter() {
 
   const data = overviewQuery.data;
   const kpis = data?.kpis;
+  const pnlWaterfall = data?.pnlWaterfall || [];
   const dayWise = data?.dayWise || [];
   const cityWise = data?.cityWise || [];
   const areaWise: FinanceAreaRow[] = data?.areaWise || [];
@@ -215,8 +216,12 @@ export function OneViewCommandCenter() {
           "QuickPress Tax",
           "Partner GSTR-1",
           "TCS+TDS",
-          "Discount",
+          "Coupon Discount",
+          "Extra Discount",
+          "Other Disc/Subsidy",
+          "Direct Discounts",
           "Refund",
+          "Gross Profit",
           "Net Profit",
         ],
         areaWise.map((a) => [
@@ -231,9 +236,13 @@ export function OneViewCommandCenter() {
           a.quickpressTax,
           a.partnerTaxPassThrough,
           a.tcsTds,
+          a.couponDiscount ?? 0,
+          a.extraDiscount ?? 0,
+          a.otherDiscount ?? 0,
           a.discount,
           a.refund,
-          a.profit,
+          a.grossProfit ?? a.profit,
+          a.netProfit ?? a.profit,
         ])
       );
       return;
@@ -241,7 +250,21 @@ export function OneViewCommandCenter() {
     if (ledgerMode === "city") {
       downloadFinanceCsv(
         `QuickPress_City_Finance_${stamp}.csv`,
-        ["City", "Orders", "Delivered", "Revenue", "Partner Payout", "Rider Payout", "Discount", "Refund", "Net Profit"],
+        [
+          "City",
+          "Orders",
+          "Delivered",
+          "Revenue",
+          "Partner Payout",
+          "Rider Payout",
+          "Coupon",
+          "Extra Disc",
+          "Other/Sub",
+          "Direct Disc",
+          "Refund",
+          "Gross Profit",
+          "Net Profit",
+        ],
         cityWise.map((c) => [
           c.city,
           c.orders,
@@ -249,16 +272,37 @@ export function OneViewCommandCenter() {
           c.revenue,
           c.partnerPayout,
           c.riderPayout,
+          c.couponDiscount ?? 0,
+          c.extraDiscount ?? 0,
+          c.otherDiscount ?? 0,
           c.discount,
           c.refund,
-          c.profit,
+          c.grossProfit ?? c.profit,
+          c.netProfit ?? c.profit,
         ])
       );
       return;
     }
     downloadFinanceCsv(
       `QuickPress_Daily_Finance_${stamp}.csv`,
-      ["Date (IST)", "Orders", "Realized", "Revenue", "Received", "Partner", "Rider", "Tax", "Discount", "Refund", "Opex", "Profit"],
+      [
+        "Date (IST)",
+        "Orders",
+        "Realized",
+        "Revenue",
+        "Received",
+        "Partner",
+        "Rider",
+        "Tax",
+        "Coupon",
+        "Extra Disc",
+        "Other/Sub",
+        "Direct Disc",
+        "Refund",
+        "Opex",
+        "Gross Profit",
+        "Net Profit",
+      ],
       dayWise.map((d) => [
         d.date,
         d.orders,
@@ -268,10 +312,14 @@ export function OneViewCommandCenter() {
         d.partnerPayout,
         d.riderPayout,
         d.tax,
+        d.couponDiscount ?? 0,
+        d.extraDiscount ?? 0,
+        d.otherDiscount ?? 0,
         d.discount,
         d.refund,
         d.expenses,
-        d.profit,
+        d.grossProfit ?? d.profit,
+        d.netProfit ?? d.profit,
       ])
     );
   };
@@ -398,8 +446,8 @@ export function OneViewCommandCenter() {
         </div>
       ) : null}
 
-      {/* Uniform 5-5-5 Equal-Size 15 KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
+      {/* Uniform 6-6-6 Equal-Size 18 KPI Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
         {KPI_LIST.map((item) => {
           const Icon = item.icon;
           const card = kpis?.[item.key];
@@ -407,14 +455,15 @@ export function OneViewCommandCenter() {
           const tone =
             item.key === "refund" && rawValue > 0
               ? "danger"
-              : item.key === "profit"
+              : item.key === "profit" || item.key === "net_profit"
               ? rawValue >= 0
                 ? "primary"
                 : "danger"
               : item.key === "revenue" || (item.key === "today_payouts" && rawValue > 0)
               ? "primary"
               : (item.key === "tax" && Number(card?.["netTaxPayable"] ?? 0) > 0) ||
-                (item.key === "cod_vault" && rawValue > 0)
+                (item.key === "cod_vault" && rawValue > 0) ||
+                ((item.key === "extra_discount" || item.key === "other_discount") && rawValue > 0)
               ? "warning"
               : "default";
 
@@ -448,6 +497,89 @@ export function OneViewCommandCenter() {
           );
         })}
       </div>
+
+      {/* True Bottom-Line P&L Waterfall Bridge */}
+      {pnlWaterfall.length > 0 ? (
+        <div className="rounded-lg border border-[#e5e5e5] bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e5e5e5]">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#286cf0]">
+                Profit &amp; Discount P&amp;L Bridge
+              </p>
+              <h3 className="text-sm font-semibold text-[#171717]">
+                Gross Operating Profit to True Net Profit Reconciliation
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => openKpiDetailPage("net_profit")}
+              className="inline-flex items-center gap-1 rounded-md border border-[#d5d7da] bg-white px-2.5 py-1 text-xs font-medium text-[#286cf0] hover:bg-[#fafafa] cursor-pointer"
+            >
+              <span>Inspect Net Profit P&amp;L</span>
+              <ArrowUpRight className="size-3.5" />
+            </button>
+          </div>
+          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-2.5">
+            {pnlWaterfall.map((step) => {
+              const stepRouteMap: Record<string, FinanceKpiKey> = {
+                gross_profit: "profit",
+                coupon: "coupon",
+                extra_discount: "extra_discount",
+                delivery_subsidy: "other_discount",
+                loyalty_cashback: "other_discount",
+                refer: "refer",
+                gateway: "net_profit",
+                opex: "net_profit",
+                net_profit: "net_profit",
+              };
+              const targetKey = stepRouteMap[step.key] || "net_profit";
+              const isNet = step.key === "net_profit";
+              const isGross = step.key === "gross_profit";
+              return (
+                <button
+                  key={step.key}
+                  type="button"
+                  onClick={() => openKpiDetailPage(targetKey)}
+                  className={`rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
+                    isNet
+                      ? step.amount >= 0
+                        ? "border-[#05ac5f]/40 bg-[#05ac5f]/6 hover:border-[#05ac5f]"
+                        : "border-[#eb4137]/40 bg-[#eb4137]/6 hover:border-[#eb4137]"
+                      : isGross
+                      ? "border-[#286cf0]/30 bg-[#286cf0]/5 hover:border-[#286cf0]"
+                      : "border-[#e5e5e5] bg-[#fafafa] hover:border-[#286cf0]/50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#717680] truncate">
+                      {step.category}
+                    </span>
+                    {typeof step.pctOfRevenue === "number" ? (
+                      <span className="text-[10px] font-semibold text-[#048a4c]">
+                        {step.pctOfRevenue.toFixed(1)}%
+                      </span>
+                    ) : null}
+                  </div>
+                  <p
+                    className={`mt-1 text-sm font-semibold tabular-nums ${
+                      step.tone === "positive"
+                        ? isGross
+                          ? "text-[#286cf0]"
+                          : "text-[#048a4c]"
+                        : "text-[#eb4137]"
+                    }`}
+                  >
+                    {formatExactInr(step.amount)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#717680] line-clamp-2 leading-snug">
+                    {step.label}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {/* Eyris Analytics Pair */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -762,7 +894,9 @@ export function OneViewCommandCenter() {
                     <th className="py-2.5 px-3 text-right">QP Tax</th>
                     <th className="py-2.5 px-3 text-right">Partner GST</th>
                     <th className="py-2.5 px-3 text-right">TCS+TDS</th>
-                    <th className="py-2.5 px-3 text-right">Discount</th>
+                    <th className="py-2.5 px-3 text-right">Coupon</th>
+                    <th className="py-2.5 px-3 text-right">Extra</th>
+                    <th className="py-2.5 px-3 text-right">Other/Sub</th>
                     <th className="py-2.5 px-3 text-right">Refund</th>
                     <th className="py-2.5 px-3 text-right">Net Profit</th>
                   </tr>
@@ -810,17 +944,23 @@ export function OneViewCommandCenter() {
                         {formatExactInr(row.tcsTds)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
-                        {formatExactInr(row.discount)}
+                        {formatExactInr(row.couponDiscount ?? 0)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
+                        {formatExactInr(row.extraDiscount ?? 0)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
+                        {formatExactInr(row.otherDiscount ?? 0)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-[#eb4137]">
                         {formatExactInr(row.refund)}
                       </td>
                       <td
                         className={`py-2.5 px-3 text-right tabular-nums font-semibold ${
-                          row.profit >= 0 ? "text-[#05ac5f]" : "text-[#eb4137]"
+                          (row.netProfit ?? row.profit) >= 0 ? "text-[#05ac5f]" : "text-[#eb4137]"
                         }`}
                       >
-                        {formatExactInr(row.profit)}
+                        {formatExactInr(row.netProfit ?? row.profit)}
                       </td>
                     </tr>
                   ))}
@@ -845,7 +985,9 @@ export function OneViewCommandCenter() {
                     <th className="py-2.5 px-3 text-right">Revenue</th>
                     <th className="py-2.5 px-3 text-right">Partner</th>
                     <th className="py-2.5 px-3 text-right">Rider</th>
-                    <th className="py-2.5 px-3 text-right">Discount</th>
+                    <th className="py-2.5 px-3 text-right">Coupon</th>
+                    <th className="py-2.5 px-3 text-right">Extra</th>
+                    <th className="py-2.5 px-3 text-right">Other/Sub</th>
                     <th className="py-2.5 px-3 text-right">Refund</th>
                     <th className="py-2.5 px-3 text-right">Net Profit</th>
                   </tr>
@@ -873,17 +1015,23 @@ export function OneViewCommandCenter() {
                         {formatExactInr(c.riderPayout)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
-                        {formatExactInr(c.discount)}
+                        {formatExactInr(c.couponDiscount ?? 0)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
+                        {formatExactInr(c.extraDiscount ?? 0)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
+                        {formatExactInr(c.otherDiscount ?? 0)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-[#eb4137]">
                         {formatExactInr(c.refund)}
                       </td>
                       <td
                         className={`py-2.5 px-3 text-right tabular-nums font-semibold ${
-                          c.profit >= 0 ? "text-[#05ac5f]" : "text-[#eb4137]"
+                          (c.netProfit ?? c.profit) >= 0 ? "text-[#05ac5f]" : "text-[#eb4137]"
                         }`}
                       >
-                        {formatExactInr(c.profit)}
+                        {formatExactInr(c.netProfit ?? c.profit)}
                       </td>
                     </tr>
                   ))}
@@ -910,10 +1058,12 @@ export function OneViewCommandCenter() {
                     <th className="py-2.5 px-3 text-right">Partner</th>
                     <th className="py-2.5 px-3 text-right">Rider</th>
                     <th className="py-2.5 px-3 text-right">Tax</th>
-                    <th className="py-2.5 px-3 text-right">Discount</th>
+                    <th className="py-2.5 px-3 text-right">Coupon</th>
+                    <th className="py-2.5 px-3 text-right">Extra</th>
+                    <th className="py-2.5 px-3 text-right">Other/Sub</th>
                     <th className="py-2.5 px-3 text-right">Refund</th>
                     <th className="py-2.5 px-3 text-right">Opex</th>
-                    <th className="py-2.5 px-3 text-right">Profit</th>
+                    <th className="py-2.5 px-3 text-right">Net Profit</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e5e5e5]/70">
@@ -949,7 +1099,13 @@ export function OneViewCommandCenter() {
                         {formatExactInr(row.tax)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
-                        {formatExactInr(row.discount)}
+                        {formatExactInr(row.couponDiscount ?? 0)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
+                        {formatExactInr(row.extraDiscount ?? 0)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
+                        {formatExactInr(row.otherDiscount ?? 0)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-[#eb4137]">
                         {formatExactInr(row.refund)}
@@ -959,10 +1115,10 @@ export function OneViewCommandCenter() {
                       </td>
                       <td
                         className={`py-2.5 px-3 text-right tabular-nums font-semibold ${
-                          row.profit >= 0 ? "text-[#05ac5f]" : "text-[#eb4137]"
+                          (row.netProfit ?? row.profit) >= 0 ? "text-[#05ac5f]" : "text-[#eb4137]"
                         }`}
                       >
-                        {formatExactInr(row.profit)}
+                        {formatExactInr(row.netProfit ?? row.profit)}
                       </td>
                     </tr>
                   ))}

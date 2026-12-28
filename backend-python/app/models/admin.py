@@ -8,7 +8,7 @@ compatible payloads without over-constraining fields that differ per screen.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -115,7 +115,7 @@ class CouponPayload(BaseModel):
 
     code: Optional[str] = None
     type: Optional[str] = "percentage"  # percentage | flat | free_delivery
-    value: Optional[str] = None
+    value: Optional[Union[str, float, int]] = None
     discountPct: Optional[float] = 0.0
     maxDiscount: Optional[float] = None
     flatDiscount: Optional[float] = 0.0

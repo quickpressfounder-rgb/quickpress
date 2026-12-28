@@ -14,6 +14,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { toast } from "sonner";
 
 import { Toaster } from "@/shared/ui/sonner";
+import {
+  ACCOUNT_RESTRICTED_EVENT,
+  readRestrictionNotice,
+} from "../api/core/account-restriction";
+import { ApiError } from "../api/core/errors";
 import { usePartnerContext } from "../context/PartnerContext";
 import { useOtpCountdown } from "../hooks/use-otp-countdown";
 import { partnerRoutes } from "../navigation/partner-routes";
@@ -140,18 +145,28 @@ export function PartnerAuthScreen() {
     }
   }, []);
 
-  // Redirect immediately if already authenticated
+  // Redirect immediately if already authenticated or restricted
   useEffect(() => {
-    if (hydrating || !session || !session.token) return;
-    if (isPartnerSuspended(session)) {
+    const onRestricted = () => {
       navigate({ to: partnerRoutes.suspended, replace: true });
-    } else if (isPartnerApproved(session)) {
-      navigate({ to: partnerRoutes.orders, replace: true });
-    } else if (isPartnerOnboarded(session)) {
-      navigate({ to: partnerRoutes.registrationSubmitted, replace: true });
-    } else {
-      navigate({ to: partnerRoutes.registration, replace: true });
+    };
+    window.addEventListener(ACCOUNT_RESTRICTED_EVENT, onRestricted);
+    if (readRestrictionNotice("partner")) {
+      navigate({ to: partnerRoutes.suspended, replace: true });
+      return () => window.removeEventListener(ACCOUNT_RESTRICTED_EVENT, onRestricted);
     }
+    if (!hydrating && session && session.token) {
+      if (isPartnerSuspended(session)) {
+        navigate({ to: partnerRoutes.suspended, replace: true });
+      } else if (isPartnerApproved(session)) {
+        navigate({ to: partnerRoutes.orders, replace: true });
+      } else if (isPartnerOnboarded(session)) {
+        navigate({ to: partnerRoutes.registrationSubmitted, replace: true });
+      } else {
+        navigate({ to: partnerRoutes.registration, replace: true });
+      }
+    }
+    return () => window.removeEventListener(ACCOUNT_RESTRICTED_EVENT, onRestricted);
   }, [hydrating, session, navigate]);
 
   // Pre-warm Firebase Google Auth SDK & complete any mobile-browser redirect sign-in on mount
@@ -165,6 +180,10 @@ export function PartnerAuthScreen() {
         return routeSignedInPartner(sess);
       })
       .catch((cause) => {
+        if (active && ((cause instanceof ApiError && cause.restriction) || readRestrictionNotice("partner"))) {
+          navigate({ to: partnerRoutes.suspended, replace: true });
+          return;
+        }
         if (active && cause instanceof Error) {
           toast.error(cause.message);
         }
@@ -218,6 +237,10 @@ export function PartnerAuthScreen() {
         navigate({ to: partnerRoutes.otp });
       }, 250);
     } catch (cause) {
+      if ((cause instanceof ApiError && cause.restriction) || readRestrictionNotice("partner")) {
+        navigate({ to: partnerRoutes.suspended, replace: true });
+        return;
+      }
       const msg =
         cause instanceof Error ? cause.message : "Unable to connect to server. Please try again.";
       setError(msg);
@@ -235,6 +258,10 @@ export function PartnerAuthScreen() {
       const sess = await loginWithGoogle();
       await routeSignedInPartner(sess);
     } catch (cause) {
+      if ((cause instanceof ApiError && cause.restriction) || readRestrictionNotice("partner")) {
+        navigate({ to: partnerRoutes.suspended, replace: true });
+        return;
+      }
       const msg = cause instanceof Error ? cause.message : "Google Sign In was cancelled or failed";
       if (!msg.includes("cancelled") && !msg.includes("Redirecting")) {
         toast.error(msg);
@@ -267,6 +294,10 @@ export function PartnerAuthScreen() {
       restartEmailTimer();
       toast.success(`6-digit OTP sent to ${cleanEmail}`);
     } catch (cause) {
+      if ((cause instanceof ApiError && cause.restriction) || readRestrictionNotice("partner")) {
+        navigate({ to: partnerRoutes.suspended, replace: true });
+        return;
+      }
       const msg =
         cause instanceof Error ? cause.message : "Unable to send email OTP. Please try again.";
       setError(msg);
@@ -298,6 +329,10 @@ export function PartnerAuthScreen() {
         toast.success("Signed in successfully!");
         await routeSignedInPartner(sess);
       } catch (cause) {
+        if ((cause instanceof ApiError && cause.restriction) || readRestrictionNotice("partner")) {
+          navigate({ to: partnerRoutes.suspended, replace: true });
+          return;
+        }
         const msg =
           cause instanceof Error ? cause.message : "Invalid OTP code. Please try again.";
         setError(msg);

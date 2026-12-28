@@ -314,6 +314,35 @@ function StaffLoginForm({ defaultMessage }: { defaultMessage: string }) {
   );
 }
 
+function hardReloadLatestConsole(targetPath?: string) {
+  if (typeof window === "undefined") return;
+  try {
+    if ("caches" in window) {
+      void caches.keys().then((names) => {
+        for (const name of names) void caches.delete(name);
+      });
+    }
+  } catch {
+    // Ignore CacheStorage access errors
+  }
+  const raw = targetPath || window.location.pathname || "/dashboard";
+  const dest = raw === "/" ? "/dashboard" : raw;
+  const url = new URL(dest, window.location.origin);
+  url.searchParams.set("_v", String(Date.now()));
+  window.location.replace(url.toString());
+}
+
+function isChunkLoadError(msg: string): boolean {
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes("failed to fetch dynamically imported module") ||
+    lower.includes("error loading dynamically imported module") ||
+    lower.includes("loading chunk") ||
+    lower.includes("importing a module script failed") ||
+    lower.includes("unable to preload css")
+  );
+}
+
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const errorMessageProp =
@@ -348,23 +377,16 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     }
 
     // 2. Automatic recovery for stale bundle chunk / deployment mismatch errors
-    if (
-      errorMsg.includes("positive") ||
-      errorMsg.includes("Failed to fetch dynamically imported module") ||
-      errorMsg.includes("Loading chunk") ||
-      errorMsg.includes("Importing a module script failed")
-    ) {
-      const key = "__qp_last_chunk_reload";
+    if (typeof window !== "undefined" && isChunkLoadError(errorMsg)) {
+      const countKey = "__qp_chunk_reload_count";
+      const tsKey = "__qp_chunk_reload_ts";
       const now = Date.now();
-      const last = Number(sessionStorage.getItem(key) || "0");
-      if (now - last > 4000) {
-        sessionStorage.setItem(key, String(now));
-        if ("caches" in window) {
-          caches.keys().then((names) => {
-            for (const name of names) caches.delete(name);
-          });
-        }
-        window.location.href = window.location.pathname;
+      const last = Number(sessionStorage.getItem(tsKey) || "0");
+      const count = now - last > 15000 ? 0 : Number(sessionStorage.getItem(countKey) || "0");
+      if (count < 1) {
+        sessionStorage.setItem(tsKey, String(now));
+        sessionStorage.setItem(countKey, String(count + 1));
+        hardReloadLatestConsole(window.location.pathname);
       }
     }
   }, [error, errorMsg]);
@@ -374,15 +396,17 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     return null;
   }
 
+  const chunkErr = isChunkLoadError(errorMsg);
   const isAuthError =
-    errorMsg.includes("Cloudflare") ||
-    errorMsg.includes("perimeter") ||
-    errorMsg.includes("headers") ||
-    errorMsg.includes("Zero Trust") ||
-    errorMsg.includes("Staff") ||
-    errorMsg.includes("staff") ||
-    errorMsg.includes("authentication") ||
-    errorMsg.includes("enrolled");
+    !chunkErr &&
+    (errorMsg.includes("Cloudflare") ||
+      errorMsg.includes("perimeter") ||
+      errorMsg.includes("headers") ||
+      errorMsg.includes("Zero Trust") ||
+      errorMsg.includes("Staff") ||
+      errorMsg.includes("staff") ||
+      errorMsg.includes("authentication") ||
+      errorMsg.includes("enrolled"));
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 text-zinc-900">
@@ -391,11 +415,11 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           QP
         </div>
         <h1 className="text-xl font-black tracking-tight text-zinc-950">
-          {errorMsg.includes("chunk") || errorMsg.includes("dynamically")
+          {chunkErr
             ? "Updating QuickPress Admin..."
             : isAuthError
             ? "Staff Console Authentication"
-            : "QuickPress Admin"}
+            : "Something went wrong"}
         </h1>
 
         {isAuthError ? (
@@ -403,15 +427,32 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         ) : (
           <>
             <p className="mt-2 text-xs text-zinc-600 break-words">
-              {errorMsg.includes("chunk") || errorMsg.includes("dynamically")
+              {chunkErr
                 ? "A newer version of the console was deployed. Click below to load the latest console."
-                : errorMessageProp || "Click below to reload the console."}
+                : errorMessageProp || "An unexpected view error occurred. Retry or reload the console."}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
+              {!chunkErr && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    reset();
+                    void router.invalidate();
+                  }}
+                  className="inline-flex items-center justify-center rounded-xl border border-zinc-300 bg-white px-5 py-2.5 text-xs font-bold text-zinc-800 transition-all hover:bg-zinc-50 active:scale-95 cursor-pointer"
+                >
+                  Retry View
+                </button>
+              )}
               <button
+                type="button"
                 onClick={() => {
                   if (typeof window !== "undefined") {
-                    window.location.href = window.location.origin + "/dashboard";
+                    try {
+                      sessionStorage.removeItem("__qp_chunk_reload_count");
+                      sessionStorage.removeItem("__qp_chunk_reload_ts");
+                    } catch {}
+                    hardReloadLatestConsole(window.location.pathname);
                   }
                 }}
                 className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white transition-all hover:bg-emerald-500 active:scale-95 shadow-md shadow-emerald-600/20 cursor-pointer"
@@ -492,27 +533,46 @@ function RootComponent() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    // 1. Clean Cloudflare logged_out parameter from URL without reloading
+    // 1. Clean Cloudflare logged_out and cache-bust (_v) query params from URL without reloading
     if (window.location.search.includes("__cf_access_message=logged_out") || window.location.search.includes("logged_out")) {
       try {
         localStorage.removeItem("admin_session");
         sessionStorage.clear();
       } catch {}
       window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (window.location.search.includes("_v=")) {
+      const cleaned = new URL(window.location.href);
+      cleaned.searchParams.delete("_v");
+      window.history.replaceState({}, document.title, cleaned.pathname + cleaned.search + cleaned.hash);
     }
 
+    // Clear chunk retry counter once app mounts cleanly
+    const healthyTimer = window.setTimeout(() => {
+      try {
+        sessionStorage.removeItem("__qp_chunk_reload_count");
+        sessionStorage.removeItem("__qp_chunk_reload_ts");
+      } catch {}
+    }, 2500);
+
     // 2. Auto-reload on stale bundle chunk after deployment
-    const onPreloadError = () => {
-      const key = "__qp_chunk_reload";
+    const onPreloadError = (event: Event) => {
+      event.preventDefault?.();
+      const countKey = "__qp_chunk_reload_count";
+      const tsKey = "__qp_chunk_reload_ts";
       const now = Date.now();
-      const last = parseInt(sessionStorage.getItem(key) || "0", 10);
-      if (now - last > 4000) {
-        sessionStorage.setItem(key, String(now));
-        window.location.reload();
+      const last = parseInt(sessionStorage.getItem(tsKey) || "0", 10);
+      const count = now - last > 15000 ? 0 : parseInt(sessionStorage.getItem(countKey) || "0", 10);
+      if (count < 1) {
+        sessionStorage.setItem(tsKey, String(now));
+        sessionStorage.setItem(countKey, String(count + 1));
+        hardReloadLatestConsole(window.location.pathname);
       }
     };
     window.addEventListener("vite:preloadError", onPreloadError);
-    return () => window.removeEventListener("vite:preloadError", onPreloadError);
+    return () => {
+      window.clearTimeout(healthyTimer);
+      window.removeEventListener("vite:preloadError", onPreloadError);
+    };
   }, []);
 
   return (

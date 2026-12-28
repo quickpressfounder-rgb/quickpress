@@ -1097,108 +1097,59 @@ class CatalogRepository:
             except Exception:
                 pass
 
-        docs = await database.find_many("admin_coupons")
-        active_docs = [
-            d
-            for d in docs
-            if str(d.get("status", "")).lower() in ("active", "live", "enabled", "")
-        ]
-        
-        if not active_docs:
-            # High-value default active coupons
-            default_offers = [
-                OfferResponse(
-                    id="coupon-welcome-50",
-                    code="WELCOME50",
-                    title="50% OFF with WELCOME50",
-                    description="50% OFF up to ₹150 on your first laundry pickup",
-                    kind="discount",
-                    discount="50% OFF",
-                    discountLabel="50% OFF",
-                    expiresAt="31 Dec 2026",
-                    expiry="31 Dec 2026",
-                    minOrder=199,
-                ),
-                OfferResponse(
-                    id="coupon-quick-50",
-                    code="QUICK50",
-                    title="₹50 OFF with QUICK50",
-                    description="Flat ₹50 OFF on orders above ₹199",
-                    kind="discount",
-                    discount="₹50 OFF",
-                    discountLabel="₹50 OFF",
-                    expiresAt="31 Dec 2026",
-                    expiry="31 Dec 2026",
-                    minOrder=199,
-                ),
-                OfferResponse(
-                    id="coupon-festive-100",
-                    code="FESTIVE100",
-                    title="₹100 OFF with FESTIVE100",
-                    description="Special Festival Discount on orders above ₹499",
-                    kind="festival",
-                    discount="₹100 OFF",
-                    discountLabel="₹100 OFF",
-                    expiresAt="31 Dec 2026",
-                    expiry="31 Dec 2026",
-                    minOrder=499,
-                ),
-                OfferResponse(
-                    id="coupon-express-free",
-                    code="EXPRESSFREE",
-                    title="FREE DELIVERY with EXPRESSFREE",
-                    description="Free express pickup & delivery on orders above ₹299",
-                    kind="delivery",
-                    discount="FREE DELIVERY",
-                    discountLabel="FREE DELIVERY",
-                    expiresAt="31 Dec 2026",
-                    expiry="31 Dec 2026",
-                    minOrder=299,
-                ),
-                OfferResponse(
-                    id="coupon-premium-25",
-                    code="PREMIUM25",
-                    title="25% OFF with PREMIUM25",
-                    description="25% OFF on Premium Dry Cleaning & Woolens",
-                    kind="premium",
-                    discount="25% OFF",
-                    discountLabel="25% OFF",
-                    expiresAt="31 Dec 2026",
-                    expiry="31 Dec 2026",
-                    minOrder=399,
-                ),
-            ]
-            await hybrid_cache.set("catalog:offers", [o.model_dump() for o in default_offers], ttl_seconds=300)
-            return default_offers
+        from app.services.coupon_service import is_coupon_currently_eligible, normalize_coupon_doc
 
-        results: List[OfferResponse] = []
-        for d in active_docs:
-            code = str(d.get("code") or "").strip().upper()
-            if not code:
-                continue
-            discount_raw = str(d.get("discount") or "").strip()
-            discount_label = discount_raw if discount_raw else "Special Offer"
-            title = f"{discount_label} with {code}" if discount_raw else f"Special Offer: {code}"
-            desc = str(d.get("description") or f"Valid on orders above ₹{d.get('minOrder', 99)}")
-            min_order = int(d.get("minOrder") or 0)
-            expiry_val = str(d.get("expiry")) if d.get("expiry") else "31 Dec 2026"
-            results.append(
-                OfferResponse(
-                    id=str(d.get("_id") or f"c-{code}"),
-                    code=code,
-                    title=title,
-                    description=desc,
-                    kind="discount",
-                    discount=discount_label,
-                    discountLabel=discount_label,
-                    expiresAt=expiry_val,
-                    expiry=expiry_val,
-                    minOrder=min_order,
-                    banner=None,
+        docs = await database.find_many("admin_coupons")
+        if docs:
+            results: List[OfferResponse] = []
+            for raw in docs:
+                norm = normalize_coupon_doc(raw)
+                eligible, _ = is_coupon_currently_eligible(norm)
+                if not eligible:
+                    continue
+                code = norm.get("code") or ""
+                if not code:
+                    continue
+                discount_label = str(norm.get("discountLabel") or norm.get("value") or "OFFER")
+                kind = "delivery" if norm.get("type") == "free_delivery" else "discount"
+                min_order = int(round(float(norm.get("minOrder") or 0)))
+                desc = str(norm.get("description") or f"{discount_label} on orders above ₹{min_order}")
+                expiry_val = str(norm.get("expiry") or norm.get("validTill") or "31 Dec 2026")
+                results.append(
+                    OfferResponse(
+                        id=norm.get("id") or f"c-{code}",
+                        code=code,
+                        title=f"{discount_label} with {code}",
+                        description=desc,
+                        kind=kind,
+                        discount=discount_label,
+                        discountLabel=discount_label,
+                        expiresAt=expiry_val,
+                        expiry=expiry_val,
+                        minOrder=min_order,
+                        banner=None,
+                    )
                 )
-            )
-        await hybrid_cache.set("catalog:offers", [o.model_dump() for o in results], ttl_seconds=300)
-        return results
+            await hybrid_cache.set("catalog:offers", [o.model_dump() for o in results], ttl_seconds=300)
+            return results
+
+        # Empty DB fallback only when zero admin coupons exist
+        default_offers = [
+            OfferResponse(
+                id="coupon-welcome-50",
+                code="WELCOME50",
+                title="50% OFF with WELCOME50",
+                description="50% OFF up to ₹150 on your first laundry pickup",
+                kind="discount",
+                discount="50% OFF",
+                discountLabel="50% OFF",
+                expiresAt="31 Dec 2026",
+                expiry="31 Dec 2026",
+                minOrder=199,
+            ),
+        ]
+        await hybrid_cache.set("catalog:offers", [o.model_dump() for o in default_offers], ttl_seconds=300)
+        return default_offers
 
     async def offers_page(self, user_id: Optional[str] = None) -> OffersPageResponse:
         """Complete dynamic payload for /offers screen."""

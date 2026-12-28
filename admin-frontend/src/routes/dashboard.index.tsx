@@ -277,7 +277,7 @@ export function DashboardPage() {
   const realizedRevenue = useFinNumbers
     ? Number(finKpis?.revenue?.amount ?? data?.periodRevenue ?? data?.todayRevenue ?? 0)
     : Number(data?.periodRevenue ?? data?.todayRevenue ?? 0);
-  const netProfit = Number(finKpis?.profit?.amount ?? 0);
+  const netProfit = Number(finKpis?.net_profit?.amount ?? finKpis?.profit?.amount ?? 0);
   const profitMarginPct =
     realizedRevenue > 0 ? Math.round((netProfit / realizedRevenue) * 1000) / 10 : 0;
 
@@ -289,7 +289,7 @@ export function DashboardPage() {
 
   const bankEscrowTotal = Number(
     (finKpis?.cash_bank?.["bankAccountsBalance"] ?? 0) +
-      (finKpis?.cash_bank?.["bankEscrowNet"] ?? 0)
+    (finKpis?.cash_bank?.["bankEscrowNet"] ?? 0)
   );
   const cashInHand = Number(finKpis?.cash_bank?.["cashInHand"] ?? 0);
   const cashAndBankTotal = Number(finKpis?.cash_bank?.amount ?? bankEscrowTotal + cashInHand);
@@ -458,14 +458,12 @@ export function DashboardPage() {
                   role="switch"
                   aria-checked={comparisonOn}
                   onClick={() => setComparisonOn((p) => !p)}
-                  className={`relative inline-flex h-4 w-8 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                    comparisonOn ? "bg-[#286cf0]" : "bg-[#e5e5e5]"
-                  }`}
+                  className={`relative inline-flex h-4 w-8 shrink-0 cursor-pointer items-center rounded-full transition-colors ${comparisonOn ? "bg-[#286cf0]" : "bg-[#e5e5e5]"
+                    }`}
                 >
                   <span
-                    className={`inline-block size-3 transform rounded-full bg-white shadow transition-transform ${
-                      comparisonOn ? "translate-x-4" : "translate-x-0.5"
-                    }`}
+                    className={`inline-block size-3 transform rounded-full bg-white shadow transition-transform ${comparisonOn ? "translate-x-4" : "translate-x-0.5"
+                      }`}
                   />
                 </button>
               </div>
@@ -477,11 +475,10 @@ export function DashboardPage() {
                 title="Refresh live data"
               >
                 <RefreshCw
-                  className={`size-3.5 ${
-                    summaryQuery.isFetching || finSummaryQuery.isFetching || isRefreshing
-                      ? "animate-spin text-[#286cf0]"
-                      : ""
-                  }`}
+                  className={`size-3.5 ${summaryQuery.isFetching || finSummaryQuery.isFetching || isRefreshing
+                    ? "animate-spin text-[#286cf0]"
+                    : ""
+                    }`}
                 />
                 <span>Refresh</span>
               </button>
@@ -542,11 +539,10 @@ export function DashboardPage() {
                     else if (pill.value === "all") setChartWindow("all");
                     else setChartWindow("7d");
                   }}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                    active
-                      ? "bg-white text-[#171717] shadow-2xs"
-                      : "text-[#717680] hover:text-[#171717]"
-                  }`}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${active
+                    ? "bg-white text-[#171717] shadow-2xs"
+                    : "text-[#717680] hover:text-[#171717]"
+                    }`}
                 >
                   {pill.label}
                 </button>
@@ -689,7 +685,7 @@ export function DashboardPage() {
           })()}
 
           {(() => {
-            const Icon = kpiMetaByKey["profit"]!.icon;
+            const Icon = (kpiMetaByKey["net_profit"] || kpiMetaByKey["profit"]!).icon;
             return (
               <TappableKpiTile
                 label="Net Business Profit"
@@ -697,9 +693,9 @@ export function DashboardPage() {
                 tone={netProfit < 0 ? "danger" : "default"}
                 icon={<Icon className="size-5" />}
                 deltaPct={profitMarginPct}
-                comparisonLabel={`Comm ${currency(data?.platformCommission)}`}
+                comparisonLabel={`Gross ${currency(finKpis?.profit?.amount ?? 0)}`}
                 showComparison={comparisonOn}
-                onClick={() => openKpiPage("profit")}
+                onClick={() => openKpiPage("net_profit")}
               />
             );
           })()}
@@ -842,11 +838,10 @@ export function DashboardPage() {
                     key={w}
                     type="button"
                     onClick={() => setChartWindow(w)}
-                    className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
-                      chartWindow === w
-                        ? "bg-[#286cf0] text-white"
-                        : "text-[#717680] hover:text-[#171717]"
-                    }`}
+                    className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${chartWindow === w
+                      ? "bg-[#286cf0] text-white"
+                      : "text-[#717680] hover:text-[#171717]"
+                      }`}
                   >
                     {w === "7d" ? "7D" : w === "30d" ? "30D" : "All"}
                   </button>
@@ -864,11 +859,10 @@ export function DashboardPage() {
                   </span>
                   {comparisonOn ? (
                     <span
-                      className={`inline-flex items-center gap-0.5 rounded-[6px] px-2 py-0.5 text-[12px] font-semibold ${
-                        revDelta >= 0
-                          ? "bg-[#05eb7624] text-[#00a85b]"
-                          : "bg-[#eb41371a] text-[#eb4137]"
-                      }`}
+                      className={`inline-flex items-center gap-0.5 rounded-[6px] px-2 py-0.5 text-[12px] font-semibold ${revDelta >= 0
+                        ? "bg-[#05eb7624] text-[#00a85b]"
+                        : "bg-[#eb41371a] text-[#eb4137]"
+                        }`}
                     >
                       {revDelta >= 0 ? (
                         <ArrowUpRight className="size-3" />
@@ -891,11 +885,10 @@ export function DashboardPage() {
                   </span>
                   {comparisonOn ? (
                     <span
-                      className={`inline-flex items-center gap-0.5 rounded-[6px] px-2 py-0.5 text-[12px] font-semibold ${
-                        ordDelta >= 0
-                          ? "bg-[#05eb7624] text-[#00a85b]"
-                          : "bg-[#eb41371a] text-[#eb4137]"
-                      }`}
+                      className={`inline-flex items-center gap-0.5 rounded-[6px] px-2 py-0.5 text-[12px] font-semibold ${ordDelta >= 0
+                        ? "bg-[#05eb7624] text-[#00a85b]"
+                        : "bg-[#eb41371a] text-[#eb4137]"
+                        }`}
                     >
                       {ordDelta >= 0 ? (
                         <ArrowUpRight className="size-3" />
@@ -925,9 +918,8 @@ export function DashboardPage() {
                     key={dim}
                     type="button"
                     onClick={() => setDonutDim(dim)}
-                    className={`rounded-md px-2 py-1 capitalize cursor-pointer ${
-                      donutDim === dim ? "bg-[#286cf0] text-white" : "text-[#717680]"
-                    }`}
+                    className={`rounded-md px-2 py-1 capitalize cursor-pointer ${donutDim === dim ? "bg-[#286cf0] text-white" : "text-[#717680]"
+                      }`}
                   >
                     {dim}
                   </button>
@@ -1100,9 +1092,8 @@ export function DashboardPage() {
                   <div className="flex items-center gap-3 tabular-nums">
                     <span className="font-medium text-[#171717]">{ch.value}</span>
                     <span
-                      className={`text-[12px] font-semibold ${
-                        ch.good ? "text-[#00a85b]" : "text-[#eb4137]"
-                      }`}
+                      className={`text-[12px] font-semibold ${ch.good ? "text-[#00a85b]" : "text-[#eb4137]"
+                        }`}
                     >
                       {ch.note}
                     </span>
@@ -1152,11 +1143,10 @@ export function DashboardPage() {
                         } as any,
                       })
                     }
-                    className={`group flex flex-col items-center justify-between rounded-lg border p-2.5 text-center transition-colors cursor-pointer ${
-                      hasItems
-                        ? "border-[#d5d7da] bg-white hover:border-[#286cf0]"
-                        : "border-[#e5e5e5] bg-[#fafafa] hover:bg-white"
-                    }`}
+                    className={`group flex flex-col items-center justify-between rounded-lg border p-2.5 text-center transition-colors cursor-pointer ${hasItems
+                      ? "border-[#d5d7da] bg-white hover:border-[#286cf0]"
+                      : "border-[#e5e5e5] bg-[#fafafa] hover:bg-white"
+                      }`}
                   >
                     <div className="flex items-center justify-between w-full mb-1">
                       <span className="text-[10px] font-mono text-[#717680]">#{stageId}</span>
@@ -1164,9 +1154,8 @@ export function DashboardPage() {
                     </div>
                     <AnimatedCounter
                       value={countVal}
-                      className={`text-lg font-semibold tabular-nums ${
-                        hasItems ? "text-[#171717]" : "text-[#717680]"
-                      }`}
+                      className={`text-lg font-semibold tabular-nums ${hasItems ? "text-[#171717]" : "text-[#717680]"
+                        }`}
                     />
                     <span className="mt-1 text-[11px] font-medium text-[#717680] leading-tight line-clamp-2 min-h-[28px] flex items-center justify-center">
                       {stage.label}
@@ -1228,10 +1217,10 @@ export function DashboardPage() {
               {bottomTab === "orders"
                 ? "Recent Platform Orders"
                 : bottomTab === "stores"
-                ? "Top Performing Partner Stores"
-                : bottomTab === "cities"
-                ? "City Territory Breakdown"
-                : "Top Performing Captains"}
+                  ? "Top Performing Partner Stores"
+                  : bottomTab === "cities"
+                    ? "City Territory Breakdown"
+                    : "Top Performing Captains"}
             </h5>
 
             <div className="flex rounded-lg border border-[#d5d7da] bg-white p-0.5 text-xs font-medium">
@@ -1247,11 +1236,10 @@ export function DashboardPage() {
                   key={t.id}
                   type="button"
                   onClick={() => setBottomTab(t.id)}
-                  className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
-                    bottomTab === t.id
-                      ? "bg-[#286cf0] text-white"
-                      : "text-[#717680] hover:text-[#171717]"
-                  }`}
+                  className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${bottomTab === t.id
+                    ? "bg-[#286cf0] text-white"
+                    : "text-[#717680] hover:text-[#171717]"
+                    }`}
                 >
                   {t.label}
                 </button>
@@ -1427,9 +1415,8 @@ export function DashboardPage() {
                         <td className="py-3 px-6 text-right">
                           <span className="inline-flex h-[22px] items-center gap-1.5 rounded-[6px] border border-[#d5d7da] px-2 text-[12px] font-semibold text-[#171717]">
                             <span
-                              className={`size-2 rounded-full ${
-                                c.delayedOrders > 0 ? "bg-[#eb4137]" : "bg-[#00a85b]"
-                              }`}
+                              className={`size-2 rounded-full ${c.delayedOrders > 0 ? "bg-[#eb4137]" : "bg-[#00a85b]"
+                                }`}
                             />
                             <span>{c.delayedOrders > 0 ? `${c.delayedOrders} Late` : "On Time"}</span>
                           </span>

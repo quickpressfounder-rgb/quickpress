@@ -62,7 +62,7 @@ async def _invalidate_finance_caches() -> None:
         pass
 
 
-@router.get("/overview", summary="One-View Business Position (13 KPIs + Daily, City & Area Tables)")
+@router.get("/overview", summary="One-View Business Position (18 KPIs + P&L Waterfall + Daily, City & Area Tables)")
 async def finance_v2_overview(
     timeframe: str = Query(default="all"),
     date_from: Optional[str] = Query(default=None),
@@ -92,6 +92,7 @@ async def finance_v2_overview(
         "availablePartners": ds["availablePartners"],
         "availableRiders": ds["availableRiders"],
         "kpis": ds["kpis"],
+        "pnlWaterfall": ds["pnlWaterfall"],
         "dayWise": ds["dayWise"],
         "cityWise": ds["cityWise"],
         "areaWise": ds["areaWise"],

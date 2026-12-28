@@ -264,11 +264,24 @@ class PartnerRootErrorBoundary extends Component<
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
 
   // Initialize theme runtime (strictly defaults to light)
   useEffect(() => {
     return initTheme();
   }, []);
+
+  // Immediately lock onto /suspended notice page when backend returns 403 ACCOUNT_RESTRICTED
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onRestricted = () => {
+      if (window.location.pathname !== "/suspended") {
+        void router.navigate({ to: "/suspended", replace: true });
+      }
+    };
+    window.addEventListener("qp:account-restricted", onRestricted);
+    return () => window.removeEventListener("qp:account-restricted", onRestricted);
+  }, [router]);
 
   // Handles Android hardware back button and swipe back gestures gracefully step-by-step
   useBackNavigation();

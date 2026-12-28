@@ -13,6 +13,7 @@ import {
 export type DashboardKpiKey =
   | "revenue"
   | "profit"
+  | "net_profit"
   | "received"
   | "cash_bank"
   | "orders"
@@ -39,10 +40,17 @@ export const DASHBOARD_KPI_LIST: DashboardKpiMeta[] = [
     icon: Coins,
   },
   {
-    key: "profit",
+    key: "net_profit",
     label: "Net Business Profit",
     shortLabel: "Net Profit",
-    description: "Platform margin after partner payouts, rider pay, discounts & logged opex",
+    description: "Bottom-line margin after payouts, coupons, extra/other discounts, referrals, PG fees & opex",
+    icon: TrendingUp,
+  },
+  {
+    key: "profit",
+    label: "Gross Operating Profit",
+    shortLabel: "Gross Profit",
+    description: "Core order take + membership revenue ex-GST before promo & opex deductions",
     icon: TrendingUp,
   },
   {

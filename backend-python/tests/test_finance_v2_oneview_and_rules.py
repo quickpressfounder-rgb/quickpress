@@ -250,8 +250,9 @@ async def test_finance_v2_oneview_all_13_kpis_drilldowns_and_filters():
         assert body["ok"] is True
         k = body["kpis"]
 
-        # Orders: 4 today (old order excluded!)
-        assert k["orders"]["count"] == 4
+        # Orders: 3 monetary orders today (unpaid 315 excluded & old order excluded!)
+        assert k["orders"]["count"] == 3
+        assert k["orders"]["unpaidExcludedCount"] == 1
         # Revenue = 466.5 + 517.7 + 199.0 membership = 1183.2 (unpaid 315 & refunded 200 excluded)
         assert k["revenue"]["amount"] == pytest.approx(1183.2, abs=0.05)
         # Received = 466.5 + 517.7 + 199.0 = 1183.2; pendingReceivables = 315.0
@@ -286,14 +287,14 @@ async def test_finance_v2_oneview_all_13_kpis_drilldowns_and_filters():
         city_resp = await client.get("/api/finance-v2/overview?timeframe=today&city=Kasganj", headers=headers)
         assert city_resp.status_code == 200
         ck = city_resp.json()["kpis"]
-        assert ck["orders"]["count"] == 3  # excludes Agra QPV202
+        assert ck["orders"]["count"] == 2  # ord-v2-1 + ord-v2-ref (excludes Agra QPV202 & unpaid ord-v2-unpaid)
         assert ck["revenue"]["amount"] == pytest.approx(466.5 + 199.0, abs=0.05)
 
-        # 3. Verify EVERY ONE of the 13 KPI Drill-Down endpoints works cleanly
+        # 3. Verify EVERY ONE of the 18 KPI Drill-Down endpoints works cleanly
         for kpi_key in [
-            "revenue", "profit", "received", "orders", "cash_bank",
-            "partner_payout", "rider_payout", "tax", "membership",
-            "discount", "coupon", "refer", "refund",
+            "revenue", "profit", "net_profit", "received", "orders", "cash_bank",
+            "partner_payout", "rider_payout", "today_payouts", "tax", "cod_vault", "membership",
+            "discount", "coupon", "extra_discount", "other_discount", "refer", "refund",
         ]:
             dr = await client.get(f"/api/finance-v2/kpi/{kpi_key}?timeframe=today", headers=headers)
             assert dr.status_code == 200, f"Drilldown failed for {kpi_key}"

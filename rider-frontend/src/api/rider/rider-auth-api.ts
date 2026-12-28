@@ -11,6 +11,11 @@ import {
   verifyPhoneOtp,
 } from "../core/auth-service";
 import { apiGetJson, apiPostJson } from "../core/transport";
+import {
+  emitAccountRestricted,
+  parseRestrictionErrorPayload,
+  type AccountRestrictionInfo,
+} from "../core/account-restriction";
 import { setRememberSession } from "../core/session-store";
 import { startSessionAutoRefresh } from "../core/session-refresh";
 
@@ -516,6 +521,9 @@ export async function checkRiderRegistered(phone: string): Promise<{
   status?: string;
   kycStatus?: string;
   rejectionReason?: string | null;
+  restricted?: boolean;
+  reason?: string | null;
+  restriction?: AccountRestrictionInfo | null;
   name: string;
   error?: string;
 }> {
@@ -530,11 +538,32 @@ export async function checkRiderRegistered(phone: string): Promise<{
       status?: string;
       kycStatus?: string;
       rejectionReason?: string | null;
+      restricted?: boolean;
+      reason?: string | null;
+      restriction?: AccountRestrictionInfo | null;
       name: string;
     }>(`/api/rider/auth/check-registered?phone=${encodeURIComponent(phone)}`, {
       anonymous: true,
       timeoutMs: 8000,
     });
+    if (res?.restriction) {
+      emitAccountRestricted(res.restriction);
+    } else if (res?.status === "suspended" || res?.status === "blocked") {
+      const parsed = parseRestrictionErrorPayload(
+        {
+          code: "ACCOUNT_RESTRICTED",
+          restricted: true,
+          accountStatus: res.status,
+          role: "rider",
+          phone,
+          name: res.name,
+          reason: res.reason || res.rejectionReason || "Your Captain account is restricted.",
+          message: res.reason || res.rejectionReason || "Your Captain account is restricted.",
+        },
+        "rider",
+      );
+      if (parsed) emitAccountRestricted(parsed);
+    }
     return res;
   } catch (err: any) {
     // Fail CLOSED: never claim an unchecked number is registered

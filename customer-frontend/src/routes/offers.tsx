@@ -33,6 +33,9 @@ import {
   type SpecialOffer,
 } from "@/api/customer/offers-api";
 import { fetchLoyaltyDashboard } from "@/api/customer/loyalty-api";
+import { setCartState } from "@/api/customer/cart-api";
+import { useCart } from "@/hooks/useCart";
+import { readLocation } from "@/api/customer/location";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 
 export const Route = createFileRoute("/offers")({
@@ -73,6 +76,7 @@ const OFFER_ICON: Record<SpecialOffer["kind"], typeof Gift> = {
 function OffersScreen() {
   useAuthGuard();
   const navigate = useNavigate();
+  const cart = useCart();
   const [banners, setBanners] = useState<OfferBanner[] | null>(null);
   const [specialOffers, setSpecialOffers] = useState<SpecialOffer[]>([]);
   const [scratchCards, setScratchCards] = useState<ScratchCardData[]>([]);
@@ -142,10 +146,31 @@ function OffersScreen() {
 
   const handleApply = async (coupon: Coupon) => {
     setApplying(coupon.id);
-    await applyCoupon(coupon.code);
-    setApplying(null);
-    toast.success(`${coupon.code} applied to your cart`);
-    navigate({ to: "/checkout" });
+    try {
+      const loc = readLocation();
+      const res = await applyCoupon(coupon.code, {
+        cartTotal: cart.total || 0,
+        ...(loc?.city ? { city: loc.city } : {}),
+        ...(loc?.pincode ? { pincode: loc.pincode } : {}),
+      });
+      if (!res.ok) {
+        toast.error(res.message || `Coupon ${coupon.code} could not be applied.`);
+        return;
+      }
+      const discountAmt = Math.round(res.discount || 0);
+      setCartState({ couponCode: coupon.code, couponDiscount: discountAmt });
+      if (res.savedForCheckout && (cart.total || 0) <= 0) {
+        toast.success(res.message || `${coupon.code} saved for your basket!`);
+        navigate({ to: "/search", search: { q: "", scope: "services" } });
+      } else {
+        toast.success(res.message || `${coupon.code} applied to your cart`);
+        navigate({ to: "/checkout" });
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to apply coupon.");
+    } finally {
+      setApplying(null);
+    }
   };
 
   const handleShare = async (offer: SpecialOffer) => {

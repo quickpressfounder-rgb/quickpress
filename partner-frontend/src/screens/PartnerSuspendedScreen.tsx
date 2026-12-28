@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   Clock3,
   Copy,
-  Headphones,
-  HelpCircle,
   Loader2,
   LogOut,
   Mail,
@@ -13,7 +11,6 @@ import {
   RefreshCw,
   Send,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Store,
 } from "lucide-react";
@@ -21,6 +18,12 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Toaster } from "@/shared/ui/sonner";
+import {
+  clearRestrictionNotice,
+  readRestrictionNotice,
+  saveRestrictionNotice,
+  type AccountRestrictionInfo,
+} from "@/api/core/account-restriction";
 import { apiGetJson, apiPostJson } from "@/api/core/transport";
 import { usePartnerContext } from "../context/PartnerContext";
 import { partnerRoutes } from "../navigation/partner-routes";
@@ -32,11 +35,16 @@ export function PartnerSuspendedScreen() {
   const navigate = useNavigate();
   const { session, signIn, signOut } = usePartnerContext();
 
+  const [restrictionNotice, setRestrictionNotice] = useState<AccountRestrictionInfo | null>(() =>
+    readRestrictionNotice("partner"),
+  );
   const [loading, setLoading] = useState(true);
   const [profileData, setProfileData] = useState<{
     status?: string;
     businessName?: string;
     suspensionReason?: string;
+    blockReason?: string;
+    statusReason?: string;
     suspendedAt?: string;
     appealStatus?: string;
     appealDetails?: string;
@@ -48,43 +56,101 @@ export function PartnerSuspendedScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const partnerId = useMemo(() => {
-    return formatPartnerId(session?.partnerId);
-  }, [session]);
+    const raw = restrictionNotice?.entityId || session?.partnerId || "";
+    return raw ? formatPartnerId(raw) : restrictionNotice?.phone || session?.phone || "Partner Store";
+  }, [restrictionNotice, session]);
 
   const fetchSuspensionDetails = async (silent = false) => {
     if (!silent) setRefreshing(true);
     try {
-      const res = await apiGetJson<{
-        status?: string;
-        businessName?: string;
-        suspensionReason?: string;
-        suspendedAt?: string;
-        appealStatus?: string;
-        appealDetails?: string;
-        appealSubmittedAt?: string;
-      }>("/api/partner/profile");
+      const latestNotice = readRestrictionNotice("partner");
+      if (latestNotice) setRestrictionNotice(latestNotice);
 
-      setProfileData(res);
+      if (session?.token) {
+        const restrRes = await apiGetJson<{
+          ok?: boolean;
+          restricted?: boolean;
+          accountStatus?: string;
+        } & Partial<AccountRestrictionInfo>>("/api/auth/restriction-status").catch(() => null);
 
-      // If status is active or no longer suspended, unlock and route to dashboard
-      if (res.status === "active" || res.status === "approved") {
-        if (session) {
-          signIn({
-            ...session,
-            isVerified: true,
-            status: "active",
-          });
+        if (restrRes && restrRes.restricted === false) {
+          clearRestrictionNotice("partner");
+          if (session) {
+            signIn({ ...session, isVerified: true, status: "active" });
+          }
+          toast.success(
+            t(
+              "Your Partner Store is now ACTIVE! Redirecting to Dashboard...",
+              "Your Partner Store is now ACTIVE! Redirecting to Dashboard..."
+            )
+          );
+          setTimeout(() => navigate({ to: partnerRoutes.dashboard, replace: true }), 500);
+          return;
         }
-        toast.success(
-          t(
-            "Your Partner Store is now ACTIVE! Redirecting to Dashboard...",
-            "Your Partner Store is now ACTIVE! Redirecting to Dashboard..."
-          )
-        );
-        setTimeout(() => navigate({ to: partnerRoutes.dashboard }), 600);
+        if (restrRes && restrRes.restricted) {
+          const mergedNotice: AccountRestrictionInfo = {
+            ...(latestNotice || {
+              accountStatus: "suspended",
+              role: "partner",
+              reason: "",
+              message: "",
+            }),
+            ...(restrRes as AccountRestrictionInfo),
+          };
+          saveRestrictionNotice("partner", mergedNotice);
+          setRestrictionNotice(mergedNotice);
+        }
+
+        const res = await apiGetJson<{
+          status?: string;
+          businessName?: string;
+          suspensionReason?: string;
+          blockReason?: string;
+          statusReason?: string;
+          suspendedAt?: string;
+          appealStatus?: string;
+          appealDetails?: string;
+          appealSubmittedAt?: string;
+        }>("/api/partner/profile").catch(() => null);
+
+        if (res) {
+          setProfileData(res);
+          if (res.status === "active" || res.status === "approved") {
+            clearRestrictionNotice("partner");
+            if (session) {
+              signIn({ ...session, isVerified: true, status: "active" });
+            }
+            toast.success(
+              t(
+                "Your Partner Store is now ACTIVE! Redirecting to Dashboard...",
+                "Your Partner Store is now ACTIVE! Redirecting to Dashboard..."
+              )
+            );
+            setTimeout(() => navigate({ to: partnerRoutes.dashboard, replace: true }), 500);
+          }
+        }
+      } else if (latestNotice?.phone) {
+        const regCheck = await apiGetJson<{
+          ok?: boolean;
+          restricted?: boolean;
+          status?: string;
+          restriction?: AccountRestrictionInfo | null;
+        }>(`/api/partner/auth/check-registered?phone=${encodeURIComponent(latestNotice.phone)}`, {
+          anonymous: true,
+        }).catch(() => null);
+        if (regCheck && regCheck.restricted === false && regCheck.status === "active") {
+          clearRestrictionNotice("partner");
+          toast.success("Your store has been reactivated! Please sign in again.");
+          navigate({ to: partnerRoutes.auth, replace: true });
+          return;
+        }
+        if (regCheck?.restriction) {
+          saveRestrictionNotice("partner", regCheck.restriction);
+          setRestrictionNotice(regCheck.restriction);
+        }
       }
     } catch {
-      // Fallback
+      // Fallback gracefully
     } finally {
       setLoading(false);
       if (!silent) setRefreshing(false);
@@ -93,10 +159,9 @@ export function PartnerSuspendedScreen() {
 
   useEffect(() => {
     void fetchSuspensionDetails(true);
-    // Poll status every 6 seconds to see if admin approved/unsuspended
     const interval = setInterval(() => {
       void fetchSuspensionDetails(true);
-    }, 6000);
+    }, 8000);
     return () => clearInterval(interval);
   }, []);
 
@@ -113,7 +178,30 @@ export function PartnerSuspendedScreen() {
     }
     setSubmittingAppeal(true);
     try {
-      await apiPostJson("/api/partner/appeal", { reason: appealText });
+      if (session?.token) {
+        await apiPostJson("/api/partner/appeal", { reason: appealText });
+      } else {
+        await apiPostJson(
+          "/api/auth/restriction-appeal",
+          {
+            role: "partner",
+            reason: appealText.trim(),
+            phone: restrictionNotice?.phone || "",
+            email: restrictionNotice?.email || "",
+          },
+          { anonymous: true },
+        );
+      }
+      if (restrictionNotice) {
+        const nextNotice = {
+          ...restrictionNotice,
+          appealStatus: "pending",
+          appealSubmittedAt: new Date().toISOString(),
+        };
+        saveRestrictionNotice("partner", nextNotice);
+        setRestrictionNotice(nextNotice);
+      }
+      setProfileData((prev) => ({ ...(prev || {}), appealStatus: "pending", appealDetails: appealText.trim() }));
       toast.success(
         t(
           "Store appeal submitted successfully! Trust & Safety team has been notified.",
@@ -144,19 +232,41 @@ export function PartnerSuspendedScreen() {
     }
   };
 
+  const isBlocked =
+    restrictionNotice?.accountStatus === "blocked" ||
+    String(profileData?.status || session?.status || "").toLowerCase() === "blocked";
+
+  const displayReason =
+    restrictionNotice?.reason ||
+    profileData?.blockReason ||
+    profileData?.suspensionReason ||
+    profileData?.statusReason ||
+    t(
+      "Store under review due to SLA guidelines breach or compliance standards check.",
+      "Store under review due to SLA guidelines breach or compliance standards check."
+    );
+
+  const supportPhone = restrictionNotice?.supportPhone || "+91 9258730561";
+  const supportEmail = restrictionNotice?.supportEmail || "official.quickpress@gmail.com";
   const handleWhatsApp = () => {
+    if (restrictionNotice?.supportWhatsapp) {
+      window.open(restrictionNotice.supportWhatsapp, "_blank");
+      return;
+    }
     const text = encodeURIComponent(
-      `Hello QuickPress Trust & Safety Team, my Partner Store ID is: ${partnerId}. My store is suspended and I would like assistance regarding my appeal.`
+      `Hello QuickPress Trust & Safety Team, my Partner Store ID is: ${partnerId}. My store is ${isBlocked ? "blocked" : "suspended"} and I would like assistance regarding my appeal.`
     );
     window.open(`https://wa.me/919258730561?text=${text}`, "_blank");
   };
 
   const handleLogout = () => {
+    clearRestrictionNotice("partner");
     signOut();
-    navigate({ to: partnerRoutes.auth });
+    navigate({ to: partnerRoutes.auth, replace: true });
   };
 
-  const isAppealPending = profileData?.appealStatus === "pending";
+  const isAppealPending =
+    profileData?.appealStatus === "pending" || restrictionNotice?.appealStatus === "pending";
 
   return (
     <main className="relative min-h-screen overflow-x-hidden bg-slate-900 text-slate-100 select-none">
@@ -175,17 +285,26 @@ export function PartnerSuspendedScreen() {
 
             <span className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 px-3.5 py-1 text-[11px] font-black uppercase tracking-wider text-rose-400 border border-rose-500/30">
               <AlertTriangle className="size-3.5" />
-              {t("Partner Store Suspended", "Partner Store Suspended")}
+              {isBlocked
+                ? t("Partner Store Permanently Blocked", "Partner Store Permanently Blocked")
+                : t("Partner Store Suspended", "Partner Store Suspended")}
             </span>
 
             <h1 className="mt-3 text-2xl font-black tracking-tight text-white sm:text-3xl">
-              {t("Store Operations Suspended", "Store Operations Suspended")}
+              {isBlocked
+                ? t("Store Account Permanently Blocked", "Store Account Permanently Blocked")
+                : t("Store Operations Suspended", "Store Operations Suspended")}
             </h1>
             <p className="mt-2 text-xs font-medium leading-relaxed text-slate-400 max-w-sm mx-auto">
-              {t(
-                "Your store ordering, public catalog visibility, and payout disbursements have been temporarily halted by Operations Trust & Safety.",
-                "Your store ordering, public catalog visibility, and payout disbursements have been temporarily halted by Operations Trust & Safety."
-              )}
+              {isBlocked
+                ? t(
+                    "Your store account, sign-in, and payouts have been permanently blocked by Operations Trust & Safety. You cannot log in until unblocked by Admin.",
+                    "Your store account, sign-in, and payouts have been permanently blocked by Operations Trust & Safety. You cannot log in until unblocked by Admin."
+                  )
+                : t(
+                    "Your store ordering, public catalog visibility, sign-in, and payout disbursements have been temporarily halted by Operations Trust & Safety.",
+                    "Your store ordering, public catalog visibility, sign-in, and payout disbursements have been temporarily halted by Operations Trust & Safety."
+                  )}
             </p>
           </div>
 
@@ -197,8 +316,13 @@ export function PartnerSuspendedScreen() {
                   {t("Store Name & Partner ID", "Store Name & Partner ID")}
                 </p>
                 <p className="mt-0.5 font-mono text-base font-black text-white tracking-wide">
-                  {profileData?.businessName || session?.businessName || partnerId}
+                  {profileData?.businessName || session?.businessName || restrictionNotice?.name || partnerId}
                 </p>
+                {(restrictionNotice?.phone || session?.phone) ? (
+                  <p className="mt-0.5 text-[11px] font-mono text-slate-400">
+                    {restrictionNotice?.phone || session?.phone}
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -212,21 +336,17 @@ export function PartnerSuspendedScreen() {
 
             <div className="mt-4 space-y-2">
               <p className="text-[10px] font-black uppercase tracking-wider text-rose-400">
-                {t("Reason for Suspension", "Reason for Suspension")}
+                {isBlocked ? t("Reason for Block", "Reason for Block") : t("Reason for Suspension", "Reason for Suspension")}
               </p>
               <div className="rounded-2xl border border-rose-900/50 bg-rose-950/30 p-3.5 text-xs font-semibold text-rose-200 leading-snug">
-                {profileData?.suspensionReason ||
-                  t(
-                    "Store under review due to SLA guidelines breach or compliance standards check.",
-                    "Store under review due to SLA guidelines breach or compliance standards check."
-                  )}
+                {loading && !displayReason ? "Loading details..." : displayReason}
               </div>
             </div>
 
             <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3 text-[11px] text-slate-400 font-medium">
               <span>{t("Current Status", "Current Status")}</span>
               <span className="font-bold text-rose-400 uppercase tracking-wider">
-                {t("Store Inactive & Locked", "Store Inactive & Locked")}
+                {isBlocked ? t("Store Permanently Blocked", "Store Permanently Blocked") : t("Store Inactive & Locked", "Store Inactive & Locked")}
               </span>
             </div>
           </div>
@@ -339,38 +459,49 @@ export function PartnerSuspendedScreen() {
           </p>
 
           <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={() => navigate({ to: partnerRoutes.registration, search: { resubmit: true } })}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3.5 text-xs font-black text-amber-300 hover:bg-amber-400/20 active:scale-[0.98] transition-all shadow-md"
-            >
-              <Store className="size-4" />
-              <span>
-                {t(
-                  "Update Store Details & Re-Submit Documents / पुनः सुधारें",
-                  "Update Store Details & Re-Submit Documents / पुनः सुधारें"
-                )}
-              </span>
-            </button>
+            {!isBlocked && session?.token ? (
+              <button
+                type="button"
+                onClick={() => navigate({ to: partnerRoutes.registration, search: { resubmit: true } })}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3.5 text-xs font-black text-amber-300 hover:bg-amber-400/20 active:scale-[0.98] transition-all shadow-md"
+              >
+                <Store className="size-4" />
+                <span>
+                  {t(
+                    "Update Store Details & Re-Submit Documents / पुनः सुधारें",
+                    "Update Store Details & Re-Submit Documents / पुनः सुधारें"
+                  )}
+                </span>
+              </button>
+            ) : null}
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-3 gap-2">
               {/* WhatsApp */}
               <button
                 type="button"
                 onClick={handleWhatsApp}
-                className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-3 py-3 text-xs font-black text-white shadow-md hover:bg-emerald-700 active:scale-[0.98] transition-all"
+                className="flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 px-2.5 py-3 text-xs font-black text-white shadow-md hover:bg-emerald-700 active:scale-[0.98] transition-all"
               >
                 <MessageCircle className="size-4" />
-                <span>{t("WhatsApp Support", "WhatsApp Support")}</span>
+                <span>{t("WhatsApp", "WhatsApp")}</span>
               </button>
 
               {/* Helpline */}
               <a
-                href="tel:+919258730561"
-                className="flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 px-3 py-3 text-xs font-black text-slate-200 hover:bg-slate-700 active:scale-[0.98] transition-all"
+                href={`tel:${supportPhone.replace(/\s+/g, "")}`}
+                className="flex items-center justify-center gap-1.5 rounded-2xl border border-slate-700 bg-slate-800 px-2.5 py-3 text-xs font-black text-slate-200 hover:bg-slate-700 active:scale-[0.98] transition-all"
               >
                 <Phone className="size-4" />
-                <span>{t("Call Helpline", "Call Helpline")}</span>
+                <span>{t("Call Help", "Call Help")}</span>
+              </a>
+
+              {/* Email Support */}
+              <a
+                href={`mailto:${supportEmail}?subject=${encodeURIComponent(`Partner Store ${partnerId} Restriction Help`)}`}
+                className="flex items-center justify-center gap-1.5 rounded-2xl border border-slate-700 bg-slate-800 px-2.5 py-3 text-xs font-black text-slate-200 hover:bg-slate-700 active:scale-[0.98] transition-all"
+              >
+                <Mail className="size-4" />
+                <span>{t("Email", "Email")}</span>
               </a>
             </div>
           </div>

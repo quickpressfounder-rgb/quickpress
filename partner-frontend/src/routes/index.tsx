@@ -25,6 +25,9 @@ export const Route = createFileRoute("/")({
 });
 
 export function computeTargetRoute(sess: any): string {
+  if (isPartnerSuspended(sess)) {
+    return partnerRoutes.suspended;
+  }
   let effectiveToken = sess?.token;
   let authSess: any = null;
   if (!effectiveToken && typeof window !== "undefined") {

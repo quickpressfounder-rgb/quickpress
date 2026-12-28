@@ -9,7 +9,7 @@ PlanId = str
 BillingCycle = Literal["monthly", "quarterly", "yearly"]
 MembershipStatus = Literal["active", "expired", "cancelled", "none"]
 PaymentStatus = Literal["paid", "pending", "failed", "free", "refunded"]
-TransactionType = Literal["subscribe", "renew", "upgrade", "cancel", "expire", "admin_grant", "admin_revoke"]
+TransactionType = Literal["subscribe", "renew", "upgrade", "cancel", "expire", "admin_grant", "admin_extend", "admin_revoke"]
 
 
 class MembershipBenefit(BaseModel):
@@ -218,6 +218,12 @@ class AdminGrantPayload(BaseModel):
     billingCycle: BillingCycle = "monthly"
     validityDays: Optional[int] = None
     reason: Optional[str] = None
+    extend: Optional[bool] = None
+
+
+class AdminAccountStatusPayload(BaseModel):
+    status: str  # active | suspended | blocked | inactive
+    reason: Optional[str] = None
 
 
 class MembershipSubscriberItem(BaseModel):
@@ -237,6 +243,8 @@ class MembershipSubscriberItem(BaseModel):
     totalOrders: int = 0
     totalSaved: float = 0.0
     city: Optional[str] = None
+    accountStatus: str = "active"
+    accountReason: Optional[str] = None
 
 
 class MembershipSubscribersResponse(BaseModel):

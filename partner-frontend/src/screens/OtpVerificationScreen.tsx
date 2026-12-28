@@ -11,6 +11,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { readRestrictionNotice } from "../api/core/account-restriction";
+import { ApiError } from "../api/core/errors";
 import { toast } from "sonner";
 
 import { Toaster } from "@/shared/ui/sonner";
@@ -85,6 +87,10 @@ export function OtpVerificationScreen() {
       session = await verifyOtp(targetPhone, digits);
     } catch (cause) {
       setBusy(false);
+      if ((cause instanceof ApiError && cause.restriction) || readRestrictionNotice("partner")) {
+        navigate({ to: partnerRoutes.suspended, replace: true });
+        return;
+      }
       setIsInvalid(true);
       const msg = cause instanceof Error ? cause.message : "That OTP is incorrect. Please try again.";
       setInvalidMsg(msg);

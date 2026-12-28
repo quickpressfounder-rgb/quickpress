@@ -32,9 +32,12 @@ async def get_finance_v2_kpi_drilldown(
     realized_orders = ds["realizedOrders"]
     evaluated_orders = ds["evaluatedOrders"]
     paid_memberships = ds["paidMemberships"]
+    complimentary_memberships = ds.get("complimentaryMemberships") or []
+    loyalty_cashback_rows = ds.get("loyaltyCashbackRows") or []
     referral_rows = ds["referralRows"]
     expense_rows = ds["expenseRows"]
     challan_rows = ds["challanRows"]
+    comp_rows = ds.get("compRows") or []
     refund_rows = ds["refundRows"]
     cod_rows = ds["codRows"]
     bank_rows = ds["bankRows"]
@@ -132,36 +135,34 @@ async def get_finance_v2_kpi_drilldown(
         summary_groups = sorted(by_rev.values(), key=lambda x: x["total"], reverse=True)
 
     elif key == "profit":
-        formula_text = "Commission + Platform Fees + Memberships + Retained Fees − Subsidies − Promo/Refer − Gateway Fees − Comp − Operating Expenses"
+        formula_text = "Core Gross Take BEFORE Promos, Discounts, Delivery Subsidies, Referrals, Gateway & OPEX = Commission ex-GST + Platform Fees + Paid Memberships ex-GST + Delivery Margin + Retained Cancel Fees"
         components = [
+            {"label": "Order Gross Profit", "amount": kpi["ordersGrossMargin"], "tone": "positive"},
+            {"label": "Membership Net (ex-GST)", "amount": kpi["membershipNetRevenue"], "tone": "positive"},
             {"label": "Platform Commission", "amount": kpi["platformCommission"], "tone": "positive"},
             {"label": "Platform Handling Fees", "amount": kpi["platformFees"], "tone": "positive"},
-            {"label": "Membership Inflow", "amount": kpis["membership"]["amount"], "tone": "positive"},
-            {"label": "Delivery Subsidies", "amount": -kpi["deliverySubsidy"], "tone": "negative"},
-            {"label": "Promo & Referral Burn", "amount": -kpi["promoBurn"], "tone": "negative"},
-            {"label": "Gateway & Comp", "amount": -(kpi["gatewayFees"] + kpi["compensations"]), "tone": "negative"},
-            {"label": "Operating Expenses", "amount": -kpi["operatingExpenses"], "tone": "negative"},
         ]
         columns = [
             {"key": "date", "label": "Date"},
             {"key": "ref", "label": "Reference"},
-            {"key": "party", "label": "Store / Category"},
-            {"key": "inflow", "label": "Platform Inflow"},
-            {"key": "cost", "label": "Subsidy / Burn / Opex"},
-            {"key": "amount", "label": "Net Impact"},
+            {"key": "party", "label": "Store / Stream"},
+            {"key": "inflow", "label": "Order / Sub Inflow"},
+            {"key": "cost", "label": "Rider / Core Cost"},
+            {"key": "amount", "label": "Gross Profit"},
         ]
         by_profit: Dict[str, Dict[str, Any]] = {}
         for eo in evaluated_orders:
             fin = eo["financials"]
             if not fin["isRealizedRevenue"] and eo["retainedFee"] <= 0:
                 continue
-            inflow = round(fin["platformCommission"] + fin["platformFee"] + eo["retainedFee"], 2)
-            outflow = round(fin["deliverySubsidy"] + eo["platformCouponBurn"] + eo["instantDiscount"] + fin["gatewayFee"], 2)
-            _add_breakdown(eo["ymd"], eo["city"], eo["orderProfit"], 1)
+            gross_margin = eo["orderGrossProfit"]
+            inflow = round(fin["platformCommission"] + fin["platformFee"] + fin["deliveryFee"] + eo["retainedFee"], 2)
+            outflow = round(fin["riderPayout"], 2)
+            _add_breakdown(eo["ymd"], eo["city"], gross_margin, 1)
             g = by_profit.setdefault(eo["partnerId"] or eo["partnerName"], {"name": eo["partnerName"], "city": eo["city"], "orders": 0, "gmv": 0.0, "total": 0.0})
             g["orders"] += 1
             g["gmv"] = round(g["gmv"] + fin["grandTotal"], 2)
-            g["total"] = round(g["total"] + eo["orderProfit"], 2)
+            g["total"] = round(g["total"] + gross_margin, 2)
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
@@ -171,31 +172,95 @@ async def get_finance_v2_kpi_drilldown(
                 "party": f"{eo['partnerName']} ({eo['city']})",
                 "inflow": inflow,
                 "cost": outflow,
-                "amount": eo["orderProfit"],
-                "status": "profit" if eo["orderProfit"] >= 0 else "loss",
+                "amount": gross_margin,
+                "status": "gross_profit" if gross_margin >= 0 else "loss",
             })
         for m in paid_memberships:
-            _add_breakdown(m["ymd"], m["city"], m["amount"], 1)
-            g = by_profit.setdefault("memberships", {"name": "Quick+ Memberships", "city": "Platform", "orders": 0, "gmv": 0.0, "total": 0.0})
+            _add_breakdown(m["ymd"], m["city"], m["taxableValue"], 1)
+            g = by_profit.setdefault("memberships", {"name": "Quick+ Memberships (ex-GST)", "city": "Platform", "orders": 0, "gmv": 0.0, "total": 0.0})
             g["orders"] += 1
             g["gmv"] = round(g["gmv"] + m["amount"], 2)
-            g["total"] = round(g["total"] + m["amount"], 2)
+            g["total"] = round(g["total"] + m["taxableValue"], 2)
             rows.append({
                 "id": m["id"],
                 "date": m["ymd"],
                 "ref": m["id"] or "PLUS",
-                "party": f"Membership · {m['customerName']}",
+                "party": f"Membership · {m['customerName']} ({m['planId'].title()})",
                 "inflow": m["amount"],
-                "cost": 0.0,
-                "amount": m["amount"],
+                "cost": m["gstAmount"],
+                "amount": m["taxableValue"],
+                "status": "gross_profit",
+            })
+        summary_groups = sorted(by_profit.values(), key=lambda x: abs(x["total"]), reverse=True)
+
+    elif key == "net_profit":
+        formula_text = "Bottom-Line Net Profit = Gross Profit − Coupon Burn (QP) − Extra Discounts − Other Discounts & Delivery Subsidies − Loyalty/Cashback − Referral Rewards − Gateway Fees − OPEX"
+        components = [
+            {"label": "Gross Profit (ex-GST)", "amount": kpi["grossProfit"], "tone": "positive"},
+            {"label": "Coupon Burn (QP)", "amount": -kpi["couponBurn"], "tone": "negative"},
+            {"label": "Extra Discounts", "amount": -kpi["extraDiscount"], "tone": "negative"},
+            {"label": "Other Disc & Subsidies", "amount": -kpi["otherDiscount"], "tone": "negative"},
+            {"label": "Referral Rewards", "amount": -kpi["referRewards"], "tone": "negative"},
+            {"label": "Gateway + OPEX", "amount": -round(kpi["gatewayFees"] + kpi["operatingExpenses"], 2), "tone": "negative"},
+            {"label": f"Net Profit ({kpi.get('netMarginPct', 0)}%)", "amount": kpi["amount"], "tone": "positive" if kpi["amount"] >= 0 else "negative"},
+        ]
+        summary_groups = [
+            {"name": row["label"], "orders": 1, "total": row["amount"]}
+            for row in (ds.get("pnlWaterfall") or [])
+        ]
+        columns = [
+            {"key": "date", "label": "Date"},
+            {"key": "ref", "label": "Reference"},
+            {"key": "party", "label": "Store / P&L Line"},
+            {"key": "inflow", "label": "Gross Take"},
+            {"key": "cost", "label": "Discounts / PG / Opex"},
+            {"key": "amount", "label": "Net Profit Impact"},
+        ]
+        for eo in evaluated_orders:
+            fin = eo["financials"]
+            if not fin["isRealizedRevenue"] and eo["retainedFee"] <= 0:
+                continue
+            ded = round(eo["platformCouponBurn"] + eo["extraDiscount"] + eo["platformDeliverySubsidy"] + fin["gatewayFee"], 2)
+            _add_breakdown(eo["ymd"], eo["city"], eo["orderProfit"], 1)
+            rows.append({
+                "id": eo["orderId"],
+                "orderId": eo["orderId"],
+                "orderCode": eo["orderCode"],
+                "date": eo["ymd"],
+                "ref": f"#{eo['orderCode']}",
+                "party": f"{eo['partnerName']} ({eo['city']})",
+                "inflow": eo["orderGrossProfit"],
+                "cost": ded,
+                "amount": eo["orderProfit"],
+                "status": "profit" if eo["orderProfit"] >= 0 else "loss",
+            })
+        for m in paid_memberships:
+            _add_breakdown(m["ymd"], m["city"], m["netExGst"], 1)
+            rows.append({
+                "id": m["id"],
+                "date": m["ymd"],
+                "ref": m["id"] or "PLUS",
+                "party": f"Membership Net (ex-GST/PG) · {m['customerName']}",
+                "inflow": m["taxableValue"],
+                "cost": m["gatewayFee"],
+                "amount": m["netExGst"],
                 "status": "profit",
+            })
+        for w in loyalty_cashback_rows:
+            _add_breakdown(w["ymd"], w["city"], -w["amount"], 1)
+            rows.append({
+                "id": w["id"],
+                "date": w["ymd"],
+                "ref": w["kind"].upper(),
+                "party": f"{w['categoryLabel']} · {w['customerName']}",
+                "inflow": 0.0,
+                "cost": w["amount"],
+                "amount": -w["amount"],
+                "status": "cost",
             })
         for r in referral_rows:
             if r["credited"]:
                 _add_breakdown(r["ymd"], "Platform", -r["rewardAmount"], 1)
-                g = by_profit.setdefault("referrals", {"name": "Referral Rewards", "city": "Marketing", "orders": 0, "gmv": 0.0, "total": 0.0})
-                g["orders"] += 1
-                g["total"] = round(g["total"] - r["rewardAmount"], 2)
                 rows.append({
                     "id": r["id"],
                     "date": r["ymd"],
@@ -206,12 +271,21 @@ async def get_finance_v2_kpi_drilldown(
                     "amount": -r["rewardAmount"],
                     "status": "cost",
                 })
+        for c in comp_rows:
+            _add_breakdown(c["ymd"], "Platform", -c["amount"], 1)
+            rows.append({
+                "id": c["id"],
+                "date": c["ymd"],
+                "ref": c["orderId"] or "COMP",
+                "party": f"Goodwill Compensation · {c['reason']}",
+                "inflow": 0.0,
+                "cost": c["amount"],
+                "amount": -c["amount"],
+                "status": "cost",
+            })
         for ex in expense_rows:
             ex_city = str(ex.get("city") or "Corporate")
             _add_breakdown(ex["ymd"], ex_city, -ex["totalAmount"], 1)
-            g = by_profit.setdefault(f"opex-{ex['category']}", {"name": f"Opex · {ex['category']}", "city": ex_city, "orders": 0, "gmv": 0.0, "total": 0.0})
-            g["orders"] += 1
-            g["total"] = round(g["total"] - ex["totalAmount"], 2)
             rows.append({
                 "id": ex["id"],
                 "date": ex["ymd"],
@@ -222,7 +296,6 @@ async def get_finance_v2_kpi_drilldown(
                 "amount": -ex["totalAmount"],
                 "status": "expense",
             })
-        summary_groups = sorted(by_profit.values(), key=lambda x: abs(x["total"]), reverse=True)
 
     elif key == "received":
         formula_text = "Online/UPI Captured + Confirmed COD Collected + Wallet Settled (Excludes Unpaid COD)"
@@ -557,9 +630,11 @@ async def get_finance_v2_kpi_drilldown(
             })
 
     elif key == "tax":
-        formula_text = "QuickPress Output GST (Sec 9(5) + Platform + Delivery + Commission GST) + TCS/TDS − OPEX ITC − Paid Challans (Partner GSTR-1 shown separately)"
+        formula_text = "QuickPress Output GST (Sec 9(5) + Platform + Delivery + Commission + Membership SAC 999799 GST) + TCS/TDS − OPEX ITC − Paid Challans"
+        qp_gst_only = round(kpi["quickpressServiceGst"] + kpi["platformGst"] + kpi["deliveryGst"] + kpi["commissionGst"] + kpi.get("membershipGst", 0.0), 2)
         components = [
-            {"label": "QP Output GST", "amount": round(kpi["quickpressServiceGst"] + kpi["platformGst"] + kpi["deliveryGst"] + kpi["commissionGst"], 2), "tone": "neutral"},
+            {"label": "QP Output GST", "amount": qp_gst_only, "tone": "neutral"},
+            {"label": "Membership 18% GST", "amount": kpi.get("membershipGst", 0.0), "tone": "neutral"},
             {"label": "Partner GSTR-1 Pass-Through", "amount": kpi["partnerPassThroughGst"], "tone": "neutral"},
             {"label": "TCS + TDS Withheld", "amount": round(kpi["tcs"] + kpi["tds"], 2), "tone": "neutral"},
             {"label": "OPEX ITC Credit (-)", "amount": -kpi.get("expenseItc", 0.0), "tone": "positive"},
@@ -570,6 +645,7 @@ async def get_finance_v2_kpi_drilldown(
             {"name": "QP Sec 9(5) Unreg Service GST", "orders": len(realized_orders), "total": kpi["quickpressServiceGst"]},
             {"name": "Partner GST Pass-Through (GSTR-1)", "orders": len(realized_orders), "total": kpi["partnerPassThroughGst"]},
             {"name": "Commission GST (18%)", "orders": len(realized_orders), "total": kpi["commissionGst"]},
+            {"name": "Membership 18% GST (SAC 999799)", "orders": len(paid_memberships), "total": kpi.get("membershipGst", 0.0)},
             {"name": "Delivery GST (5%/18%)", "orders": len(realized_orders), "total": kpi["deliveryGst"]},
             {"name": "Platform Fee GST (18%)", "orders": len(realized_orders), "total": kpi["platformGst"]},
             {"name": "Sec 52 TCS (0.5%)", "orders": len(realized_orders), "total": kpi["tcs"]},
@@ -619,27 +695,37 @@ async def get_finance_v2_kpi_drilldown(
             })
 
     elif key == "membership":
-        formula_text = "Sum of Paid Quick+ Subscription Transactions"
+        formula_text = "Membership Net P&L = Gross Subscriptions Collected − 18% GST (SAC 999799) − PG Fees − Member Perks Burned (Member % Off + Free Delivery)"
         components = [
-            {"label": "Subscription Collections", "amount": kpi["amount"], "tone": "positive"},
+            {"label": "Gross Collected", "amount": kpi["amount"], "tone": "positive"},
+            {"label": "18% Subscription GST", "amount": -kpi.get("membershipGst", 0.0), "tone": "negative"},
+            {"label": "Gateway Fee", "amount": -kpi.get("gatewayFee", 0.0), "tone": "negative"},
+            {"label": "Member % Off Used", "amount": -kpi.get("memberDiscountGiven", 0.0), "tone": "negative"},
+            {"label": "Member Delivery Subsidy", "amount": -kpi.get("memberDeliverySubsidy", 0.0), "tone": "negative"},
+            {"label": "Net Membership P&L", "amount": kpi.get("netContribution", 0.0), "tone": "positive" if kpi.get("netContribution", 0.0) >= 0 else "negative"},
             {"label": "Active Members", "amount": kpi["activeMembers"], "isCount": True, "tone": "neutral"},
-            {"label": "Member Discounts Used", "amount": kpi["memberDiscountGiven"], "tone": "neutral"},
+            {"label": "Complimentary Grants", "amount": kpi.get("complimentaryGrants", 0), "isCount": True, "tone": "neutral"},
         ]
         by_plan: Dict[str, Dict[str, Any]] = {}
         for m in paid_memberships:
             _add_breakdown(m["ymd"], m["city"], m["amount"], 1)
             pl = m["planId"].upper()
-            g = by_plan.setdefault(pl, {"name": f"Quick+ {pl}", "orders": 0, "total": 0.0})
+            g = by_plan.setdefault(pl, {"name": f"Quick+ {pl} (Paid)", "orders": 0, "total": 0.0})
             g["orders"] += 1
-            g["total"] = round(g["total"] + m["amount"], 2)
-        summary_groups = sorted(by_plan.values(), key=lambda x: x["total"], reverse=True)
+            g["total"] = round(g["total"] + m["netExGst"], 2)
+        if complimentary_memberships:
+            by_plan["GRANTS"] = {"name": "Complimentary VIP Grants (₹0 Paid)", "orders": len(complimentary_memberships), "total": 0.0}
+        if kpi.get("perksBurned", 0) > 0:
+            by_plan["PERKS"] = {"name": "VIP Perks Consumed (Disc + Free Del)", "orders": sum(1 for eo in realized_orders if eo.get("isMemberOrder")), "total": -round(kpi["memberDiscountGiven"] + kpi.get("memberDeliverySubsidy", 0.0), 2)}
+        summary_groups = sorted(by_plan.values(), key=lambda x: abs(x["total"]), reverse=True)
         columns = [
             {"key": "date", "label": "Date"},
-            {"key": "ref", "label": "Txn Ref"},
+            {"key": "ref", "label": "Txn / Order"},
             {"key": "party", "label": "Customer"},
-            {"key": "plan", "label": "Plan & Cycle"},
+            {"key": "plan", "label": "Tier / Event"},
+            {"key": "gst", "label": "GST / PG"},
             {"key": "mode", "label": "Mode"},
-            {"key": "amount", "label": "Paid Amount"},
+            {"key": "amount", "label": "Net Impact"},
         ]
         for m in paid_memberships:
             rows.append({
@@ -647,38 +733,88 @@ async def get_finance_v2_kpi_drilldown(
                 "date": m["ymd"],
                 "ref": m["reference"] or m["id"],
                 "party": m["customerName"],
-                "plan": f"{m['planId'].title()} ({m['billingCycle']})",
+                "plan": f"Paid {m['planId'].title()} ({m['billingCycle']})",
+                "gst": round(m["gstAmount"] + m["gatewayFee"], 2),
                 "mode": m["paymentMode"].upper(),
-                "amount": m["amount"],
+                "amount": m["netExGst"],
                 "status": "paid",
+            })
+        for cm in complimentary_memberships:
+            rows.append({
+                "id": cm["id"],
+                "date": cm["ymd"],
+                "ref": cm["reference"],
+                "party": cm["customerName"],
+                "plan": f"Grant {cm['planId'].title()} ({cm['type']})",
+                "gst": 0.0,
+                "mode": "GRANT",
+                "amount": 0.0,
+                "status": "grant",
+            })
+        for eo in realized_orders:
+            if not eo.get("isMemberOrder"):
+                continue
+            burn = round(eo["memberDiscount"] + eo["platformDeliverySubsidy"], 2)
+            if burn <= 0:
+                continue
+            rows.append({
+                "id": f"mperk-{eo['orderId']}",
+                "orderId": eo["orderId"],
+                "orderCode": eo["orderCode"],
+                "date": eo["ymd"],
+                "ref": f"#{eo['orderCode']}",
+                "party": f"{eo['customerName']} • {eo['partnerName']}",
+                "plan": f"Member Perks (Off ₹{eo['memberDiscount']:,.0f} + Del ₹{eo['platformDeliverySubsidy']:,.0f})",
+                "gst": 0.0,
+                "mode": eo["paymentMode"].upper(),
+                "amount": -burn,
+                "status": "perk_cost",
             })
 
     elif key == "discount":
-        formula_text = "Coupon Discounts + Membership Order Discounts + First-Order / Instant Discounts"
+        formula_text = "Order Bill Discounts (Coupons + Extra Discounts) & Growth Subsidies (Delivery Waiver + Loyalty + Cashback)"
         components = [
-            {"label": "Coupon Burn", "amount": kpi["couponDiscount"], "tone": "negative"},
-            {"label": "Member Discounts", "amount": kpi["memberDiscount"], "tone": "neutral"},
-            {"label": "Instant / First-Order", "amount": kpi["instantDiscount"], "tone": "negative"},
+            {"label": "Coupon Discount", "amount": kpi["couponDiscount"], "tone": "negative"},
+            {"label": "Extra Discount (VIP/Instant)", "amount": kpi.get("extraDiscount", 0.0), "tone": "negative"},
+            {"label": "Other Disc & Subsidies", "amount": kpi.get("otherDiscount", 0.0), "tone": "negative"},
+            {"label": "All Promos & Subsidies", "amount": kpi.get("allDiscountsAndSubsidies", kpi["amount"]), "tone": "neutral"},
         ]
         by_disc: Dict[str, Dict[str, Any]] = {}
         columns = [
             {"key": "date", "label": "Date"},
-            {"key": "ref", "label": "Order"},
-            {"key": "party", "label": "Customer • Store"},
-            {"key": "type", "label": "Discount Type"},
+            {"key": "ref", "label": "Order / Txn"},
+            {"key": "party", "label": "Customer • Category"},
+            {"key": "type", "label": "Discount Bucket"},
             {"key": "orderValue", "label": "Grand Total"},
-            {"key": "amount", "label": "Discount Given"},
+            {"key": "amount", "label": "Discount / Subsidy"},
         ]
         for eo in realized_orders:
-            if eo["totalDiscount"] <= 0:
+            comb = round(eo["totalDiscount"] + eo["platformDeliverySubsidy"], 2)
+            if comb <= 0:
                 continue
             _add_breakdown(eo["ymd"], eo["city"], eo["totalDiscount"], 1)
-            d_type = f"Coupon ({eo['couponCode']})" if eo["couponCode"] else ("Member" if eo["memberDiscount"] > 0 else "Instant Promo")
-            cat_key = "Coupon Burn" if eo["couponCode"] else ("Member Discounts" if eo["memberDiscount"] > 0 else "Instant / First-Order")
-            g = by_disc.setdefault(cat_key, {"name": cat_key, "orders": 0, "gmv": 0.0, "total": 0.0})
-            g["orders"] += 1
-            g["gmv"] = round(g["gmv"] + eo["financials"]["grandTotal"], 2)
-            g["total"] = round(g["total"] + eo["totalDiscount"], 2)
+            if eo["couponDiscount"] > 0:
+                g = by_disc.setdefault("Coupon Discount", {"name": "Coupon Discount", "orders": 0, "gmv": 0.0, "total": 0.0})
+                g["orders"] += 1
+                g["gmv"] = round(g["gmv"] + eo["financials"]["grandTotal"], 2)
+                g["total"] = round(g["total"] + eo["couponDiscount"], 2)
+            if eo["extraDiscount"] > 0:
+                g = by_disc.setdefault("Extra Discount (VIP/Instant)", {"name": "Extra Discount (VIP/Instant)", "orders": 0, "gmv": 0.0, "total": 0.0})
+                g["orders"] += 1
+                g["gmv"] = round(g["gmv"] + eo["financials"]["grandTotal"], 2)
+                g["total"] = round(g["total"] + eo["extraDiscount"], 2)
+            if eo["platformDeliverySubsidy"] > 0:
+                g = by_disc.setdefault("Free Delivery Subsidy", {"name": "Free Delivery Subsidy", "orders": 0, "gmv": 0.0, "total": 0.0})
+                g["orders"] += 1
+                g["gmv"] = round(g["gmv"] + eo["financials"]["grandTotal"], 2)
+                g["total"] = round(g["total"] + eo["platformDeliverySubsidy"], 2)
+            parts = []
+            if eo["couponDiscount"] > 0:
+                parts.append(f"Coupon {eo['couponCode'] or ''}: ₹{eo['couponDiscount']:,.0f}")
+            if eo["extraDiscount"] > 0:
+                parts.append(f"Extra: ₹{eo['extraDiscount']:,.0f}")
+            if eo["platformDeliverySubsidy"] > 0:
+                parts.append(f"Del Sub: ₹{eo['platformDeliverySubsidy']:,.0f}")
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
@@ -686,12 +822,154 @@ async def get_finance_v2_kpi_drilldown(
                 "date": eo["ymd"],
                 "ref": f"#{eo['orderCode']}",
                 "party": f"{eo['customerName']} • {eo['partnerName']}",
-                "type": d_type,
+                "type": " + ".join(parts),
                 "orderValue": eo["financials"]["grandTotal"],
-                "amount": eo["totalDiscount"],
+                "amount": comb,
                 "status": "applied",
             })
+        for w in loyalty_cashback_rows:
+            g = by_disc.setdefault(w["categoryLabel"], {"name": w["categoryLabel"], "orders": 0, "gmv": 0.0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] + w["amount"], 2)
+            rows.append({
+                "id": w["id"],
+                "date": w["ymd"],
+                "ref": w["kind"].upper(),
+                "party": f"{w['customerName']} • Wallet",
+                "type": w["categoryLabel"],
+                "orderValue": 0.0,
+                "amount": w["amount"],
+                "status": "redeemed",
+            })
         summary_groups = sorted(by_disc.values(), key=lambda x: x["total"], reverse=True)
+
+    elif key == "extra_discount":
+        formula_text = "Extra Order Discounts = VIP Membership Order % Discount + Instant/Manual Discounts (plus Fee Waivers shown separately)"
+        components = [
+            {"label": "VIP Member % Off", "amount": kpi["memberDiscount"], "tone": "negative"},
+            {"label": "Instant / Manual Off", "amount": kpi["instantDiscount"], "tone": "negative"},
+            {"label": "Surge Fee Waived", "amount": kpi.get("waivedSurge", 0.0), "tone": "neutral"},
+            {"label": "Extra Discount Total", "amount": kpi["amount"], "tone": "negative"},
+        ]
+        by_ext: Dict[str, Dict[str, Any]] = {}
+        columns = [
+            {"key": "date", "label": "Date"},
+            {"key": "ref", "label": "Order"},
+            {"key": "party", "label": "Customer • Store"},
+            {"key": "type", "label": "Extra Discount Type"},
+            {"key": "orderValue", "label": "Order GMV"},
+            {"key": "amount", "label": "Extra Discount"},
+        ]
+        for eo in realized_orders:
+            if eo["extraDiscount"] <= 0 and eo["waivedSurgeAmount"] <= 0:
+                continue
+            _add_breakdown(eo["ymd"], eo["city"], eo["extraDiscount"], 1)
+            if eo["memberDiscount"] > 0:
+                g = by_ext.setdefault("VIP Membership Discount", {"name": "VIP Membership Discount", "orders": 0, "gmv": 0.0, "total": 0.0})
+                g["orders"] += 1
+                g["gmv"] = round(g["gmv"] + eo["financials"]["grandTotal"], 2)
+                g["total"] = round(g["total"] + eo["memberDiscount"], 2)
+            if eo["instantDiscount"] > 0:
+                g = by_ext.setdefault("Instant / Manual Discount", {"name": "Instant / Manual Discount", "orders": 0, "gmv": 0.0, "total": 0.0})
+                g["orders"] += 1
+                g["gmv"] = round(g["gmv"] + eo["financials"]["grandTotal"], 2)
+                g["total"] = round(g["total"] + eo["instantDiscount"], 2)
+            if eo["waivedSurgeAmount"] > 0:
+                g = by_ext.setdefault("Member Surge Fee Waived", {"name": "Member Surge Fee Waived (Non-Cash)", "orders": 0, "gmv": 0.0, "total": 0.0})
+                g["orders"] += 1
+                g["total"] = round(g["total"] + eo["waivedSurgeAmount"], 2)
+            label_ext = " + ".join(
+                p for p in [
+                    f"VIP Off ₹{eo['memberDiscount']:,.0f}" if eo["memberDiscount"] > 0 else "",
+                    f"Instant ₹{eo['instantDiscount']:,.0f}" if eo["instantDiscount"] > 0 else "",
+                    f"Surge Waived ₹{eo['waivedSurgeAmount']:,.0f}" if eo["waivedSurgeAmount"] > 0 else "",
+                ] if p
+            )
+            rows.append({
+                "id": eo["orderId"],
+                "orderId": eo["orderId"],
+                "orderCode": eo["orderCode"],
+                "date": eo["ymd"],
+                "ref": f"#{eo['orderCode']}",
+                "party": f"{eo['customerName']} • {eo['partnerName']}",
+                "type": label_ext,
+                "orderValue": eo["financials"]["grandTotal"],
+                "amount": eo["extraDiscount"],
+                "status": "applied",
+            })
+        summary_groups = sorted(by_ext.values(), key=lambda x: x["total"], reverse=True)
+
+    elif key == "other_discount":
+        formula_text = "Other Discounts & Subsidies = Free Delivery Subsidies (QP) + Loyalty Point Redemptions + Cashback/Rewards + Goodwill Compensations + Referee Discounts"
+        components = [
+            {"label": "Free Delivery Subsidy (QP)", "amount": kpi["deliverySubsidy"], "tone": "negative"},
+            {"label": "Loyalty Point Redemptions", "amount": kpi["loyaltyRedemption"], "tone": "negative"},
+            {"label": "Cashback / Rewards", "amount": kpi["cashbackReward"], "tone": "negative"},
+            {"label": "Goodwill Compensations", "amount": kpi["goodwillComp"], "tone": "negative"},
+            {"label": "Partner Del. Subsidy (Info)", "amount": kpi.get("partnerDeliverySubsidy", 0.0), "tone": "neutral"},
+        ]
+        by_oth: Dict[str, Dict[str, Any]] = {}
+        columns = [
+            {"key": "date", "label": "Date"},
+            {"key": "ref", "label": "Order / Txn"},
+            {"key": "party", "label": "Customer / Store"},
+            {"key": "type", "label": "Subsidy / Credit Type"},
+            {"key": "orderValue", "label": "Order GMV"},
+            {"key": "amount", "label": "Amount"},
+        ]
+        for eo in realized_orders:
+            if eo["platformDeliverySubsidy"] <= 0:
+                continue
+            _add_breakdown(eo["ymd"], eo["city"], eo["platformDeliverySubsidy"], 1)
+            cat_name = "VIP Member Free Delivery Subsidy" if eo.get("isMemberOrder") else "MOV / Free Delivery Subsidy"
+            g = by_oth.setdefault(cat_name, {"name": cat_name, "orders": 0, "gmv": 0.0, "total": 0.0})
+            g["orders"] += 1
+            g["gmv"] = round(g["gmv"] + eo["financials"]["grandTotal"], 2)
+            g["total"] = round(g["total"] + eo["platformDeliverySubsidy"], 2)
+            rows.append({
+                "id": f"sub-{eo['orderId']}",
+                "orderId": eo["orderId"],
+                "orderCode": eo["orderCode"],
+                "date": eo["ymd"],
+                "ref": f"#{eo['orderCode']}",
+                "party": f"{eo['customerName']} • {eo['partnerName']}",
+                "type": cat_name,
+                "orderValue": eo["financials"]["grandTotal"],
+                "amount": eo["platformDeliverySubsidy"],
+                "status": "subsidized",
+            })
+        for w in loyalty_cashback_rows:
+            _add_breakdown(w["ymd"], w["city"], w["amount"], 1)
+            g = by_oth.setdefault(w["categoryLabel"], {"name": w["categoryLabel"], "orders": 0, "gmv": 0.0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] + w["amount"], 2)
+            rows.append({
+                "id": w["id"],
+                "date": w["ymd"],
+                "ref": w["kind"].upper(),
+                "party": w["customerName"],
+                "type": w["title"],
+                "orderValue": 0.0,
+                "amount": w["amount"],
+                "status": "credited",
+            })
+        for c in comp_rows:
+            _add_breakdown(c["ymd"], "Platform", c["amount"], 1)
+            g = by_oth.setdefault("Goodwill Compensations", {"name": "Goodwill Compensations", "orders": 0, "gmv": 0.0, "total": 0.0})
+            g["orders"] += 1
+            g["total"] = round(g["total"] + c["amount"], 2)
+            rows.append({
+                "id": c["id"],
+                "orderId": c["orderId"] or None,
+                "date": c["ymd"],
+                "ref": c["orderId"] or c["id"],
+                "party": "Customer Support Compensation",
+                "type": c["reason"],
+                "orderValue": 0.0,
+                "amount": c["amount"],
+                "status": "credited",
+            })
+        summary_groups = sorted(by_oth.values(), key=lambda x: x["total"], reverse=True)
 
     elif key == "coupon":
         formula_text = "Realized Orders with Promo Coupon Applied (QuickPress Funded vs Partner Share)"

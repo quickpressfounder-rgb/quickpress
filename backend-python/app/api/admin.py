@@ -5165,13 +5165,14 @@ async def list_membership_subscribers(
     q: Optional[str] = None,
     status: Optional[str] = None,
     plan_id: Optional[str] = None,
+    include_all: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     user: User = Depends(current_user),
 ) -> MembershipSubscribersResponse:
-    """GET /api/admin/memberships/subscribers — Searchable customer subscription directory."""
+    """GET /api/admin/memberships/subscribers — Searchable customer subscription & account directory."""
     return await admin_membership_repository.list_subscribers(
-        q=q, status=status, plan_id=plan_id, limit=limit, offset=offset
+        q=q, status=status, plan_id=plan_id, include_all=include_all, limit=limit, offset=offset
     )
 
 
@@ -5181,21 +5182,59 @@ async def grant_membership_to_subscriber(
     payload: AdminGrantPayload,
     user: User = Depends(current_user),
 ) -> MembershipSubscriberItem:
-    """POST /api/admin/memberships/subscribers/{user_id}/grant — Admin manually grant/extend plan."""
+    """POST /api/admin/memberships/subscribers/{user_id}/grant — Admin manually grants/activates plan."""
     return await admin_membership_repository.grant_membership(user_id, payload, user)
+
+
+@router.post("/memberships/subscribers/{user_id}/extend", response_model=MembershipSubscriberItem)
+async def extend_membership_for_subscriber(
+    user_id: str,
+    payload: AdminGrantPayload,
+    user: User = Depends(current_user),
+) -> MembershipSubscriberItem:
+    """POST /api/admin/memberships/subscribers/{user_id}/extend — Explicitly add validity days onto active plan."""
+    extend_payload = payload.model_copy(update={"extend": True})
+    return await admin_membership_repository.grant_membership(user_id, extend_payload, user)
 
 
 @router.post("/memberships/subscribers/{user_id}/revoke")
 async def revoke_membership_from_subscriber(
     user_id: str,
     reason: Optional[str] = None,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
     user: User = Depends(current_user),
 ) -> dict:
     """POST /api/admin/memberships/subscribers/{user_id}/revoke — Revoke customer membership."""
-    ok = await admin_membership_repository.revoke_membership(user_id, reason, user)
+    eff_reason = reason or (payload.get("reason") if isinstance(payload, dict) else None)
+    ok = await admin_membership_repository.revoke_membership(user_id, eff_reason, user)
     if not ok:
         raise HTTPException(status_code=404, detail="Customer membership not found")
     return {"ok": True, "message": "Membership revoked successfully"}
+
+
+@router.post("/memberships/subscribers/{user_id}/account-status")
+async def update_subscriber_account_status(
+    user_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(current_user),
+) -> dict:
+    """POST /api/admin/memberships/subscribers/{user_id}/account-status — Activate or deactivate any customer account."""
+    from app.services.crm_sync_service import sync_entity_status
+
+    status_val = str(payload.get("status") or "").strip().lower()
+    if status_val in ("deactivate", "deactivated"):
+        status_val = "suspended"
+    elif status_val in ("activate", "activated"):
+        status_val = "active"
+    reason_val = payload.get("reason") or f"Customer account updated to {status_val} from Memberships Hub"
+    return await sync_entity_status(
+        "customer",
+        user_id,
+        status_val,
+        reason=reason_val,
+        admin_id=user.id,
+        admin_name=user.display_name or user.email or "Admin",
+    )
 
 
 @router.get("/memberships/transactions", response_model=MembershipHistoryResponse)

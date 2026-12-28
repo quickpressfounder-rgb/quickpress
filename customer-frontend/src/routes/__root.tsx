@@ -236,6 +236,18 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
 
+  // Redirect any active view to /account-restricted immediately when backend returns 403 ACCOUNT_RESTRICTED
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onRestricted = () => {
+      if (window.location.pathname !== "/account-restricted") {
+        void router.navigate({ to: "/account-restricted", replace: true });
+      }
+    };
+    window.addEventListener("qp:account-restricted", onRestricted);
+    return () => window.removeEventListener("qp:account-restricted", onRestricted);
+  }, [router]);
+
   // Handles Android hardware back button and swipe back gestures gracefully step-by-step
   useBackNavigation();
 

@@ -1087,34 +1087,88 @@ async def sync_entity_status(
 
     if e_type == "customer":
         norm_st = "active" if st in ("active", "approved") else st
+        is_restr = norm_st in ("blocked", "suspended")
         id_set = list({cid, entity_id, *linked_uids})
+        user_status_patch: Dict[str, Any] = {
+            "status": norm_st,
+            "statusReason": None if norm_st == "active" else eff_reason,
+            "statusUpdatedAt": now,
+        }
+        if norm_st == "active":
+            user_status_patch.update({
+                "suspensionReason": None,
+                "blockReason": None,
+                "suspendedAt": None,
+                "blockedAt": None,
+                "active_session_id": None,
+            })
+        elif norm_st == "suspended":
+            user_status_patch.update({"suspensionReason": eff_reason, "suspendedAt": now})
+        elif norm_st == "blocked":
+            user_status_patch.update({"blockReason": eff_reason, "blockedAt": now})
+
+        cust_status_patch: Dict[str, Any] = {
+            "status": norm_st,
+            "isBlocked": norm_st == "blocked",
+            "isSuspended": norm_st == "suspended",
+            "statusReason": None if norm_st == "active" else eff_reason,
+            "suspensionReason": eff_reason if norm_st == "suspended" else None,
+            "blockReason": eff_reason if norm_st == "blocked" else None,
+            "statusUpdatedAt": now,
+        }
         await database.update(
             "users",
             {"$or": [{"_id": {"$in": id_set}}, {"id": {"$in": id_set}}]},
-            {"status": norm_st, "statusReason": eff_reason, "statusUpdatedAt": now},
+            user_status_patch,
         )
         await database.update(
             "customers",
             {"$or": [{"_id": {"$in": id_set}}, {"id": {"$in": id_set}}, {"user_id": {"$in": id_set}}]},
-            {"status": norm_st, "statusReason": eff_reason, "statusUpdatedAt": now},
+            cust_status_patch,
         )
-        await database.update("admin_customers", {"_id": {"$in": id_set}}, {"status": norm_st, "statusUpdatedAt": now})
-        if norm_st in ("blocked", "suspended"):
+        await database.update("admin_customers", {"_id": {"$in": id_set}}, cust_status_patch)
+        if is_restr:
             await revoke_entity_sessions("customer", cid, admin_id=admin_id, admin_name=admin_name, log_audit=False)
+            for uid in id_set:
+                await _emit_socket_safe(
+                    "account.restricted",
+                    {"role": "customer", "userId": uid, "entityId": cid, "accountStatus": norm_st, "reason": eff_reason},
+                    room=f"user:{uid}",
+                )
+        else:
+            for uid in id_set:
+                await _emit_socket_safe(
+                    "account.unblocked",
+                    {"role": "customer", "userId": uid, "entityId": cid, "accountStatus": "active"},
+                    room=f"user:{uid}",
+                )
     elif e_type == "rider":
         norm_st = "active" if st in ("active", "approved") else st
         await admin_rider_repository.set_status(cid, norm_st, reason=eff_reason)
         if norm_st in ("blocked", "suspended", "rejected"):
             await revoke_entity_sessions("rider", cid, admin_id=admin_id, admin_name=admin_name, log_audit=False)
+            id_set = list({cid, entity_id, *linked_uids})
+            for target in id_set:
+                await _emit_socket_safe(
+                    "account.restricted",
+                    {"role": "rider", "entityId": cid, "accountStatus": norm_st, "reason": eff_reason},
+                    room=f"rider:{target}",
+                )
+                await _emit_socket_safe(
+                    "account.restricted",
+                    {"role": "rider", "entityId": cid, "accountStatus": norm_st, "reason": eff_reason},
+                    room=f"user:{target}",
+                )
     elif e_type == "partner":
         norm_st = "active" if st in ("active", "approved") else st
         id_filter = {"$or": [{"_id": cid}, {"id": cid}, {"partnerId": cid}]}
         if norm_st == "active":
-            await admin_partner_repository.approve(cid, admin_id)
-            p_patch = {"status": "active", "isOpen": True, "isStoreOpen": True, "isVerified": True, "updatedAt": now}
+            await admin_partner_repository.unblock(cid, eff_reason or "Activated via Admin CRM", admin_id)
+            p_patch = {"status": "active", "isOpen": True, "isStoreOpen": True, "isVerified": True, "statusReason": None, "updatedAt": now}
         elif norm_st == "suspended":
             await admin_partner_repository.suspend(cid, eff_reason, now[:10], now[:10], eff_reason, admin_id)
             p_patch = {"status": "suspended", "isOpen": False, "isStoreOpen": False, "statusReason": eff_reason, "updatedAt": now}
+            await revoke_entity_sessions("partner", cid, admin_id=admin_id, admin_name=admin_name, log_audit=False)
         elif norm_st == "blocked":
             await admin_partner_repository.block(cid, eff_reason, eff_reason, admin_id)
             p_patch = {"status": "blocked", "isOpen": False, "isStoreOpen": False, "statusReason": eff_reason, "updatedAt": now}
@@ -1129,7 +1183,23 @@ async def sync_entity_status(
         await database.update("catalog_partners", id_filter, p_patch)
         await database.update("partner_settings", {"_id": cid}, p_patch, upsert=True)
         if linked_uids:
-            await database.update("users", {"_id": {"$in": linked_uids}}, {"status": norm_st, "statusReason": eff_reason})
+            await database.update(
+                "users",
+                {"_id": {"$in": linked_uids}},
+                {"status": norm_st, "statusReason": None if norm_st == "active" else eff_reason, "active_session_id": None if norm_st == "active" else None},
+            )
+        if norm_st in ("suspended", "blocked"):
+            await _emit_socket_safe(
+                "account.restricted",
+                {"role": "partner", "entityId": cid, "accountStatus": norm_st, "reason": eff_reason},
+                room=f"partner:{cid}",
+            )
+            for uid in linked_uids:
+                await _emit_socket_safe(
+                    "account.restricted",
+                    {"role": "partner", "entityId": cid, "userId": uid, "accountStatus": norm_st, "reason": eff_reason},
+                    room=f"user:{uid}",
+                )
         await _emit_socket_safe("partner.status_changed", {"partnerId": cid, "id": cid, **p_patch})
 
     await database.insert_one(

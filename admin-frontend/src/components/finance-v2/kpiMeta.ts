@@ -3,9 +3,11 @@ import {
   Banknote,
   Building2,
   CalendarCheck2,
+  Coins,
   Gift,
   IndianRupee,
   Landmark,
+  Layers,
   Receipt,
   RotateCcw,
   ShoppingBag,
@@ -17,31 +19,34 @@ import {
 } from "lucide-react";
 import type { FinanceKpiKey } from "@/api/finance-v2";
 
-// Exact 15 KPI cards arranged as 3 symmetric rows of 5 (5-5-5 grid)
+// Exact 18 KPI cards arranged as 3 symmetric rows of 6 (6-6-6 grid on wide viewports, 3-3 on medium)
 export const KPI_LIST: Array<{
   key: FinanceKpiKey;
   label: string;
   icon: any;
   isCount?: boolean;
 }> = [
-  // Row 1: Core Business Position
+  // Row 1: Revenue, Gross vs Net Profit, Cash & Orders
   { key: "revenue", label: "Total Revenue", icon: IndianRupee },
-  { key: "profit", label: "Total Profit", icon: TrendingUp },
+  { key: "profit", label: "Gross Profit", icon: TrendingUp },
+  { key: "net_profit", label: "Net Profit", icon: Coins },
   { key: "received", label: "Total Received", icon: Banknote },
   { key: "orders", label: "Total Orders", icon: ShoppingBag, isCount: true },
   { key: "cash_bank", label: "Cash & Bank", icon: Landmark },
-  // Row 2: Payables, Matured Today & Statutory Tax
+  // Row 2: Payables, Matured Today, Tax, Vault & Refunds
   { key: "partner_payout", label: "Partner Payout", icon: Building2 },
   { key: "rider_payout", label: "Rider Payout", icon: Truck },
   { key: "today_payouts", label: "Today Payouts Due", icon: CalendarCheck2 },
   { key: "tax", label: "Total Tax", icon: Receipt },
   { key: "cod_vault", label: "COD Vault Pending", icon: Vault },
-  // Row 3: Subscriptions, Promos & Refunds
-  { key: "membership", label: "Membership", icon: Users },
-  { key: "discount", label: "Discount", icon: BadgePercent },
-  { key: "coupon", label: "Coupon", icon: Tag },
-  { key: "refer", label: "Refer", icon: Gift },
-  { key: "refund", label: "Refund", icon: RotateCcw },
+  { key: "refund", label: "Total Refund", icon: RotateCcw },
+  // Row 3: Membership P&L, Discounts Breakdown & Referrals
+  { key: "membership", label: "Membership P&L", icon: Users },
+  { key: "discount", label: "Total Discounts", icon: BadgePercent },
+  { key: "coupon", label: "Coupon Discount", icon: Tag },
+  { key: "extra_discount", label: "Extra Discount", icon: BadgePercent },
+  { key: "other_discount", label: "Other Disc & Subsidies", icon: Layers },
+  { key: "refer", label: "Total Refer", icon: Gift },
 ];
 
 export function formatInr(n: number | undefined): string {

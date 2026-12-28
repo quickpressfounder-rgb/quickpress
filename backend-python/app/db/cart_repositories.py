@@ -428,20 +428,23 @@ class CartRepository:
             except Exception:
                 pass
 
-        admin_docs = await database.find_many("admin_coupons", {"status": "Active"})
+        from app.services.coupon_service import is_coupon_currently_eligible, normalize_coupon_doc
+
+        admin_docs = await database.find_many("admin_coupons")
         if admin_docs:
-            for d in admin_docs:
-                raw_discount = str(d.get("discount") or 0)
-                digits = "".join(ch for ch in raw_discount if ch.isdigit())
-                discount_val = int(digits) if digits else 50
+            for raw in admin_docs:
+                norm = normalize_coupon_doc(raw)
+                eligible, _ = is_coupon_currently_eligible(norm)
+                if not eligible:
+                    continue
                 coupons_list.append(
                     CartCouponResponse(
-                        id=str(d["_id"]),
-                        code=d.get("code", ""),
-                        title=f"{d.get('code', '')} — {d.get('discount', '')}",
-                        description=d.get("description") or f"Valid on orders above ₹{d.get('minOrder', 0)}",
-                        discount=discount_val,
-                        best=bool(d.get("best", False)),
+                        id=norm["id"],
+                        code=norm["code"],
+                        title=f"{norm['code']} — {norm['discountLabel']}",
+                        description=norm.get("description") or f"Valid on orders above ₹{int(norm.get('minOrder') or 0)}",
+                        discount=int(norm.get("previewAmount") or 50),
+                        best=bool(raw.get("best") or raw.get("badge")),
                     )
                 )
             return coupons_list

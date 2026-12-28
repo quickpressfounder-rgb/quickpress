@@ -14,6 +14,7 @@
 import { apiBaseUrl, apiTimeoutMs, appEnvironment, isApiConfigured } from "../customer/api/config";
 import { isOnline } from "../customer/api/network";
 import { ApiError } from "./errors";
+import { emitAccountRestricted, parseRestrictionErrorPayload } from "./account-restriction";
 import { activeSessionRole, readToken } from "./session-store";
 import { recordApiCall } from "./api-inspector";
 
@@ -131,6 +132,25 @@ async function httpRequest<T>(
       throw new ApiError("unauthorized", msg, 401);
     }
     if (response.status === 404) throw new ApiError("not-found", `${path} not found`, 404);
+    if (response.status === 403) {
+      let forbiddenMsg = "Access restricted";
+      try {
+        const errorData = await response.json();
+        const restriction = parseRestrictionErrorPayload(errorData, activeSessionRole() || "rider");
+        if (restriction) {
+          emitAccountRestricted(restriction);
+          throw new ApiError("http", restriction.message, 403, restriction);
+        }
+        if (typeof errorData?.detail === "string") {
+          forbiddenMsg = errorData.detail;
+        } else if (errorData?.detail?.message) {
+          forbiddenMsg = String(errorData.detail.message);
+        }
+      } catch (err) {
+        if (err instanceof ApiError) throw err;
+      }
+      throw new ApiError("http", forbiddenMsg, 403);
+    }
     if (!response.ok) {
       let message = `${method} ${path} failed with ${response.status}`;
       try {

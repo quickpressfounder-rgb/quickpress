@@ -24,7 +24,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 logger = logging.getLogger(__name__)
 
-from app.core.deps import current_user
+from app.core.deps import current_user, optional_user
 from app.core.http_cache import (
     CACHE_LONG_LIVED,
     CACHE_PRIVATE,
@@ -180,111 +180,52 @@ async def get_coupons() -> list[OfferResponse]:
 async def apply_coupon_endpoint(
     code: Optional[str] = None,
     body: Optional[dict] = None,
+    user: Optional[User] = Depends(optional_user),
 ) -> dict:
+    from app.services.coupon_service import validate_and_apply_coupon
+
     code_target = (code or (body.get("code") or body.get("couponCode") if body else "") or "").strip().upper()
     cart_total = float((body.get("cartTotal") or body.get("subtotal") or body.get("amount") or 0.0) if body else 0.0)
-    customer_city = str((body.get("city") or "") if body else "").strip().lower()
-    customer_pincode = str((body.get("pincode") or "") if body else "").strip()
-    user_id = str((body.get("userId") or body.get("customerId") or "") if body else "")
+    customer_city = str((body.get("city") or "") if body else "").strip() or None
+    customer_pincode = str((body.get("pincode") or "") if body else "").strip() or None
+    eff_user_id = (user.id if user else "") or str((body.get("userId") or body.get("customerId") or "") if body else "")
 
-    if not code_target:
-        return {"ok": False, "discount": 0, "message": "Please enter a valid coupon code."}
-
-    admin_docs = await database.find_many("admin_coupons")
-    if not admin_docs:
-        admin_docs = await database.find_many("coupons")
-
-    matched = next(
-        (c for c in (admin_docs or []) if str(c.get("code", "")).strip().upper() == code_target),
-        None,
+    ok, discount_amt, msg, norm = await validate_and_apply_coupon(
+        code_target,
+        subtotal=cart_total,
+        user_id=eff_user_id or None,
+        city=customer_city,
+        pincode=customer_pincode,
+        allow_empty_cart_preview=True,
     )
+    if not ok:
+        return {"ok": False, "discount": 0, "message": msg}
 
-    if not matched:
-        return {"ok": False, "discount": 0, "message": f"Coupon code '{code_target}' is invalid."}
-
-    # Status check
-    if str(matched.get("status", "Active")).lower() not in ("active", "live"):
-        return {"ok": False, "discount": 0, "message": f"Coupon '{code_target}' is currently inactive or expired."}
-
-    # Minimum order check
-    min_order = float(matched.get("minOrder") or matched.get("minOrderValue") or 0.0)
-    if cart_total > 0 and cart_total < min_order:
+    # Empty-cart click on /offers when coupon requires minimum order
+    if cart_total <= 0 and norm and float(norm.get("minOrder") or 0) > 0:
+        min_ord = int(round(float(norm.get("minOrder") or 0)))
         return {
-            "ok": False,
+            "ok": True,
+            "code": code_target,
             "discount": 0,
-            "message": f"Minimum order value for '{code_target}' is ₹{int(min_order)} (current cart: ₹{int(cart_total)}).",
+            "savedForCheckout": True,
+            "minOrder": min_ord,
+            "discountType": norm.get("type", "percentage"),
+            "type": norm.get("type", "percentage"),
+            "couponId": str(norm.get("id") or ""),
+            "description": norm.get("description") or norm.get("discountLabel") or "",
+            "message": f"Coupon {code_target} saved! Add items worth ₹{min_ord} at checkout to unlock {norm.get('discountLabel')}.",
         }
-
-    # City-wise targeting check
-    coupon_cities = [str(c).strip().lower() for c in (matched.get("cities") or []) if str(c).strip()]
-    if coupon_cities and customer_city:
-        if customer_city not in coupon_cities:
-            city_names = ", ".join(c.capitalize() for c in (matched.get("cities") or []))
-            return {
-                "ok": False,
-                "discount": 0,
-                "message": f"Coupon '{code_target}' is exclusively available in {city_names}.",
-            }
-
-    # Pincode-wise targeting check
-    coupon_pincodes = [str(p).strip() for p in (matched.get("pincodes") or []) if str(p).strip()]
-    if coupon_pincodes and customer_pincode:
-        if customer_pincode not in coupon_pincodes:
-            return {
-                "ok": False,
-                "discount": 0,
-                "message": f"Coupon '{code_target}' is not serviceable in PIN {customer_pincode}.",
-            }
-
-    # Per-user limit check
-    per_user_limit = int(matched.get("perUserLimit") or 1)
-    if user_id:
-        user_redemptions = await database.count(
-            "coupon_redemptions",
-            {"$or": [{"couponCode": code_target}, {"couponId": matched.get("_id")}], "userId": user_id},
-        )
-        if user_redemptions >= per_user_limit:
-            return {
-                "ok": False,
-                "discount": 0,
-                "message": f"You have already reached the maximum limit ({per_user_limit}x) for coupon '{code_target}'.",
-            }
-
-    # Calculate accurate discount
-    c_type = str(matched.get("discountType") or matched.get("type") or "percentage").lower()
-    pct = float(matched.get("discountPct") or (matched.get("discountValue") if c_type == "percentage" else 0) or 0)
-    max_discount = float(matched.get("maxDiscount") or 0) if matched.get("maxDiscount") else None
-    flat_discount = float(
-        matched.get("flatDiscount")
-        or (matched.get("discountValue") if c_type == "flat" else 0)
-        or matched.get("maxDiscount")
-        or 0
-    )
-
-    calculated_discount = 0.0
-    if c_type == "percentage":
-        if cart_total > 0 and pct > 0:
-            calculated_discount = (cart_total * pct) / 100.0
-            if max_discount is not None and max_discount > 0:
-                calculated_discount = min(calculated_discount, max_discount)
-        else:
-            calculated_discount = max_discount or 50.0
-    elif c_type == "flat":
-        calculated_discount = flat_discount or 100.0
-    elif c_type == "free_delivery":
-        calculated_discount = float(matched.get("maxDiscount") or 40.0)
-    else:
-        calculated_discount = 50.0
 
     return {
         "ok": True,
         "code": code_target,
-        "discount": round(calculated_discount, 2),
-        "discountType": c_type,
-        "type": c_type,
-        "couponId": str(matched.get("_id")),
-        "description": matched.get("description") or matched.get("value") or "",
-        "message": f"Coupon {code_target} applied! You save ₹{round(calculated_discount, 2)}.",
+        "discount": round(discount_amt, 2),
+        "discountType": norm.get("type", "percentage") if norm else "percentage",
+        "type": norm.get("type", "percentage") if norm else "percentage",
+        "couponId": str(norm.get("id") or "") if norm else "",
+        "description": (norm.get("description") or norm.get("discountLabel") or "") if norm else "",
+        "message": msg,
     }
 
 

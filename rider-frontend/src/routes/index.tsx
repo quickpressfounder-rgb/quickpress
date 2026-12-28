@@ -41,6 +41,8 @@ function RiderSplashScreen() {
     let targetRoute = "/auth";
     if (sess && sess.token) {
       targetRoute = resolvePostAuthDestination(sess);
+    } else if (resolvePostAuthDestination(null) === "/suspended") {
+      targetRoute = "/suspended";
     } else {
       const hasSelectedLanguage =
         typeof window !== "undefined" && window.localStorage.getItem("qp_has_selected_language");

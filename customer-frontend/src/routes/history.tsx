@@ -5,6 +5,7 @@ import {
   Clock,
   Loader2,
   Receipt,
+  RefreshCw,
   Repeat2,
   Search,
   Star,
@@ -86,21 +87,22 @@ function HistoryScreen() {
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  // GET /api/orders/history?q=&status=
+  // GET /api/orders/history?q=&status= (always revalidate live from backend)
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
     void fetchOrderHistory(
       { q: term || undefined, status: filter },
-      { signal: controller.signal },
+      { signal: controller.signal, forceRefresh: true },
     )
       .then((data) => {
         if (!active) return;
         setOrders(data);
         setError(null);
       })
-      .catch(() => {
-        if (!active) return;
+      .catch((err) => {
+        if (!active || controller.signal.aborted) return;
+        if (err && typeof err === "object" && (err as { name?: string }).name === "AbortError") return;
         setOrders((prev) => prev ?? []);
         setError("We couldn't load your orders. Check your connection and try again.");
       });
@@ -167,7 +169,14 @@ function HistoryScreen() {
           <h1 className="min-w-0 flex-1 truncate text-center text-sm font-bold tracking-tight text-foreground">
             Order History
           </h1>
-          <span className="size-10 shrink-0" />
+          <button
+            type="button"
+            aria-label="Refresh order history"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-all duration-300 hover:bg-accent active:scale-[0.94] cursor-pointer"
+          >
+            <RefreshCw className="size-4" />
+          </button>
         </header>
 
         <div className="px-5 pb-32 pt-4">

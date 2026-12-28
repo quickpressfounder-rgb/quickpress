@@ -177,6 +177,60 @@ class OrderRepository:
             "delivery": d_code or "",
             "dispatch": disp_code or "",
         }
+
+        # Normalize payment mode & required fields safely so legacy DB records never crash Pydantic
+        raw_pay = data.get("payment")
+        pay_dict = dict(raw_pay) if isinstance(raw_pay, dict) else {}
+        raw_mode = str(pay_dict.get("mode") or pay_dict.get("method") or data.get("paymentMethod") or "cod").strip().lower()
+        if raw_mode in ("cash", "cash_on_delivery", "cod", "pay_on_delivery"):
+            norm_mode = "cod"
+        elif raw_mode in ("wallet", "qp_wallet", "quickpress_wallet"):
+            norm_mode = "wallet"
+        elif raw_mode in ("online", "upi", "razorpay", "card", "netbanking", "upi_app", "saved_card"):
+            norm_mode = "online"
+        else:
+            norm_mode = "online" if pay_dict.get("paid") else "cod"
+        pay_dict["mode"] = norm_mode
+        if not pay_dict.get("label"):
+            pay_dict["label"] = (
+                "Pay on Delivery"
+                if norm_mode == "cod"
+                else ("QuickPress Wallet" if norm_mode == "wallet" else "Online Payment")
+            )
+        if "paid" not in pay_dict or pay_dict["paid"] is None:
+            pay_dict["paid"] = bool(data.get("paid")) or (str(pay_dict.get("status") or "").lower() in ("paid", "captured", "settled"))
+        data["payment"] = pay_dict
+
+        if not isinstance(data.get("partner"), dict):
+            data["partner"] = {
+                "id": str(data.get("partnerId") or data.get("partner_id") or "prt-unknown"),
+                "name": str(data.get("partnerName") or "QuickPress Partner"),
+            }
+        if not isinstance(data.get("customer"), dict):
+            data["customer"] = {
+                "id": str(data.get("userId") or data.get("customerId") or ""),
+                "name": str(data.get("customerName") or "QuickPress Customer"),
+                "phone": str(data.get("customerPhone") or ""),
+            }
+        if not isinstance(data.get("address"), dict):
+            data["address"] = {"label": "Address", "line": "", "city": str(data.get("city") or "")}
+        if not isinstance(data.get("pickup"), dict):
+            data["pickup"] = {"date": "Today", "slot": "Standard", "express": bool(data.get("isExpress"))}
+        if not isinstance(data.get("delivery"), dict):
+            data["delivery"] = {"date": "Next Day", "slot": "Standard"}
+        if not isinstance(data.get("totals"), dict):
+            fin = data.get("financialSnapshot") or {}
+            data["totals"] = {
+                "itemsTotal": round(float(fin.get("itemsSubtotal") or 0)),
+                "pickup": 0,
+                "delivery": round(float(fin.get("customerDeliveryFee") or 0)),
+                "handling": round(float(fin.get("handlingFee") or 0) + float(fin.get("platformFee") or 0)),
+                "gst": round(float(fin.get("totalGst") or 0)),
+                "discount": round(float(fin.get("discount") or fin.get("couponDiscount") or 0)),
+                "grandTotal": round(float(fin.get("grandTotal") or fin.get("customerPayable") or 0)),
+            }
+        if not isinstance(data.get("items"), list):
+            data["items"] = []
         # Enrich rider coordinates if present on document
         rider_dict = data.get("rider")
         rider_loc = data.get("riderLocation")
@@ -467,11 +521,28 @@ class OrderRepository:
             logger.debug("Failed to enrich rider profile: %s", e)
 
     async def list(self, user_id: str) -> List[OrderResponse]:
-        docs = await database.find_many(COLLECTION, {"userId": user_id})
-        docs.sort(key=lambda d: d.get("createdAt") or "", reverse=True)
+        docs = await database.find_many(
+            COLLECTION,
+            {"$or": [{"userId": user_id}, {"customerId": user_id}, {"customer.id": user_id}]},
+        )
+        seen_ids = set()
+        unique_docs: List[Dict[str, Any]] = []
         for d in docs:
-            await self._enrich_rider(d)
-        return [self._to_order_response(d) for d in docs]
+            did = str(d.get("_id") or d.get("id") or d.get("code") or "")
+            if did and did in seen_ids:
+                continue
+            if did:
+                seen_ids.add(did)
+            unique_docs.append(d)
+        unique_docs.sort(key=lambda d: str(d.get("createdAt") or d.get("placedAt") or ""), reverse=True)
+        out: List[OrderResponse] = []
+        for d in unique_docs:
+            try:
+                await self._enrich_rider(d)
+                out.append(self._to_order_response(d))
+            except Exception as err:
+                logger.warning("Skipping malformed order %s in history list: %s", d.get("_id") or d.get("code"), err)
+        return out
 
     async def find_recent_duplicate_bundle(
         self, user_id: str, idempotency_key: Optional[str]
@@ -533,6 +604,8 @@ class OrderRepository:
         items: List[Any],
         user_id: Optional[str] = None,
         *,
+        city: Optional[str] = None,
+        pincode: Optional[str] = None,
         max_promo_cap: Optional[float] = None,
     ) -> Tuple[int, str]:
         """Validate coupon code and compute authoritative discount server-side.
@@ -542,70 +615,11 @@ class OrderRepository:
         """
         raw_subtotal = sum(float(it.price) * int(it.qty) for it in items)
         if not coupon_code or not str(coupon_code).strip():
-            # If client claimed discount without providing a coupon code, strictly zero
             return 0, ""
 
+        from app.services.coupon_service import validate_and_apply_coupon
+
         clean_code = str(coupon_code).strip().upper()
-        # 1. Check live admin promo coupons collection
-        doc = (
-            await database.find_one("admin_coupons", {"code": {"$regex": f"^{clean_code}$", "$options": "i"}})
-            or await database.find_one("coupons", {"code": {"$regex": f"^{clean_code}$", "$options": "i"}})
-            or await database.find_one("cart_coupons", {"code": {"$regex": f"^{clean_code}$", "$options": "i"}})
-        )
-
-        if not doc:
-            from app.db.cart_repositories import DEFAULT_COUPONS
-            doc = next((c for c in DEFAULT_COUPONS if str(c.get("code", "")).upper() == clean_code), None)
-
-        if not doc and clean_code in ("WELCOME50", "FIRST50", "FREEDEL", "CASH50", "QUICK30", "FREESHIP", "FESTIVE50", "WELCOME100", "QUICK50", "FIRSTFREE"):
-            flat_val = 75 if clean_code == "FIRSTFREE" else (min(50, client_discount) if client_discount > 0 else 50)
-            doc = {"code": clean_code, "status": "Active", "flatDiscount": flat_val, "minOrder": 0}
-
-        if not doc:
-            raise ValueError(f"Invalid or expired promo code: '{clean_code}'")
-
-        status_val = str(doc.get("status") or "Active").lower()
-        if status_val not in ("active", "live", "valid"):
-            raise ValueError(f"Promo code '{clean_code}' is currently inactive.")
-
-        # Check first-order restriction
-        is_first_order_only = (
-            bool(doc.get("firstOrderOnly"))
-            or bool(doc.get("forFirstOrder"))
-            or clean_code in ("WELCOME50", "FIRST50", "FIRSTFREE", "WELCOME100")
-        )
-        if is_first_order_only and user_id:
-            prior_count = await database.collection(COLLECTION).count_documents({
-                "$or": [{"userId": user_id}, {"customerId": user_id}],
-                "status": {"$nin": ["cancelled", "declined"]},
-            })
-            if prior_count > 0:
-                raise ValueError(f"Promo code '{clean_code}' is valid only on your first order.")
-
-        # Check single-use restriction per user
-        if user_id and clean_code:
-            already_used = await database.collection(COLLECTION).find_one({
-                "$or": [{"userId": user_id}, {"customerId": user_id}],
-                "couponCode": {"$regex": f"^{clean_code}$", "$options": "i"},
-                "status": {"$nin": ["cancelled", "declined"]},
-            })
-            if already_used:
-                raise ValueError(f"Promo code '{clean_code}' has already been redeemed on a previous order.")
-
-        min_order = float(doc.get("minOrder") or doc.get("minOrderValue") or doc.get("min_order_value") or 0.0)
-        if min_order > 0 and raw_subtotal < min_order:
-            raise ValueError(f"Promo code '{clean_code}' requires a minimum order of ₹{int(min_order)} (Current items total: ₹{raw_subtotal:.0f}).")
-
-        disc_type = str(doc.get("discountType") or doc.get("type") or "").lower()
-        disc_val = float(doc.get("discountValue") or doc.get("discountPct") or doc.get("discountPercent") or doc.get("flatDiscount") or doc.get("discount") or 0.0)
-        max_d = float(doc.get("maxDiscount") or doc.get("max_discount") or raw_subtotal)
-
-        if disc_type == "percentage" or "%" in str(doc.get("title", "")):
-            calculated = round(raw_subtotal * (disc_val / 100.0))
-            final_discount = int(min(calculated, max_d, raw_subtotal))
-        else:
-            final_discount = int(min(disc_val if disc_val > 0 else (client_discount or 0), raw_subtotal))
-
         eff_promo_cap = max_promo_cap
         if eff_promo_cap is None:
             try:
@@ -622,10 +636,20 @@ class OrderRepository:
                             eff_promo_cap = collab_cap
             except Exception:
                 eff_promo_cap = None
-        if eff_promo_cap is not None and float(eff_promo_cap) > 0.0:
-            final_discount = int(min(final_discount, round(float(eff_promo_cap))))
 
-        return final_discount, clean_code
+        ok, computed_disc, msg, _ = await validate_and_apply_coupon(
+            clean_code,
+            subtotal=raw_subtotal,
+            user_id=user_id,
+            city=city,
+            pincode=pincode,
+            max_promo_cap=eff_promo_cap if (eff_promo_cap and float(eff_promo_cap) > 0.0) else None,
+            allow_empty_cart_preview=False,
+        )
+        if not ok:
+            raise ValueError(msg or f"Invalid or expired promo code: '{clean_code}'")
+
+        return int(round(computed_disc)), clean_code
 
     def _enqueue_order_background_tasks(
         self,
@@ -899,6 +923,8 @@ class OrderRepository:
             payload.couponDiscount,
             items,
             user_id=user.id,
+            city=str(getattr(address, "city", None) or getattr(address, "cityLine", None) or "").strip() or None,
+            pincode=str(getattr(address, "pincode", None) or "").strip() or None,
             max_promo_cap=bundle_promo_cap if bundle_promo_cap > 0.0 else None,
         )
 
@@ -1074,7 +1100,8 @@ class OrderRepository:
                 items=[{"price": it.price, "quantity": it.qty, "name": it.name} for it in g_items],
                 distance_km=calc_dist_km,
                 coupon_code=verified_coupon_code,
-                coupon_discount=float(g_coupon_discount) + float(member_discount_amount),
+                coupon_discount=float(g_coupon_discount),
+                extra_discount=float(member_discount_amount),
                 is_express=is_express_order,
                 is_member=is_member,
                 customer_state=str(getattr(address, "cityLine", None) or getattr(address, "city", None) or "Uttar Pradesh"),
@@ -1272,7 +1299,11 @@ class OrderRepository:
                 "itemsSubtotal": fin_calc.get("itemsSubtotal", 0.0),
                 "couponDiscount": fin_calc.get("couponDiscount", 0.0),
                 "membershipDiscount": float(member_discount_amount),
+                "extraDiscount": fin_calc.get("extraDiscount", float(member_discount_amount)),
+                "otherDiscount": fin_calc.get("deliverySubsidy", 0.0),
+                "waivedSurgeAmount": fin_calc.get("waivedSurgeAmount", 0.0),
                 "discount": fin_calc.get("discount", fin_calc.get("totalDiscount", 0.0)),
+                "totalDiscount": fin_calc.get("totalDiscount", fin_calc.get("discount", 0.0)),
                 "taxableLaundrySubtotal": fin_calc.get("taxableLaundrySubtotal", fin_calc.get("taxableLaundry", 0.0)),
                 "laundryGst": fin_calc.get("laundryGst", 0.0),
                 "serviceGst": fin_calc.get("serviceGst", 0.0),
@@ -1467,17 +1498,15 @@ class OrderRepository:
 
         if verified_coupon_code and verified_coupon_discount > 0:
             try:
-                clean_c = verified_coupon_code.strip().upper()
-                await database.collection("admin_coupons").update_one(
-                    {"code": {"$regex": f"^{clean_c}$", "$options": "i"}},
-                    {"$inc": {"used": 1, "totalDiscountGiven": float(verified_coupon_discount)}},
-                )
-                await database.collection("coupons").update_one(
-                    {"code": {"$regex": f"^{clean_c}$", "$options": "i"}},
-                    {"$inc": {"used": 1, "totalDiscountGiven": float(verified_coupon_discount)}},
+                from app.services.coupon_service import record_coupon_redemption
+                primary_doc = documents[0]
+                await record_coupon_redemption(
+                    coupon_code=verified_coupon_code,
+                    discount_amount=float(verified_coupon_discount),
+                    order_doc=primary_doc,
                 )
             except Exception as c_err:
-                logger.warning("Failed to increment coupon stats for %s: %s", verified_coupon_code, c_err)
+                logger.warning("Failed to record coupon redemption for %s: %s", verified_coupon_code, c_err)
 
         import asyncio
         from app.services.socket_service import EVENT_ORDER_CREATED, broadcast_order_event
@@ -1523,6 +1552,12 @@ class OrderRepository:
                             "expressFee": fc.get("expressFee", 0.0),
                             "partnerExpressBonus": fc.get("partnerExpressBonus", 0.0),
                             "riderExpressBonus": fc.get("riderExpressBonus", 0.0),
+                            "couponDiscount": fc.get("couponDiscount", 0.0),
+                            "membershipDiscount": float(g["member_discount_amount"]),
+                            "extraDiscount": fc.get("extraDiscount", float(g["member_discount_amount"])),
+                            "otherDiscount": fc.get("deliverySubsidy", 0.0),
+                            "waivedSurgeAmount": fc.get("waivedSurgeAmount", 0.0),
+                            "totalDiscount": fc.get("totalDiscount", fc.get("discount", 0.0)),
                             "deliveryFleetMode": fc.get("deliveryFleetMode", "quickpress_fleet"),
                             "usesOwnRiders": bool(fc.get("usesOwnRiders", False)),
                             "partnerSelfDeliveryPayout": float(fc.get("partnerSelfDeliveryPayout") or 0.0),

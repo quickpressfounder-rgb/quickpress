@@ -28,6 +28,7 @@ export const riderRoutes = {
   otp: "/otp",
   registration: "/registration",
   verification: "/verification",
+  suspended: "/suspended",
   dashboard: "/dashboard",
   orders: "/orders",
   wallet: "/wallet",

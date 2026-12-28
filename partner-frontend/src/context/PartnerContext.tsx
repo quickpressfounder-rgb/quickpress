@@ -25,6 +25,7 @@ import {
 } from "@/api/partner/partner-profile-api";
 import { initPartnerSocket, subscribePartnerStatus } from "@/lib/partner-socket";
 import { clearSession, hasActiveSessionToken, readSession, writeSession } from "@/api/core/session-store";
+import { clearRestrictionNotice } from "@/api/core/account-restriction";
 import { isOperationalRoute, usePartnerOperationalSession } from "@/lib/auth-guard";
 import { syncStoreStatusNotification } from "@/lib/order-alarm";
 import { playPartnerOrderChime } from "@/lib/partner-order-alert-sound";
@@ -460,6 +461,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     }
   }, [setPhone]);
   const signOut = useCallback(() => {
+    clearRestrictionNotice("partner");
     clearSession("partner");
     setSession(null);
     syncStoreStatusNotification(true);

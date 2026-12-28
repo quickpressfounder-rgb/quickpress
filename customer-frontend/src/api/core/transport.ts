@@ -14,6 +14,7 @@
 import { apiBaseUrl, apiTimeoutMs, appEnvironment, isApiConfigured } from "../customer/api/config";
 import { isOnline } from "../customer/api/network";
 import { ApiError } from "./errors";
+import { emitAccountRestricted, parseRestrictionErrorPayload } from "./account-restriction";
 import { activeSessionRole, clearSession, readToken } from "./session-store";
 import { recordApiCall } from "./api-inspector";
 
@@ -90,8 +91,18 @@ async function httpRequest<T>(
       let forbiddenMsg = "Access restricted";
       try {
         const errorData = await response.json();
-        if (errorData?.detail) forbiddenMsg = String(errorData.detail);
-      } catch {
+        const restriction = parseRestrictionErrorPayload(errorData, activeSessionRole() || "customer");
+        if (restriction) {
+          emitAccountRestricted(restriction);
+          throw new ApiError("http", restriction.message, 403, restriction);
+        }
+        if (typeof errorData?.detail === "string") {
+          forbiddenMsg = errorData.detail;
+        } else if (errorData?.detail?.message) {
+          forbiddenMsg = String(errorData.detail.message);
+        }
+      } catch (err) {
+        if (err instanceof ApiError) throw err;
         /* ignore */
       }
       throw new ApiError("http", forbiddenMsg, 403);

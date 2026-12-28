@@ -53,12 +53,47 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+function withNoStoreHtmlHeaders(request: Request, response: Response): Response {
+  const url = new URL(request.url);
+  const isAssetRequest =
+    url.pathname.startsWith("/assets/") ||
+    /\.(?:mjs|js|css|map|png|jpg|jpeg|webp|svg|ico|woff2?)$/i.test(url.pathname);
+  const contentType = response.headers.get("content-type") ?? "";
+
+  // Never let an asset/chunk request fall back to SSR HTML (prevents MIME chunk-load crashes).
+  if (isAssetRequest && contentType.includes("text/html")) {
+    return new Response("Asset not found", {
+      status: 404,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store, no-cache, must-revalidate",
+      },
+    });
+  }
+
+  // Never cache HTML documents at browser or Cloudflare edge so chunk hashes stay fresh after deploy.
+  if (contentType.includes("text/html")) {
+    const headers = new Headers(response.headers);
+    headers.set("cache-control", "no-store, no-cache, must-revalidate, max-age=0");
+    headers.set("pragma", "no-cache");
+    headers.set("cdn-cache-control", "no-store");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+
+  return response;
+}
+
 export default Sentry.wrapFetchWithSentry({
   async fetch(request: Request, env?: unknown, ctx?: unknown) {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      const normalized = await normalizeCatastrophicSsrResponse(response);
+      return withNoStoreHtmlHeaders(request, normalized);
     } catch (error) {
       console.error(error);
       if (Sentry.getClient()) {
@@ -66,7 +101,10 @@ export default Sentry.wrapFetchWithSentry({
       }
       return new Response(renderErrorPage(), {
         status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store, no-cache, must-revalidate, max-age=0",
+        },
       });
     }
   },

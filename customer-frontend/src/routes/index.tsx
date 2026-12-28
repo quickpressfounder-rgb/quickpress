@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { restoreCustomerSession, startCustomerAutoRefresh } from "@/api/customer/auth-api";
+import { readRestrictionNotice } from "@/api/core/account-restriction";
 import { getAeoGeoScripts } from "@/shared/seo/AeoGeoSchemas";
 
 export const Route = createFileRoute("/")({
@@ -83,6 +84,10 @@ function SplashScreen() {
       new Promise((resolve) => setTimeout(resolve, 200)),
     ]).then(([{ loggedIn }]) => {
       if (cancelled) return;
+      if (!loggedIn && readRestrictionNotice("customer")) {
+        void navigate({ to: "/account-restricted", replace: true });
+        return;
+      }
       navigate({ to: loggedIn ? "/home" : "/login", replace: true });
     });
     return () => {

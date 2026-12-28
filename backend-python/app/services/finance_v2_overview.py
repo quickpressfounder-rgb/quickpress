@@ -763,23 +763,83 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         else:
             laundry_gst = platform_fee_gst = delivery_gst = comm_gst = tcs_val = tds_val = 0.0
 
-        # Discounts & coupons on realized orders
-        coupon_code = str(o.get("couponCode") or (o.get("coupon") if isinstance(o.get("coupon"), str) else (o.get("coupon") or {}).get("code")) or "").strip().upper()
-        total_discount = float(
-            (fin_doc or {}).get("couponDiscount")
-            if (fin_doc or {}).get("couponDiscount") is not None
-            else (snap.get("discount") if snap.get("discount") is not None else (totals.get("discount") or o.get("discount") or 0.0))
+        # Discounts, Extra Discounts & Delivery Subsidies on realized orders (zero mix-up between coupon & VIP member discount)
+        mem_block = o.get("membership") if isinstance(o.get("membership"), dict) else {}
+        coupon_code = str(
+            o.get("couponCode")
+            or (o.get("coupon") if isinstance(o.get("coupon"), str) else (o.get("coupon") or {}).get("code"))
+            or ""
+        ).strip().upper()
+
+        member_discount = float(
+            snap.get("membershipDiscount")
+            if snap.get("membershipDiscount") is not None
+            else (
+                snap.get("memberDiscount")
+                if snap.get("memberDiscount") is not None
+                else (totals.get("memberDiscount") or mem_block.get("memberDiscountAmount") or 0.0)
+            )
         )
-        member_discount = float(snap.get("memberDiscount") or totals.get("memberDiscount") or 0.0)
-        coupon_discount = float(snap.get("couponDiscount") or totals.get("couponDiscount") or (total_discount - member_discount if coupon_code else 0.0))
-        coupon_discount = max(0.0, min(total_discount, coupon_discount)) if total_discount > 0 else 0.0
-        instant_discount = max(0.0, round(total_discount - coupon_discount - member_discount, 2))
-        if coupon_code and coupon_discount == 0.0 and total_discount > 0.0:
-            coupon_discount = total_discount
-            instant_discount = 0.0
+        member_discount = max(0.0, round(member_discount, 2))
+
+        raw_snap_coupon = snap.get("couponDiscount")
+        raw_order_coupon = o.get("couponDiscount")
+        raw_fin_coupon = (fin_doc or {}).get("couponDiscount")
+        raw_totals_coupon = totals.get("couponDiscount")
+
+        if not coupon_code and member_discount > 0.0:
+            # Historical orders stored member discount inside couponDiscount before strict split
+            coupon_discount = 0.0
+        else:
+            cand_coupon = 0.0
+            for cand_v in (raw_snap_coupon, raw_order_coupon, raw_fin_coupon, raw_totals_coupon):
+                if cand_v is not None and float(cand_v) > 0.0:
+                    cand_coupon = float(cand_v)
+                    break
+            if (
+                coupon_code
+                and member_discount > 0.0
+                and snap.get("extraDiscount") is None
+                and cand_coupon > member_discount
+                and abs(float(snap.get("discount") or 0.0) - cand_coupon) < 0.05
+            ):
+                coupon_discount = max(0.0, round(cand_coupon - member_discount, 2))
+            else:
+                coupon_discount = max(0.0, round(cand_coupon, 2))
+
+        explicit_extra = snap.get("extraDiscount")
+        if explicit_extra is not None and snap.get("membershipDiscount") is not None:
+            instant_discount = max(0.0, round(float(explicit_extra) - member_discount, 2))
+        elif snap.get("instantDiscount") is not None:
+            instant_discount = max(0.0, round(float(snap.get("instantDiscount") or 0.0), 2))
+        else:
+            snap_tot_disc = max(
+                float(snap.get("totalDiscount") or 0.0),
+                float(snap.get("discount") or 0.0),
+                float(totals.get("discount") or 0.0),
+                float(o.get("discount") or 0.0),
+            )
+            instant_discount = max(0.0, round(snap_tot_disc - coupon_discount - member_discount, 2))
+
+        waived_surge = float(snap.get("waivedSurgeAmount") or o.get("waivedSurgeAmount") or 0.0)
+        extra_discount = round(member_discount + instant_discount, 2)
+        total_discount = round(coupon_discount + extra_discount, 2)
+
+        subsidy_owner = str(real_fin.get("deliverySubsidyOwner") or "partner").lower()
+        raw_del_subsidy = float(real_fin.get("deliverySubsidy") or 0.0)
+        platform_del_subsidy = raw_del_subsidy if ((not uses_own) or subsidy_owner == "platform") else 0.0
+        partner_del_subsidy = raw_del_subsidy if (uses_own and subsidy_owner == "partner") else 0.0
+        is_member_order = bool(
+            mem_block.get("isMemberOrder")
+            or mem_block.get("active")
+            or o.get("isMember")
+            or member_discount > 0.0
+            or waived_surge > 0.0
+        )
 
         if not real_fin["isRealizedRevenue"]:
-            total_discount = coupon_discount = member_discount = instant_discount = 0.0
+            total_discount = coupon_discount = member_discount = instant_discount = extra_discount = 0.0
+            waived_surge = platform_del_subsidy = partner_del_subsidy = 0.0
 
         platform_coupon_burn = round(coupon_discount * (platform_coupon_share_pct / 100.0), 2) if coupon_discount > 0 else 0.0
         retained_fee = float(o.get("cancellationFee") or 0.0) if (real_fin["isCancelled"] and is_order_payment_received(o, fin_doc=fin_doc, stl_doc=stl_doc)) else 0.0
@@ -795,9 +855,7 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
 
         is_gst_reg_prt = bool(real_fin.get("isGstRegisteredPartner", False))
         own_del_payout = float(real_fin.get("ownFleetDeliveryPayout") or 0.0)
-        subsidy_owner = str(real_fin.get("deliverySubsidyOwner") or "partner").lower()
         partner_coupon_burn = paise_to_inr(max(0, to_paise(coupon_discount) - to_paise(platform_coupon_burn)))
-        partner_del_subsidy = float(real_fin.get("deliverySubsidy") or 0.0) if subsidy_owner == "partner" else 0.0
 
         paisa = build_zero_sum_order_breakdown(
             items_subtotal=real_fin["itemsSubtotal"],
@@ -824,8 +882,11 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             gateway_fee=real_fin["gatewayFee"],
             is_realized=real_fin["isRealizedRevenue"],
             retained_fee=retained_fee,
+            platform_delivery_subsidy=platform_del_subsidy,
+            platform_extra_discount=extra_discount,
         )
         order_profit = paisa["platformNetMargin"]
+        order_gross_profit = paisa["platformGrossMargin"]
 
         refund_amt = float(o.get("refundAmount") or (fin_doc or {}).get("refundAmount") or 0.0)
         is_paid_ref = is_order_refunded_paid(o, fin_doc=fin_doc)
@@ -905,7 +966,13 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "couponDiscount": round(coupon_discount, 2),
             "memberDiscount": round(member_discount, 2),
             "instantDiscount": round(instant_discount, 2),
+            "extraDiscount": round(extra_discount, 2),
+            "waivedSurgeAmount": round(waived_surge, 2),
+            "platformDeliverySubsidy": round(platform_del_subsidy, 2),
+            "partnerDeliverySubsidy": round(partner_del_subsidy, 2),
+            "isMemberOrder": is_member_order,
             "platformCouponBurn": round(platform_coupon_burn, 2),
+            "partnerCouponBurn": round(partner_coupon_burn, 2),
             "taxBreakdown": {
                 "laundryGst": round(laundry_gst, 2),
                 "quickpressServiceGst": paisa["quickpressServiceGst"],
@@ -918,24 +985,65 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
                 "quickpressTaxHeld": paisa["quickpressTaxHeld"],
             },
             "paisaEquation": paisa,
+            "orderGrossProfit": order_gross_profit,
             "orderProfit": order_profit,
             "financials": real_fin,
         })
 
-    # Memberships (paid subscription transactions)
+    # Memberships (paid subscription transactions + complimentary grants + SAC 999799 GST breakdown)
+    from app.services.marketplace_tax_service import compute_subscription_gst_breakdown
+
     paid_memberships: List[Dict[str, Any]] = []
+    complimentary_memberships: List[Dict[str, Any]] = []
     for mt in mem_txns_raw or []:
         st = str(mt.get("payment_status") or mt.get("status") or "").lower()
+        tx_type = str(mt.get("type") or mt.get("kind") or "subscribe").lower()
         amt = float(mt.get("amount") or mt.get("amount_paid") or 0.0)
-        if st not in ("paid", "completed", "captured", "success") or amt <= 0:
-            continue
-        ymd = to_ist_date_str(mt.get("created_at") or mt.get("createdAt"))
+        ymd = to_ist_date_str(mt.get("subscribed_at") or mt.get("renewal_at") or mt.get("created_at") or mt.get("createdAt"))
         pm = normalize_payment_mode(mt.get("payment_method") or mt.get("payment_mode") or "online")
         uid = str(mt.get("user_id") or "")
         usr = user_by_id.get(uid) or {}
         u_city = str(mt.get("city") or usr.get("city") or "")
-        if not _row_matches_simple_filters(ymd=ymd, city=u_city, pay_mode=pm, filters=filters, start_ymd=start_ymd, end_ymd=end_ymd):
+        if not _row_matches_simple_filters(
+            ymd=ymd,
+            city=u_city,
+            pay_mode=(pm if amt > 0 else None),
+            filters=filters,
+            start_ymd=start_ymd,
+            end_ymd=end_ymd,
+            all_cities_scope=all_cities_scope,
+            allowed_cities_set=allowed_cities_set,
+        ):
             continue
+
+        if amt <= 0 or st == "free" or tx_type in ("admin_grant", "admin_extend"):
+            if tx_type not in ("admin_revoke", "cancel", "expire"):
+                complimentary_memberships.append({
+                    "id": str(mt.get("_id") or mt.get("id") or ""),
+                    "userId": uid,
+                    "customerName": str(mt.get("user_name") or usr.get("display_name") or usr.get("name") or "Member"),
+                    "planId": str(mt.get("plan_id") or "plus"),
+                    "billingCycle": str(mt.get("billing_cycle") or "monthly"),
+                    "type": tx_type,
+                    "reference": str(mt.get("payment_reference") or "Admin Grant"),
+                    "ymd": ymd or "Unknown",
+                    "city": u_city or "All Cities",
+                })
+            continue
+
+        if st not in ("paid", "completed", "captured", "success"):
+            continue
+
+        tax_bk = mt.get("tax_breakdown") if isinstance(mt.get("tax_breakdown"), dict) and mt.get("tax_breakdown") else compute_subscription_gst_breakdown(amt)
+        gst_amt = float(mt.get("gst_amount") if mt.get("gst_amount") is not None else (tax_bk.get("totalGst") or 0.0))
+        if gst_amt <= 0.0 and amt > 0.0:
+            tax_bk = compute_subscription_gst_breakdown(amt)
+            gst_amt = float(tax_bk.get("totalGst") or 0.0)
+        taxable_val = max(0.0, round(amt - gst_amt, 2))
+        pg_rate = float((rules_dict.get("settlement") or {}).get("gatewayFeePercent", 2.0) or 2.0) / 100.0
+        sub_pg_fee = round(amt * pg_rate, 2) if pm == "online" else 0.0
+        net_ex_gst = round(taxable_val - sub_pg_fee, 2)
+
         paid_memberships.append({
             "id": str(mt.get("_id") or mt.get("id") or ""),
             "userId": uid,
@@ -943,11 +1051,53 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "planId": str(mt.get("plan_id") or "plus"),
             "billingCycle": str(mt.get("billing_cycle") or "monthly"),
             "amount": round(amt, 2),
+            "taxableValue": taxable_val,
+            "gstAmount": round(gst_amt, 2),
+            "gatewayFee": sub_pg_fee,
+            "netExGst": net_ex_gst,
             "paymentMode": pm,
             "reference": str(mt.get("payment_reference") or mt.get("razorpay_payment_id") or ""),
             "ymd": ymd or "Unknown",
             "city": u_city or "All Cities",
-            "kind": str(mt.get("kind") or "subscribe"),
+            "kind": tx_type,
+        })
+
+    # Wallet Loyalty Point Redemptions & Cashback / Promotional Credits (Platform Promo Burn outside Orders)
+    loyalty_cashback_rows: List[Dict[str, Any]] = []
+    for wt in wallet_txns_raw or []:
+        w_kind = str(wt.get("kind") or wt.get("type") or "").strip().lower()
+        w_dir = str(wt.get("direction") or "credit").strip().lower()
+        is_promo_wallet = w_kind in ("loyalty-redemption", "reward-credit", "order-cashback", "cashback", "promo-cashback")
+        if not is_promo_wallet:
+            continue
+        amt_w = round(float(wt.get("amount") or 0.0), 2)
+        if amt_w <= 0.0:
+            continue
+        ymd_w = to_ist_date_str(wt.get("createdAt") or wt.get("created_at") or wt.get("timestamp"))
+        uid_w = str(wt.get("userId") or wt.get("user_id") or "")
+        usr_w = user_by_id.get(uid_w) or {}
+        city_w = str(wt.get("city") or usr_w.get("city") or "")
+        if not _row_matches_simple_filters(
+            ymd=ymd_w,
+            city=city_w,
+            pay_mode=None,
+            filters=filters,
+            start_ymd=start_ymd,
+            end_ymd=end_ymd,
+            all_cities_scope=all_cities_scope,
+            allowed_cities_set=allowed_cities_set,
+        ):
+            continue
+        loyalty_cashback_rows.append({
+            "id": str(wt.get("_id") or wt.get("id") or ""),
+            "userId": uid_w,
+            "customerName": str(usr_w.get("display_name") or usr_w.get("name") or "Customer"),
+            "kind": w_kind,
+            "categoryLabel": "Loyalty Point Redemption" if w_kind == "loyalty-redemption" else "Cashback / Reward Credit",
+            "title": str(wt.get("title") or wt.get("description") or w_kind.replace("-", " ").title()),
+            "amount": amt_w,
+            "city": city_w or "Platform",
+            "ymd": ymd_w or "Unknown",
         })
 
     active_memberships = [
@@ -1166,6 +1316,10 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
 
     order_revenue = paise_to_inr(sum_paise(eo["financials"]["grandTotal"] for eo in realized_orders))
     membership_revenue = paise_to_inr(sum_paise(m["amount"] for m in paid_memberships))
+    membership_gst_total = paise_to_inr(sum_paise(m["gstAmount"] for m in paid_memberships))
+    membership_taxable_revenue = paise_to_inr(sum_paise(m["taxableValue"] for m in paid_memberships))
+    membership_pg_fee_total = paise_to_inr(sum_paise(m["gatewayFee"] for m in paid_memberships))
+    membership_net_ex_gst = paise_to_inr(sum_paise(m["netExGst"] for m in paid_memberships))
     retained_fees = paise_to_inr(sum_paise(eo["retainedFee"] for eo in evaluated_orders))
     total_revenue = paise_to_inr(to_paise(order_revenue) + to_paise(membership_revenue) + to_paise(retained_fees))
 
@@ -1210,6 +1364,7 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     comp_total = paise_to_inr(sum_paise(c["amount"] for c in comp_rows))
     total_refund = paise_to_inr(sum_paise(r["amount"] for r in refund_rows))
     gateway_fees_total = paise_to_inr(sum_paise(eo["financials"]["gatewayFee"] for eo in realized_orders))
+    all_gateway_fees_total = paise_to_inr(to_paise(gateway_fees_total) + to_paise(membership_pg_fee_total))
 
     bank_escrow_net = paise_to_inr(
         to_paise(bank_gateway_received)
@@ -1232,17 +1387,62 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     tax_tcs = paise_to_inr(sum_paise(eo["taxBreakdown"]["tcs"] for eo in realized_orders))
     tax_tds = paise_to_inr(sum_paise(eo["taxBreakdown"]["tds"] for eo in realized_orders))
     quickpress_tax_liability = paise_to_inr(
-        to_paise(tax_qp_service_gst) + to_paise(tax_platform_gst) + to_paise(tax_delivery_gst) + to_paise(tax_comm_gst) + to_paise(tax_tcs) + to_paise(tax_tds)
+        to_paise(tax_qp_service_gst)
+        + to_paise(tax_platform_gst)
+        + to_paise(tax_delivery_gst)
+        + to_paise(tax_comm_gst)
+        + to_paise(membership_gst_total)
+        + to_paise(tax_tcs)
+        + to_paise(tax_tds)
     )
     total_tax = paise_to_inr(to_paise(quickpress_tax_liability) + to_paise(tax_partner_pass_through))
     net_tax_payable = paise_to_inr(max(0, to_paise(quickpress_tax_liability) - to_paise(expense_itc_total) - to_paise(challans_paid_total)))
 
-    total_discount = paise_to_inr(sum_paise(eo["totalDiscount"] for eo in realized_orders))
+    # 3 Distinct Promotional / Discount Buckets + Combined Roll-up
     total_coupon_burn = paise_to_inr(sum_paise(eo["couponDiscount"] for eo in realized_orders))
     coupon_orders_count = sum(1 for eo in realized_orders if eo["couponDiscount"] > 0 or eo["couponCode"])
     platform_coupon_burn = paise_to_inr(sum_paise(eo["platformCouponBurn"] for eo in realized_orders))
-    total_instant_discount = paise_to_inr(sum_paise(eo["instantDiscount"] for eo in realized_orders))
+    partner_coupon_burn = paise_to_inr(max(0, to_paise(total_coupon_burn) - to_paise(platform_coupon_burn)))
+
     total_member_discount = paise_to_inr(sum_paise(eo["memberDiscount"] for eo in realized_orders))
+    total_instant_discount = paise_to_inr(sum_paise(eo["instantDiscount"] for eo in realized_orders))
+    total_waived_surge = paise_to_inr(sum_paise(eo["waivedSurgeAmount"] for eo in realized_orders))
+    total_extra_discount = paise_to_inr(to_paise(total_member_discount) + to_paise(total_instant_discount))
+    extra_discount_count = sum(1 for eo in realized_orders if eo["extraDiscount"] > 0 or eo["waivedSurgeAmount"] > 0)
+
+    platform_del_subsidy_total = paise_to_inr(sum_paise(eo["platformDeliverySubsidy"] for eo in realized_orders))
+    partner_del_subsidy_total = paise_to_inr(sum_paise(eo["partnerDeliverySubsidy"] for eo in realized_orders))
+    member_delivery_subsidy_total = paise_to_inr(
+        sum_paise(eo["platformDeliverySubsidy"] for eo in realized_orders if eo.get("isMemberOrder"))
+    )
+    loyalty_redemption_total = paise_to_inr(
+        sum_paise(w["amount"] for w in loyalty_cashback_rows if w["kind"] == "loyalty-redemption")
+    )
+    cashback_reward_total = paise_to_inr(
+        sum_paise(w["amount"] for w in loyalty_cashback_rows if w["kind"] != "loyalty-redemption")
+    )
+    referee_discount_total = paise_to_inr(sum_paise(r.get("refereeBenefit", 0.0) for r in referral_rows))
+
+    total_other_discount = paise_to_inr(
+        to_paise(platform_del_subsidy_total)
+        + to_paise(loyalty_redemption_total)
+        + to_paise(cashback_reward_total)
+        + to_paise(comp_total)
+        + to_paise(referee_discount_total)
+    )
+    other_discount_count = (
+        sum(1 for eo in realized_orders if eo["platformDeliverySubsidy"] > 0)
+        + len(loyalty_cashback_rows)
+        + len(comp_rows)
+        + sum(1 for r in referral_rows if float(r.get("refereeBenefit") or 0) > 0)
+    )
+
+    # Order Direct Discounts (`coupon + extraDiscount`) + Total Promotional Cost with Other Subsidies
+    total_discount = paise_to_inr(to_paise(total_coupon_burn) + to_paise(total_extra_discount))
+    total_all_discounts_and_subsidies = paise_to_inr(to_paise(total_discount) + to_paise(total_other_discount))
+    platform_all_discounts_and_subsidies = paise_to_inr(
+        to_paise(platform_coupon_burn) + to_paise(total_extra_discount) + to_paise(total_other_discount)
+    )
 
     total_refer_rewards = paise_to_inr(sum_paise(r["rewardAmount"] for r in referral_rows if r["credited"]))
     referral_qualified_count = sum(1 for r in referral_rows if r["credited"])
@@ -1251,14 +1451,44 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     platform_fee_total = paise_to_inr(sum_paise(eo["financials"]["platformFee"] for eo in realized_orders))
     delivery_subsidy_total = paise_to_inr(sum_paise(eo["financials"]["deliverySubsidy"] for eo in realized_orders))
 
+    # Membership P&L Contribution (Net Ex-GST & PG minus Member Benefits Borne)
+    member_perks_burned = paise_to_inr(
+        to_paise(total_member_discount) + to_paise(member_delivery_subsidy_total) + to_paise(total_waived_surge)
+    )
+    membership_net_contribution = paise_to_inr(
+        to_paise(membership_net_ex_gst) - to_paise(total_member_discount) - to_paise(member_delivery_subsidy_total)
+    )
+
+    # Gross Operating Profit (before Promo Coupons, Extra Discounts, Other Subsidies, Referrals, Gateway Fees & OPEX)
+    orders_gross_margin_total = paise_to_inr(sum_paise(eo["orderGrossProfit"] for eo in evaluated_orders))
+    gross_profit = paise_to_inr(to_paise(orders_gross_margin_total) + to_paise(membership_taxable_revenue))
+
+    # True Bottom-Line Net Profit (exact P&L reconciliation across all cash/wallet promo & OPEX lines)
     orders_margin_total = paise_to_inr(sum_paise(eo["orderProfit"] for eo in evaluated_orders))
-    contribution_margin = paise_to_inr(
+    total_profit = paise_to_inr(
         to_paise(orders_margin_total)
-        + to_paise(membership_revenue)
+        + to_paise(membership_net_ex_gst)
+        - to_paise(loyalty_redemption_total)
+        - to_paise(cashback_reward_total)
+        - to_paise(referee_discount_total)
         - to_paise(total_refer_rewards)
         - to_paise(comp_total)
+        - to_paise(expenses_total)
     )
-    total_profit = paise_to_inr(to_paise(contribution_margin) - to_paise(expenses_total))
+    net_profit = total_profit
+    net_profit_margin_pct = round((net_profit / total_revenue * 100.0) if total_revenue > 0 else 0.0, 2)
+
+    pnl_waterfall = [
+        {"key": "gross_profit", "label": "Gross Platform Profit (Orders + Memberships ex-GST)", "category": "Inflow", "amount": gross_profit, "tone": "positive"},
+        {"key": "coupon", "label": "Coupon Discount Burn (QuickPress Share)", "category": "Discount", "amount": -platform_coupon_burn, "tone": "negative"},
+        {"key": "extra_discount", "label": "Extra Discount (VIP Member % Off + Instant)", "category": "Discount", "amount": -total_extra_discount, "tone": "negative"},
+        {"key": "delivery_subsidy", "label": "Free Delivery Subsidies (Platform Borne)", "category": "Subsidy", "amount": -platform_del_subsidy_total, "tone": "negative"},
+        {"key": "loyalty_cashback", "label": "Loyalty Redemptions, Cashback & Goodwill Comp", "category": "Other Discount", "amount": -paise_to_inr(to_paise(loyalty_redemption_total) + to_paise(cashback_reward_total) + to_paise(comp_total) + to_paise(referee_discount_total)), "tone": "negative"},
+        {"key": "refer", "label": "Referral Rewards Credited", "category": "Growth", "amount": -total_refer_rewards, "tone": "negative"},
+        {"key": "gateway", "label": "Payment Gateway MDR Fees (Orders + Plus)", "category": "Fee", "amount": -all_gateway_fees_total, "tone": "negative"},
+        {"key": "opex", "label": "Operating Expenses (OPEX)", "category": "Expense", "amount": -expenses_total, "tone": "negative"},
+        {"key": "net_profit", "label": "True Bottom-Line Net Profit", "category": "Net", "amount": net_profit, "pctOfRevenue": net_profit_margin_pct, "tone": "positive" if net_profit >= 0 else "negative"},
+    ]
 
     # Day-Wise Aggregation
     days_map: Dict[str, Dict[str, Any]] = {}
@@ -1272,11 +1502,17 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
                 "received": 0.0,
                 "partnerPayout": 0.0,
                 "riderPayout": 0.0,
+                "couponDiscount": 0.0,
+                "extraDiscount": 0.0,
+                "otherDiscount": 0.0,
                 "discount": 0.0,
+                "membershipNet": 0.0,
                 "tax": 0.0,
                 "refund": 0.0,
                 "expenses": 0.0,
+                "grossProfit": 0.0,
                 "profit": 0.0,
+                "netProfit": 0.0,
                 "partnerSettled": 0.0,
                 "riderSettled": 0.0,
             }
@@ -1285,7 +1521,9 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     for eo in monetary_orders:
         row = _ensure_day(eo["ymd"])
         row["orders"] += 1
+        row["grossProfit"] = round(row["grossProfit"] + eo["orderGrossProfit"], 2)
         row["profit"] = round(row["profit"] + eo["orderProfit"], 2)
+        row["netProfit"] = round(row["netProfit"] + eo["orderProfit"], 2)
         if eo["financials"]["isRealizedRevenue"]:
             row["realizedOrders"] += 1
             row["revenue"] = round(row["revenue"] + eo["financials"]["grandTotal"], 2)
@@ -1294,6 +1532,9 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             row["riderPayout"] = round(row["riderPayout"] + eo["financials"]["riderPayout"], 2)
             row["partnerSettled"] = round(row["partnerSettled"] + eo["partnerSettledAmount"], 2)
             row["riderSettled"] = round(row["riderSettled"] + eo["riderSettledAmount"], 2)
+            row["couponDiscount"] = round(row["couponDiscount"] + eo["couponDiscount"], 2)
+            row["extraDiscount"] = round(row["extraDiscount"] + eo["extraDiscount"], 2)
+            row["otherDiscount"] = round(row["otherDiscount"] + eo["platformDeliverySubsidy"], 2)
             row["discount"] = round(row["discount"] + eo["totalDiscount"], 2)
             tb = eo["taxBreakdown"]
             row["tax"] = round(row["tax"] + tb["laundryGst"] + tb["platformFeeGst"] + tb["deliveryGst"] + tb["commissionGst"] + tb["tcs"] + tb["tds"], 2)
@@ -1304,7 +1545,21 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         row = _ensure_day(m["ymd"])
         row["revenue"] = round(row["revenue"] + m["amount"], 2)
         row["received"] = round(row["received"] + m["amount"], 2)
-        row["profit"] = round(row["profit"] + m["amount"], 2)
+        row["tax"] = round(row["tax"] + m["gstAmount"], 2)
+        row["membershipNet"] = round(row["membershipNet"] + m["netExGst"], 2)
+        row["grossProfit"] = round(row["grossProfit"] + m["taxableValue"], 2)
+        row["profit"] = round(row["profit"] + m["netExGst"], 2)
+        row["netProfit"] = round(row["netProfit"] + m["netExGst"], 2)
+    for w in loyalty_cashback_rows:
+        row = _ensure_day(w["ymd"])
+        row["otherDiscount"] = round(row["otherDiscount"] + w["amount"], 2)
+        row["profit"] = round(row["profit"] - w["amount"], 2)
+        row["netProfit"] = round(row["netProfit"] - w["amount"], 2)
+    for c in comp_rows:
+        row = _ensure_day(c["ymd"])
+        row["otherDiscount"] = round(row["otherDiscount"] + c["amount"], 2)
+        row["profit"] = round(row["profit"] - c["amount"], 2)
+        row["netProfit"] = round(row["netProfit"] - c["amount"], 2)
     for r in refund_rows:
         row = _ensure_day(r["ymd"])
         row["refund"] = round(row["refund"] + r["amount"], 2)
@@ -1312,10 +1567,12 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         row = _ensure_day(ex["ymd"])
         row["expenses"] = round(row["expenses"] + ex["totalAmount"], 2)
         row["profit"] = round(row["profit"] - ex["totalAmount"], 2)
+        row["netProfit"] = round(row["netProfit"] - ex["totalAmount"], 2)
     for ref in referral_rows:
         if ref["credited"]:
             row = _ensure_day(ref["ymd"])
             row["profit"] = round(row["profit"] - ref["rewardAmount"], 2)
+            row["netProfit"] = round(row["netProfit"] - ref["rewardAmount"], 2)
 
     day_wise_rows = sorted(days_map.values(), key=lambda x: x["date"], reverse=True)
 
@@ -1330,18 +1587,28 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "revenue": 0.0,
             "partnerPayout": 0.0,
             "riderPayout": 0.0,
+            "couponDiscount": 0.0,
+            "extraDiscount": 0.0,
+            "otherDiscount": 0.0,
             "discount": 0.0,
             "refund": 0.0,
+            "grossProfit": 0.0,
             "profit": 0.0,
+            "netProfit": 0.0,
         })
         c_row["orders"] += 1
         if eo["status"] in ("delivered", "delivery_otp_verified"):
             c_row["delivered"] += 1
+        c_row["grossProfit"] = round(c_row["grossProfit"] + eo["orderGrossProfit"], 2)
         c_row["profit"] = round(c_row["profit"] + eo["orderProfit"], 2)
+        c_row["netProfit"] = round(c_row["netProfit"] + eo["orderProfit"], 2)
         if eo["financials"]["isRealizedRevenue"]:
             c_row["revenue"] = round(c_row["revenue"] + eo["financials"]["grandTotal"], 2)
             c_row["partnerPayout"] = round(c_row["partnerPayout"] + eo["financials"]["partnerPayout"], 2)
             c_row["riderPayout"] = round(c_row["riderPayout"] + eo["financials"]["riderPayout"], 2)
+            c_row["couponDiscount"] = round(c_row["couponDiscount"] + eo["couponDiscount"], 2)
+            c_row["extraDiscount"] = round(c_row["extraDiscount"] + eo["extraDiscount"], 2)
+            c_row["otherDiscount"] = round(c_row["otherDiscount"] + eo["platformDeliverySubsidy"], 2)
             c_row["discount"] = round(c_row["discount"] + eo["totalDiscount"], 2)
         if eo["isPaidRefund"]:
             c_row["refund"] = round(c_row["refund"] + eo["refundAmount"], 2)
@@ -1364,14 +1631,21 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "quickpressTax": 0.0,
             "partnerTaxPassThrough": 0.0,
             "tcsTds": 0.0,
+            "couponDiscount": 0.0,
+            "extraDiscount": 0.0,
+            "otherDiscount": 0.0,
             "discount": 0.0,
             "refund": 0.0,
+            "grossProfit": 0.0,
             "profit": 0.0,
+            "netProfit": 0.0,
         })
         a_row["orders"] += 1
         if eo["status"] in ("delivered", "delivery_otp_verified"):
             a_row["delivered"] += 1
+        a_row["grossProfit"] = paise_to_inr(to_paise(a_row["grossProfit"]) + to_paise(eo["orderGrossProfit"]))
         a_row["profit"] = paise_to_inr(to_paise(a_row["profit"]) + to_paise(eo["orderProfit"]))
+        a_row["netProfit"] = a_row["profit"]
         if eo["financials"]["isRealizedRevenue"]:
             tb = eo["taxBreakdown"]
             a_row["customerEarned"] = paise_to_inr(to_paise(a_row["customerEarned"]) + to_paise(eo["financials"]["grandTotal"]))
@@ -1380,6 +1654,9 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             a_row["quickpressTax"] = paise_to_inr(to_paise(a_row["quickpressTax"]) + to_paise(tb["quickpressTaxHeld"]))
             a_row["partnerTaxPassThrough"] = paise_to_inr(to_paise(a_row["partnerTaxPassThrough"]) + to_paise(tb["partnerPassThroughGst"]))
             a_row["tcsTds"] = paise_to_inr(to_paise(a_row["tcsTds"]) + to_paise(tb["tcs"]) + to_paise(tb["tds"]))
+            a_row["couponDiscount"] = paise_to_inr(to_paise(a_row["couponDiscount"]) + to_paise(eo["couponDiscount"]))
+            a_row["extraDiscount"] = paise_to_inr(to_paise(a_row["extraDiscount"]) + to_paise(eo["extraDiscount"]))
+            a_row["otherDiscount"] = paise_to_inr(to_paise(a_row["otherDiscount"]) + to_paise(eo["platformDeliverySubsidy"]))
             a_row["discount"] = paise_to_inr(to_paise(a_row["discount"]) + to_paise(eo["totalDiscount"]))
         elif eo["retainedFee"] > 0:
             a_row["customerEarned"] = paise_to_inr(to_paise(a_row["customerEarned"]) + to_paise(eo["retainedFee"]))
@@ -1427,6 +1704,9 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "couponDiscount": eo["couponDiscount"],
             "memberDiscount": eo["memberDiscount"],
             "instantDiscount": eo["instantDiscount"],
+            "extraDiscount": eo["extraDiscount"],
+            "otherDiscount": eo["platformDeliverySubsidy"],
+            "waivedSurgeAmount": eo["waivedSurgeAmount"],
             "customerPaid": pe["customerPaid"],
             "platformCommission": fin["platformCommission"],
             "commissionRatePct": fin["commissionRatePct"],
@@ -1446,8 +1726,8 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "quickpressTaxHeld": pe["quickpressTaxHeld"],
             "gatewayFee": pe["gatewayFee"],
             "deliverySubsidy": fin["deliverySubsidy"],
+            "platformGrossMargin": pe["platformGrossMargin"],
             "platformNetMargin": pe["platformNetMargin"],
-            "componentMargin": pe["componentMargin"],
             "snapshotVariance": pe["snapshotVariance"],
             "reconciliationVariance": pe["reconciliationVariance"],
             "isBalanced": pe["isBalanced"],
@@ -1560,17 +1840,33 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         },
         "profit": {
             "key": "profit",
-            "label": "Total Profit",
-            "amount": total_profit,
-            "subtext": f"Contribution ₹{contribution_margin:,.0f} − Opex ₹{expenses_total:,.0f}",
-            "contributionMargin": contribution_margin,
-            "operatingExpenses": expenses_total,
+            "label": "Gross Profit",
+            "amount": gross_profit,
+            "subtext": f"Orders ₹{orders_gross_margin_total:,.0f} · Plus ex-GST ₹{membership_taxable_revenue:,.0f}",
+            "ordersGrossMargin": orders_gross_margin_total,
+            "membershipNetRevenue": membership_taxable_revenue,
             "platformCommission": platform_commission_total,
             "platformFees": platform_fee_total,
-            "deliverySubsidy": delivery_subsidy_total,
-            "promoBurn": round(platform_coupon_burn + total_instant_discount + total_refer_rewards, 2),
-            "gatewayFees": gateway_fees_total,
+            "deliverySubsidy": platform_del_subsidy_total,
+            "promoBurn": round(platform_coupon_burn + total_extra_discount + total_refer_rewards, 2),
+            "gatewayFees": all_gateway_fees_total,
             "compensations": comp_total,
+            "operatingExpenses": expenses_total,
+        },
+        "net_profit": {
+            "key": "net_profit",
+            "label": "Net Profit",
+            "amount": net_profit,
+            "subtext": f"Margin {net_profit_margin_pct:.1f}% · After ₹{platform_all_discounts_and_subsidies + total_refer_rewards + expenses_total:,.0f} Disc & Opex",
+            "grossProfit": gross_profit,
+            "netMarginPct": net_profit_margin_pct,
+            "couponBurn": platform_coupon_burn,
+            "extraDiscount": total_extra_discount,
+            "otherDiscount": total_other_discount,
+            "referRewards": total_refer_rewards,
+            "gatewayFees": all_gateway_fees_total,
+            "operatingExpenses": expenses_total,
+            "membershipNetContribution": membership_net_contribution,
         },
         "received": {
             "key": "received",
@@ -1633,6 +1929,7 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "platformGst": tax_platform_gst,
             "deliveryGst": tax_delivery_gst,
             "commissionGst": tax_comm_gst,
+            "membershipGst": membership_gst_total,
             "tcs": tax_tcs,
             "tds": tax_tds,
             "quickpressTaxLiability": quickpress_tax_liability,
@@ -1642,30 +1939,69 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         },
         "membership": {
             "key": "membership",
-            "label": "Total Membership",
+            "label": "Membership P&L",
             "amount": membership_revenue,
             "count": len(paid_memberships),
-            "subtext": f"{len(paid_memberships)} Paid Txns · {len(active_memberships)} Active Plus",
+            "subtext": f"Net ₹{membership_net_contribution:,.0f} · {len(paid_memberships)} Paid · {len(complimentary_memberships)} Grants",
             "activeMembers": len(active_memberships),
+            "complimentaryGrants": len(complimentary_memberships),
+            "taxableRevenue": membership_taxable_revenue,
+            "membershipGst": membership_gst_total,
+            "gatewayFee": membership_pg_fee_total,
+            "netExGst": membership_net_ex_gst,
             "memberDiscountGiven": total_member_discount,
+            "memberDeliverySubsidy": member_delivery_subsidy_total,
+            "memberWaivedSurge": total_waived_surge,
+            "perksBurned": member_perks_burned,
+            "netContribution": membership_net_contribution,
         },
         "discount": {
             "key": "discount",
-            "label": "Total Discount",
+            "label": "Total Discounts",
             "amount": total_discount,
-            "subtext": f"Coupons ₹{total_coupon_burn:,.0f} · Instant/Member ₹{total_instant_discount + total_member_discount:,.0f}",
+            "allDiscountsAndSubsidies": total_all_discounts_and_subsidies,
+            "platformCostTotal": platform_all_discounts_and_subsidies,
+            "subtext": f"Coupon ₹{total_coupon_burn:,.0f} · Extra ₹{total_extra_discount:,.0f} · Other ₹{total_other_discount:,.0f}",
             "couponDiscount": total_coupon_burn,
+            "extraDiscount": total_extra_discount,
+            "otherDiscount": total_other_discount,
             "memberDiscount": total_member_discount,
             "instantDiscount": total_instant_discount,
+            "deliverySubsidy": platform_del_subsidy_total,
+            "loyaltyRedemption": loyalty_redemption_total,
+            "cashbackReward": cashback_reward_total,
         },
         "coupon": {
             "key": "coupon",
-            "label": "Total Coupon",
+            "label": "Coupon Discount",
             "amount": total_coupon_burn,
             "count": coupon_orders_count,
-            "subtext": f"{coupon_orders_count} Uses · Platform ₹{platform_coupon_burn:,.0f}",
+            "subtext": f"{coupon_orders_count} Uses · QP ₹{platform_coupon_burn:,.0f} · Partner ₹{partner_coupon_burn:,.0f}",
             "platformBurn": platform_coupon_burn,
-            "partnerBurn": round(max(0.0, total_coupon_burn - platform_coupon_burn), 2),
+            "partnerBurn": partner_coupon_burn,
+        },
+        "extra_discount": {
+            "key": "extra_discount",
+            "label": "Extra Discount",
+            "amount": total_extra_discount,
+            "count": extra_discount_count,
+            "subtext": f"VIP Off ₹{total_member_discount:,.0f} · Instant ₹{total_instant_discount:,.0f} · Surge Waived ₹{total_waived_surge:,.0f}",
+            "memberDiscount": total_member_discount,
+            "instantDiscount": total_instant_discount,
+            "waivedSurge": total_waived_surge,
+        },
+        "other_discount": {
+            "key": "other_discount",
+            "label": "Other Discounts & Subsidies",
+            "amount": total_other_discount,
+            "count": other_discount_count,
+            "subtext": f"Free Del ₹{platform_del_subsidy_total:,.0f} · Loyalty ₹{loyalty_redemption_total:,.0f} · Cashback ₹{cashback_reward_total + comp_total:,.0f}",
+            "deliverySubsidy": platform_del_subsidy_total,
+            "partnerDeliverySubsidy": partner_del_subsidy_total,
+            "loyaltyRedemption": loyalty_redemption_total,
+            "cashbackReward": cashback_reward_total,
+            "goodwillComp": comp_total,
+            "refereeBenefit": referee_discount_total,
         },
         "refer": {
             "key": "refer",
@@ -1742,6 +2078,7 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             key=lambda x: x["name"].lower(),
         ),
         "kpis": kpis,
+        "pnlWaterfall": pnl_waterfall,
         "dayWise": day_wise_rows,
         "cityWise": city_wise_rows,
         "areaWise": area_wise_rows,
@@ -1757,6 +2094,8 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         "evaluatedOrders": evaluated_orders,
         "realizedOrders": realized_orders,
         "paidMemberships": paid_memberships,
+        "complimentaryMemberships": complimentary_memberships,
+        "loyaltyCashbackRows": loyalty_cashback_rows,
         "referralRows": referral_rows,
         "expenseRows": expense_rows,
         "challanRows": challan_rows,

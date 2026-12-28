@@ -8,11 +8,11 @@ import re
 from datetime import datetime, timezone
 import logging
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 
 from app.config import get_settings
 _log = logging.getLogger(__name__)
-from app.core.deps import current_user
+from app.core.deps import current_user, optional_user
 from app.core.firebase import revoke_refresh_tokens, verify_id_token, verify_id_token_async
 from app.core.anti_fraud import extract_device_id
 from app.core.security import create_access_token, create_refresh_token, decode_token
@@ -596,6 +596,17 @@ async def _login_with_firebase(
         else:
             role = Role.admin
 
+    if staff_doc_for_admin:
+        # already validated above
+        pass
+    elif role in (Role.customer, Role.partner, Role.rider):
+        from app.services.account_restriction import raise_if_account_restricted
+        await raise_if_account_restricted(
+            role=role.value,
+            phone=identity.get("phone"),
+            email=identity.get("email"),
+        )
+
     try:
         user, is_new = await users.upsert_from_firebase_with_status(
             firebase_uid=identity["uid"],
@@ -630,6 +641,15 @@ async def _login_with_firebase(
             )
         except Exception:
             pass
+    if user.role in (Role.customer, Role.partner, Role.rider):
+        from app.services.account_restriction import raise_if_account_restricted
+        await raise_if_account_restricted(
+            role=user.role.value,
+            user=user,
+            phone=identity.get("phone"),
+            email=identity.get("email"),
+        )
+
     return await _issue_session(user, is_new=is_new)
 
 
@@ -658,6 +678,10 @@ async def send_otp(payload: SendOtpRequest, request: Request) -> SendOtpResponse
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Please enter a valid 10-digit mobile number.",
         )
+
+    if payload.role in (Role.customer, Role.partner, Role.rider):
+        from app.services.account_restriction import raise_if_account_restricted
+        await raise_if_account_restricted(role=payload.role.value, phone=phone)
 
     # Guard: Prevent unvetted numbers from triggering paid Admin OTP sends
     if payload.role in (Role.admin, Role.super_admin):
@@ -748,6 +772,9 @@ async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSes
                 )
 
     clean_code = (payload.code or "").strip()
+    if payload.role in (Role.customer, Role.partner, Role.rider):
+        from app.services.account_restriction import raise_if_account_restricted
+        await raise_if_account_restricted(role=payload.role.value, phone=phone)
     locked, remaining = rate_limiter.is_locked(f"otp:{phone}")
     if locked:
         rem_min = max(1, remaining // 60 + 1)
@@ -817,6 +844,10 @@ async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSes
         except Exception:
             pass
 
+    if user.role in (Role.customer, Role.partner, Role.rider):
+        from app.services.account_restriction import raise_if_account_restricted
+        await raise_if_account_restricted(role=user.role.value, user=user, phone=phone)
+
     return await _issue_session(user, is_new=is_new)
 
 
@@ -836,6 +867,10 @@ async def send_email_login_otp(payload: SendEmailOtpRequest, request: Request) -
     if not clean_email or "@" not in clean_email or "." not in clean_email.split("@")[-1]:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid email address.")
 
+    if payload.role in (Role.customer, Role.partner, Role.rider):
+        from app.services.account_restriction import raise_if_account_restricted
+        await raise_if_account_restricted(role=payload.role.value, email=clean_email)
+
     owner_name = clean_email.split("@")[0].replace(".", " ").title()
     if payload.role == Role.partner:
         existing_user, prof = await users.resolve_registered_partner_for_email(clean_email)
@@ -844,8 +879,9 @@ async def send_email_login_otp(payload: SendEmailOtpRequest, request: Request) -
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="No partner store is registered with this email. Please sign in with your registered mobile number or Google to register.",
             )
-        if existing_user.status == UserStatus.blocked:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has been blocked.")
+        if payload.role in (Role.customer, Role.partner, Role.rider):
+            from app.services.account_restriction import raise_if_account_restricted
+            await raise_if_account_restricted(role=payload.role.value, user=existing_user, email=clean_email)
         if prof:
             owner_name = str(prof.get("ownerName") or prof.get("businessName") or existing_user.display_name or owner_name)
         elif existing_user.display_name:
@@ -942,6 +978,10 @@ async def verify_email_login_otp(payload: VerifyEmailOtpLoginRequest) -> AuthSes
     if not clean_code or len(clean_code) != 6 or not clean_code.isdigit():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid 6-digit OTP.")
 
+    if payload.role in (Role.customer, Role.partner, Role.rider):
+        from app.services.account_restriction import raise_if_account_restricted
+        await raise_if_account_restricted(role=payload.role.value, email=clean_email)
+
     collection = f"{payload.role.value}_email_login_otps"
     await verify_stored_email_otp(
         collection,
@@ -964,6 +1004,9 @@ async def verify_email_login_otp(payload: VerifyEmailOtpLoginRequest) -> AuthSes
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Registered account not found for this email.",
         )
+    if payload.role in (Role.customer, Role.partner, Role.rider):
+        from app.services.account_restriction import raise_if_account_restricted
+        await raise_if_account_restricted(role=payload.role.value, user=user, email=clean_email)
     if user.status == UserStatus.blocked:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has been blocked.")
 
@@ -1057,6 +1100,10 @@ async def refresh(payload: RefreshRequest) -> AuthSessionResponse:
         await users._ensure_role_profile(user)
     except Exception as exc:
         _log.warning("refresh role profile sync warning: %s", exc)
+
+    if user.role in (Role.customer, Role.partner, Role.rider):
+        from app.services.account_restriction import raise_if_account_restricted
+        await raise_if_account_restricted(role=user.role.value, user=user)
 
     if user.status in (UserStatus.suspended, UserStatus.blocked):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account has been suspended or blocked")
@@ -1758,6 +1805,44 @@ async def staff_verify_email(payload: dict) -> dict:
         "message": "Business email verified successfully! Your account is now Active. You can sign in.",
     }
 
+
+
+@router.get("/restriction-status")
+async def get_restriction_status(user: User = Depends(current_user)) -> dict:
+    """Return live suspension/block notice metadata for the authenticated user (or restricted: false if active)."""
+    from app.services.account_restriction import resolve_account_restriction
+
+    info = await resolve_account_restriction(role=user.role.value, user=user)
+    if info:
+        return {"ok": True, **info}
+    return {
+        "ok": True,
+        "restricted": False,
+        "accountStatus": "active",
+        "role": user.role.value,
+    }
+
+
+@router.post("/restriction-appeal")
+async def submit_restriction_appeal_endpoint(
+    payload: dict = Body(...),
+    user: User | None = Depends(optional_user),
+) -> dict:
+    """Allow a suspended or blocked Customer, Partner, or Rider to file a Trust & Safety unblock appeal."""
+    from app.services.account_restriction import submit_restriction_appeal
+
+    role_val = str(payload.get("role") or (user.role.value if user else "customer")).strip().lower()
+    reason_val = str(payload.get("reason") or payload.get("details") or "").strip()
+    phone_val = str(payload.get("phone") or (user.phone if user else "") or "").strip()
+    email_val = str(payload.get("email") or (user.email if user else "") or "").strip()
+
+    return await submit_restriction_appeal(
+        role=role_val,
+        reason=reason_val,
+        user=user,
+        phone=phone_val or None,
+        email=email_val or None,
+    )
 
 
 @router.post("/logout")

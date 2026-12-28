@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Check, Crown, Percent, UserPlus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { CalendarPlus, Check, Crown, Percent, Search, UserPlus } from "lucide-react";
 
 import {
   Dialog,
@@ -18,7 +18,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/select";
-import type { AdminGrantPayload, AdminPlanPayload, MembershipPlan } from "../../api/memberships";
+import type {
+  AdminGrantPayload,
+  AdminPlanPayload,
+  MembershipPlan,
+  MembershipSubscriberItem,
+} from "../../api/memberships";
 
 export const BENEFIT_TEMPLATES: { id: string; title: string; description: string; icon: string }[] = [
   { id: "free-delivery", title: "Free Delivery Quota", description: "Zero delivery fee on qualifying orders", icon: "truck" },
@@ -186,9 +191,20 @@ export function MembershipPlanModal({
   );
 }
 
+export type GrantFormState = {
+  userId: string;
+  userName?: string;
+  planId: string;
+  cycle: "monthly" | "yearly";
+  days: number;
+  reason: string;
+  mode: "grant" | "extend";
+};
+
 export function GrantMembershipModal({
   open,
   plans,
+  accounts = [],
   grantForm,
   setGrantForm,
   isPending,
@@ -197,30 +213,120 @@ export function GrantMembershipModal({
 }: {
   open: boolean;
   plans: MembershipPlan[];
-  grantForm: { userId: string; planId: string; cycle: "monthly" | "yearly"; days: number; reason: string };
-  setGrantForm: React.Dispatch<React.SetStateAction<{ userId: string; planId: string; cycle: "monthly" | "yearly"; days: number; reason: string }>>;
+  accounts?: MembershipSubscriberItem[];
+  grantForm: GrantFormState;
+  setGrantForm: React.Dispatch<React.SetStateAction<GrantFormState>>;
   isPending: boolean;
   onClose: () => void;
-  onConfirm: (payload: { userId: string; payload: AdminGrantPayload }) => void;
+  onConfirm: (payload: { userId: string; payload: AdminGrantPayload; mode: "grant" | "extend" }) => void;
 }) {
+  const [accountSearch, setAccountSearch] = useState("");
+  const isExtend = grantForm.mode === "extend";
+
+  const filteredAccounts = useMemo(() => {
+    const q = accountSearch.trim().toLowerCase();
+    if (!q) return accounts.slice(0, 8);
+    return accounts
+      .filter(
+        (a) =>
+          a.userName.toLowerCase().includes(q) ||
+          a.userPhone.toLowerCase().includes(q) ||
+          a.userEmail.toLowerCase().includes(q) ||
+          a.userId.toLowerCase().includes(q)
+      )
+      .slice(0, 8);
+  }, [accounts, accountSearch]);
+
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md bg-white text-[#171717] border-[#e5e5e5]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
-            <UserPlus className="size-4 text-[#05ac5f]" />
-            <span>Grant VIP Membership</span>
+            {isExtend ? (
+              <CalendarPlus className="size-4 text-[#286cf0]" />
+            ) : (
+              <UserPlus className="size-4 text-[#05ac5f]" />
+            )}
+            <span>{isExtend ? "Extend VIP Membership" : "Activate / Grant VIP Membership"}</span>
           </DialogTitle>
           <DialogDescription className="text-xs text-[#717680]">
-            Assign or extend VIP tier for a customer account.
+            {isExtend
+              ? "Add extra validity days onto this customer's current VIP expiration date."
+              : "Pick any customer account or enter Phone / Email / User ID to activate VIP."}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3 py-2 text-xs">
-          <div className="space-y-1">
-            <Label className="text-[11px] font-semibold">Customer ID or Phone *</Label>
-            <Input placeholder="usr-... or +91..." value={grantForm.userId} onChange={(e) => setGrantForm({ ...grantForm, userId: e.target.value })} className="h-8 text-xs font-mono" />
+          <div className="space-y-1.5">
+            <Label className="text-[11px] font-semibold">Customer ID, Phone, or Email *</Label>
+            <Input
+              placeholder="usr-... or +9198... or customer@email.com"
+              value={grantForm.userId}
+              onChange={(e) => setGrantForm({ ...grantForm, userId: e.target.value })}
+              className="h-8 text-xs font-mono"
+            />
+            {grantForm.userName && (
+              <p className="text-[11px] font-medium text-[#027a48]">
+                Selected: {grantForm.userName}
+              </p>
+            )}
           </div>
+
+          {accounts.length > 0 && !isExtend && (
+            <div className="space-y-1.5 rounded-md border border-[#e5e5e5] bg-[#fafafa] p-2">
+              <div className="relative">
+                <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3 text-[#717680]" />
+                <input
+                  placeholder="Quick search customer name or phone..."
+                  value={accountSearch}
+                  onChange={(e) => setAccountSearch(e.target.value)}
+                  className="h-7 w-full rounded border border-[#d5d7da] bg-white pl-7 pr-2 text-[11px]"
+                />
+              </div>
+              <div className="max-h-32 overflow-y-auto divide-y divide-[#efefef] rounded border border-[#e5e5e5] bg-white">
+                {filteredAccounts.length === 0 ? (
+                  <p className="p-2 text-[11px] text-[#717680]">No matching customer accounts.</p>
+                ) : (
+                  filteredAccounts.map((acc) => {
+                    const selected = grantForm.userId === acc.userId;
+                    return (
+                      <button
+                        key={acc.userId}
+                        type="button"
+                        onClick={() =>
+                          setGrantForm({
+                            ...grantForm,
+                            userId: acc.userId,
+                            userName: acc.userName,
+                            ...(acc.planId && acc.planId !== "free" ? { planId: acc.planId } : {}),
+                          })
+                        }
+                        className={`flex w-full items-center justify-between px-2.5 py-1.5 text-left text-[11px] hover:bg-[#eff4ff] cursor-pointer ${
+                          selected ? "bg-[#eff4ff]" : ""
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#171717] truncate">{acc.userName}</p>
+                          <p className="text-[10px] font-mono text-[#717680] truncate">
+                            {acc.userPhone || acc.userEmail || acc.userId}
+                          </p>
+                        </div>
+                        <span
+                          className={`ml-2 shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${
+                            acc.status === "active"
+                              ? "bg-[#ecfdf3] text-[#027a48]"
+                              : "bg-[#f5f5f5] text-[#717680]"
+                          }`}
+                        >
+                          {acc.status === "active" ? `${acc.planName} (${acc.remainingDays}d)` : "No VIP"}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1">
             <Label className="text-[11px] font-semibold">VIP Tier *</Label>
@@ -239,17 +345,34 @@ export function GrantMembershipModal({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="text-[11px] font-semibold">Cycle</Label>
-              <Select value={grantForm.cycle} onValueChange={(v: any) => setGrantForm({ ...grantForm, cycle: v })}>
+              <Select
+                value={grantForm.cycle}
+                onValueChange={(v: "monthly" | "yearly") =>
+                  setGrantForm({
+                    ...grantForm,
+                    cycle: v,
+                    days: isExtend ? grantForm.days : v === "yearly" ? 365 : 30,
+                  })
+                }
+              >
                 <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="monthly">Monthly (30 Days)</SelectItem>
-                  <SelectItem value="yearly">Annual (365 Days)</SelectItem>
+                  <SelectItem value="monthly">Monthly</SelectItem>
+                  <SelectItem value="yearly">Annual</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold">Validity (Days)</Label>
-              <Input type="number" value={grantForm.days} onChange={(e) => setGrantForm({ ...grantForm, days: Number(e.target.value) })} className="h-8 text-xs" />
+              <Label className="text-[11px] font-semibold">
+                {isExtend ? "Add Extra Days (+)" : "Validity (Days)"}
+              </Label>
+              <Input
+                type="number"
+                min={1}
+                value={grantForm.days}
+                onChange={(e) => setGrantForm({ ...grantForm, days: Math.max(1, Number(e.target.value) || 30) })}
+                className="h-8 text-xs"
+              />
             </div>
           </div>
 
@@ -269,17 +392,19 @@ export function GrantMembershipModal({
             onClick={() =>
               onConfirm({
                 userId: grantForm.userId.trim(),
+                mode: grantForm.mode,
                 payload: {
                   planId: grantForm.planId,
                   billingCycle: grantForm.cycle,
                   validityDays: grantForm.days,
                   reason: grantForm.reason,
+                  extend: isExtend,
                 },
               })
             }
             className="inline-flex h-8 items-center rounded-md bg-[#05ac5f] px-3 text-xs font-medium text-white hover:bg-[#048a4c] disabled:opacity-50 cursor-pointer"
           >
-            {isPending ? "Granting..." : "Confirm Grant"}
+            {isPending ? "Applying..." : isExtend ? `Extend +${grantForm.days}d` : "Activate VIP"}
           </button>
         </DialogFooter>
       </DialogContent>

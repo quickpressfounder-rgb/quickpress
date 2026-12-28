@@ -1,8 +1,12 @@
 import { redirect } from "@tanstack/react-router";
-import { clearSession, readSession } from "../api/core/session-store";
+import { readRestrictionNotice } from "../api/core/account-restriction";
+import { readSession } from "../api/core/session-store";
 import { hasCompletedCaptainPermissions } from "./captain-device-opt";
 
 function isSessionBlockedOrSuspended(sess: any): boolean {
+  if (typeof window !== "undefined" && readRestrictionNotice("rider")) {
+    return true;
+  }
   if (!sess) return false;
   const acc = sess.account || sess;
   const status = String(sess.status || acc.status || "").trim().toLowerCase();
@@ -86,19 +90,17 @@ export function isRiderApproved(sess: any): boolean {
  * Resolves the canonical destination route for an authenticated Captain session.
  * Clears suspended/blocked sessions and returns "/auth" to break redirect loops.
  */
-export function resolvePostAuthDestination(sess: any): "/auth" | "/registration" | "/verification" | "/permissions" | "/dashboard" {
-  if (!sess || !sess.token) return "/auth";
+export function resolvePostAuthDestination(sess: any): "/auth" | "/suspended" | "/registration" | "/verification" | "/permissions" | "/dashboard" {
   if (isSessionBlockedOrSuspended(sess)) {
-    clearSession("rider");
-    clearSession();
-    return "/auth";
+    return "/suspended";
   }
+  if (!sess || !sess.token) return "/auth";
   if (!isRiderOnboarded(sess)) return "/registration";
   if (!isRiderApproved(sess)) return "/verification";
   return hasCompletedCaptainPermissions() ? "/dashboard" : "/permissions";
 }
 
-const PUBLIC_UNAUTH_PREFIXES = ["/auth", "/otp", "/language", "/onboarding", "/agreement/sign", "/support", "/help"];
+const PUBLIC_UNAUTH_PREFIXES = ["/auth", "/otp", "/language", "/onboarding", "/agreement/sign", "/support", "/help", "/suspended"];
 const SESSION_ONLY_PREFIXES = ["/registration", "/verification"];
 
 /**
@@ -108,9 +110,17 @@ const SESSION_ONLY_PREFIXES = ["/registration", "/verification"];
 export function getRouteGateRedirect(
   pathname: string,
   sess: any,
-): "/auth" | "/registration" | "/verification" | "/permissions" | "/dashboard" | null {
+): "/auth" | "/suspended" | "/registration" | "/verification" | "/permissions" | "/dashboard" | null {
   const path = (pathname || "/").replace(/\/+$/, "") || "/";
   if (path === "/") return null;
+
+  if (path === "/suspended" || path.startsWith("/suspended/")) {
+    return null;
+  }
+
+  if (isSessionBlockedOrSuspended(sess)) {
+    return "/suspended";
+  }
 
   if (path === "/auth" || path === "/otp") {
     if (sess && sess.token) {
@@ -126,11 +136,6 @@ export function getRouteGateRedirect(
 
   // Must have a valid non-suspended session for /registration, /verification, and all operational routes
   if (!sess || !sess.token) {
-    return "/auth";
-  }
-  if (isSessionBlockedOrSuspended(sess)) {
-    clearSession("rider");
-    clearSession();
     return "/auth";
   }
 
@@ -165,13 +170,11 @@ export function requireRiderAuth() {
   if (typeof window === "undefined") return;
   const sess = readSession("rider") || readSession();
 
-  if (!sess || !sess.token) {
-    throw redirect({ to: "/auth" });
+  if (isSessionBlockedOrSuspended(sess)) {
+    throw redirect({ to: "/suspended" });
   }
 
-  if (isSessionBlockedOrSuspended(sess)) {
-    clearSession("rider");
-    clearSession();
+  if (!sess || !sess.token) {
     throw redirect({ to: "/auth" });
   }
 
@@ -194,13 +197,11 @@ export function requireRiderSession() {
   if (typeof window === "undefined") return;
   const sess = readSession("rider") || readSession();
 
-  if (!sess || !sess.token) {
-    throw redirect({ to: "/auth" });
+  if (isSessionBlockedOrSuspended(sess)) {
+    throw redirect({ to: "/suspended" });
   }
 
-  if (isSessionBlockedOrSuspended(sess)) {
-    clearSession("rider");
-    clearSession();
+  if (!sess || !sess.token) {
     throw redirect({ to: "/auth" });
   }
 }

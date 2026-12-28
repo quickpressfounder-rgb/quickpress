@@ -42,6 +42,9 @@ const MONEY_COLUMNS = new Set([
   "cost",
   "orderValue",
   "netMargin",
+  "gateway",
+  "subsidy",
+  "discount",
 ]);
 
 export function KpiDetailPageView({

@@ -4,6 +4,8 @@ import React, { useEffect, useState, type FormEvent } from "react";
 
 import { useRiderContext } from "../context/RiderContext";
 import { checkRiderRegistered, sendOtp } from "../api/rider/rider-auth-api";
+import { ACCOUNT_RESTRICTED_EVENT, readRestrictionNotice } from "../api/core/account-restriction";
+import { ApiError } from "../api/core/errors";
 import { readSession } from "../api/core/session-store";
 import { resolvePostAuthDestination } from "../lib/auth-guard";
 import { useLanguage } from "../lib/i18n";
@@ -43,8 +45,16 @@ export function RiderAuthScreen() {
     } catch {}
   }, []);
 
-  // Fast synchronous session check: redirect immediately only for valid non-suspended sessions
+  // Fast synchronous session & restriction check
   useEffect(() => {
+    const onRestricted = () => {
+      navigate({ to: "/suspended", replace: true });
+    };
+    window.addEventListener(ACCOUNT_RESTRICTED_EVENT, onRestricted);
+    if (readRestrictionNotice("rider")) {
+      navigate({ to: "/suspended", replace: true });
+      return () => window.removeEventListener(ACCOUNT_RESTRICTED_EVENT, onRestricted);
+    }
     const sess = readSession("rider") || readSession();
     if (sess && sess.token) {
       const dest = resolvePostAuthDestination(sess);
@@ -52,6 +62,7 @@ export function RiderAuthScreen() {
         navigate({ to: dest, replace: true });
       }
     }
+    return () => window.removeEventListener(ACCOUNT_RESTRICTED_EVENT, onRestricted);
   }, [navigate]);
 
   const sendOtpAndProceed = async (cleanNumber: string, resolvedMode: "login" | "register") => {
@@ -82,13 +93,8 @@ export function RiderAuthScreen() {
       const regCheck = await checkRiderRegistered(cleanNumber);
       const statusStr = String(regCheck.status || "").toLowerCase();
 
-      if (statusStr === "suspended" || statusStr === "blocked") {
-        setError(
-          t(
-            "auth.accountSuspended",
-            "Your Captain account is suspended. Please contact QuickPress Support."
-          )
-        );
+      if (statusStr === "suspended" || statusStr === "blocked" || readRestrictionNotice("rider")) {
+        navigate({ to: "/suspended", replace: true });
         return;
       }
 
@@ -96,6 +102,10 @@ export function RiderAuthScreen() {
       const nextMode = regCheck.ok && regCheck.isRegistered ? "login" : "register";
       await sendOtpAndProceed(cleanNumber, nextMode);
     } catch (err: any) {
+      if ((err instanceof ApiError && err.restriction) || readRestrictionNotice("rider")) {
+        navigate({ to: "/suspended", replace: true });
+        return;
+      }
       setError(err?.message || t("Failed to send OTP. Please check connection."));
     } finally {
       setLoading(false);

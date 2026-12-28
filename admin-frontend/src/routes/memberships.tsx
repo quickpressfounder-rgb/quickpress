@@ -11,6 +11,7 @@ import {
   Package,
   Percent,
   Plus,
+  Power,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -45,6 +46,7 @@ import {
   GrantMembershipModal,
   MembershipPlanModal,
   RevokeMembershipDialog,
+  type GrantFormState,
 } from "../components/memberships/MembershipDialogs";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { exportCsvData } from "../lib/crm-pdf-export";
@@ -54,12 +56,14 @@ import { requireAdminSession } from "../lib/require-admin-session";
 import {
   createMembershipPlan,
   deleteMembershipPlan,
+  extendCustomerMembership,
   fetchAdminMembershipPlans,
   fetchMembershipStats,
   fetchMembershipSubscribers,
   fetchMembershipTransactions,
   grantCustomerMembership,
   revokeCustomerMembership,
+  updateCustomerMembershipAccountStatus,
   updateMembershipPlan,
   type AdminGrantPayload,
   type AdminPlanPayload,
@@ -111,18 +115,13 @@ function MembershipsScreen() {
   });
 
   const [grantModalOpen, setGrantModalOpen] = useState(false);
-  const [grantForm, setGrantForm] = useState<{
-    userId: string;
-    planId: string;
-    cycle: "monthly" | "yearly";
-    days: number;
-    reason: string;
-  }>({
+  const [grantForm, setGrantForm] = useState<GrantFormState>({
     userId: "",
     planId: "gold",
     cycle: "monthly",
     days: 30,
     reason: "Promotional VIP Membership Grant",
+    mode: "grant",
   });
   const [revokeTarget, setRevokeTarget] = useState<{ userId: string; userName: string } | null>(null);
   const [archivePlanId, setArchivePlanId] = useState<string | null>(null);
@@ -130,18 +129,26 @@ function MembershipsScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [tierFilter, setTierFilter] = useState("all");
+  const [includeAllAccounts, setIncludeAllAccounts] = useState(true);
 
   const statsQuery = useQuery({ queryKey: ["admin", "memberships", "stats"], queryFn: fetchMembershipStats, enabled: allowRead });
   const plansQuery = useQuery({ queryKey: ["admin", "memberships", "plans"], queryFn: () => fetchAdminMembershipPlans(true), enabled: allowRead });
   const subscribersQuery = useQuery({
-    queryKey: ["admin", "memberships", "subscribers", searchQuery, statusFilter, tierFilter],
+    queryKey: ["admin", "memberships", "subscribers", searchQuery, statusFilter, tierFilter, includeAllAccounts],
     queryFn: () =>
       fetchMembershipSubscribers({
         q: searchQuery || undefined,
         status: statusFilter !== "all" ? statusFilter : undefined,
         planId: tierFilter !== "all" ? tierFilter : undefined,
+        includeAll: includeAllAccounts,
+        limit: 150,
       }),
     enabled: allowRead,
+  });
+  const allAccountsQuery = useQuery({
+    queryKey: ["admin", "memberships", "all-accounts"],
+    queryFn: () => fetchMembershipSubscribers({ includeAll: true, limit: 200 }),
+    enabled: allowRead && grantModalOpen,
   });
   const transactionsQuery = useQuery({
     queryKey: ["admin", "memberships", "transactions"],
@@ -192,24 +199,45 @@ function MembershipsScreen() {
   });
 
   const grantMutation = useMutation({
-    mutationFn: (data: { userId: string; payload: AdminGrantPayload }) =>
-      grantCustomerMembership(data.userId, data.payload),
-    onSuccess: () => {
-      toast.success("VIP Membership granted.");
+    mutationFn: (data: { userId: string; payload: AdminGrantPayload; mode: "grant" | "extend" }) =>
+      data.mode === "extend"
+        ? extendCustomerMembership(data.userId, data.payload)
+        : grantCustomerMembership(data.userId, data.payload),
+    onSuccess: (res, vars) => {
+      toast.success(
+        vars.mode === "extend"
+          ? `Membership extended (+${vars.payload.validityDays || 30}d). Expires ${res.expiresAt ? new Date(res.expiresAt).toLocaleDateString("en-IN") : "soon"}.`
+          : `VIP Membership (${res.planName}) activated for ${res.userName}.`
+      );
       setGrantModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ["admin", "memberships"] });
     },
-    onError: (err: any) => toast.error(err?.message || "Failed to grant membership."),
+    onError: (err: any) => toast.error(err?.message || "Failed to apply membership."),
   });
 
   const revokeMutation = useMutation({
     mutationFn: (data: { userId: string; reason: string }) => revokeCustomerMembership(data.userId, data.reason),
     onSuccess: () => {
-      toast.success("Membership revoked.");
+      toast.success("VIP Membership revoked and customer account reverted to Free.");
       setRevokeTarget(null);
       queryClient.invalidateQueries({ queryKey: ["admin", "memberships"] });
     },
     onError: (err: any) => toast.error(err?.message || "Failed to revoke membership."),
+  });
+
+  const accountStatusMutation = useMutation({
+    mutationFn: (data: { userId: string; status: "active" | "suspended"; reason?: string }) =>
+      updateCustomerMembershipAccountStatus(data.userId, data.status, data.reason),
+    onSuccess: (res) => {
+      toast.success(
+        res.newStatus === "active"
+          ? "Customer account activated successfully."
+          : "Customer account deactivated & active session locked."
+      );
+      queryClient.invalidateQueries({ queryKey: ["admin", "memberships"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "customers"] });
+    },
+    onError: (err: any) => toast.error(err?.message || "Failed to update account status."),
   });
 
   const handleOpenCreate = () => {
@@ -321,7 +349,17 @@ function MembershipsScreen() {
               {allowPay && (
                 <button
                   type="button"
-                  onClick={() => setGrantModalOpen(true)}
+                  onClick={() => {
+                    setGrantForm({
+                      userId: "",
+                      planId: plans[0]?.id || "gold",
+                      cycle: "monthly",
+                      days: 30,
+                      reason: "Promotional VIP Membership Grant",
+                      mode: "grant",
+                    });
+                    setGrantModalOpen(true);
+                  }}
                   className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#d5d7da] bg-white px-3 text-xs font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
                 >
                   <UserPlus className="size-3.5 text-[#05ac5f]" />
@@ -578,9 +616,10 @@ function MembershipsScreen() {
                 <SelectTrigger className="h-8 w-36 rounded-md bg-white text-xs border-[#d5d7da] shrink-0"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="expired">Expired</SelectItem>
-                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                  <SelectItem value="active">Active VIP</SelectItem>
+                  <SelectItem value="expired">Expired VIP</SelectItem>
+                  <SelectItem value="cancelled">Revoked / Cancelled</SelectItem>
+                  <SelectItem value="none">No VIP Plan</SelectItem>
                 </SelectContent>
               </Select>
 
@@ -593,13 +632,26 @@ function MembershipsScreen() {
                   ))}
                 </SelectContent>
               </Select>
+
+              <button
+                type="button"
+                onClick={() => setIncludeAllAccounts((v) => !v)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium shrink-0 cursor-pointer ${
+                  includeAllAccounts
+                    ? "border-[#abefc6] bg-[#ecfdf3] text-[#027a48]"
+                    : "border-[#d5d7da] bg-white text-[#717680]"
+                }`}
+              >
+                <Users className="size-3.5" />
+                <span>{includeAllAccounts ? "All Customer Accounts" : "VIP Members Only"}</span>
+              </button>
             </ScopedFilterBar>
 
-            <PanelCard title={`VIP Subscribers (${subscribers.length})`} icon={<Users className="size-4 text-[#286cf0]" />}>
+            <PanelCard title={`Customer Accounts & VIP Directory (${subscribers.length})`} icon={<Users className="size-4 text-[#286cf0]" />}>
               <DataTable
                 loading={subscribersQuery.isLoading}
                 rows={subscribers}
-                emptyMessage="No VIP subscribers found."
+                emptyMessage="No customer accounts found."
                 columns={[
                   {
                     key: "customer",
@@ -614,11 +666,13 @@ function MembershipsScreen() {
                   },
                   {
                     key: "plan",
-                    label: "Tier",
+                    label: "VIP Tier",
                     render: (row: MembershipSubscriberItem) => (
                       <div>
                         <span className="font-semibold text-xs text-[#171717] block">{row.planName}</span>
-                        <span className="text-[10px] uppercase text-[#717680]">{row.billingCycle}</span>
+                        <span className="text-[10px] uppercase text-[#717680]">
+                          {row.planId === "free" ? "Standard Account" : row.billingCycle}
+                        </span>
                       </div>
                     ),
                   },
@@ -627,12 +681,18 @@ function MembershipsScreen() {
                     label: "Validity",
                     render: (row: MembershipSubscriberItem) => (
                       <div className="text-xs">
-                        <span className="text-[#171717] block">
-                          {row.expiresAt ? new Date(row.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Lifetime"}
-                        </span>
-                        <span className={`text-[10px] font-semibold ${row.status === "active" ? "text-[#05ac5f]" : "text-[#eb4137]"}`}>
-                          {row.status === "active" ? `${row.remainingDays}d left` : "Expired"}
-                        </span>
+                        {row.planId === "free" || row.status === "none" ? (
+                          <span className="text-[11px] text-[#717680]">Not Subscribed</span>
+                        ) : (
+                          <>
+                            <span className="text-[#171717] block">
+                              {row.expiresAt ? new Date(row.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"}
+                            </span>
+                            <span className={`text-[10px] font-semibold ${row.status === "active" ? "text-[#05ac5f]" : "text-[#eb4137]"}`}>
+                              {row.status === "active" ? `${row.remainingDays}d left` : row.status}
+                            </span>
+                          </>
+                        )}
                       </div>
                     ),
                   },
@@ -648,51 +708,91 @@ function MembershipsScreen() {
                   },
                   {
                     key: "status",
-                    label: "Status",
-                    render: (row: MembershipSubscriberItem) => (
-                      <span
-                        className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border uppercase ${
-                          row.status === "active" ? "bg-[#ecfdf3] text-[#027a48] border-[#abefc6]" : "bg-[#fafafa] text-[#717680] border-[#e5e5e5]"
-                        }`}
-                      >
-                        {row.status}
-                      </span>
-                    ),
+                    label: "VIP · Account Status",
+                    render: (row: MembershipSubscriberItem) => {
+                      const acctActive = (row.accountStatus || "active") === "active";
+                      return (
+                        <div className="flex flex-col gap-1 items-start">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border uppercase ${
+                              row.status === "active" ? "bg-[#ecfdf3] text-[#027a48] border-[#abefc6]" : "bg-[#fafafa] text-[#717680] border-[#e5e5e5]"
+                            }`}
+                          >
+                            VIP: {row.status === "none" ? "NONE" : row.status}
+                          </span>
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border uppercase ${
+                              acctActive ? "bg-[#eff4ff] text-[#286cf0] border-[#d5e3ff]" : "bg-[#fef3f2] text-[#b42318] border-[#fecdca]"
+                            }`}
+                          >
+                            ACCT: {row.accountStatus || "active"}
+                          </span>
+                        </div>
+                      );
+                    },
                   },
                   {
                     key: "actions",
                     label: "Actions",
-                    render: (row: MembershipSubscriberItem) => (
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          disabled={!allowPay}
-                          onClick={() => {
-                            setGrantForm({
-                              userId: row.userId,
-                              planId: row.planId !== "free" ? row.planId : "gold",
-                              cycle: (row.billingCycle as any) || "monthly",
-                              days: 30,
-                              reason: "Admin Plan Extension",
-                            });
-                            setGrantModalOpen(true);
-                          }}
-                          className="h-7 rounded border border-[#d5d7da] bg-white px-2 text-[11px] font-medium text-[#171717] hover:bg-[#fafafa] disabled:opacity-40 cursor-pointer"
-                        >
-                          Extend
-                        </button>
-                        {row.status === "active" && (
+                    render: (row: MembershipSubscriberItem) => {
+                      const isVipActive = row.status === "active";
+                      const isAcctActive = (row.accountStatus || "active") === "active";
+                      return (
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <button
                             type="button"
                             disabled={!allowPay}
-                            onClick={() => setRevokeTarget({ userId: row.userId, userName: row.userName })}
-                            className="h-7 rounded border border-[#fecdca] bg-[#fef3f2] px-2 text-[11px] font-medium text-[#b42318] disabled:opacity-40 cursor-pointer"
+                            onClick={() => {
+                              setGrantForm({
+                                userId: row.userId,
+                                userName: row.userName,
+                                planId: row.planId !== "free" ? row.planId : plans[0]?.id || "gold",
+                                cycle: (row.billingCycle as any) === "yearly" ? "yearly" : "monthly",
+                                days: 30,
+                                reason: isVipActive ? "Admin Plan Extension (+30d)" : "Admin VIP Activation",
+                                mode: isVipActive ? "extend" : "grant",
+                              });
+                              setGrantModalOpen(true);
+                            }}
+                            className="h-7 rounded border border-[#d5d7da] bg-white px-2 text-[11px] font-medium text-[#171717] hover:bg-[#fafafa] disabled:opacity-40 cursor-pointer"
                           >
-                            Revoke
+                            {isVipActive ? "Extend" : "Activate VIP"}
                           </button>
-                        )}
-                      </div>
-                    ),
+                          {isVipActive && (
+                            <button
+                              type="button"
+                              disabled={!allowPay}
+                              onClick={() => setRevokeTarget({ userId: row.userId, userName: row.userName })}
+                              className="h-7 rounded border border-[#fecdca] bg-[#fef3f2] px-2 text-[11px] font-medium text-[#b42318] disabled:opacity-40 cursor-pointer"
+                            >
+                              Revoke
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!allowEdit || accountStatusMutation.isPending}
+                            onClick={() =>
+                              accountStatusMutation.mutate({
+                                userId: row.userId,
+                                status: isAcctActive ? "suspended" : "active",
+                                reason: isAcctActive
+                                  ? "Account deactivated by Admin from Memberships Hub"
+                                  : "Account reactivated by Admin from Memberships Hub",
+                              })
+                            }
+                            title={isAcctActive ? "Deactivate customer account" : "Activate customer account"}
+                            className={`inline-flex h-7 items-center gap-1 rounded border px-2 text-[11px] font-medium disabled:opacity-40 cursor-pointer ${
+                              isAcctActive
+                                ? "border-[#fecdca] bg-white text-[#b42318] hover:bg-[#fef3f2]"
+                                : "border-[#abefc6] bg-[#ecfdf3] text-[#027a48] hover:bg-[#d1fadf]"
+                            }`}
+                          >
+                            <Power className="size-3" />
+                            <span>{isAcctActive ? "Deactivate" : "Activate"}</span>
+                          </button>
+                        </div>
+                      );
+                    },
                   },
                 ]}
               />
@@ -762,6 +862,7 @@ function MembershipsScreen() {
       <GrantMembershipModal
         open={grantModalOpen}
         plans={plans}
+        accounts={allAccountsQuery.data?.items || subscribers}
         grantForm={grantForm}
         setGrantForm={setGrantForm}
         isPending={grantMutation.isPending}

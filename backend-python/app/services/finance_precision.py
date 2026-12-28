@@ -63,8 +63,10 @@ def build_zero_sum_order_breakdown(
     gateway_fee: float,
     is_realized: bool,
     retained_fee: float = 0.0,
+    platform_delivery_subsidy: float = 0.0,
+    platform_extra_discount: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Compute paisa-exact zero-sum equation:
+    """Compute paisa-exact zero-sum equation + Gross-to-Net P&L order waterfall:
 
     customerPaid == partnerPayout + riderPayout + quickpressTaxHeld + gatewayFee + platformNetMargin
     """
@@ -88,6 +90,8 @@ def build_zero_sum_order_breakdown(
             "tds": 0.0,
             "gatewayFeePaise": 0,
             "gatewayFee": 0.0,
+            "platformGrossMarginPaise": ret_p,
+            "platformGrossMargin": paise_to_inr(ret_p),
             "platformNetMarginPaise": ret_p,
             "platformNetMargin": paise_to_inr(ret_p),
             "componentMargin": paise_to_inr(ret_p),
@@ -120,10 +124,19 @@ def build_zero_sum_order_breakdown(
     del_fee_p = to_paise(delivery_fee)
     pf_fee_p = to_paise(platform_fee)
     comm_p = to_paise(platform_commission)
-    tot_disc_p = to_paise(coupon_discount) + to_paise(member_discount) + to_paise(instant_discount)
+    cpn_p = to_paise(coupon_discount)
+    mem_p = to_paise(member_discount)
+    inst_p = to_paise(instant_discount)
+    tot_disc_p = cpn_p + mem_p + inst_p
     prt_coupon_p = to_paise(partner_coupon_burn)
+    plat_coupon_p = max(0, cpn_p - prt_coupon_p)
+    plat_extra_p = to_paise(platform_extra_discount) if platform_extra_discount is not None else (mem_p + inst_p)
+    plat_del_sub_p = max(0, to_paise(platform_delivery_subsidy))
     prt_del_sub_p = to_paise(partner_delivery_subsidy)
     own_del_p = to_paise(own_fleet_delivery_payout) if is_own_fleet else 0
+
+    # Gross Operational Margin BEFORE QuickPress promos/subsidies & PG fee
+    platform_gross_p = platform_net_p + plat_coupon_p + plat_extra_p + plat_del_sub_p + gw_p
 
     expected_component_p = (
         comm_p
@@ -162,6 +175,8 @@ def build_zero_sum_order_breakdown(
         "tds": paise_to_inr(tds_p),
         "gatewayFeePaise": gw_p,
         "gatewayFee": paise_to_inr(gw_p),
+        "platformGrossMarginPaise": platform_gross_p,
+        "platformGrossMargin": paise_to_inr(platform_gross_p),
         "platformNetMarginPaise": platform_net_p,
         "platformNetMargin": paise_to_inr(platform_net_p),
         "componentMargin": paise_to_inr(expected_with_bill_p),

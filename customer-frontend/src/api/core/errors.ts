@@ -5,6 +5,8 @@
  * failure came from the mock router or a live FastAPI response.
  */
 
+import type { AccountRestrictionInfo } from "./account-restriction";
+
 export type ApiErrorKind =
   | "offline"
   | "timeout"
@@ -21,16 +23,26 @@ export type ApiErrorKind =
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status: number | null;
+  readonly restriction?: AccountRestrictionInfo | undefined;
 
-  constructor(kind: ApiErrorKind, message: string, status: number | null = null) {
+  constructor(
+    kind: ApiErrorKind,
+    message: string,
+    status: number | null = null,
+    restriction?: AccountRestrictionInfo,
+  ) {
     super(message);
     this.name = "ApiError";
     this.kind = kind;
     this.status = status;
+    this.restriction = restriction;
   }
 
   /** Copy suitable for showing in an error state. */
   get userMessage(): string {
+    if (this.restriction?.message) {
+      return this.restriction.message;
+    }
     switch (this.kind) {
       case "offline":
         return "You're offline. Reconnect to load the latest updates.";

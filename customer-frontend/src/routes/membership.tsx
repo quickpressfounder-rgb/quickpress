@@ -866,8 +866,15 @@ function MembershipScreen() {
   useEffect(() => {
     setOffline(!isOnline());
     const unsub = onNetworkChange((online) => setOffline(!online));
-    void load();
-    return unsub;
+    void load({ refresh: true });
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load({ refresh: true });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      unsub();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [load]);
 
   useEffect(() => {

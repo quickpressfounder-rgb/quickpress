@@ -7363,6 +7363,9 @@ async def check_rider_registered(phone: str = Query(...)) -> dict:
     is_registered = bool(profile and state["is_onboarded"])
     captain_name = state["full_name"] or ""
 
+    from app.services.account_restriction import resolve_account_restriction
+
+    restriction = await resolve_account_restriction(role="rider", phone=norm_phone)
     return {
         "ok": True,
         "phone": norm_phone,
@@ -7370,9 +7373,12 @@ async def check_rider_registered(phone: str = Query(...)) -> dict:
         "isOnboarded": state["is_onboarded"],
         "isVerified": state["is_verified"],
         "isApproved": state["is_verified"],
-        "status": state["account_status"],
+        "status": restriction["accountStatus"] if restriction else state["account_status"],
         "kycStatus": state["kyc_status"],
-        "rejectionReason": state["rejection_reason"],
+        "rejectionReason": (restriction["reason"] if restriction else state["rejection_reason"]),
+        "restricted": bool(restriction),
+        "reason": restriction["reason"] if restriction else None,
+        "restriction": restriction,
         "name": captain_name,
         "riderType": state.get("rider_type", "quickpress_fleet"),
         "employerPartnerId": state.get("employer_partner_id"),

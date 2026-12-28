@@ -231,6 +231,9 @@ export function CheckoutPage() {
         toast.success(res.message || `${clean} applied! ₹${discountAmt} saved.`);
       } else {
         toast.error(res.message || `Coupon '${clean}' could not be applied.`);
+        setAppliedCoupon(null);
+        setCouponDiscount(0);
+        setCartState({ couponCode: null, couponDiscount: 0 });
       }
     } catch {
       toast.error("Couldn't validate coupon right now. Please try again.");
@@ -359,6 +362,35 @@ export function CheckoutPage() {
   const universalBase = financeRules?.pricing?.universalBasePrice ?? 69;
   const itemsSubtotal = cart.lines.reduce((sum, item) => sum + (item.price || universalBase) * item.qty, 0);
   const totalMRP = cart.lines.reduce((sum, item) => sum + Math.round((item.price || universalBase) * 1.25) * item.qty, 0);
+
+  // Re-validate any pre-selected coupon (e.g. chosen on /offers or when basket subtotal changes)
+  useEffect(() => {
+    if (!appliedCoupon || !isAuthenticated || itemsSubtotal <= 0) return;
+    let active = true;
+    const savedLoc = readSavedLocation();
+    void applyCoupon(appliedCoupon, {
+      cartTotal: itemsSubtotal,
+      ...(savedLoc?.city ? { city: savedLoc.city } : {}),
+      ...(savedLoc?.pincode ? { pincode: savedLoc.pincode } : {}),
+    })
+      .then((res) => {
+        if (!active) return;
+        if (res.ok && res.discount > 0) {
+          const nextDisc = Math.round(res.discount);
+          setCouponDiscount(nextDisc);
+          setCartState({ couponCode: appliedCoupon, couponDiscount: nextDisc });
+        } else {
+          setAppliedCoupon(null);
+          setCouponDiscount(0);
+          setCartState({ couponCode: null, couponDiscount: 0 });
+          if (res.message) toast.info(res.message);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [appliedCoupon, itemsSubtotal, isAuthenticated]);
 
   // Dynamic Member Discount derived from active Quick+ plan discountPercent
   const memberDiscountPct = isMember
@@ -1078,6 +1110,7 @@ export function CheckoutPage() {
           onApplyCoupon={handleApplyCoupon}
           onRemoveCoupon={handleRemoveCoupon}
           isMember={isMember}
+          itemsSubtotal={itemsSubtotal}
         />
 
         {/* 7. Transparent Bill Details & Garment Care Guarantee Seal */}

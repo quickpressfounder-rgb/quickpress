@@ -20,7 +20,7 @@ import { getUnifiedStatusLabel, normalizeOrderStatus } from "@/shared/types/orde
 
 import { formatOrderDate, formatOrderTime } from "@/shared/utils/order-mappers";
 import { apiGetJson, apiPostJson } from "../core/transport";
-import { CACHE_KEYS, readCache, readStaleCache, writeCache } from "./api/cache";
+import { CACHE_KEYS, clearCache, readCache, readStaleCache, writeCache } from "./api/cache";
 import { hydrateCart, setCartLines, type CartLine } from "./cart-store";
 import { postCartItem } from "./cart-api";
 
@@ -81,47 +81,53 @@ const STATUS_QUERY: Record<OrderStatus, string> = {
 };
 
 function toStatus(order: Order): OrderStatus {
+  const rawStatus = String(order.status || "").toLowerCase();
+  const refundStatus = String((order as any).refund_status || (order as any).refundStatus || "").toLowerCase();
+  const payStatus = String((order as any).paymentStatus || (order as any).payment?.status || "").toLowerCase();
   if (
-    String(order.status) === "refunded" ||
-    (order as any).refund_status ||
-    (order as any).paymentStatus === "refunded" ||
-    (order as any).payment?.status === "refunded" ||
-    Boolean((order as any).refundAmount && (order as any).refundAmount > 0)
+    rawStatus === "refunded" ||
+    refundStatus === "refunded" ||
+    refundStatus === "processed" ||
+    refundStatus === "completed" ||
+    payStatus === "refunded" ||
+    Boolean((order as any).refundAmount && Number((order as any).refundAmount) > 0)
   ) {
     return "refunded";
   }
-  if (order.status === "cancelled") return "cancelled";
-  if (order.status === "delivered") return "delivered";
+  if (rawStatus === "cancelled" || rawStatus === "declined") return "cancelled";
+  if (rawStatus === "delivered") return "delivered";
   return "in-progress";
 }
 
 function resolveServiceId(order: Order, services: ServiceEntity[]): string {
-  const label = order.serviceLabel.toLowerCase();
+  const label = String(order.serviceLabel || "").toLowerCase();
   const match =
     services.find((service) => service.name.toLowerCase() === label) ??
-    services.find((service) => label.includes(service.name.toLowerCase())) ??
-    services.find((service) => service.name.toLowerCase().includes(label));
+    services.find((service) => label && label.includes(service.name.toLowerCase())) ??
+    services.find((service) => label && service.name.toLowerCase().includes(label));
   return match?.id ?? services[0]?.id ?? "s1";
 }
 
 function toRecord(order: Order, services: ServiceEntity[]): OrderRecord {
   const canonicalStatus = normalizeOrderStatus(order.status, order.canonicalStatus);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const createdAt = String(order.createdAt || (order as any).placedAt || new Date().toISOString());
   return {
-    id: order.code,
-    orderId: order.id,
+    id: String(order.code || order.id || ""),
+    orderId: String(order.id || order.code || ""),
     serviceId: resolveServiceId(order, services),
-    service: order.serviceLabel,
-    store: order.partner.name,
-    partnerId: order.partner.id,
-    placedOn: `${formatOrderDate(order.createdAt)}, ${formatOrderTime(order.createdAt)}`,
-    placedAt: order.createdAt,
+    service: String(order.serviceLabel || items[0]?.name || "Laundry Service"),
+    store: String(order.partner?.name || "QuickPress Partner"),
+    partnerId: String(order.partner?.id || ""),
+    placedOn: `${formatOrderDate(createdAt)}, ${formatOrderTime(createdAt)}`,
+    placedAt: createdAt,
     status: toStatus(order),
     lifecycleStatus: canonicalStatus as OrderLifecycleStatus,
     canonicalStatus,
     statusLabel: getUnifiedStatusLabel(order.status, order.canonicalStatus, order.statusLabel),
     cancelledReason: order.cancelledReason ?? null,
-    total: order.totals.grandTotal,
-    items: order.items.map((item) => ({ name: item.name, qty: item.qty, price: item.price })),
+    total: Number(order.totals?.grandTotal ?? 0),
+    items: items.map((item) => ({ name: item.name, qty: item.qty, price: item.price })),
   };
 }
 
@@ -220,7 +226,7 @@ export function readCachedOrderHistory(): OrderRecord[] | null {
 }
 
 export function invalidateOrderHistoryCache() {
-  writeCache(CACHE_KEYS.orderHistory, [] as OrderRecord[]);
+  clearCache(CACHE_KEYS.orderHistory);
 }
 
 /** The partners a customer has ordered from — feeds the partner filter. */

@@ -10,6 +10,7 @@ import { ApiError } from "./errors";
 import { isOnline } from "./network";
 import { activeSessionRole, clearSession, readSession, writeSession } from "./session-store";
 import { apiGetJson, apiPostJson } from "./transport";
+import { clearRestrictionNotice, emitAccountRestricted } from "./account-restriction";
 import { onesignalLogin, onesignalLogout } from "./onesignal";
 import {
   consumeGoogleRedirectIdToken,
@@ -199,6 +200,10 @@ export async function refreshSession(explicitRole?: AccountRole): Promise<AuthSe
       );
       return persist(next);
     } catch (err: any) {
+      if (err instanceof ApiError && err.restriction) {
+        emitAccountRestricted(err.restriction);
+        return null;
+      }
       if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.kind === "unauthorized")) {
         const msg = String(err.message || "").toLowerCase();
         if (msg.includes("terminated") || msg.includes("not found") || msg.includes("suspended") || msg.includes("blocked") || msg.includes("revoked")) {
@@ -242,6 +247,15 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
       clearSession(target);
       return null;
     }
+    const acctStatusLower = String(account.status || "").toLowerCase();
+    if (acctStatusLower === "suspended" || acctStatusLower === "blocked") {
+      return persist({
+        ...stored,
+        status: acctStatusLower,
+        account: { ...stored.account, ...account, status: acctStatusLower },
+      });
+    }
+    clearRestrictionNotice(target);
     const isStoredVerified = Boolean(
       stored.account?.isVerified ||
       (stored as any).isVerified ||
@@ -285,6 +299,14 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
       clearSession(target);
       return null;
     }
+    if (error instanceof ApiError && error.restriction) {
+      emitAccountRestricted(error.restriction);
+      return {
+        ...stored,
+        status: error.restriction.accountStatus,
+        account: { ...stored.account, status: error.restriction.accountStatus },
+      };
+    }
     if (error instanceof ApiError && error.status === 403) {
       clearSession(target);
       return null;
@@ -299,6 +321,7 @@ export async function logout(explicitRole?: AccountRole): Promise<void> {
   const target = role(explicitRole);
   const current = readSession(target);
   const refreshToken = current?.refreshToken;
+  clearRestrictionNotice(target);
   clearSession(target);
   if (refreshToken) {
     try {

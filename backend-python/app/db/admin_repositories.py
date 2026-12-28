@@ -1920,10 +1920,17 @@ class AdminCustomerRepository:
         await database.update(self.collection, {"_id": customer_id}, {"tags": tags})
         return {"ok": True, "tags": tags}
 
-    async def set_blocked(self, customer_id: str, blocked: bool) -> Optional[Dict[str, Any]]:
-        doc = await database.update(
-            self.collection, {"_id": customer_id}, {"status": "blocked" if blocked else "active"}
-        )
+    async def set_blocked(self, customer_id: str, blocked: bool, reason: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        status_val = "blocked" if blocked else "active"
+        eff_reason = (reason or "Blocked by Admin") if blocked else None
+        patch = {
+            "status": status_val,
+            "isBlocked": blocked,
+            "blockReason": eff_reason,
+            "statusReason": eff_reason,
+        }
+        doc = await database.update(self.collection, {"_id": customer_id}, patch)
+        await database.update("users", {"$or": [{"_id": customer_id}, {"linked_id": customer_id}]}, patch)
         return doc
 
 
@@ -3370,7 +3377,7 @@ class AdminPartnerRepository:
         await database.update("catalog_partners", {"_id": pid_clean}, changes)
         uid = p_doc.get("userId") or p_doc.get("user_id")
         if uid:
-            await database.update("users", {"_id": uid}, {"status": "suspended", "updated_at": now})
+            await database.update("users", {"_id": uid}, {"status": "suspended", "statusReason": reason, "suspensionReason": reason, "suspendedAt": now, "updated_at": now})
 
         try:
             from app.db.partner_repositories import partner_repository
@@ -3400,6 +3407,17 @@ class AdminPartnerRepository:
                 accepting=False,
                 extra={"status": "TEMPORARILY_SUSPENDED", "reason": reason},
             )
+            await sio.emit(
+                "account.restricted",
+                {"role": "partner", "entityId": pid_clean, "accountStatus": "suspended", "reason": reason},
+                room=f"partner:{pid_clean}",
+            )
+            if uid:
+                await sio.emit(
+                    "account.restricted",
+                    {"role": "partner", "entityId": pid_clean, "userId": uid, "accountStatus": "suspended", "reason": reason},
+                    room=f"user:{uid}",
+                )
             await sio.emit("admin:request_updated", {"type": "partner", "id": pid_clean, "action": "suspend"}, room="admins")
         except Exception:
             pass
@@ -3434,7 +3452,7 @@ class AdminPartnerRepository:
         await database.update("catalog_partners", {"_id": pid_clean}, changes)
         uid = p_doc.get("userId") or p_doc.get("user_id")
         if uid:
-            await database.update("users", {"_id": uid}, {"status": "blocked", "updated_at": now})
+            await database.update("users", {"_id": uid}, {"status": "blocked", "statusReason": reason, "blockReason": reason, "blockedAt": now, "updated_at": now})
 
         try:
             from app.db.partner_repositories import partner_repository
@@ -3462,6 +3480,17 @@ class AdminPartnerRepository:
                 accepting=False,
                 extra={"status": "PERMANENTLY_BLOCKED", "reason": reason},
             )
+            await sio.emit(
+                "account.restricted",
+                {"role": "partner", "entityId": pid_clean, "accountStatus": "blocked", "reason": reason},
+                room=f"partner:{pid_clean}",
+            )
+            if uid:
+                await sio.emit(
+                    "account.restricted",
+                    {"role": "partner", "entityId": pid_clean, "userId": uid, "accountStatus": "blocked", "reason": reason},
+                    room=f"user:{uid}",
+                )
             await sio.emit("admin:request_updated", {"type": "partner", "id": pid_clean, "action": "block"}, room="admins")
         except Exception:
             pass
@@ -3475,6 +3504,7 @@ class AdminPartnerRepository:
             "isVerified": True,
             "blockReason": None,
             "suspensionReason": None,
+            "statusReason": None,
             "rejectionReason": None,
             "unblockedAt": now,
             "updatedAt": now,
@@ -3487,7 +3517,7 @@ class AdminPartnerRepository:
         await database.update("catalog_partners", {"_id": pid_clean}, changes)
         uid = p_doc.get("userId") or p_doc.get("user_id")
         if uid:
-            await database.update("users", {"_id": uid}, {"status": "active", "updated_at": now})
+            await database.update("users", {"_id": uid}, {"status": "active", "statusReason": None, "suspensionReason": None, "blockReason": None, "updated_at": now})
 
         synced_online = True
         try:
@@ -5180,6 +5210,13 @@ class AdminRiderRepository:
             eff_reason = reason or ("Permanently blocked by Admin." if status == "blocked" else "Documents verification failed or suspended.")
             changes["rejectionReason"] = eff_reason
             changes["kycReason"] = eff_reason
+            changes["statusReason"] = eff_reason
+            if status == "suspended":
+                changes["suspensionReason"] = eff_reason
+                changes["suspendedAt"] = now_iso
+            elif status == "blocked":
+                changes["blockReason"] = eff_reason
+                changes["blockedAt"] = now_iso
             changes["rejectedDocuments"] = rejected_documents or []
             changes["rejectedAt"] = now_iso
             changes["isOnline"] = False
@@ -5187,6 +5224,9 @@ class AdminRiderRepository:
         elif is_active:
             changes["rejectionReason"] = None
             changes["kycReason"] = None
+            changes["statusReason"] = None
+            changes["suspensionReason"] = None
+            changes["blockReason"] = None
             changes["rejectedDocuments"] = []
             changes["approvedAt"] = now_iso
 
@@ -5213,7 +5253,16 @@ class AdminRiderRepository:
             await database.update("riders", {"user_id": user_id}, {"is_verified": is_active, "status": changes["status"], "is_available": is_active})
 
         # 4. Update users table
-        user_changes = {"is_verified": is_active, "is_onboarded": True, "status": "active" if is_active else changes["status"]}
+        user_changes: Dict[str, Any] = {
+            "is_verified": is_active,
+            "is_onboarded": True,
+            "status": "active" if is_active else changes["status"],
+            "statusReason": None if is_active else changes.get("statusReason"),
+            "suspensionReason": None if is_active else changes.get("suspensionReason"),
+            "blockReason": None if is_active else changes.get("blockReason"),
+        }
+        if is_active:
+            user_changes["active_session_id"] = None
         await database.update("users", {"_id": entity_id}, user_changes)
         await database.update("users", {"linked_id": entity_id}, user_changes)
         if user_id:
@@ -5247,6 +5296,17 @@ class AdminRiderRepository:
             await sio.emit("rider:status_updated", rider_payload, room=f"rider_{entity_id}")
             await sio.emit("rider.status_changed", rider_payload, room=f"rider:{entity_id}")
             await sio.emit("rider.status_changed", rider_payload, room=f"rider_{entity_id}")
+            if changes["status"] in ("suspended", "blocked"):
+                restr_evt = {
+                    "role": "rider",
+                    "entityId": entity_id,
+                    "accountStatus": changes["status"],
+                    "reason": changes.get("statusReason") or changes.get("rejectionReason") or "",
+                }
+                await sio.emit("account.restricted", restr_evt, room=f"rider:{entity_id}")
+                await sio.emit("account.restricted", restr_evt, room=f"rider_{entity_id}")
+                if user_id:
+                    await sio.emit("account.restricted", restr_evt, room=f"user:{user_id}")
             await sio.emit("rider:approved", rider_payload, room=f"rider:{entity_id}")
             await sio.emit("rider:approved", rider_payload, room=f"rider_{entity_id}")
 
@@ -7601,164 +7661,217 @@ class AdminCouponRepository:
     collection = "admin_coupons"
 
     async def list(self, city: Optional[str] = None) -> List[Dict[str, Any]]:
+        from app.services.coupon_service import is_coupon_currently_eligible, normalize_coupon_doc
+
         coupons = await database.find_sorted(self.collection, sort=[("createdAt", -1)])
         if not coupons:
             coupons = await database.find_sorted("coupons", sort=[("createdAt", -1)])
 
-        # Fetch all live redemptions
+        # Fetch live redemptions from both coupon_redemptions and non-cancelled customer_orders
         all_redemptions = await database.find_many("coupon_redemptions")
         redemptions_by_code: Dict[str, List[Dict[str, Any]]] = {}
+        seen_order_ids = set()
         for r in (all_redemptions or []):
             code = str(r.get("couponCode") or "").upper().strip()
             if code:
                 redemptions_by_code.setdefault(code, []).append(r)
+                if r.get("orderId"):
+                    seen_order_ids.add(str(r.get("orderId")))
+
+        c_orders = await database.find_many("customer_orders")
+        for o in (c_orders or []):
+            oid = str(o.get("_id") or "")
+            if oid in seen_order_ids:
+                continue
+            if str(o.get("status") or "").lower() in ("cancelled", "declined"):
+                continue
+            ocode = str(o.get("couponCode") or "").upper().strip()
+            if ocode and float(o.get("couponDiscount") or 0) > 0:
+                redemptions_by_code.setdefault(ocode, []).append({
+                    "userId": str(o.get("userId") or ""),
+                    "userPhone": str(o.get("customerPhone") or ""),
+                    "discountAmount": float(o.get("couponDiscount") or 0),
+                    "orderAmount": float((o.get("totals") or {}).get("grandTotal") or 0),
+                })
 
         enriched = []
-        for c in (coupons or []):
+        for raw in (coupons or []):
+            c = normalize_coupon_doc(raw)
             code = str(c.get("code") or "").upper().strip()
             c_cities = [str(x).strip() for x in (c.get("cities") or []) if str(x).strip()]
-            
+
             # City filter
             if city and city != "All Cities" and c_cities and city not in c_cities:
                 continue
 
             reds = redemptions_by_code.get(code, [])
-            used_count = len(reds) if reds else int(c.get("used") or 0)
+            used_count = max(len(reds), int(raw.get("used") or 0))
             unique_users = len(set(str(r.get("userId") or r.get("userPhone")) for r in reds if (r.get("userId") or r.get("userPhone"))))
-            total_savings = sum(float(r.get("discountAmount") or 0) for r in reds)
-            total_rev = sum(float(r.get("orderAmount") or 0) for r in reds)
+            total_savings = sum(float(r.get("discountAmount") or 0) for r in reds) or float(raw.get("totalDiscountGiven") or 0)
+            total_rev = sum(float(r.get("orderAmount") or 0) for r in reds) or float(raw.get("totalOrderRevenue") or 0)
+
+            eligible, _ = is_coupon_currently_eligible({**c, "used": used_count})
+            eff_status = str(c.get("status") or "Active")
+            if eff_status.lower() == "active" and not eligible and int(c.get("limit") or 0) > 0 and used_count >= int(c.get("limit") or 0):
+                eff_status = "Expired"
 
             c_copy = dict(c)
-            c_copy["id"] = str(c.get("_id") or c.get("id") or "")
-            c_copy["cities"] = c_cities
-            c_copy["pincodes"] = [str(x).strip() for x in (c.get("pincodes") or []) if str(x).strip()]
+            c_copy["status"] = eff_status
             c_copy["used"] = used_count
             c_copy["uniqueUsers"] = max(unique_users, 1 if used_count > 0 else 0)
-            c_copy["totalDiscountGiven"] = total_savings
-            c_copy["totalOrderRevenue"] = total_rev
+            c_copy["totalDiscountGiven"] = round(total_savings, 2)
+            c_copy["totalOrderRevenue"] = round(total_rev, 2)
             enriched.append(c_copy)
 
         return enriched
 
     async def get(self, entity_id: str) -> Optional[Dict[str, Any]]:
+        from app.services.coupon_service import normalize_coupon_doc
+
         query = {"$or": [{"_id": entity_id}, {"id": entity_id}, {"code": entity_id.upper()}]}
         doc = await database.find_one(self.collection, query)
         if not doc:
             doc = await database.find_one("coupons", query)
-        if doc and "_id" in doc and "id" not in doc:
-            doc["id"] = str(doc["_id"])
-        return doc
+        return normalize_coupon_doc(doc) if doc else None
 
     async def get_redemptions(self, coupon_id: str) -> List[Dict[str, Any]]:
         if str(coupon_id).lower() == "all":
-            redemptions = await database.find_many("coupon_redemptions")
-            if not redemptions:
-                orders = await database.find_many("orders", {"$or": [{"coupon": {"$exists": True, "$ne": None}}, {"couponCode": {"$exists": True, "$ne": None}}, {"discount": {"$gt": 0}}]})
-                redemptions = []
-                for o in (orders or []):
-                    code = str(o.get("couponCode") or o.get("coupon") or "SPECIAL20").upper().strip()
-                    if not code or code == "NONE":
-                        code = "SPECIAL20"
-                    redemptions.append({
-                        "id": f"red-{str(o.get('_id'))[:6]}",
-                        "couponId": f"c-{code.lower()}",
-                        "couponCode": code,
-                        "orderId": str(o.get("_id") or o.get("orderId") or ""),
-                        "userId": str(o.get("userId") or o.get("customerId") or ""),
-                        "userName": o.get("customerName") or o.get("userName") or "Customer",
-                        "userPhone": o.get("customerPhone") or o.get("userPhone") or "",
-                        "city": o.get("city") or "Kasganj",
-                        "pincode": o.get("pincode") or "",
-                        "orderAmount": float(o.get("total") or o.get("payableAmount") or 0.0),
-                        "discountAmount": float(o.get("discount") or o.get("couponDiscount") or 45.0),
-                        "redeemedAt": str(o.get("createdAt") or o.get("created_at") or now_iso()),
-                    })
+            redemptions = list(await database.find_many("coupon_redemptions") or [])
+            seen = {str(r.get("orderId") or "") for r in redemptions if r.get("orderId")}
+            orders = await database.find_many("customer_orders")
+            for o in (orders or []):
+                oid = str(o.get("_id") or o.get("orderId") or "")
+                code = str(o.get("couponCode") or o.get("coupon") or "").upper().strip()
+                disc = float(o.get("couponDiscount") or o.get("discount") or 0.0)
+                if not code or disc <= 0 or oid in seen:
+                    continue
+                addr = o.get("address") or {}
+                redemptions.append({
+                    "id": f"red-{oid[:8]}",
+                    "couponId": f"c-{code.lower()}",
+                    "couponCode": code,
+                    "orderId": oid,
+                    "userId": str(o.get("userId") or o.get("customerId") or ""),
+                    "userName": o.get("customerName") or (o.get("customer") or {}).get("name") or "Customer",
+                    "userPhone": o.get("customerPhone") or (o.get("customer") or {}).get("phone") or "",
+                    "city": addr.get("city") or o.get("city") or "",
+                    "pincode": addr.get("pincode") or o.get("pincode") or "",
+                    "orderAmount": float((o.get("totals") or {}).get("grandTotal") or o.get("total") or 0.0),
+                    "discountAmount": disc,
+                    "redeemedAt": str(o.get("createdAt") or o.get("created_at") or now_iso()),
+                })
             return sorted(redemptions, key=lambda x: str(x.get("redeemedAt") or ""), reverse=True)
 
         coupon = await self.get(coupon_id)
         code = str(coupon.get("code") if coupon else coupon_id).upper().strip()
-        redemptions = await database.find_many("coupon_redemptions", {"$or": [{"couponId": coupon_id}, {"couponCode": code}]})
-        
-        # If no explicit redemptions in separate collection, check orders where coupon was applied
-        if not redemptions:
-            orders = await database.find_many("orders", {"$or": [{"coupon": code}, {"couponCode": code}]})
-            redemptions = []
-            for o in (orders or []):
-                redemptions.append({
-                    "id": f"red-{str(o.get('_id'))[:6]}",
-                    "couponId": coupon_id,
-                    "couponCode": code,
-                    "orderId": str(o.get("_id") or o.get("orderId") or ""),
-                    "userId": str(o.get("userId") or o.get("customerId") or ""),
-                    "userName": o.get("customerName") or o.get("userName") or "Customer",
-                    "userPhone": o.get("customerPhone") or o.get("userPhone") or "",
-                    "city": o.get("city") or "Kasganj",
-                    "pincode": o.get("pincode") or "",
-                    "orderAmount": float(o.get("total") or o.get("payableAmount") or 0.0),
-                    "discountAmount": float(o.get("discount") or o.get("couponDiscount") or 45.0),
-                    "redeemedAt": str(o.get("createdAt") or o.get("created_at") or now_iso()),
-                })
+        redemptions = list(await database.find_many("coupon_redemptions", {"$or": [{"couponId": coupon_id}, {"couponCode": code}]}) or [])
+        seen = {str(r.get("orderId") or "") for r in redemptions if r.get("orderId")}
+        orders = await database.find_many("customer_orders")
+        for o in (orders or []):
+            oid = str(o.get("_id") or o.get("orderId") or "")
+            ocode = str(o.get("couponCode") or o.get("coupon") or "").upper().strip()
+            if ocode != code or oid in seen:
+                continue
+            addr = o.get("address") or {}
+            redemptions.append({
+                "id": f"red-{oid[:8]}",
+                "couponId": coupon_id,
+                "couponCode": code,
+                "orderId": oid,
+                "userId": str(o.get("userId") or o.get("customerId") or ""),
+                "userName": o.get("customerName") or (o.get("customer") or {}).get("name") or "Customer",
+                "userPhone": o.get("customerPhone") or (o.get("customer") or {}).get("phone") or "",
+                "city": addr.get("city") or o.get("city") or "",
+                "pincode": addr.get("pincode") or o.get("pincode") or "",
+                "orderAmount": float((o.get("totals") or {}).get("grandTotal") or o.get("total") or 0.0),
+                "discountAmount": float(o.get("couponDiscount") or o.get("discount") or 0.0),
+                "redeemedAt": str(o.get("createdAt") or o.get("created_at") or now_iso()),
+            })
         return sorted(redemptions, key=lambda x: str(x.get("redeemedAt") or ""), reverse=True)
 
     async def create(self, document: Dict[str, Any]) -> Dict[str, Any]:
-        c_type = document.get("type", "percentage")
-        pct = float(document.get("discountPct") or 0)
-        flat = float(document.get("flatDiscount") or document.get("maxDiscount") or 0)
-        
-        val_str = document.get("value")
-        if not val_str:
-            if c_type == "percentage":
-                val_str = f"{int(pct)}% OFF"
-            elif c_type == "flat":
-                val_str = f"₹{int(flat)} OFF"
-            elif c_type == "free_delivery":
-                val_str = "FREE DELIVERY"
-            else:
-                val_str = f"{int(pct)}% OFF"
+        from app.services.coupon_service import invalidate_coupon_caches, normalize_coupon_doc
 
+        norm = normalize_coupon_doc(document)
         doc_id = new_id("C")
+        valid_till_val = norm.get("validTill") or document.get("validTill") or document.get("expiry") or "2026-12-31"
         doc = {
             "_id": doc_id,
             "id": doc_id,
-            "code": str(document.get("code", "PROMO")).upper().strip(),
-            "type": c_type,
-            "value": val_str,
-            "discountPct": pct,
-            "maxDiscount": float(document.get("maxDiscount") or 0) if document.get("maxDiscount") else None,
-            "flatDiscount": flat,
-            "minOrder": float(document.get("minOrder") or 0),
-            "audience": document.get("audience", "All Users"),
-            "cities": [str(c).strip() for c in (document.get("cities") or []) if str(c).strip()],
-            "pincodes": [str(p).strip() for p in (document.get("pincodes") or []) if str(p).strip()],
-            "perUserLimit": int(document.get("perUserLimit") or 1),
+            "code": norm["code"] or "PROMO",
+            "type": norm["type"],
+            "discountType": norm["type"],
+            "value": norm["discountLabel"],
+            "discount": norm["discountLabel"],
+            "discountPct": float(norm.get("discountPct") or 0),
+            "discountValue": float(norm.get("discountValue") or 0),
+            "maxDiscount": norm.get("maxDiscount"),
+            "flatDiscount": float(norm.get("flatDiscount") or 0),
+            "minOrder": float(norm.get("minOrder") or 0),
+            "minOrderValue": float(norm.get("minOrder") or 0),
+            "audience": norm.get("audience") or "All Users",
+            "cities": norm.get("cities") or [],
+            "pincodes": norm.get("pincodes") or [],
+            "perUserLimit": int(norm.get("perUserLimit") or 1),
             "used": 0,
-            "limit": int(document.get("limit") or 500),
-            "startDate": document.get("startDate") or now_iso()[:10],
-            "validTill": document.get("validTill") or document.get("expiry") or "2026-12-31",
-            "status": document.get("status", "Active"),
+            "limit": int(document.get("limit") or norm.get("limit") or 500),
+            "startDate": norm.get("startDate") or now_iso()[:10],
+            "validTill": valid_till_val,
+            "expiry": valid_till_val,
+            "status": document.get("status") or "Active",
             "badge": document.get("badge") or "",
-            "description": document.get("description", ""),
+            "description": document.get("description") or f"{norm['discountLabel']} on orders above ₹{int(norm.get('minOrder') or 0)}",
+            "firstOrderOnly": bool(norm.get("firstOrderOnly")),
             "createdAt": now_iso(),
             "updatedAt": now_iso(),
         }
         await database.insert(self.collection, doc)
+        await invalidate_coupon_caches()
         return doc
 
     async def update(self, entity_id: str, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        changes = {k: v for k, v in changes.items() if v is not None}
-        changes["updatedAt"] = now_iso()
+        from app.services.coupon_service import invalidate_coupon_caches, normalize_coupon_doc
+
+        existing = await self.get(entity_id) or {}
+        merged = {**existing, **{k: v for k, v in changes.items() if v is not None}}
+        norm = normalize_coupon_doc(merged)
+        patch = {k: v for k, v in changes.items() if v is not None}
+        if any(k in patch for k in ("type", "discountType", "discountPct", "flatDiscount", "discountValue", "maxDiscount", "value", "discount")):
+            patch.update({
+                "type": norm["type"],
+                "discountType": norm["type"],
+                "value": norm["discountLabel"],
+                "discount": norm["discountLabel"],
+                "discountPct": float(norm.get("discountPct") or 0),
+                "flatDiscount": float(norm.get("flatDiscount") or 0),
+                "discountValue": float(norm.get("discountValue") or 0),
+            })
+        if "validTill" in patch or "expiry" in patch:
+            vt = norm.get("validTill") or patch.get("validTill") or patch.get("expiry")
+            patch["validTill"] = vt
+            patch["expiry"] = vt
+        if "minOrder" in patch or "minOrderValue" in patch:
+            mo = float(norm.get("minOrder") or 0)
+            patch["minOrder"] = mo
+            patch["minOrderValue"] = mo
+        patch["updatedAt"] = now_iso()
+
         query = {"$or": [{"_id": entity_id}, {"id": entity_id}, {"code": entity_id.upper()}]}
-        updated = await database.update(self.collection, query, changes)
+        updated = await database.update(self.collection, query, patch)
         if not updated:
-            updated = await database.update("coupons", query, changes)
+            updated = await database.update("coupons", query, patch)
+        await invalidate_coupon_caches()
         if updated and "_id" in updated and "id" not in updated:
             updated["id"] = str(updated["_id"])
-        return updated
+        return normalize_coupon_doc(updated) if updated else None
 
     async def delete(self, entity_id: str) -> bool:
+        from app.services.coupon_service import invalidate_coupon_caches
+
         query = {"$or": [{"_id": entity_id}, {"id": entity_id}, {"code": entity_id.upper()}]}
         r1 = await database.delete_one(self.collection, query)
         r2 = await database.delete_one("coupons", query)
+        await invalidate_coupon_caches()
         return bool(r1 or r2)
 
     async def stats(self) -> Dict[str, Any]:

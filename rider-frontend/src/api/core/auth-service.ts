@@ -9,6 +9,7 @@ import type { AccountRole, AuthSession, RequestOtpResult } from "@/shared/types"
 import { ApiError } from "./errors";
 import { activeSessionRole, clearSession, readSession, sessionGeneration, writeSession } from "./session-store";
 import { apiGetJson, apiPostJson } from "./transport";
+import { clearRestrictionNotice, emitAccountRestricted } from "./account-restriction";
 import { onesignalLogin, onesignalLogout } from "./onesignal";
 
 import {
@@ -162,6 +163,10 @@ export async function refreshSession(explicitRole?: AccountRole): Promise<AuthSe
       if (sessionGeneration() !== gen || !readSession(target)) {
         return null;
       }
+      if (err instanceof ApiError && err.restriction) {
+        emitAccountRestricted(err.restriction);
+        return null;
+      }
       if (err instanceof ApiError && (err.status === 401 || err.kind === "unauthorized")) {
         const msg = String(err.message || "").toLowerCase();
         if (
@@ -215,10 +220,27 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
     if (!account || !account.id) {
       return stored;
     }
+    const acctStatusLower = String(account.status || "").toLowerCase();
+    if (acctStatusLower === "suspended" || acctStatusLower === "blocked") {
+      return persist({
+        ...stored,
+        status: acctStatusLower,
+        account: { ...stored.account, ...account, status: acctStatusLower },
+      });
+    }
+    clearRestrictionNotice(target);
     return persist({ ...stored, account });
   } catch (error: any) {
     if (sessionGeneration() !== gen || !readSession(target)) {
       return null;
+    }
+    if (error instanceof ApiError && error.restriction) {
+      emitAccountRestricted(error.restriction);
+      return {
+        ...stored,
+        status: error.restriction.accountStatus,
+        account: { ...stored.account, status: error.restriction.accountStatus },
+      };
     }
     if (error instanceof ApiError && (error.status === 401 || error.kind === "unauthorized")) {
       const msgLower = String(error.message || "").toLowerCase();
@@ -243,6 +265,7 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
 export async function logout(explicitRole?: AccountRole, refreshTokenOverride?: string): Promise<void> {
   const target = role(explicitRole);
   const refreshToken = refreshTokenOverride ?? readSession(target)?.refreshToken;
+  clearRestrictionNotice(target);
   clearSession(target);
   if (refreshToken) {
     try {

@@ -1,16 +1,27 @@
 import { useEffect, useState } from "react";
 import { redirect, useRouterState } from "@tanstack/react-router";
+import { readRestrictionNotice } from "../api/core/account-restriction";
 import { hasActiveSessionToken, readSession, subscribeSession } from "../api/core/session-store";
 import { partnerRoutes } from "../navigation/partner-routes";
 
 /**
- * Checks if the partner session is suspended.
+ * Checks if the partner session or restriction notice is suspended or blocked.
  */
 export function isPartnerSuspended(sess: any): boolean {
+  if (typeof window !== "undefined" && readRestrictionNotice("partner")) {
+    return true;
+  }
   if (!sess) return false;
   const acc = sess.account || sess;
   const status = String(sess.status || acc.status || "").toLowerCase();
-  return status === "suspended" || sess.isSuspended === true || acc.isSuspended === true;
+  return (
+    status === "suspended" ||
+    status === "blocked" ||
+    sess.isSuspended === true ||
+    sess.isBlocked === true ||
+    acc.isSuspended === true ||
+    acc.isBlocked === true
+  );
 }
 
 /**
@@ -115,11 +126,11 @@ export function isPartnerApproved(sess: any): boolean {
 export function requirePartnerAuth() {
   if (typeof window === "undefined") return;
   const sess = readSession("partner");
-  if (!sess || !sess.token) {
-    throw redirect({ to: partnerRoutes.auth });
-  }
   if (isPartnerSuspended(sess)) {
     throw redirect({ to: partnerRoutes.suspended });
+  }
+  if (!sess || !sess.token) {
+    throw redirect({ to: partnerRoutes.auth });
   }
   if (!isPartnerOnboarded(sess)) {
     throw redirect({ to: partnerRoutes.registration });
@@ -135,11 +146,11 @@ export function requirePartnerAuth() {
 export function requirePartnerSession() {
   if (typeof window === "undefined") return;
   const sess = readSession("partner");
-  if (!sess || !sess.token) {
-    throw redirect({ to: partnerRoutes.auth });
-  }
   if (isPartnerSuspended(sess)) {
     throw redirect({ to: partnerRoutes.suspended });
+  }
+  if (!sess || !sess.token) {
+    throw redirect({ to: partnerRoutes.auth });
   }
 }
 
@@ -151,11 +162,11 @@ export function requirePartnerSession() {
 export function requirePendingVerification() {
   if (typeof window === "undefined") return;
   const sess = readSession("partner");
-  if (!sess || !sess.token) {
-    throw redirect({ to: partnerRoutes.auth });
-  }
   if (isPartnerSuspended(sess)) {
     throw redirect({ to: partnerRoutes.suspended });
+  }
+  if (!sess || !sess.token) {
+    throw redirect({ to: partnerRoutes.auth });
   }
   if (!isPartnerOnboarded(sess)) {
     throw redirect({ to: partnerRoutes.registration });

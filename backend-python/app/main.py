@@ -180,6 +180,16 @@ def create_app() -> FastAPI:
     app.add_middleware(ServerTimingMiddleware)
     app.add_middleware(GZipMiddleware, minimum_size=500)
 
+    from app.services.account_restriction import request_path_ctx
+
+    @app.middleware("http")
+    async def bind_request_path_context(request, call_next):
+        token = request_path_ctx.set(request.url.path)
+        try:
+            return await call_next(request)
+        finally:
+            request_path_ctx.reset(token)
+
     # Optional Sentry Threat & Error Monitoring
     if settings.sentry_dsn.strip():
         try:

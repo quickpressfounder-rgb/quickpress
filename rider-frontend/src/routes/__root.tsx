@@ -213,7 +213,7 @@ import { Toaster } from "@/shared/ui/sonner";
 import { installGlobalAudioUnlocker } from "@/lib/captain-audio";
 import { useRiderContext } from "@/context/RiderContext";
 
-const PUBLIC_SSR_PATHS = ["/", "/auth", "/otp", "/language", "/onboarding", "/agreement/sign", "/support", "/help"];
+const PUBLIC_SSR_PATHS = ["/", "/auth", "/otp", "/language", "/onboarding", "/agreement/sign", "/support", "/help", "/suspended"];
 
 function isPublicSsrRoute(pathname: string): boolean {
   const path = (pathname || "/").replace(/\/+$/, "") || "/";
@@ -325,12 +325,21 @@ function RootComponent() {
 
   useEffect(() => {
     installGlobalAudioUnlocker();
+    const onRestricted = () => {
+      if (window.location.pathname !== "/suspended") {
+        window.location.replace("/suspended");
+      }
+    };
+    window.addEventListener("qp:account-restricted", onRestricted);
     import("@/api/core/onesignal").then((m) => m.initOneSignal()).catch(() => { });
     import("@/api/core/firebase-messaging").then((m) => {
       m.requestPushNotificationPermission();
       m.setupForegroundMessageListener();
     }).catch(() => { });
     import("@/api/core/native-push").then((m) => m.initCapacitorPush("rider")).catch(() => { });
+    return () => {
+      window.removeEventListener("qp:account-restricted", onRestricted);
+    };
   }, []);
 
   return (

@@ -1038,6 +1038,7 @@ class UnifiedFinanceService:
         distance_km: float = 2.0,
         coupon_code: Optional[str] = None,
         coupon_discount: float = 0.0,
+        extra_discount: float = 0.0,
         is_express: bool = False,
         is_member: bool = False,
         customer_state: str = "Uttar Pradesh",
@@ -1251,9 +1252,11 @@ class UnifiedFinanceService:
         partner_express_bonus = round(express_fee * (partner_share_pct / 100.0), 2)
         rider_express_bonus = round(express_fee * (rider_share_pct / 100.0), 2)
 
-        # D. Discounts
-        effective_coupon_discount = min(coupon_discount, gross_service_value)
-        total_discount = effective_coupon_discount
+        # D. Discounts (keep promo coupon burn strictly separated from membership / extra discount)
+        effective_coupon_discount = round(min(max(0.0, float(coupon_discount or 0.0)), gross_service_value), 2)
+        remaining_after_coupon = max(0.0, round(gross_service_value - effective_coupon_discount, 2))
+        effective_extra_discount = round(min(max(0.0, float(extra_discount or 0.0)), remaining_after_coupon), 2)
+        total_discount = round(effective_coupon_discount + effective_extra_discount, 2)
 
         # D2. Silent Backend-Only Margin Guard (guarantees min ₹50/order post-tax contribution margin)
         from app.services.margin_guard_service import margin_guard_service
@@ -1456,6 +1459,8 @@ class UnifiedFinanceService:
             "surgeWaived": bool(is_member and surge_enabled),
             "waivedSurgeAmount": round(base_surge_val, 2) if (is_member and surge_enabled) else 0.0,
             "couponDiscount": effective_coupon_discount,
+            "extraDiscount": effective_extra_discount,
+            "membershipDiscount": effective_extra_discount if is_member else 0.0,
             "couponFundingSource": option_a["couponFundingSource"],
             "platformCouponSharePercent": option_a["platformCouponSharePercent"],
             "platformPromoCost": option_a["platformPromoCost"],
@@ -1693,7 +1698,16 @@ class UnifiedFinanceService:
             "expressFee": express_fee,
             "partnerExpressBonus": partner_express_bonus,
             "riderExpressBonus": rider_express_bonus,
-            "couponDiscount": pricing_data.get("couponDiscount", 0.0),
+            "couponDiscount": float(pricing_data.get("couponDiscount") or 0.0),
+            "membershipDiscount": float(pricing_data.get("membershipDiscount") or 0.0),
+            "extraDiscount": float(pricing_data.get("extraDiscount") or pricing_data.get("membershipDiscount") or 0.0),
+            "otherDiscount": float(pricing_data.get("otherDiscount") or subsidy or 0.0),
+            "waivedSurgeAmount": float(pricing_data.get("waivedSurgeAmount") or 0.0),
+            "totalDiscount": float(
+                pricing_data.get("totalDiscount")
+                if pricing_data.get("totalDiscount") is not None
+                else (float(pricing_data.get("couponDiscount") or 0.0) + float(pricing_data.get("extraDiscount") or pricing_data.get("membershipDiscount") or 0.0))
+            ),
             "couponFundingSource": str(stl_data.get("couponFundingSource") or pricing_data.get("couponFundingSource") or "QUICKPRESS_FUNDED"),
             "platformPromoCost": float(stl_data.get("platformPromoCost") or pricing_data.get("platformPromoCost") or 0.0),
             "partnerPromoCost": float(stl_data.get("partnerPromoCost") or pricing_data.get("partnerPromoCost") or 0.0),
