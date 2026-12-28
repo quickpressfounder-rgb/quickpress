@@ -30,6 +30,7 @@ from app.services.finance_v4_rosters import (
     build_global_finance_transactions,
     build_partner_payout_roster,
     build_rider_payout_roster,
+    normalize_city_name,
     normalize_locality_name,
     resolve_partner_display_name,
     resolve_rider_display_name,
@@ -369,12 +370,16 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             stl_by_oid[oid] = s
 
     ride_fare_by_oid: Dict[str, float] = {}
+    ride_rider_by_oid: Dict[str, str] = {}
     for r in rides_raw or []:
         if str(r.get("status") or "").upper() in ("CANCELLED", "EXPIRED", "NO_RIDER_FOUND"):
             continue
         oid = str(r.get("orderId") or "")
         if not oid:
             continue
+        rrid = str(r.get("riderId") or r.get("assignedRiderId") or "").strip()
+        if rrid and oid not in ride_rider_by_oid:
+            ride_rider_by_oid[oid] = rrid
         fare = float(
             r.get("riderTotalEarnings")
             or r.get("estimatedEarning")
@@ -598,7 +603,9 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     today_ist_ymd = today_ist_date.isoformat()
 
     all_cities_raw = sorted({
-        str((o.get("partner") or {}).get("city") or (o.get("address") or {}).get("city") or o.get("city") or "").strip()
+        normalize_city_name(
+            (o.get("partner") or {}).get("city") or (o.get("address") or {}).get("city") or o.get("city") or ""
+        )
         for o in (orders_raw or [])
         if str((o.get("partner") or {}).get("city") or (o.get("address") or {}).get("city") or o.get("city") or "").strip()
     })
@@ -618,7 +625,13 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         code = str(o.get("code") or oid)
         pid = str((o.get("partner") or {}).get("id") or o.get("partnerId") or o.get("partner_id") or "")
         prt = partner_by_id.get(pid) or {}
-        rid = str((o.get("deliveryRider") or {}).get("id") or (o.get("rider") or {}).get("id") or o.get("riderId") or "")
+        rid = str(
+            (o.get("deliveryRider") or {}).get("id")
+            or (o.get("rider") or {}).get("id")
+            or o.get("riderId")
+            or ride_rider_by_oid.get(oid)
+            or ""
+        )
         rdr = rider_by_id.get(rid) or {}
 
         fin_doc = fin_by_oid.get(oid)
@@ -632,13 +645,13 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         )
 
         ymd = to_ist_date_str(o.get("createdAt") or o.get("created_at") or o.get("placedAt"))
-        city_name = str(
+        city_name = normalize_city_name(
             (o.get("partner") or {}).get("city")
             or (o.get("address") or {}).get("city")
             or o.get("city")
-            or prt.get("city")
-            or "Kasganj"
-        ).strip()
+            or "",
+            str(prt.get("city") or "Kasganj"),
+        )
         area_name, pin_code = resolve_order_area_and_pincode(o, prt)
         partner_display = resolve_partner_display_name(
             pid,

@@ -268,9 +268,10 @@ async def test_finance_v2_area_pincode_filters_and_tax_separation() -> None:
 
 @pytest.mark.asyncio
 async def test_finance_v4_payout_cycles_cod_deposits_and_global_txs() -> None:
-    from app.services.finance_v4_rosters import normalize_locality_name
+    from app.services.finance_v4_rosters import normalize_city_name, normalize_locality_name
 
     assert normalize_locality_name("Soron Gate, Near Clock Tower, Kasganj, Kasganj", "Kasganj", "207123") == "Soron Gate"
+    assert normalize_city_name("Soron Gate, Near Clock Tower, Kasganj, Kasganj", "Kasganj") == "Kasganj"
 
     for col in (
         "users",

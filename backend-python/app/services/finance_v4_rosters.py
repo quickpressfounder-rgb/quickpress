@@ -51,6 +51,25 @@ def _to_ist_iso(ts: Any) -> str:
         return raw
 
 
+def normalize_city_name(raw_city: Any, fallback_city: str = "") -> str:
+    """Clean full-address strings mistakenly saved in address.city (e.g. 'Soron Gate, Near Clock Tower, Kasganj, Kasganj' -> 'Kasganj')."""
+    txt = str(raw_city or "").strip()
+    if not txt:
+        return str(fallback_city or "Kasganj").strip() or "Kasganj"
+    if "," not in txt:
+        return txt
+    parts = [p.strip() for p in txt.split(",") if p.strip()]
+    filtered: List[str] = []
+    for p in parts:
+        low = p.lower()
+        if low in ("india", "uttar pradesh", "up") or re.fullmatch(r"\d{6}", p):
+            continue
+        filtered.append(p)
+    if filtered:
+        return filtered[-1]
+    return str(fallback_city or parts[-1] or "Kasganj").strip()
+
+
 def normalize_locality_name(raw_area: Any, city: str = "", pincode: str = "") -> str:
     """Clean verbose address strings (e.g. 'Soron Gate, Near Clock Tower, Kasganj, Kasganj' -> 'Soron Gate')."""
     txt = str(raw_area or "").strip()
@@ -713,14 +732,22 @@ def build_rider_payout_roster(
         fin = eo["financials"]
         if not fin["isRealizedRevenue"] or eo.get("usesOwnRiders"):
             continue
-        rid = str(eo.get("riderId") or "")
-        if not rid:
+        rid = str(eo.get("riderId") or "").strip()
+        rp_amt = float(fin.get("riderPayout") or 0.0)
+        if not rid and rp_amt <= 0.0:
             continue
         rdr = rider_by_id.get(rid) or {}
-        rk = canon_rider_key(rid, rdr)
+        rk = canon_rider_key(rid, rdr) if rid else "UNASSIGNED"
         orders_by_rk.setdefault(rk, []).append(eo)
         if rk not in canon_riders:
-            canon_riders[rk] = (rid, {"_id": rid, "fullName": eo["riderName"], "city": eo["city"]})
+            canon_riders[rk] = (
+                rid or "UNASSIGNED",
+                {
+                    "_id": rid or "UNASSIGNED",
+                    "fullName": eo["riderName"] if rid else "Unassigned Captain Accrual",
+                    "city": eo["city"],
+                },
+            )
 
     bonuses_by_rk: Dict[str, float] = {}
     for b in bonus_rows:
