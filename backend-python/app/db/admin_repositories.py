@@ -218,6 +218,9 @@ def _compute_real_order_financials(
             "gatewayFee": 0.0,
             "netRevenue": 0.0,
             "usesOwnRiders": is_own_fleet,
+            "isGstRegisteredPartner": False,
+            "ownFleetDeliveryPayout": 0.0,
+            "deliverySubsidyOwner": "partner",
             "paymentReceived": False,
             "isCancelled": is_cancelled,
             "isRefunded": is_refunded,
@@ -273,6 +276,12 @@ def _compute_real_order_financials(
         )
     )
 
+    is_gst_registered_partner = str(
+        p_doc.get("gstRegistrationType")
+        or order.get("gstRegistrationType")
+        or ("regular" if (p_doc.get("gstin") or p_doc.get("gstNumber")) else "unregistered")
+    ).strip().lower() in ("regular", "registered", "gst_registered")
+
     partner_payout = float(
         stl.get("partnerNetShare")
         if stl.get("partnerNetShare") is not None
@@ -289,7 +298,7 @@ def _compute_real_order_financials(
                         0.0,
                         round(
                             items_subtotal
-                            + float(snap.get("laundryGst") or 0.0)
+                            + (float(snap.get("laundryGst") or fin.get("laundryGst") or 0.0) if is_gst_registered_partner else 0.0)
                             - platform_commission
                             - comm_gst
                             - tds_val
@@ -386,6 +395,9 @@ def _compute_real_order_financials(
         "gatewayFee": round(gateway_fee, 2),
         "netRevenue": round(net_revenue, 2),
         "usesOwnRiders": is_own_fleet,
+        "isGstRegisteredPartner": is_gst_registered_partner,
+        "ownFleetDeliveryPayout": round(own_del_payout if is_own_fleet else 0.0, 2),
+        "deliverySubsidyOwner": subsidy_owner,
         "paymentReceived": payment_received,
         "isCancelled": False,
         "isRefunded": False,

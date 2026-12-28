@@ -51,7 +51,11 @@ import { fetchCities, type CityIntelligence } from "../api/cities";
 
 export const Route = createFileRoute("/referrals")({
   beforeLoad: requireAdminSession,
-  head: () => adminHead("Multi-Role Referral System"),
+  head: () =>
+    adminHead(
+      "Multi-Role Referral System",
+      "Partner, customer, and rider referral rules and verified payout ledger"
+    ),
   component: ReferralsPage,
 });
 

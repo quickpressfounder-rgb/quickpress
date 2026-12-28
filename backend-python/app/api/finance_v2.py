@@ -10,7 +10,10 @@ from app.core.deps import require_roles
 from app.core.redis_cache import hybrid_cache
 from app.db.client import database
 from app.models.user import Role, User
-from app.services.finance_v2_drilldown import get_finance_v2_kpi_drilldown
+from app.services.finance_v2_drilldown import (
+    get_finance_v2_kpi_drilldown,
+    get_finance_v2_order_audit,
+)
 from app.services.finance_v2_overview import FinanceV2Filters, build_finance_v2_dataset
 from app.services.unified_finance_service import unified_finance_service
 
@@ -22,16 +25,24 @@ def _make_filters(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
     city: str = "all",
+    area: str = "all",
+    pincode: str = "all",
     partner_track: str = "all",
     payment_mode: str = "all",
+    partner_id: str = "all",
+    rider_id: str = "all",
 ) -> FinanceV2Filters:
     return FinanceV2Filters(
         timeframe=timeframe,
         date_from=date_from,
         date_to=date_to,
         city=city,
+        area=area,
+        pincode=pincode,
         partner_track=partner_track,
         payment_mode=payment_mode,
+        partner_id=partner_id,
+        rider_id=rider_id,
     )
 
 
@@ -43,26 +54,61 @@ async def _invalidate_finance_caches() -> None:
         pass
 
 
-@router.get("/overview", summary="One-View Business Position (13 KPIs + Daily & City Tables)")
+@router.get("/overview", summary="One-View Business Position (13 KPIs + Daily, City & Area Tables)")
 async def finance_v2_overview(
     timeframe: str = Query(default="all"),
     date_from: Optional[str] = Query(default=None),
     date_to: Optional[str] = Query(default=None),
     city: str = Query(default="all"),
+    area: str = Query(default="all"),
+    pincode: str = Query(default="all"),
     partner_track: str = Query(default="all"),
     payment_mode: str = Query(default="all"),
+    partner_id: str = Query(default="all"),
+    rider_id: str = Query(default="all"),
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
-    filters = _make_filters(timeframe, date_from, date_to, city, partner_track, payment_mode)
+    filters = _make_filters(
+        timeframe, date_from, date_to, city, area, pincode, partner_track, payment_mode, partner_id, rider_id
+    )
     ds = await build_finance_v2_dataset(filters)
     return {
         "ok": True,
         "filtersApplied": ds["filtersApplied"],
         "availableCities": ds["availableCities"],
+        "availableAreas": ds["availableAreas"],
+        "availablePincodes": ds["availablePincodes"],
+        "availablePartners": ds["availablePartners"],
+        "availableRiders": ds["availableRiders"],
         "kpis": ds["kpis"],
         "dayWise": ds["dayWise"],
         "cityWise": ds["cityWise"],
+        "areaWise": ds["areaWise"],
+        "orderAuditSummary": ds["orderAuditSummary"],
     }
+
+
+@router.get("/order-audit", summary="Paisa-by-Paisa Per-Order Zero-Sum Audit Ledger")
+async def finance_v2_order_audit(
+    timeframe: str = Query(default="all"),
+    date_from: Optional[str] = Query(default=None),
+    date_to: Optional[str] = Query(default=None),
+    city: str = Query(default="all"),
+    area: str = Query(default="all"),
+    pincode: str = Query(default="all"),
+    partner_track: str = Query(default="all"),
+    payment_mode: str = Query(default="all"),
+    partner_id: str = Query(default="all"),
+    rider_id: str = Query(default="all"),
+    search: str = Query(default=""),
+    only_unbalanced: bool = Query(default=False),
+    limit: int = Query(default=300, ge=1, le=500),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    filters = _make_filters(
+        timeframe, date_from, date_to, city, area, pincode, partner_track, payment_mode, partner_id, rider_id
+    )
+    return await get_finance_v2_order_audit(filters, search=search, only_unbalanced=only_unbalanced, limit=limit)
 
 
 @router.get("/kpi/{kpi_key}", summary="End-to-End KPI Drill-Down & Audit Rows")
@@ -72,13 +118,19 @@ async def finance_v2_kpi_detail(
     date_from: Optional[str] = Query(default=None),
     date_to: Optional[str] = Query(default=None),
     city: str = Query(default="all"),
+    area: str = Query(default="all"),
+    pincode: str = Query(default="all"),
     partner_track: str = Query(default="all"),
     payment_mode: str = Query(default="all"),
+    partner_id: str = Query(default="all"),
+    rider_id: str = Query(default="all"),
     search: str = Query(default=""),
     limit: int = Query(default=200, ge=1, le=500),
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
-    filters = _make_filters(timeframe, date_from, date_to, city, partner_track, payment_mode)
+    filters = _make_filters(
+        timeframe, date_from, date_to, city, area, pincode, partner_track, payment_mode, partner_id, rider_id
+    )
     return await get_finance_v2_kpi_drilldown(kpi_key, filters, search=search, limit=limit)
 
 
@@ -147,22 +199,45 @@ async def finance_v2_payouts(
     date_from: Optional[str] = Query(default=None),
     date_to: Optional[str] = Query(default=None),
     city: str = Query(default="all"),
+    area: str = Query(default="all"),
+    pincode: str = Query(default="all"),
+    partner_track: str = Query(default="all"),
+    payment_mode: str = Query(default="all"),
+    partner_id: str = Query(default="all"),
+    rider_id: str = Query(default="all"),
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
     from app.api.finance_engine import get_payouts_overview
     payouts_data = await get_payouts_overview()
-    ds = await build_finance_v2_dataset(_make_filters(timeframe, date_from, date_to, city))
+    ds = await build_finance_v2_dataset(
+        _make_filters(timeframe, date_from, date_to, city, area, pincode, partner_track, payment_mode, partner_id, rider_id)
+    )
+    partners_list = payouts_data.get("partners") or []
+    riders_list = payouts_data.get("riders") or []
+    if city and city.lower() != "all":
+        c_l = city.strip().lower()
+        partners_list = [p for p in partners_list if str(p.get("city") or "").strip().lower() in ("", c_l)]
+        riders_list = [r for r in riders_list if str(r.get("city") or "").strip().lower() in ("", c_l)]
+    if partner_id and partner_id.lower() != "all":
+        partners_list = [p for p in partners_list if str(p.get("partnerId") or p.get("id") or "") == partner_id]
+    if rider_id and rider_id.lower() != "all":
+        riders_list = [r for r in riders_list if str(r.get("riderId") or r.get("id") or "") == rider_id]
     return {
         "ok": True,
         "cycle": payouts_data.get("cycle") or {},
         "payoutKpis": payouts_data.get("kpis") or {},
+        "availableCities": ds["availableCities"],
+        "availableAreas": ds["availableAreas"],
+        "availablePincodes": ds["availablePincodes"],
+        "availablePartners": ds["availablePartners"],
+        "availableRiders": ds["availableRiders"],
         "summary": {
             "partner": ds["kpis"]["partner_payout"],
             "rider": ds["kpis"]["rider_payout"],
             "cashBank": ds["kpis"]["cash_bank"],
         },
-        "partners": payouts_data.get("partners") or [],
-        "riders": payouts_data.get("riders") or [],
+        "partners": partners_list,
+        "riders": riders_list,
         "codVault": ds["codRows"],
         "bankAccounts": ds["bankRows"],
     }
@@ -205,17 +280,32 @@ async def finance_v2_expenses_and_tax(
     date_from: Optional[str] = Query(default=None),
     date_to: Optional[str] = Query(default=None),
     city: str = Query(default="all"),
+    area: str = Query(default="all"),
+    pincode: str = Query(default="all"),
+    partner_track: str = Query(default="all"),
+    payment_mode: str = Query(default="all"),
+    partner_id: str = Query(default="all"),
+    rider_id: str = Query(default="all"),
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
-    ds = await build_finance_v2_dataset(_make_filters(timeframe, date_from, date_to, city))
+    ds = await build_finance_v2_dataset(
+        _make_filters(timeframe, date_from, date_to, city, area, pincode, partner_track, payment_mode, partner_id, rider_id)
+    )
     return {
         "ok": True,
         "filtersApplied": ds["filtersApplied"],
+        "availableCities": ds["availableCities"],
+        "availableAreas": ds["availableAreas"],
+        "availablePincodes": ds["availablePincodes"],
+        "availablePartners": ds["availablePartners"],
+        "availableRiders": ds["availableRiders"],
+        "areaWise": ds["areaWise"],
         "taxKpi": ds["kpis"]["tax"],
         "profitKpi": ds["kpis"]["profit"],
         "expenses": ds["expenseRows"],
         "challans": ds["challanRows"],
         "totalExpenses": ds["kpis"]["profit"]["operatingExpenses"],
+        "expenseItc": ds["kpis"]["tax"]["expenseItc"],
         "totalChallansPaid": ds["kpis"]["tax"]["challansPaid"],
     }
 

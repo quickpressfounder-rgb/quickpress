@@ -555,49 +555,53 @@ async def get_finance_v2_kpi_drilldown(
             })
 
     elif key == "tax":
-        formula_text = "Service GST + Platform Fee GST + Delivery GST + Commission GST + Sec 52 TCS + Sec 194-O TDS"
+        formula_text = "QuickPress Output GST (Sec 9(5) + Platform + Delivery + Commission GST) + TCS/TDS − OPEX ITC − Paid Challans (Partner GSTR-1 shown separately)"
         components = [
-            {"label": "Service GST", "amount": kpi["serviceGst"], "tone": "neutral"},
-            {"label": "Platform & Comm GST", "amount": round(kpi["platformGst"] + kpi["commissionGst"], 2), "tone": "neutral"},
-            {"label": "Delivery GST", "amount": kpi["deliveryGst"], "tone": "neutral"},
-            {"label": "TCS + TDS", "amount": round(kpi["tcs"] + kpi["tds"], 2), "tone": "neutral"},
-            {"label": "Challans Paid", "amount": -kpi["challansPaid"], "tone": "positive"},
+            {"label": "QP Output GST", "amount": round(kpi["quickpressServiceGst"] + kpi["platformGst"] + kpi["deliveryGst"] + kpi["commissionGst"], 2), "tone": "neutral"},
+            {"label": "Partner GSTR-1 Pass-Through", "amount": kpi["partnerPassThroughGst"], "tone": "neutral"},
+            {"label": "TCS + TDS Withheld", "amount": round(kpi["tcs"] + kpi["tds"], 2), "tone": "neutral"},
+            {"label": "OPEX ITC Credit (-)", "amount": -kpi.get("expenseItc", 0.0), "tone": "positive"},
+            {"label": "Challans Paid (-)", "amount": -kpi["challansPaid"], "tone": "positive"},
+            {"label": "Net Govt Tax Payable", "amount": kpi["netTaxPayable"], "tone": "negative" if kpi["netTaxPayable"] > 0 else "positive"},
         ]
         summary_groups = [
-            {"name": "Service GST (SAC 999712)", "orders": len(realized_orders), "total": kpi["serviceGst"]},
+            {"name": "QP Sec 9(5) Unreg Service GST", "orders": len(realized_orders), "total": kpi["quickpressServiceGst"]},
+            {"name": "Partner GST Pass-Through (GSTR-1)", "orders": len(realized_orders), "total": kpi["partnerPassThroughGst"]},
             {"name": "Commission GST (18%)", "orders": len(realized_orders), "total": kpi["commissionGst"]},
             {"name": "Delivery GST (5%/18%)", "orders": len(realized_orders), "total": kpi["deliveryGst"]},
             {"name": "Platform Fee GST (18%)", "orders": len(realized_orders), "total": kpi["platformGst"]},
             {"name": "Sec 52 TCS (0.5%)", "orders": len(realized_orders), "total": kpi["tcs"]},
             {"name": "Sec 194-O TDS", "orders": len(realized_orders), "total": kpi["tds"]},
         ]
+        if kpi.get("expenseItc", 0.0) > 0:
+            summary_groups.append({"name": "OPEX Input Tax Credit (-)", "orders": len(expense_rows), "total": -kpi["expenseItc"]})
         if kpi["challansPaid"] > 0:
             summary_groups.append({"name": "Challans Paid (-)", "orders": len(challan_rows), "total": -kpi["challansPaid"]})
         columns = [
             {"key": "date", "label": "Date"},
             {"key": "ref", "label": "Order / Challan"},
-            {"key": "party", "label": "Store / Tax Authority"},
-            {"key": "gst", "label": "GST"},
+            {"key": "party", "label": "Store / Area · Tax Authority"},
+            {"key": "gst", "label": "QP Output GST"},
             {"key": "statutory", "label": "TCS + TDS"},
-            {"key": "amount", "label": "Tax Total"},
+            {"key": "amount", "label": "Net Tax / Pass-Through"},
         ]
         for eo in realized_orders:
             tb = eo["taxBreakdown"]
-            gst_sum = round(tb["laundryGst"] + tb["platformFeeGst"] + tb["deliveryGst"] + tb["commissionGst"], 2)
+            qp_gst_sum = round(tb["quickpressServiceGst"] + tb["platformFeeGst"] + tb["deliveryGst"] + tb["commissionGst"], 2)
             stat_sum = round(tb["tcs"] + tb["tds"], 2)
-            tot_tax = round(gst_sum + stat_sum, 2)
-            _add_breakdown(eo["ymd"], eo["city"], tot_tax, 1)
+            tot_tax = round(qp_gst_sum + tb["partnerPassThroughGst"] + stat_sum, 2)
+            _add_breakdown(eo["ymd"], f"{eo['city']} · {eo['area']} ({eo['pincode']})", tot_tax, 1)
             rows.append({
                 "id": eo["orderId"],
                 "orderId": eo["orderId"],
                 "orderCode": eo["orderCode"],
                 "date": eo["ymd"],
                 "ref": f"#{eo['orderCode']}",
-                "party": eo["partnerName"],
-                "gst": gst_sum,
+                "party": f"{eo['partnerName']} · {eo['area']} ({eo['pincode']})",
+                "gst": qp_gst_sum,
                 "statutory": stat_sum,
                 "amount": tot_tax,
-                "status": "Accrued",
+                "status": "Partner GSTR-1" if tb["partnerPassThroughGst"] > 0 else "QP Accrued",
             })
         for ch in challan_rows:
             _add_breakdown(ch["paymentDate"], "Statutory Govt", -ch["totalAmount"], 1)
@@ -839,5 +843,61 @@ async def get_finance_v2_kpi_drilldown(
         "rows": sliced_rows,
         "totalRows": total_rows,
         "filtersApplied": ds["filtersApplied"],
+        "areaBreakdown": ds.get("areaWise", []),
+    }
+
+
+async def get_finance_v2_order_audit(
+    filters: FinanceV2Filters,
+    *,
+    search: str = "",
+    only_unbalanced: bool = False,
+    limit: int = 300,
+) -> Dict[str, Any]:
+    """Return paisa-exact per-order financial split and zero-sum proof ledger."""
+    ds = await build_finance_v2_dataset(filters)
+    rows = list(ds.get("orderAuditRows") or [])
+
+    if only_unbalanced:
+        rows = [r for r in rows if not r.get("isBalanced") or abs(float(r.get("snapshotVariance") or 0.0)) > 0.01]
+
+    q = search.strip().lower()
+    if q:
+        rows = [
+            r for r in rows
+            if q in " ".join(
+                str(r.get(k) or "")
+                for k in (
+                    "orderCode",
+                    "orderId",
+                    "customerName",
+                    "partnerName",
+                    "riderName",
+                    "city",
+                    "area",
+                    "pincode",
+                    "paymentMode",
+                    "paymentRef",
+                    "partnerUtr",
+                    "riderUtr",
+                    "status",
+                )
+            ).lower()
+        ]
+
+    total_rows = len(rows)
+    sliced = rows[: max(1, min(limit, 500))]
+
+    return {
+        "ok": True,
+        "filtersApplied": ds["filtersApplied"],
+        "availableCities": ds["availableCities"],
+        "availableAreas": ds["availableAreas"],
+        "availablePincodes": ds["availablePincodes"],
+        "availablePartners": ds["availablePartners"],
+        "availableRiders": ds["availableRiders"],
+        "summary": ds["orderAuditSummary"],
+        "rows": sliced,
+        "totalRows": total_rows,
     }
 

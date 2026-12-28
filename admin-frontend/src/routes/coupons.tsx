@@ -64,7 +64,11 @@ import {
 
 export const Route = createFileRoute("/coupons")({
   beforeLoad: requireAdminSession,
-  head: () => adminHead("Coupons & Promo Campaigns"),
+  head: () =>
+    adminHead(
+      "Coupons & Promo Campaigns",
+      "Manage promo codes, burn shares, caps, and redemption tracking"
+    ),
   component: CouponsPage,
 });
 

@@ -42,3 +42,36 @@ export function formatInr(n: number | undefined): string {
   return val < 0 ? `-₹${abs}` : `₹${abs}`;
 }
 
+export function formatExactInr(n: number | undefined): string {
+  const val = Number(n || 0);
+  const abs = Math.abs(val).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return val < 0 ? `-₹${abs}` : `₹${abs}`;
+}
+
+export function downloadFinanceCsv(
+  fileName: string,
+  headers: string[],
+  rows: Array<Array<string | number | boolean | null | undefined>>
+) {
+  if (!rows.length) return;
+  const csvLines = [
+    headers.map((h) => `"${String(h).replace(/"/g, '""')}"`).join(","),
+    ...rows.map((row) =>
+      row
+        .map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`)
+        .join(",")
+    ),
+  ];
+  const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

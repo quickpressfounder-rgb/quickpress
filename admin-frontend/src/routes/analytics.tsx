@@ -54,7 +54,11 @@ import { requireAdminSession } from "../lib/require-admin-session";
 
 export const Route = createFileRoute("/analytics")({
   beforeLoad: requireAdminSession,
-  head: () => adminHead("Executive Analytics"),
+  head: () =>
+    adminHead(
+      "Executive Analytics",
+      "City-wise revenue, service mix, customer growth, and operational performance"
+    ),
   component: AnalyticsPage,
 });
 
@@ -74,8 +78,9 @@ export function AnalyticsPage() {
   const [mixMode, setMixMode] = useState<"ring" | "bar">("ring");
 
   useEffect(() => {
-    if (!allCities && allowedCities.length === 1 && selectedCity === "all") {
-      setSelectedCity(allowedCities[0]);
+    const firstAllowed = allowedCities[0];
+    if (!allCities && allowedCities.length === 1 && firstAllowed && selectedCity === "all") {
+      setSelectedCity(firstAllowed);
     }
   }, [allCities, allowedCities, selectedCity]);
 
@@ -198,7 +203,8 @@ export function AnalyticsPage() {
           showReset={hasFilters}
           onReset={() => {
             setTimeRange("all");
-            setSelectedCity(!allCities && allowedCities.length === 1 ? allowedCities[0] : "all");
+            const firstAllowed = allowedCities[0];
+            setSelectedCity(!allCities && allowedCities.length === 1 && firstAllowed ? firstAllowed : "all");
           }}
         >
           <div className="flex items-center rounded-md border border-[#e5e5e5] bg-[#fafafa] p-0.5 shrink-0">

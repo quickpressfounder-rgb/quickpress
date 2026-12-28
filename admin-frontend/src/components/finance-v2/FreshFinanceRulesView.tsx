@@ -7,20 +7,19 @@ import {
   saveFinanceV2Rules,
   simulateFinanceV2Split,
 } from "@/api/finance-v2";
+import { PageHeaderBar, PanelCard } from "@/components/layout/PagePrimitives";
+import { useStaffPermissions } from "@/lib/rbac";
+import { formatExactInr } from "./kpiMeta";
 
 function num(v: any, fallback = 0): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
 
-function formatInr(n: number | undefined) {
-  const val = Number(n || 0);
-  const abs = Math.abs(val).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  return val < 0 ? `-₹${abs}` : `₹${abs}`;
-}
-
 export function FreshFinanceRulesView() {
   const queryClient = useQueryClient();
+  const { canEdit, canPay } = useStaffPermissions();
+  const allowEditRules = canEdit("finance-engine") || canPay("finance-engine");
   const [draft, setDraft] = useState<any>(null);
   const [reason, setReason] = useState("Updated platform commercial & tax rules");
 
@@ -63,7 +62,12 @@ export function FreshFinanceRulesView() {
   }, [rulesQuery.data]);
 
   const saveMutation = useMutation({
-    mutationFn: () => saveFinanceV2Rules(draft, reason),
+    mutationFn: () => {
+      if (!allowEditRules) {
+        return Promise.reject(new Error("Requires finance-engine edit or payment permission"));
+      }
+      return saveFinanceV2Rules(draft, reason);
+    },
     onSuccess: () => {
       toast.success("Fresh Finance Rules saved & synced across Customer, Partner, and Captain apps.");
       void queryClient.invalidateQueries({ queryKey: ["finance-v2"] });
@@ -98,41 +102,38 @@ export function FreshFinanceRulesView() {
   const auditLogs: any[] = rulesQuery.data?.auditLogs || [];
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold tracking-tight text-[#171717]">
-            Fresh Finance Rules — Single Source of Truth
-          </h2>
-        </div>
+    <div className="space-y-4">
+      <PageHeaderBar
+        eyebrow="Commercial Engine"
+        title="Fresh Finance Rules — Single Source of Truth"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={reason}
+              disabled={!allowEditRules}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Audit reason..."
+              className="h-8 w-56 rounded-lg border border-[#d5d7da] bg-white px-3 text-xs text-[#171717] disabled:opacity-50"
+            />
+            <button
+              type="button"
+              disabled={!allowEditRules || saveMutation.isPending}
+              title={!allowEditRules ? "Requires finance-engine edit permission" : "Save & Sync Rules"}
+              onClick={() => saveMutation.mutate()}
+              className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-[#286cf0] hover:bg-[#1f5ad1] px-3.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+            >
+              <Save className="size-3.5" />
+              <span>{saveMutation.isPending ? "Saving..." : "Save & Sync All Apps"}</span>
+            </button>
+          </div>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <input
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Audit reason..."
-            className="h-9 w-56 rounded-xl border border-input bg-background px-3 text-xs text-foreground"
-          />
-          <button
-            type="button"
-            disabled={saveMutation.isPending}
-            onClick={() => saveMutation.mutate()}
-            className="inline-flex items-center gap-1.5 h-9 rounded-xl bg-primary hover:bg-primary/90 px-4 text-xs font-bold text-primary-foreground disabled:opacity-50 cursor-pointer"
-          >
-            <Save className="size-3.5" />
-            <span>{saveMutation.isPending ? "Saving..." : "Save & Sync All Apps"}</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* LEFT 8 COLS: 5 CLEAN RULE SECTIONS */}
         <div className="lg:col-span-8 space-y-4">
           {/* SECTION 1: CUSTOMER PRICING & MOV */}
-          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-            <h3 className="text-sm font-black text-foreground border-b border-border/70 pb-2.5">
-              1. Customer Pricing, Platform Fee &amp; Minimum Order Value (MOV)
-            </h3>
+          <PanelCard title="1. Customer Pricing, Platform Fee & Minimum Order Value (MOV)">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <RuleNumField
                 label="Platform Fee (₹)"
@@ -183,13 +184,11 @@ export function FreshFinanceRulesView() {
                 onChange={(val) => setPath(["delivery", "targetPlatformProfit"], val)}
               />
             </div>
-          </div>
+          </PanelCard>
 
           {/* SECTION 2: PARTNER COMMISSIONS & COLLAB TRACKS */}
-          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-            <h3 className="text-sm font-black text-foreground border-b border-border/70 pb-2.5">
-              2. Partner Commission Slabs &amp; Collab Tracks
-            </h3>
+          <PanelCard title="2. Partner Commission Slabs & Collab Tracks">
+            <div className="space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <RuleNumField
                 label="Standard Tier (% · 0–99)"
@@ -273,13 +272,11 @@ export function FreshFinanceRulesView() {
                 </select>
               </div>
             </div>
-          </div>
+            </div>
+          </PanelCard>
 
           {/* SECTION 3: CAPTAIN PAYOUT & COD FLOAT */}
-          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-            <h3 className="text-sm font-black text-foreground border-b border-border/70 pb-2.5">
-              3. Delivery Captain Payout &amp; Fleet COD Rules
-            </h3>
+          <PanelCard title="3. Delivery Captain Payout & Fleet COD Rules">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <RuleNumField
                 label="Continuous Base Fare (₹)"
@@ -328,13 +325,11 @@ export function FreshFinanceRulesView() {
                 onChange={(val) => setPath(["commission", "captainCommissionRate"], val / 100)}
               />
             </div>
-          </div>
+          </PanelCard>
 
           {/* SECTION 4: 2026 INDIAN GST, TCS & TDS */}
-          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-            <h3 className="text-sm font-black text-foreground border-b border-border/70 pb-2.5">
-              4. Indian GST, Sec 52 TCS &amp; Sec 194-O TDS Rules
-            </h3>
+          <PanelCard title="4. Indian GST, Sec 52 TCS & Sec 194-O TDS Rules">
+            <div className="space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <RuleNumField
                 label="Reg. GSTIN Service GST (%)"
@@ -378,16 +373,14 @@ export function FreshFinanceRulesView() {
                 onChange={(val) => setPath(["gst", "tdsRate"], val / 100)}
               />
             </div>
-            <p className="text-[11px] font-medium text-muted-foreground">
+            <p className="text-[11px] font-medium text-[#717680]">
               Sec 10(2A) Composition Scheme partners remain blocked automatically at onboarding &amp; KYC per GST compliance.
             </p>
-          </div>
+            </div>
+          </PanelCard>
 
           {/* SECTION 5: PROMOS, REFERRALS & CANCELLATION POLICY */}
-          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-            <h3 className="text-sm font-black text-foreground border-b border-border/70 pb-2.5">
-              5. Promos, Referrals &amp; Cancellation Fee Caps
-            </h3>
+          <PanelCard title="5. Promos, Referrals & Cancellation Fee Caps">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <RuleNumField
                 label="Platform Coupon Share (%)"
@@ -420,43 +413,38 @@ export function FreshFinanceRulesView() {
                 onChange={(val) => setPath(["lateFee", "gracePeriodMinutes"], val)}
               />
             </div>
-          </div>
+          </PanelCard>
 
           {/* Recent Rule Audit Log */}
           {auditLogs.length > 0 && (
-            <div className="rounded-2xl border border-border bg-background overflow-hidden shadow-2xs">
-              <div className="border-b border-border bg-card px-5 py-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Recent Rule Change Audit ({auditLogs.length})
-                </h4>
-              </div>
-              <div className="divide-y divide-border/60 max-h-48 overflow-y-auto">
+            <PanelCard title={`Recent Rule Change Audit (${auditLogs.length})`}>
+              <div className="divide-y divide-[#e5e5e5]/70 max-h-48 overflow-y-auto">
                 {auditLogs.slice(0, 8).map((log, i) => (
-                  <div key={log._id || i} className="px-5 py-2.5 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-foreground truncate">{log.reason || log.action}</span>
-                    <span className="text-[11px] font-mono text-muted-foreground shrink-0 ml-2">
+                  <div key={log._id || i} className="py-2 flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#171717] truncate">{log.reason || log.action}</span>
+                    <span className="text-[11px] font-mono text-[#717680] shrink-0 ml-2">
                       {String(log.timestamp || "").slice(0, 16)}
                     </span>
                   </div>
                 ))}
               </div>
-            </div>
+            </PanelCard>
           )}
         </div>
 
         {/* RIGHT 4 COLS: LIVE SPLIT SIMULATOR */}
-        <div className="lg:col-span-4 rounded-2xl border border-border bg-card p-5 space-y-4 lg:sticky lg:top-20 shadow-2xs">
-          <div className="flex items-center justify-between border-b border-border/70 pb-3">
+        <div className="lg:col-span-4 rounded-lg border border-[#e5e5e5] bg-white p-4 space-y-4 lg:sticky lg:top-20">
+          <div className="flex items-center justify-between border-b border-[#e5e5e5] pb-3">
             <div className="flex items-center gap-2">
-              <Sliders className="size-4 text-primary" />
-              <h3 className="text-sm font-black text-foreground">
+              <Sliders className="size-4 text-[#286cf0]" />
+              <h3 className="text-sm font-semibold text-[#171717]">
                 Live Split Simulator
               </h3>
             </div>
             <button
               type="button"
               onClick={() => simMutation.mutate(simForm)}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-accent cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#d5d7da] bg-white px-2.5 py-1 text-[11px] font-medium text-[#171717] hover:bg-[#fafafa] cursor-pointer"
             >
               <RefreshCw className={`size-3 ${simMutation.isPending ? "animate-spin" : ""}`} />
               <span>Run</span>
@@ -529,56 +517,56 @@ export function FreshFinanceRulesView() {
           <button
             type="button"
             onClick={() => simMutation.mutate(simForm)}
-            className="w-full h-9 rounded-xl bg-secondary text-secondary-foreground text-xs font-bold cursor-pointer hover:bg-secondary/90"
+            className="w-full h-8 rounded-lg bg-[#171717] text-white text-xs font-semibold cursor-pointer hover:bg-[#171717]/90"
           >
             Calculate Real Split
           </button>
 
           {quote && (
-            <div className="rounded-xl border border-border bg-background p-3.5 space-y-2 text-xs">
-              <div className="flex justify-between font-bold text-foreground pb-1.5 border-b border-border/70">
+            <div className="rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-3.5 space-y-2 text-xs">
+              <div className="flex justify-between font-semibold text-[#171717] pb-1.5 border-b border-[#e5e5e5]">
                 <span>Customer Payable</span>
-                <span className="tabular-nums">{formatInr(quote.customerPayable)}</span>
+                <span className="tabular-nums">{formatExactInr(quote.customerPayable)}</span>
               </div>
-              <div className="flex justify-between text-muted-foreground">
+              <div className="flex justify-between text-[#717680]">
                 <span>Items + Platform Fee</span>
                 <span className="tabular-nums">
-                  {formatInr(quote.itemsSubtotal)} + {formatInr(quote.platformFee)}
+                  {formatExactInr(quote.itemsSubtotal)} + {formatExactInr(quote.platformFee)}
                 </span>
               </div>
-              <div className="flex justify-between text-muted-foreground">
+              <div className="flex justify-between text-[#717680]">
                 <span>Customer Delivery + Total GST</span>
                 <span className="tabular-nums">
-                  {formatInr(quote.customerDeliveryFee)} + {formatInr(quote.totalGst)}
+                  {formatExactInr(quote.customerDeliveryFee)} + {formatExactInr(quote.totalGst)}
                 </span>
               </div>
-              <div className="flex justify-between font-semibold text-foreground pt-1 border-t border-border/70">
+              <div className="flex justify-between font-medium text-[#171717] pt-1 border-t border-[#e5e5e5]">
                 <span>Partner Net Share</span>
-                <span className="tabular-nums">{formatInr(quote.settlement?.partnerNetShare)}</span>
+                <span className="tabular-nums">{formatExactInr(quote.settlement?.partnerNetShare)}</span>
               </div>
-              <div className="flex justify-between font-semibold text-foreground">
+              <div className="flex justify-between font-medium text-[#171717]">
                 <span>Rider Payout</span>
-                <span className="tabular-nums">{formatInr(quote.settlement?.riderNetEarnings)}</span>
+                <span className="tabular-nums">{formatExactInr(quote.settlement?.riderNetEarnings)}</span>
               </div>
-              <div className="flex justify-between text-muted-foreground">
+              <div className="flex justify-between text-[#717680]">
                 <span>Commission ({Math.round((quote.settlement?.commissionRate || 0) * 100)}%) + Subsidy</span>
                 <span className="tabular-nums">
-                  {formatInr(quote.settlement?.platformCommission)} / -{formatInr(quote.deliverySubsidy)}
+                  {formatExactInr(quote.settlement?.platformCommission)} / -{formatExactInr(quote.deliverySubsidy)}
                 </span>
               </div>
-              <div className="flex justify-between font-black pt-1.5 border-t border-border/70">
+              <div className="flex justify-between font-semibold pt-1.5 border-t border-[#e5e5e5]">
                 <span>QuickPress Net Profit</span>
                 <span
                   className={`tabular-nums ${
-                    Number(quote.settlement?.platformNetRevenue || 0) >= 0 ? "text-primary" : "text-destructive"
+                    Number(quote.settlement?.platformNetRevenue || 0) >= 0 ? "text-[#05ac5f]" : "text-[#eb4137]"
                   }`}
                 >
-                  {formatInr(quote.settlement?.platformNetRevenue)}
+                  {formatExactInr(quote.settlement?.platformNetRevenue)}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#05ac5f]">
                 <Check className="size-3.5" />
-                <span>Synced with live backend option-A engine</span>
+                <span>Synced with live backend split engine</span>
               </div>
             </div>
           )}
@@ -601,7 +589,7 @@ function RuleNumField({
 }) {
   return (
     <div>
-      <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 truncate">
+      <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#717680] mb-1 truncate">
         {label}
       </label>
       <input
@@ -609,7 +597,7 @@ function RuleNumField({
         step={step}
         value={value ?? 0}
         onChange={(e) => onChange(Number(e.target.value || 0))}
-        className="h-9 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground focus:border-ring focus:outline-none"
+        className="h-8 w-full rounded-lg border border-[#d5d7da] bg-white px-2.5 text-xs font-semibold text-[#171717] focus:border-[#286cf0] focus:outline-none"
       />
     </div>
   );

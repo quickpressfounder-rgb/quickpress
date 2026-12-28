@@ -1,15 +1,19 @@
 /**
- * Fresh QuickPress Finance V2 API Client
+ * Fresh QuickPress Finance V2/V3 API Client
  */
 import { apiDeleteJson, apiGetJson, apiPostJson, apiPutJson } from "@/api/core/transport";
 
 export interface FinanceV2Filters {
   timeframe: "today" | "yesterday" | "7d" | "30d" | "this_month" | "all";
-  dateFrom?: string;
-  dateTo?: string;
+  dateFrom?: string | undefined;
+  dateTo?: string | undefined;
   city: string;
+  area?: string | undefined;
+  pincode?: string | undefined;
   partnerTrack: "all" | "independent" | "regional_chain" | "franchise_collab" | "own_fleet";
   paymentMode: "all" | "online" | "cod" | "wallet";
+  partnerId?: string | undefined;
+  riderId?: string | undefined;
 }
 
 export type FinanceKpiKey =
@@ -36,10 +40,96 @@ export interface FinanceKpiCardData {
   [k: string]: any;
 }
 
+export interface FinanceAreaRow {
+  city: string;
+  area: string;
+  pincode: string;
+  orders: number;
+  delivered: number;
+  customerEarned: number;
+  partnerPayout: number;
+  riderPayout: number;
+  quickpressTax: number;
+  partnerTaxPassThrough: number;
+  tcsTds: number;
+  discount: number;
+  refund: number;
+  profit: number;
+}
+
+export interface FinanceOrderAuditRow {
+  orderId: string;
+  orderCode: string;
+  date: string;
+  city: string;
+  area: string;
+  pincode: string;
+  status: string;
+  isRealized: boolean;
+  paymentMode: string;
+  paymentRef: string;
+  customerName: string;
+  partnerName: string;
+  riderName: string;
+  isGstRegisteredPartner: boolean;
+  usesOwnRiders: boolean;
+  itemsSubtotal: number;
+  deliveryFee: number;
+  platformFee: number;
+  laundryGst: number;
+  deliveryGst: number;
+  platformFeeGst: number;
+  discountTotal: number;
+  couponDiscount: number;
+  memberDiscount: number;
+  instantDiscount: number;
+  customerPaid: number;
+  platformCommission: number;
+  commissionRatePct: number;
+  commissionGst: number;
+  tcs: number;
+  tds: number;
+  partnerNetPayout: number;
+  partnerSettledAmount: number;
+  partnerPendingAmount: number;
+  partnerUtr: string;
+  riderNetPayout: number;
+  riderSettledAmount: number;
+  riderPendingAmount: number;
+  riderUtr: string;
+  quickpressServiceGst: number;
+  partnerPassThroughGst: number;
+  quickpressTaxHeld: number;
+  gatewayFee: number;
+  deliverySubsidy: number;
+  platformNetMargin: number;
+  componentMargin: number;
+  snapshotVariance: number;
+  reconciliationVariance: number;
+  isBalanced: boolean;
+}
+
+export interface FinanceOrderAuditSummary {
+  totalCustomerPaid: number;
+  totalPartnerPayout: number;
+  totalRiderPayout: number;
+  totalQuickpressTaxHeld: number;
+  totalPartnerPassThroughGst: number;
+  totalGatewayFee: number;
+  totalPlatformNetMargin: number;
+  totalVariance: number;
+  balancedOrdersCount: number;
+  unbalancedOrdersCount: number;
+}
+
 export interface FinanceOverviewResponse {
   ok: boolean;
   filtersApplied: Record<string, any>;
   availableCities: string[];
+  availableAreas: string[];
+  availablePincodes: string[];
+  availablePartners: Array<{ id: string; name: string }>;
+  availableRiders: Array<{ id: string; name: string }>;
   kpis: Record<FinanceKpiKey, FinanceKpiCardData>;
   dayWise: Array<{
     date: string;
@@ -66,6 +156,21 @@ export interface FinanceOverviewResponse {
     refund: number;
     profit: number;
   }>;
+  areaWise: FinanceAreaRow[];
+  orderAuditSummary: FinanceOrderAuditSummary;
+}
+
+export interface FinanceOrderAuditResponse {
+  ok: boolean;
+  filtersApplied: Record<string, any>;
+  availableCities: string[];
+  availableAreas: string[];
+  availablePincodes: string[];
+  availablePartners: Array<{ id: string; name: string }>;
+  availableRiders: Array<{ id: string; name: string }>;
+  summary: FinanceOrderAuditSummary;
+  rows: FinanceOrderAuditRow[];
+  totalRows: number;
 }
 
 export interface FinanceDrilldownGroup {
@@ -132,14 +237,18 @@ export interface FinanceSimulateQuote {
   };
 }
 
-function buildFilterQuery(filters: Partial<FinanceV2Filters>, extra?: Record<string, string | number>) {
+function buildFilterQuery(filters: Partial<FinanceV2Filters>, extra?: Record<string, string | number | boolean>) {
   const params = new URLSearchParams();
   if (filters.timeframe) params.set("timeframe", filters.timeframe);
   if (filters.dateFrom) params.set("date_from", filters.dateFrom);
   if (filters.dateTo) params.set("date_to", filters.dateTo);
   if (filters.city) params.set("city", filters.city);
+  if (filters.area && filters.area !== "all") params.set("area", filters.area);
+  if (filters.pincode && filters.pincode !== "all") params.set("pincode", filters.pincode);
   if (filters.partnerTrack) params.set("partner_track", filters.partnerTrack);
   if (filters.paymentMode) params.set("payment_mode", filters.paymentMode);
+  if (filters.partnerId && filters.partnerId !== "all") params.set("partner_id", filters.partnerId);
+  if (filters.riderId && filters.riderId !== "all") params.set("rider_id", filters.riderId);
   if (extra) {
     for (const [k, v] of Object.entries(extra)) {
       if (v !== undefined && v !== null && String(v) !== "") params.set(k, String(v));
@@ -151,6 +260,21 @@ function buildFilterQuery(filters: Partial<FinanceV2Filters>, extra?: Record<str
 
 export async function fetchFinanceV2Overview(filters: FinanceV2Filters): Promise<FinanceOverviewResponse> {
   return apiGetJson<FinanceOverviewResponse>(`/api/finance-v2/overview${buildFilterQuery(filters)}`);
+}
+
+export async function fetchFinanceV2OrderAudit(
+  filters: FinanceV2Filters,
+  search = "",
+  onlyUnbalanced = false,
+  limit = 300
+): Promise<FinanceOrderAuditResponse> {
+  return apiGetJson<FinanceOrderAuditResponse>(
+    `/api/finance-v2/order-audit${buildFilterQuery(filters, {
+      search,
+      only_unbalanced: onlyUnbalanced,
+      limit,
+    })}`
+  );
 }
 
 export async function fetchFinanceV2KpiDetail(
@@ -252,4 +376,3 @@ export async function addFinanceV2Challan(payload: {
 export async function deleteFinanceV2Challan(challanId: string) {
   return apiDeleteJson<any>(`/api/finance-v2/tax/challans/${encodeURIComponent(challanId)}`);
 }
-

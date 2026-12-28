@@ -27,8 +27,12 @@ function FinanceKpiDetailRoutePage() {
     dateFrom: (search["dateFrom"] as string) || "",
     dateTo: (search["dateTo"] as string) || "",
     city: (search["city"] as string) || "all",
+    area: (search["area"] as string) || "all",
+    pincode: (search["pincode"] as string) || "all",
     partnerTrack: (search["partnerTrack"] as FinanceV2Filters["partnerTrack"]) || "all",
     paymentMode: (search["paymentMode"] as FinanceV2Filters["paymentMode"]) || "all",
+    partnerId: (search["partnerId"] as string) || "all",
+    riderId: (search["riderId"] as string) || "all",
   };
 
   return (

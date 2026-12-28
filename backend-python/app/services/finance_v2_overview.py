@@ -14,8 +14,15 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.core.rbac_guard import get_active_staff_area_scope
 from app.db.admin_repositories import _compute_real_order_financials
 from app.db.client import database
+from app.services.finance_precision import (
+    build_zero_sum_order_breakdown,
+    paise_to_inr,
+    sum_paise,
+    to_paise,
+)
 from app.services.order_finance_guards import (
     is_order_cancelled_or_refunded,
     is_order_payment_received,
@@ -32,8 +39,12 @@ class FinanceV2Filters:
     date_from: Optional[str] = None
     date_to: Optional[str] = None
     city: str = "all"
+    area: str = "all"
+    pincode: str = "all"
     partner_track: str = "all"  # all | independent | regional_chain | franchise_collab | own_fleet
     payment_mode: str = "all"  # all | online | cod | wallet
+    partner_id: str = "all"
+    rider_id: str = "all"
 
 
 def to_ist_date_str(ts: Any) -> Optional[str]:
@@ -118,21 +129,63 @@ def resolve_partner_track(order: Dict[str, Any], partner_doc: Dict[str, Any]) ->
     return ptype, uses_own
 
 
+def resolve_order_area_and_pincode(order: Dict[str, Any], partner_doc: Dict[str, Any]) -> Tuple[str, str]:
+    addr = order.get("address") if isinstance(order.get("address"), dict) else {}
+    prt_snap = order.get("partner") if isinstance(order.get("partner"), dict) else {}
+    area = str(
+        addr.get("area")
+        or addr.get("locality")
+        or addr.get("sublocality")
+        or order.get("area")
+        or order.get("zone")
+        or prt_snap.get("area")
+        or partner_doc.get("area")
+        or ""
+    ).strip()
+    pincode = str(
+        addr.get("pincode")
+        or addr.get("zip")
+        or order.get("pincode")
+        or prt_snap.get("pincode")
+        or partner_doc.get("pincode")
+        or ""
+    ).strip()
+    return area or "Unspecified Area", pincode
+
+
 def _order_matches_filters(
     *,
     ymd: Optional[str],
     city: str,
+    area: str,
+    pincode: str,
     track: str,
     uses_own: bool,
     pay_mode: str,
+    partner_id: str,
+    rider_id: str,
     filters: FinanceV2Filters,
     start_ymd: Optional[str],
     end_ymd: Optional[str],
+    all_cities_scope: bool,
+    allowed_cities_set: set[str],
+    allowed_pins_set: set[str],
 ) -> bool:
+    if not all_cities_scope:
+        if allowed_cities_set and city.strip().lower() not in allowed_cities_set:
+            return False
+        if allowed_pins_set and pincode and pincode.strip().lower() not in allowed_pins_set:
+            return False
     if not date_in_range(ymd, start_ymd, end_ymd):
         return False
     if filters.city and filters.city.lower() != "all":
         if city.strip().lower() != filters.city.strip().lower():
+            return False
+    if filters.area and filters.area.lower() != "all":
+        if area.strip().lower() != filters.area.strip().lower():
+            return False
+    if filters.pincode and filters.pincode.lower() != "all":
+        if pincode.strip() != filters.pincode.strip():
             return False
     if filters.partner_track and filters.partner_track.lower() != "all":
         pt = filters.partner_track.strip().lower()
@@ -143,6 +196,12 @@ def _order_matches_filters(
             return False
     if filters.payment_mode and filters.payment_mode.lower() != "all":
         if pay_mode != filters.payment_mode.strip().lower():
+            return False
+    if filters.partner_id and filters.partner_id.lower() != "all":
+        if partner_id.strip() != filters.partner_id.strip():
+            return False
+    if filters.rider_id and filters.rider_id.lower() != "all":
+        if rider_id.strip() != filters.rider_id.strip():
             return False
     return True
 
@@ -155,7 +214,13 @@ def _row_matches_simple_filters(
     filters: FinanceV2Filters,
     start_ymd: Optional[str],
     end_ymd: Optional[str],
+    all_cities_scope: bool = True,
+    allowed_cities_set: Optional[set[str]] = None,
 ) -> bool:
+    if not all_cities_scope and allowed_cities_set:
+        c_l = str(city or "").strip().lower()
+        if c_l and c_l != "all cities" and c_l not in allowed_cities_set:
+            return False
     if not date_in_range(ymd, start_ymd, end_ymd):
         return False
     if filters.city and filters.city.lower() != "all":
@@ -171,6 +236,9 @@ def _row_matches_simple_filters(
 async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     """Loads live database collections once and evaluates all filtered financial records."""
     start_ymd, end_ymd = resolve_date_bounds(filters)
+    all_cities_scope, allowed_cities_list, allowed_pins_list = get_active_staff_area_scope()
+    allowed_cities_set = {c.strip().lower() for c in allowed_cities_list if c.strip()}
+    allowed_pins_set = {p.strip().lower() for p in allowed_pins_list if p.strip()}
 
     (
         orders_raw,
@@ -485,11 +553,20 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     discount_cfg = rules_dict.get("discount", {}) or {}
     platform_coupon_share_pct = float(discount_cfg.get("platformCouponSharePercent", 100.0))
 
-    available_cities = sorted({
+    all_cities_raw = sorted({
         str((o.get("partner") or {}).get("city") or (o.get("address") or {}).get("city") or o.get("city") or "").strip()
         for o in (orders_raw or [])
         if str((o.get("partner") or {}).get("city") or (o.get("address") or {}).get("city") or o.get("city") or "").strip()
     })
+    available_cities = (
+        [c for c in all_cities_raw if c.lower() in allowed_cities_set]
+        if (not all_cities_scope and allowed_cities_set)
+        else all_cities_raw
+    )
+    available_areas_set: set[str] = set()
+    available_pins_set: set[str] = set()
+    available_partners_map: Dict[str, str] = {}
+    available_riders_map: Dict[str, str] = {}
 
     evaluated_orders: List[Dict[str, Any]] = []
     for o in orders_raw or []:
@@ -518,6 +595,24 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             or prt.get("city")
             or "Kasganj"
         ).strip()
+        area_name, pin_code = resolve_order_area_and_pincode(o, prt)
+        partner_display = str((o.get("partner") or {}).get("name") or prt.get("businessName") or prt.get("storeName") or "Store")
+        rider_display = str((o.get("deliveryRider") or {}).get("name") or (o.get("rider") or {}).get("name") or rdr.get("fullName") or rdr.get("name") or ("Own Store Fleet" if real_fin.get("usesOwnRiders") else "Unassigned"))
+
+        city_ok_for_facet = (
+            (all_cities_scope or not allowed_cities_set or city_name.lower() in allowed_cities_set)
+            and (not filters.city or filters.city.lower() == "all" or city_name.lower() == filters.city.strip().lower())
+        )
+        if city_ok_for_facet:
+            if area_name and area_name != "Unspecified Area":
+                available_areas_set.add(area_name)
+            if pin_code:
+                available_pins_set.add(pin_code)
+            if pid:
+                available_partners_map[pid] = partner_display
+            if rid:
+                available_riders_map[rid] = rider_display
+
         track, uses_own = resolve_partner_track(o, prt)
         pay_mode_raw = o.get("paymentMode") or (o.get("payment") or {}).get("mode") or (o.get("payment") or {}).get("method") or "cod"
         pay_mode = normalize_payment_mode(pay_mode_raw)
@@ -525,12 +620,19 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         if not _order_matches_filters(
             ymd=ymd,
             city=city_name,
+            area=area_name,
+            pincode=pin_code,
             track=track,
             uses_own=uses_own,
             pay_mode=pay_mode,
+            partner_id=pid,
+            rider_id=rid,
             filters=filters,
             start_ymd=start_ymd,
             end_ymd=end_ymd,
+            all_cities_scope=all_cities_scope,
+            allowed_cities_set=allowed_cities_set,
+            allowed_pins_set=allowed_pins_set,
         ):
             continue
 
@@ -607,20 +709,39 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         rider_pending_amt = float(stl_state.get("riderPendingAmount") if stl_state else (real_fin["riderPayout"] if real_fin["isRealizedRevenue"] else 0.0))
         rider_settled = bool(stl_state.get("riderSettled", False)) if real_fin["isRealizedRevenue"] else False
 
-        # Profit per order: Platform Commission + Platform Fee + Retained Fee - Delivery Subsidy - Platform Promo/Discount - Gateway Fee
-        platform_promo_cost = round(platform_coupon_burn + instant_discount, 2)
-        order_profit = (
-            round(
-                real_fin["platformCommission"]
-                + real_fin["platformFee"]
-                - real_fin["deliverySubsidy"]
-                - platform_promo_cost
-                - real_fin["gatewayFee"],
-                2,
-            )
-            if real_fin["isRealizedRevenue"]
-            else round(retained_fee, 2)
+        is_gst_reg_prt = bool(real_fin.get("isGstRegisteredPartner", False))
+        own_del_payout = float(real_fin.get("ownFleetDeliveryPayout") or 0.0)
+        subsidy_owner = str(real_fin.get("deliverySubsidyOwner") or "partner").lower()
+        partner_coupon_burn = paise_to_inr(max(0, to_paise(coupon_discount) - to_paise(platform_coupon_burn)))
+        partner_del_subsidy = float(real_fin.get("deliverySubsidy") or 0.0) if subsidy_owner == "partner" else 0.0
+
+        paisa = build_zero_sum_order_breakdown(
+            items_subtotal=real_fin["itemsSubtotal"],
+            delivery_fee=real_fin["deliveryFee"],
+            platform_fee=real_fin["platformFee"],
+            laundry_gst=laundry_gst,
+            delivery_gst=delivery_gst,
+            platform_fee_gst=platform_fee_gst,
+            coupon_discount=coupon_discount,
+            member_discount=member_discount,
+            instant_discount=instant_discount,
+            grand_total=real_fin["grandTotal"],
+            platform_commission=real_fin["platformCommission"],
+            commission_gst=comm_gst,
+            tcs_deduction=tcs_val,
+            tds_deduction=tds_val,
+            partner_payout=real_fin["partnerPayout"],
+            partner_coupon_burn=partner_coupon_burn,
+            partner_delivery_subsidy=partner_del_subsidy,
+            own_fleet_delivery_payout=own_del_payout,
+            is_gst_registered_partner=is_gst_reg_prt,
+            is_own_fleet=uses_own,
+            rider_payout=real_fin["riderPayout"],
+            gateway_fee=real_fin["gatewayFee"],
+            is_realized=real_fin["isRealizedRevenue"],
+            retained_fee=retained_fee,
         )
+        order_profit = paisa["platformNetMargin"]
 
         refund_amt = float(o.get("refundAmount") or (fin_doc or {}).get("refundAmount") or 0.0)
         is_paid_ref = is_order_refunded_paid(o, fin_doc=fin_doc)
@@ -634,8 +755,11 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "createdAt": o.get("createdAt") or o.get("created_at") or "",
             "status": str(o.get("status") or "placed").lower(),
             "city": city_name,
+            "area": area_name,
+            "pincode": pin_code or "—",
             "partnerTrack": track,
             "usesOwnRiders": uses_own,
+            "isGstRegisteredPartner": is_gst_reg_prt,
             "customerId": str(o.get("userId") or o.get("user_id") or (o.get("customer") or {}).get("id") or ""),
             "customerName": str(o.get("customerName") or (o.get("customer") or {}).get("name") or "Customer"),
             "partnerId": pid,
@@ -665,12 +789,16 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "platformCouponBurn": round(platform_coupon_burn, 2),
             "taxBreakdown": {
                 "laundryGst": round(laundry_gst, 2),
+                "quickpressServiceGst": paisa["quickpressServiceGst"],
+                "partnerPassThroughGst": paisa["partnerPassThroughGst"],
                 "platformFeeGst": round(platform_fee_gst, 2),
                 "deliveryGst": round(delivery_gst, 2),
                 "commissionGst": round(comm_gst, 2),
                 "tcs": round(tcs_val, 2),
                 "tds": round(tds_val, 2),
+                "quickpressTaxHeld": paisa["quickpressTaxHeld"],
             },
+            "paisaEquation": paisa,
             "orderProfit": order_profit,
             "financials": real_fin,
         })
@@ -758,16 +886,28 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
     expense_rows: List[Dict[str, Any]] = []
     for ex in expenses_raw or []:
         ymd = to_ist_date_str(ex.get("date") or ex.get("createdAt"))
-        if not _row_matches_simple_filters(ymd=ymd, city=ex.get("city"), pay_mode=None, filters=filters, start_ymd=start_ymd, end_ymd=end_ymd):
+        if not _row_matches_simple_filters(
+            ymd=ymd,
+            city=ex.get("city"),
+            pay_mode=None,
+            filters=filters,
+            start_ymd=start_ymd,
+            end_ymd=end_ymd,
+            all_cities_scope=all_cities_scope,
+            allowed_cities_set=allowed_cities_set,
+        ):
             continue
+        tx_amt = paise_to_inr(to_paise(ex.get("taxAmount") or 0.0))
+        itc_eligible = bool(ex.get("itcEligible", tx_amt > 0))
         expense_rows.append({
             "id": str(ex.get("id") or ex.get("_id") or ""),
             "title": str(ex.get("title") or ex.get("description") or "Operating Expense"),
             "category": str(ex.get("category") or "GENERAL"),
-            "baseAmount": round(float(ex.get("baseAmount") or 0.0), 2),
-            "taxAmount": round(float(ex.get("taxAmount") or 0.0), 2),
-            "totalAmount": round(float(ex.get("totalAmount") or ex.get("amount") or 0.0), 2),
-            "itcEligible": bool(ex.get("itcEligible", False)),
+            "baseAmount": paise_to_inr(to_paise(ex.get("baseAmount") or 0.0)),
+            "taxAmount": tx_amt,
+            "itcAmount": tx_amt if itc_eligible else 0.0,
+            "totalAmount": paise_to_inr(to_paise(ex.get("totalAmount") or ex.get("amount") or 0.0)),
+            "itcEligible": itc_eligible,
             "city": str(ex.get("city") or "All Cities"),
             "ymd": ymd or "Unknown",
             "vendor": str(ex.get("vendor") or ex.get("addedBy") or "Admin"),
@@ -902,94 +1042,106 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         for b in (bank_accounts_raw or [])
     ]
 
-    # Aggregate 13 Core KPIs strictly from the filtered records
+    # Aggregate 13 Core KPIs strictly in integer paise (exact Rs 0.01 precision)
     realized_orders = [eo for eo in evaluated_orders if eo["financials"]["isRealizedRevenue"]]
     delivered_orders = [eo for eo in evaluated_orders if eo["status"] in ("delivered", "delivery_otp_verified")]
     cancelled_orders = [eo for eo in evaluated_orders if eo["financials"]["isCancelled"]]
     inflight_orders = [eo for eo in evaluated_orders if not eo["financials"]["isCancelled"] and not eo["financials"]["isRefunded"] and eo["status"] not in ("delivered", "delivery_otp_verified")]
 
-    order_revenue = round(sum(eo["financials"]["grandTotal"] for eo in realized_orders), 2)
-    membership_revenue = round(sum(m["amount"] for m in paid_memberships), 2)
-    retained_fees = round(sum(eo["retainedFee"] for eo in evaluated_orders), 2)
-    total_revenue = round(order_revenue + membership_revenue + retained_fees, 2)
+    order_revenue = paise_to_inr(sum_paise(eo["financials"]["grandTotal"] for eo in realized_orders))
+    membership_revenue = paise_to_inr(sum_paise(m["amount"] for m in paid_memberships))
+    retained_fees = paise_to_inr(sum_paise(eo["retainedFee"] for eo in evaluated_orders))
+    total_revenue = paise_to_inr(to_paise(order_revenue) + to_paise(membership_revenue) + to_paise(retained_fees))
 
-    bank_gateway_received = round(sum(eo["financials"]["grandTotal"] for eo in realized_orders if eo["paymentMode"] == "online") + sum(m["amount"] for m in paid_memberships if m["paymentMode"] == "online"), 2)
-    cod_cash_received = round(sum(eo["financials"]["grandTotal"] for eo in realized_orders if eo["paymentMode"] == "cod") + sum(m["amount"] for m in paid_memberships if m["paymentMode"] == "cod"), 2)
-    wallet_received = round(sum(eo["financials"]["grandTotal"] for eo in realized_orders if eo["paymentMode"] == "wallet") + sum(m["amount"] for m in paid_memberships if m["paymentMode"] == "wallet"), 2)
-    total_received = round(bank_gateway_received + cod_cash_received + wallet_received, 2)
-    pending_receivables = round(sum(eo["financials"]["grandTotal"] for eo in evaluated_orders if not eo["financials"]["isCancelled"] and not eo["financials"]["isRefunded"] and not eo["financials"]["paymentReceived"]), 2)
-
-    partner_order_payout = round(sum(eo["financials"]["partnerPayout"] for eo in realized_orders), 2)
-    partner_bonus_total = round(sum(b["amount"] for b in bonus_rows if b["entityType"] == "partner"), 2)
-    total_partner_payout = round(partner_order_payout + partner_bonus_total, 2)
-    partner_settled_payout = round(sum(eo["partnerSettledAmount"] for eo in realized_orders) + partner_bonus_total, 2)
-    partner_pending_payout = round(sum(eo["partnerPendingAmount"] for eo in realized_orders), 2)
-
-    rider_order_payout = round(sum(eo["financials"]["riderPayout"] for eo in realized_orders), 2)
-    rider_bonus_total = round(sum(b["amount"] for b in bonus_rows if b["entityType"] != "partner"), 2)
-    total_rider_payout = round(rider_order_payout + rider_bonus_total, 2)
-    rider_settled_payout = round(sum(eo["riderSettledAmount"] for eo in realized_orders) + rider_bonus_total, 2)
-    rider_pending_payout = round(sum(eo["riderPendingAmount"] for eo in realized_orders), 2)
-
-    bank_accounts_balance = round(sum(b["balance"] for b in bank_rows), 2)
-    cod_pending_vault = round(sum(c["pending"] for c in cod_rows), 2) if cod_rows else cod_cash_received
-    cod_deposited_to_bank = round(sum(c["deposited"] for c in cod_rows), 2)
-    challans_paid_total = round(sum(c["totalAmount"] for c in challan_rows), 2)
-    expenses_total = round(sum(e["totalAmount"] for e in expense_rows), 2)
-    comp_total = round(sum(c["amount"] for c in comp_rows), 2)
-    total_refund = round(sum(r["amount"] for r in refund_rows), 2)
-    gateway_fees_total = round(sum(eo["financials"]["gatewayFee"] for eo in realized_orders), 2)
-
-    bank_escrow_net = round(
-        bank_gateway_received
-        + cod_deposited_to_bank
-        - partner_settled_payout
-        - rider_settled_payout
-        - challans_paid_total
-        - expenses_total
-        - comp_total
-        - gateway_fees_total,
-        2,
+    bank_gateway_received = paise_to_inr(
+        sum_paise(eo["financials"]["grandTotal"] for eo in realized_orders if eo["paymentMode"] == "online")
+        + sum_paise(m["amount"] for m in paid_memberships if m["paymentMode"] == "online")
     )
-    total_cash_and_bank = round(bank_accounts_balance + bank_escrow_net + cod_pending_vault, 2)
+    cod_cash_received = paise_to_inr(
+        sum_paise(eo["financials"]["grandTotal"] for eo in realized_orders if eo["paymentMode"] == "cod")
+        + sum_paise(m["amount"] for m in paid_memberships if m["paymentMode"] == "cod")
+    )
+    wallet_received = paise_to_inr(
+        sum_paise(eo["financials"]["grandTotal"] for eo in realized_orders if eo["paymentMode"] == "wallet")
+        + sum_paise(m["amount"] for m in paid_memberships if m["paymentMode"] == "wallet")
+    )
+    total_received = paise_to_inr(to_paise(bank_gateway_received) + to_paise(cod_cash_received) + to_paise(wallet_received))
+    pending_receivables = paise_to_inr(sum_paise(
+        eo["financials"]["grandTotal"]
+        for eo in evaluated_orders
+        if not eo["financials"]["isCancelled"] and not eo["financials"]["isRefunded"] and not eo["financials"]["paymentReceived"]
+    ))
 
-    tax_service_gst = round(sum(eo["taxBreakdown"]["laundryGst"] for eo in realized_orders), 2)
-    tax_platform_gst = round(sum(eo["taxBreakdown"]["platformFeeGst"] for eo in realized_orders), 2)
-    tax_delivery_gst = round(sum(eo["taxBreakdown"]["deliveryGst"] for eo in realized_orders), 2)
-    tax_comm_gst = round(sum(eo["taxBreakdown"]["commissionGst"] for eo in realized_orders), 2)
-    tax_tcs = round(sum(eo["taxBreakdown"]["tcs"] for eo in realized_orders), 2)
-    tax_tds = round(sum(eo["taxBreakdown"]["tds"] for eo in realized_orders), 2)
-    total_tax = round(tax_service_gst + tax_platform_gst + tax_delivery_gst + tax_comm_gst + tax_tcs + tax_tds, 2)
-    net_tax_payable = round(max(0.0, total_tax - challans_paid_total), 2)
+    partner_order_payout = paise_to_inr(sum_paise(eo["financials"]["partnerPayout"] for eo in realized_orders))
+    partner_bonus_total = paise_to_inr(sum_paise(b["amount"] for b in bonus_rows if b["entityType"] == "partner"))
+    total_partner_payout = paise_to_inr(to_paise(partner_order_payout) + to_paise(partner_bonus_total))
+    partner_settled_payout = paise_to_inr(sum_paise(eo["partnerSettledAmount"] for eo in realized_orders) + to_paise(partner_bonus_total))
+    partner_pending_payout = paise_to_inr(sum_paise(eo["partnerPendingAmount"] for eo in realized_orders))
 
-    total_discount = round(sum(eo["totalDiscount"] for eo in realized_orders), 2)
-    total_coupon_burn = round(sum(eo["couponDiscount"] for eo in realized_orders), 2)
+    rider_order_payout = paise_to_inr(sum_paise(eo["financials"]["riderPayout"] for eo in realized_orders))
+    rider_bonus_total = paise_to_inr(sum_paise(b["amount"] for b in bonus_rows if b["entityType"] != "partner"))
+    total_rider_payout = paise_to_inr(to_paise(rider_order_payout) + to_paise(rider_bonus_total))
+    rider_settled_payout = paise_to_inr(sum_paise(eo["riderSettledAmount"] for eo in realized_orders) + to_paise(rider_bonus_total))
+    rider_pending_payout = paise_to_inr(sum_paise(eo["riderPendingAmount"] for eo in realized_orders))
+
+    bank_accounts_balance = paise_to_inr(sum_paise(b["balance"] for b in bank_rows))
+    cod_pending_vault = paise_to_inr(sum_paise(c["pending"] for c in cod_rows)) if cod_rows else cod_cash_received
+    cod_deposited_to_bank = paise_to_inr(sum_paise(c["deposited"] for c in cod_rows))
+    challans_paid_total = paise_to_inr(sum_paise(c["totalAmount"] for c in challan_rows))
+    expenses_total = paise_to_inr(sum_paise(e["totalAmount"] for e in expense_rows))
+    expense_itc_total = paise_to_inr(sum_paise(e.get("itcAmount", 0.0) for e in expense_rows))
+    comp_total = paise_to_inr(sum_paise(c["amount"] for c in comp_rows))
+    total_refund = paise_to_inr(sum_paise(r["amount"] for r in refund_rows))
+    gateway_fees_total = paise_to_inr(sum_paise(eo["financials"]["gatewayFee"] for eo in realized_orders))
+
+    bank_escrow_net = paise_to_inr(
+        to_paise(bank_gateway_received)
+        + to_paise(cod_deposited_to_bank)
+        - to_paise(partner_settled_payout)
+        - to_paise(rider_settled_payout)
+        - to_paise(challans_paid_total)
+        - to_paise(expenses_total)
+        - to_paise(comp_total)
+        - to_paise(gateway_fees_total)
+    )
+    total_cash_and_bank = paise_to_inr(to_paise(bank_accounts_balance) + to_paise(bank_escrow_net) + to_paise(cod_pending_vault))
+
+    tax_service_gst = paise_to_inr(sum_paise(eo["taxBreakdown"]["laundryGst"] for eo in realized_orders))
+    tax_qp_service_gst = paise_to_inr(sum_paise(eo["taxBreakdown"]["quickpressServiceGst"] for eo in realized_orders))
+    tax_partner_pass_through = paise_to_inr(sum_paise(eo["taxBreakdown"]["partnerPassThroughGst"] for eo in realized_orders))
+    tax_platform_gst = paise_to_inr(sum_paise(eo["taxBreakdown"]["platformFeeGst"] for eo in realized_orders))
+    tax_delivery_gst = paise_to_inr(sum_paise(eo["taxBreakdown"]["deliveryGst"] for eo in realized_orders))
+    tax_comm_gst = paise_to_inr(sum_paise(eo["taxBreakdown"]["commissionGst"] for eo in realized_orders))
+    tax_tcs = paise_to_inr(sum_paise(eo["taxBreakdown"]["tcs"] for eo in realized_orders))
+    tax_tds = paise_to_inr(sum_paise(eo["taxBreakdown"]["tds"] for eo in realized_orders))
+    quickpress_tax_liability = paise_to_inr(
+        to_paise(tax_qp_service_gst) + to_paise(tax_platform_gst) + to_paise(tax_delivery_gst) + to_paise(tax_comm_gst) + to_paise(tax_tcs) + to_paise(tax_tds)
+    )
+    total_tax = paise_to_inr(to_paise(quickpress_tax_liability) + to_paise(tax_partner_pass_through))
+    net_tax_payable = paise_to_inr(max(0, to_paise(quickpress_tax_liability) - to_paise(expense_itc_total) - to_paise(challans_paid_total)))
+
+    total_discount = paise_to_inr(sum_paise(eo["totalDiscount"] for eo in realized_orders))
+    total_coupon_burn = paise_to_inr(sum_paise(eo["couponDiscount"] for eo in realized_orders))
     coupon_orders_count = sum(1 for eo in realized_orders if eo["couponDiscount"] > 0 or eo["couponCode"])
-    platform_coupon_burn = round(sum(eo["platformCouponBurn"] for eo in realized_orders), 2)
-    total_instant_discount = round(sum(eo["instantDiscount"] for eo in realized_orders), 2)
-    total_member_discount = round(sum(eo["memberDiscount"] for eo in realized_orders), 2)
+    platform_coupon_burn = paise_to_inr(sum_paise(eo["platformCouponBurn"] for eo in realized_orders))
+    total_instant_discount = paise_to_inr(sum_paise(eo["instantDiscount"] for eo in realized_orders))
+    total_member_discount = paise_to_inr(sum_paise(eo["memberDiscount"] for eo in realized_orders))
 
-    total_refer_rewards = round(sum(r["rewardAmount"] for r in referral_rows if r["credited"]), 2)
+    total_refer_rewards = paise_to_inr(sum_paise(r["rewardAmount"] for r in referral_rows if r["credited"]))
     referral_qualified_count = sum(1 for r in referral_rows if r["credited"])
 
-    platform_commission_total = round(sum(eo["financials"]["platformCommission"] for eo in realized_orders), 2)
-    platform_fee_total = round(sum(eo["financials"]["platformFee"] for eo in realized_orders), 2)
-    delivery_subsidy_total = round(sum(eo["financials"]["deliverySubsidy"] for eo in realized_orders), 2)
+    platform_commission_total = paise_to_inr(sum_paise(eo["financials"]["platformCommission"] for eo in realized_orders))
+    platform_fee_total = paise_to_inr(sum_paise(eo["financials"]["platformFee"] for eo in realized_orders))
+    delivery_subsidy_total = paise_to_inr(sum_paise(eo["financials"]["deliverySubsidy"] for eo in realized_orders))
 
-    contribution_margin = round(
-        platform_commission_total
-        + platform_fee_total
-        + membership_revenue
-        + retained_fees
-        - delivery_subsidy_total
-        - platform_coupon_burn
-        - total_instant_discount
-        - total_refer_rewards
-        - gateway_fees_total
-        - comp_total,
-        2,
+    orders_margin_total = paise_to_inr(sum_paise(eo["orderProfit"] for eo in evaluated_orders))
+    contribution_margin = paise_to_inr(
+        to_paise(orders_margin_total)
+        + to_paise(membership_revenue)
+        - to_paise(total_refer_rewards)
+        - to_paise(comp_total)
     )
-    total_profit = round(contribution_margin - expenses_total, 2)
+    total_profit = paise_to_inr(to_paise(contribution_margin) - to_paise(expenses_total))
 
     # Day-Wise Aggregation
     days_map: Dict[str, Dict[str, Any]] = {}
@@ -1079,6 +1231,117 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
 
     city_wise_rows = sorted(cities_map.values(), key=lambda x: x["revenue"], reverse=True)
 
+    # Area / Pincode-Wise Aggregation
+    areas_map: Dict[str, Dict[str, Any]] = {}
+    for eo in evaluated_orders:
+        ak = f"{eo['city']}|{eo['area']}|{eo['pincode']}"
+        a_row = areas_map.setdefault(ak, {
+            "city": eo["city"],
+            "area": eo["area"],
+            "pincode": eo["pincode"],
+            "orders": 0,
+            "delivered": 0,
+            "customerEarned": 0.0,
+            "partnerPayout": 0.0,
+            "riderPayout": 0.0,
+            "quickpressTax": 0.0,
+            "partnerTaxPassThrough": 0.0,
+            "tcsTds": 0.0,
+            "discount": 0.0,
+            "refund": 0.0,
+            "profit": 0.0,
+        })
+        a_row["orders"] += 1
+        if eo["status"] in ("delivered", "delivery_otp_verified"):
+            a_row["delivered"] += 1
+        a_row["profit"] = paise_to_inr(to_paise(a_row["profit"]) + to_paise(eo["orderProfit"]))
+        if eo["financials"]["isRealizedRevenue"]:
+            tb = eo["taxBreakdown"]
+            a_row["customerEarned"] = paise_to_inr(to_paise(a_row["customerEarned"]) + to_paise(eo["financials"]["grandTotal"]))
+            a_row["partnerPayout"] = paise_to_inr(to_paise(a_row["partnerPayout"]) + to_paise(eo["financials"]["partnerPayout"]))
+            a_row["riderPayout"] = paise_to_inr(to_paise(a_row["riderPayout"]) + to_paise(eo["financials"]["riderPayout"]))
+            a_row["quickpressTax"] = paise_to_inr(to_paise(a_row["quickpressTax"]) + to_paise(tb["quickpressTaxHeld"]))
+            a_row["partnerTaxPassThrough"] = paise_to_inr(to_paise(a_row["partnerTaxPassThrough"]) + to_paise(tb["partnerPassThroughGst"]))
+            a_row["tcsTds"] = paise_to_inr(to_paise(a_row["tcsTds"]) + to_paise(tb["tcs"]) + to_paise(tb["tds"]))
+            a_row["discount"] = paise_to_inr(to_paise(a_row["discount"]) + to_paise(eo["totalDiscount"]))
+        elif eo["retainedFee"] > 0:
+            a_row["customerEarned"] = paise_to_inr(to_paise(a_row["customerEarned"]) + to_paise(eo["retainedFee"]))
+        if eo["isPaidRefund"]:
+            a_row["refund"] = paise_to_inr(to_paise(a_row["refund"]) + to_paise(eo["refundAmount"]))
+
+    area_wise_rows = sorted(areas_map.values(), key=lambda x: x["customerEarned"], reverse=True)
+
+    # Order-level Paisa-by-Paisa Audit Ledger
+    order_audit_rows: List[Dict[str, Any]] = []
+    for eo in sorted(evaluated_orders, key=lambda r: str(r.get("createdAt") or ""), reverse=True):
+        pe = eo["paisaEquation"]
+        fin = eo["financials"]
+        tb = eo["taxBreakdown"]
+        order_audit_rows.append({
+            "orderId": eo["orderId"],
+            "orderCode": eo["orderCode"],
+            "date": eo["ymd"],
+            "city": eo["city"],
+            "area": eo["area"],
+            "pincode": eo["pincode"],
+            "status": eo["status"],
+            "isRealized": fin["isRealizedRevenue"],
+            "paymentMode": eo["paymentMode"].upper(),
+            "paymentRef": eo["paymentRef"],
+            "customerName": eo["customerName"],
+            "partnerName": eo["partnerName"],
+            "riderName": eo["riderName"],
+            "isGstRegisteredPartner": eo["isGstRegisteredPartner"],
+            "usesOwnRiders": eo["usesOwnRiders"],
+            "itemsSubtotal": fin["itemsSubtotal"],
+            "deliveryFee": fin["deliveryFee"],
+            "platformFee": fin["platformFee"],
+            "laundryGst": tb["laundryGst"],
+            "deliveryGst": tb["deliveryGst"],
+            "platformFeeGst": tb["platformFeeGst"],
+            "discountTotal": eo["totalDiscount"],
+            "couponDiscount": eo["couponDiscount"],
+            "memberDiscount": eo["memberDiscount"],
+            "instantDiscount": eo["instantDiscount"],
+            "customerPaid": pe["customerPaid"],
+            "platformCommission": fin["platformCommission"],
+            "commissionRatePct": fin["commissionRatePct"],
+            "commissionGst": tb["commissionGst"],
+            "tcs": tb["tcs"],
+            "tds": tb["tds"],
+            "partnerNetPayout": pe["partnerPayout"],
+            "partnerSettledAmount": eo["partnerSettledAmount"],
+            "partnerPendingAmount": eo["partnerPendingAmount"],
+            "partnerUtr": eo["settlementUtr"],
+            "riderNetPayout": pe["riderPayout"],
+            "riderSettledAmount": eo["riderSettledAmount"],
+            "riderPendingAmount": eo["riderPendingAmount"],
+            "riderUtr": eo["riderSettlementUtr"],
+            "quickpressServiceGst": pe["quickpressServiceGst"],
+            "partnerPassThroughGst": pe["partnerPassThroughGst"],
+            "quickpressTaxHeld": pe["quickpressTaxHeld"],
+            "gatewayFee": pe["gatewayFee"],
+            "deliverySubsidy": fin["deliverySubsidy"],
+            "platformNetMargin": pe["platformNetMargin"],
+            "componentMargin": pe["componentMargin"],
+            "snapshotVariance": pe["snapshotVariance"],
+            "reconciliationVariance": pe["reconciliationVariance"],
+            "isBalanced": pe["isBalanced"],
+        })
+
+    order_audit_summary = {
+        "totalCustomerPaid": paise_to_inr(sum_paise(r["customerPaid"] for r in order_audit_rows)),
+        "totalPartnerPayout": paise_to_inr(sum_paise(r["partnerNetPayout"] for r in order_audit_rows)),
+        "totalRiderPayout": paise_to_inr(sum_paise(r["riderNetPayout"] for r in order_audit_rows)),
+        "totalQuickpressTaxHeld": paise_to_inr(sum_paise(r["quickpressTaxHeld"] for r in order_audit_rows)),
+        "totalPartnerPassThroughGst": paise_to_inr(sum_paise(r["partnerPassThroughGst"] for r in order_audit_rows)),
+        "totalGatewayFee": paise_to_inr(sum_paise(r["gatewayFee"] for r in order_audit_rows)),
+        "totalPlatformNetMargin": paise_to_inr(sum_paise(r["platformNetMargin"] for r in order_audit_rows)),
+        "totalVariance": paise_to_inr(sum_paise(r["reconciliationVariance"] for r in order_audit_rows)),
+        "balancedOrdersCount": sum(1 for r in order_audit_rows if r["isBalanced"]),
+        "unbalancedOrdersCount": sum(1 for r in order_audit_rows if not r["isBalanced"]),
+    }
+
     kpis = {
         "revenue": {
             "key": "revenue",
@@ -1156,13 +1419,17 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "key": "tax",
             "label": "Total Tax",
             "amount": total_tax,
-            "subtext": f"Net Payable ₹{net_tax_payable:,.0f} · Challans Paid ₹{challans_paid_total:,.0f}",
+            "subtext": f"QP Net Payable ₹{net_tax_payable:,.0f} · Partner GSTR-1 ₹{tax_partner_pass_through:,.0f}",
             "serviceGst": tax_service_gst,
+            "quickpressServiceGst": tax_qp_service_gst,
+            "partnerPassThroughGst": tax_partner_pass_through,
             "platformGst": tax_platform_gst,
             "deliveryGst": tax_delivery_gst,
             "commissionGst": tax_comm_gst,
             "tcs": tax_tcs,
             "tds": tax_tds,
+            "quickpressTaxLiability": quickpress_tax_liability,
+            "expenseItc": expense_itc_total,
             "challansPaid": challans_paid_total,
             "netTaxPayable": net_tax_payable,
         },
@@ -1216,13 +1483,30 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "dateFrom": start_ymd,
             "dateTo": end_ymd,
             "city": filters.city,
+            "area": filters.area,
+            "pincode": filters.pincode,
             "partnerTrack": filters.partner_track,
             "paymentMode": filters.payment_mode,
+            "partnerId": filters.partner_id,
+            "riderId": filters.rider_id,
         },
         "availableCities": available_cities,
+        "availableAreas": sorted(available_areas_set),
+        "availablePincodes": sorted(available_pins_set),
+        "availablePartners": sorted(
+            [{"id": k, "name": v} for k, v in available_partners_map.items()],
+            key=lambda x: x["name"].lower(),
+        ),
+        "availableRiders": sorted(
+            [{"id": k, "name": v} for k, v in available_riders_map.items()],
+            key=lambda x: x["name"].lower(),
+        ),
         "kpis": kpis,
         "dayWise": day_wise_rows,
         "cityWise": city_wise_rows,
+        "areaWise": area_wise_rows,
+        "orderAuditRows": order_audit_rows,
+        "orderAuditSummary": order_audit_summary,
         "evaluatedOrders": evaluated_orders,
         "realizedOrders": realized_orders,
         "paidMemberships": paid_memberships,
