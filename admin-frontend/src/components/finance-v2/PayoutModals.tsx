@@ -38,6 +38,13 @@ export function CycleStatusBadge({
       </span>
     );
   }
+  if (st === "OVERDUE_DUE") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md border border-[#eb4137]/30 bg-[#eb4137]/8 px-2 py-0.5 text-[11px] font-semibold text-[#eb4137]">
+        OVERDUE UNPAID ({cycleDays || 7}d)
+      </span>
+    );
+  }
   if (st === "CYCLE_ACTIVE") {
     return (
       <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">

@@ -278,12 +278,12 @@ async def get_finance_v2_kpi_drilldown(
         summary_groups = sorted(by_rail.values(), key=lambda x: x["total"], reverse=True)
 
     elif key == "orders":
-        formula_text = "All Filtered Orders across Completed, Live In-Flight, Cancelled, and Refunded states"
+        formula_text = "Monetary & Paid-Refund Orders (Unpaid ₹0.00 cancelled entries excluded at source)"
         components = [
+            {"label": "Realized Orders", "amount": kpi["realizedCount"], "isCount": True, "tone": "positive"},
             {"label": "Delivered", "amount": kpi["deliveredCount"], "isCount": True, "tone": "positive"},
-            {"label": "In-Flight", "amount": kpi["inFlightCount"], "isCount": True, "tone": "neutral"},
-            {"label": "Cancelled", "amount": kpi["cancelledCount"], "isCount": True, "tone": "negative"},
-            {"label": "Refunded", "amount": kpi["refundedCount"], "isCount": True, "tone": "negative"},
+            {"label": "Refunded (Paid)", "amount": kpi["refundedCount"], "isCount": True, "tone": "negative"},
+            {"label": "Unpaid Cancelled Excluded", "amount": kpi.get("unpaidExcludedCount", 0), "isCount": True, "tone": "neutral"},
         ]
         columns = [
             {"key": "date", "label": "Date"},
@@ -296,6 +296,8 @@ async def get_finance_v2_kpi_drilldown(
         ]
         by_status: Dict[str, Dict[str, Any]] = {}
         for eo in evaluated_orders:
+            if not eo.get("hasFinancialMovement"):
+                continue
             amt = eo["financials"]["grandTotal"]
             _add_breakdown(eo["ymd"], eo["city"], amt, 1)
             st_label = eo["status"].replace("_", " ").title()

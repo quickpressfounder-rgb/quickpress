@@ -204,8 +204,23 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         "tdsRate": 0.001,             # 0.1% Section 194-O Income Tax TDS (valid PAN)
         "tdsNoPanRate": 0.05,         # 5.0% Section 206AA fallback when PAN missing
         "enableIndividual5LakhExemption": False,  # CA toggle: when True, Individual/HUF w/ PAN gets 0% TDS up to ₹5L FY GMV
+        "deliveryGstMode": "taxable_18",          # sec_9_5_5pct | taxable_18 | exempt
+        "membershipTaxMode": "inclusive",         # inclusive | exclusive (18% SAC 9997)
+        "retainedFeeGstRate": 0.18,               # 18% GST on retained cancellation fee
+        "enableSec34CreditNote": True,            # Issue Sec 34 GST Credit Notes on full/partial paid refunds
+        "sec17_5BlockedCategories": ["FOOD_BEVERAGE", "CLUB_MEMBERSHIP", "PERSONAL_TRAVEL", "INSURANCE_MOTOR"],
+        "riderTdsEnabled": False,                 # Optional Sec 194C / Sec 194J Captain contractor TDS
+        "riderTdsSection": "194C",
+        "riderTdsThreshold": 30000.0,
+        "riderTdsRate": 0.01,
+        "fyWarningThreshold": 1500000.0,
+        "fyBlockThreshold": 2000000.0,
+        "compositionBlockEnabled": True,
         "categoryTaxOverrides": [
-            {"id": "tax-ov-dryclean", "category": "Dry Cleaning", "gstRate": 0.18, "sacCode": "999713", "active": False},
+            {"id": "tax-ov-wash", "category": "Wash & Fold / Steam Iron", "gstRate": 0.18, "sacCode": "999712", "active": False},
+            {"id": "tax-ov-dryclean", "category": "Dry Cleaning & Shoe Spa", "gstRate": 0.18, "sacCode": "999713", "active": False},
+            {"id": "tax-ov-platform", "category": "Marketplace Tech Commission", "gstRate": 0.18, "sacCode": "9983", "active": True},
+            {"id": "tax-ov-delivery", "category": "Logistics & Pickup/Drop", "gstRate": 0.18, "sacCode": "9968", "active": True},
         ],
     },
 
@@ -1252,7 +1267,13 @@ class UnifiedFinanceService:
             else (float(gst_cfg.get("laundryGstRate", 0.0)) if gst_enabled else 0.0)
         )
         platform_gst_rate = float(gst_cfg.get("platformGstRate", 0.18)) if gst_enabled else 0.0
-        delivery_gst_rate = float(gst_cfg.get("deliveryGstRate", 0.18)) if gst_enabled else 0.0
+        del_gst_mode = str(gst_cfg.get("deliveryGstMode") or "").strip().lower()
+        if del_gst_mode == "exempt":
+            delivery_gst_rate = 0.0
+        elif del_gst_mode == "sec_9_5_5pct":
+            delivery_gst_rate = 0.05
+        else:
+            delivery_gst_rate = float(gst_cfg.get("deliveryGstRate", 0.18)) if gst_enabled else 0.0
         comm_gst_rate = float(gst_cfg.get("commissionGstRate", 0.18)) if gst_enabled else 0.0
         comm_gst_exclusive = bool(gst_cfg.get("commissionGstExclusive", True))
 
@@ -1371,6 +1392,12 @@ class UnifiedFinanceService:
             item_gst_rate_override=item_rate_override,
             fy_cumulative_gmv=fy_cum_gmv,
             enable_individual_5l_exemption=enable_5l_exempt,
+            registered_item_gst_rate=float(gst_cfg.get("registeredLaundryGstRate", 0.18)),
+            unregistered_item_gst_rate=float(gst_cfg.get("unregisteredLaundryGstRate", gst_cfg.get("laundryGstRate", 0.0))),
+            registered_tcs_rate=float(gst_cfg.get("registeredTcsRate", gst_cfg.get("tcsRate", 0.005))),
+            unregistered_tcs_rate=float(gst_cfg.get("unregisteredTcsRate", 0.0)),
+            valid_pan_tds_rate=float(gst_cfg.get("tdsRate", 0.001)),
+            no_pan_tds_rate=float(gst_cfg.get("tdsNoPanRate", 0.05)),
             coupon_funding_source=str(discount_rules.get("couponFundingSource") or "QUICKPRESS_FUNDED"),
             platform_coupon_share_percent=float(discount_rules.get("platformCouponSharePercent") if discount_rules.get("platformCouponSharePercent") is not None else 100.0),
             commission_applies_on_delivery_fee=bool(own_fleet_rules.get("commissionAppliesOnDeliveryFee", False)),
@@ -4975,6 +5002,291 @@ class UnifiedFinanceService:
             "metrics": metrics,
             "source": "Supabase PostgreSQL live ledger & order documents",
             "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+
+    # =========================================================================
+    # DEDICATED CA-GRADE INDIAN TAX RULES ENGINE (ISOLATED FROM COMMERCIAL PRICING)
+    # =========================================================================
+
+    async def get_tax_rules(self) -> Dict[str, Any]:
+        """Return strictly statutory GST, TCS, TDS, SAC, and ITC rules from active_rules."""
+        rules = await self.get_active_rules(force_refresh=True)
+        gst = dict(rules.get("gst") or {})
+        stl = dict(rules.get("settlement") or {})
+        pstl = dict(rules.get("partnerSettlement") or {})
+        reg = dict(pstl.get("registered") or {})
+        unreg = dict(pstl.get("unregistered") or {})
+
+        # Ensure standard 4 SAC rows exist for admin editing even on legacy active_rules docs
+        default_sac_rows = DEFAULT_UNIFIED_RULES["gst"]["categoryTaxOverrides"]
+        existing_rows = list(gst.get("categoryTaxOverrides") or [])
+        existing_sacs = {str(r.get("sacCode") or "") for r in existing_rows if isinstance(r, dict)}
+        for drow in default_sac_rows:
+            if drow["sacCode"] not in existing_sacs:
+                existing_rows.append(dict(drow))
+        gst["categoryTaxOverrides"] = existing_rows
+
+        return {
+            "gst": gst,
+            "registeredTax": {
+                "passThroughItemGst": bool(reg.get("passThroughItemGst", True)),
+                "itemGstRate": float(reg.get("itemGstRate", gst.get("registeredLaundryGstRate", 0.18))),
+                "tcsRate": float(reg.get("tcsRate", gst.get("registeredTcsRate", 0.005))),
+                "tdsRate": float(reg.get("tdsRate", gst.get("tdsRate", 0.001))),
+                "tdsNoPanRate": float(reg.get("tdsNoPanRate", gst.get("tdsNoPanRate", 0.05))),
+                "commissionGstRate": float(reg.get("commissionGstRate", gst.get("commissionGstRate", 0.18))),
+                "commissionGstItcEligible": bool(reg.get("commissionGstItcEligible", True)),
+            },
+            "unregisteredTax": {
+                "passThroughItemGst": bool(unreg.get("passThroughItemGst", False)),
+                "itemGstRate": float(unreg.get("itemGstRate", gst.get("unregisteredLaundryGstRate", 0.0))),
+                "tcsRate": float(unreg.get("tcsRate", gst.get("unregisteredTcsRate", 0.0))),
+                "tdsRate": float(unreg.get("tdsRate", gst.get("tdsRate", 0.001))),
+                "tdsNoPanRate": float(unreg.get("tdsNoPanRate", gst.get("tdsNoPanRate", 0.05))),
+                "enable5LakhExemption": bool(unreg.get("enable5LakhExemption", gst.get("enableIndividual5LakhExemption", False))),
+                "commissionGstRate": float(unreg.get("commissionGstRate", gst.get("commissionGstRate", 0.18))),
+                "commissionGstItcEligible": bool(unreg.get("commissionGstItcEligible", False)),
+                "fyAlertThreshold": float(unreg.get("fyAlertThreshold", gst.get("fyWarningThreshold", 1500000.0))),
+                "fyBlockLimit": float(unreg.get("fyBlockLimit", gst.get("fyBlockThreshold", 2000000.0))),
+            },
+            "complianceControls": {
+                "requirePanTcs": bool(stl.get("requirePanTcs", True)),
+                "enableSec34CreditNote": bool(gst.get("enableSec34CreditNote", True)),
+                "compositionBlockEnabled": bool(gst.get("compositionBlockEnabled", True)),
+                "sec17_5BlockedCategories": list(gst.get("sec17_5BlockedCategories") or []),
+                "riderTdsEnabled": bool(gst.get("riderTdsEnabled", False)),
+                "riderTdsSection": str(gst.get("riderTdsSection") or "194C"),
+                "riderTdsThreshold": float(gst.get("riderTdsThreshold", 30000.0)),
+                "riderTdsRate": float(gst.get("riderTdsRate", 0.01)),
+            },
+        }
+
+    async def update_tax_rules(
+        self,
+        tax_payload: Dict[str, Any],
+        admin_id: str = "super_admin",
+        reason: str = "CA Tax & Statutory Compliance Update",
+    ) -> Dict[str, Any]:
+        """Partially update ONLY statutory Tax sections without modifying commercial pricing/cycle rules."""
+        src = tax_payload.get("taxRules") if isinstance(tax_payload.get("taxRules"), dict) else tax_payload
+        gst_in = dict(src.get("gst") or src or {}) if isinstance(src, dict) else {}
+        reg_in = src.get("registeredTax") if isinstance(src.get("registeredTax"), dict) else {}
+        unreg_in = src.get("unregisteredTax") if isinstance(src.get("unregisteredTax"), dict) else {}
+        comp_in = src.get("complianceControls") if isinstance(src.get("complianceControls"), dict) else {}
+
+        # Whitelist strictly GST / TDS / TCS / SAC / ITC keys
+        allowed_gst_keys = (
+            "enabled", "pricingMode", "sacCode", "defaultSacCode",
+            "laundryGstRate", "unregisteredLaundryGstRate", "registeredLaundryGstRate",
+            "platformGstRate", "deliveryGstRate", "deliveryGstMode",
+            "commissionGstRate", "commissionGstExclusive",
+            "cgstRate", "sgstRate", "igstRate", "defaultState", "quickpressGstin",
+            "tcsRate", "registeredTcsRate", "unregisteredTcsRate",
+            "tdsRate", "tdsNoPanRate", "enableIndividual5LakhExemption",
+            "membershipTaxMode", "retainedFeeGstRate", "enableSec34CreditNote",
+            "sec17_5BlockedCategories", "riderTdsEnabled", "riderTdsSection",
+            "riderTdsThreshold", "riderTdsRate", "fyWarningThreshold",
+            "fyBlockThreshold", "compositionBlockEnabled", "categoryTaxOverrides",
+        )
+        gst_patch: Dict[str, Any] = {k: gst_in[k] for k in allowed_gst_keys if k in gst_in}
+
+        for k in ("enableSec34CreditNote", "compositionBlockEnabled", "sec17_5BlockedCategories", "riderTdsEnabled", "riderTdsSection", "riderTdsThreshold", "riderTdsRate"):
+            if k in comp_in:
+                gst_patch[k] = comp_in[k]
+
+        if "deliveryGstMode" in gst_patch and "deliveryGstRate" not in gst_patch:
+            m = str(gst_patch["deliveryGstMode"]).strip().lower()
+            if m == "sec_9_5_5pct":
+                gst_patch["deliveryGstRate"] = 0.05
+            elif m == "exempt":
+                gst_patch["deliveryGstRate"] = 0.0
+            elif m == "taxable_18":
+                gst_patch["deliveryGstRate"] = 0.18
+
+        if reg_in:
+            if "itemGstRate" in reg_in:
+                gst_patch["registeredLaundryGstRate"] = float(reg_in["itemGstRate"])
+            if "tcsRate" in reg_in:
+                gst_patch["registeredTcsRate"] = float(reg_in["tcsRate"])
+                gst_patch["tcsRate"] = float(reg_in["tcsRate"])
+            if "tdsRate" in reg_in:
+                gst_patch["tdsRate"] = float(reg_in["tdsRate"])
+            if "tdsNoPanRate" in reg_in:
+                gst_patch["tdsNoPanRate"] = float(reg_in["tdsNoPanRate"])
+            if "commissionGstRate" in reg_in:
+                gst_patch["commissionGstRate"] = float(reg_in["commissionGstRate"])
+        if unreg_in:
+            if "itemGstRate" in unreg_in:
+                gst_patch["unregisteredLaundryGstRate"] = float(unreg_in["itemGstRate"])
+                gst_patch["laundryGstRate"] = float(unreg_in["itemGstRate"])
+            if "tcsRate" in unreg_in:
+                gst_patch["unregisteredTcsRate"] = float(unreg_in["tcsRate"])
+            if "enable5LakhExemption" in unreg_in:
+                gst_patch["enableIndividual5LakhExemption"] = bool(unreg_in["enable5LakhExemption"])
+            if "fyAlertThreshold" in unreg_in:
+                gst_patch["fyWarningThreshold"] = float(unreg_in["fyAlertThreshold"])
+            if "fyBlockLimit" in unreg_in:
+                gst_patch["fyBlockThreshold"] = float(unreg_in["fyBlockLimit"])
+
+        patch: Dict[str, Any] = {}
+        if gst_patch:
+            patch["gst"] = gst_patch
+
+        stl_tax_patch: Dict[str, Any] = {}
+        if "requirePanTcs" in comp_in:
+            stl_tax_patch["requirePanTcs"] = bool(comp_in["requirePanTcs"])
+        for tk in ("tcsRate", "tdsRate", "tdsNoPanRate", "commissionGstRate"):
+            if tk in gst_patch:
+                stl_tax_patch[tk] = float(gst_patch[tk])
+        if stl_tax_patch:
+            patch["settlement"] = stl_tax_patch
+
+        pstl_patch: Dict[str, Any] = dict(stl_tax_patch)
+        if reg_in:
+            pstl_patch["registered"] = {
+                k: reg_in[k]
+                for k in ("passThroughItemGst", "itemGstRate", "tcsRate", "tdsRate", "tdsNoPanRate", "commissionGstRate", "commissionGstItcEligible")
+                if k in reg_in
+            }
+        if unreg_in:
+            pstl_patch["unregistered"] = {
+                k: unreg_in[k]
+                for k in ("passThroughItemGst", "itemGstRate", "tcsRate", "tdsRate", "tdsNoPanRate", "enable5LakhExemption", "commissionGstRate", "commissionGstItcEligible", "fyAlertThreshold", "fyBlockLimit")
+                if k in unreg_in
+            }
+        if pstl_patch:
+            patch["partnerSettlement"] = pstl_patch
+
+        res = await self.update_rules(new_rules=patch, admin_id=admin_id, reason=reason)
+        return {
+            "ok": True,
+            "taxRules": await self.get_tax_rules(),
+            "auditLogId": res.get("auditLogId"),
+            "effectiveFrom": res.get("effectiveFrom"),
+        }
+
+    async def simulate_tax_compliance(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Simulate full GST Place of Supply, Sec 52 TCS, Sec 194-O/206AA TDS, and Sec 34 Credit Note output."""
+        from app.services.marketplace_tax_service import (
+            BLOCKED_COMPOSITION_GST_MSG,
+            compute_option_a_tax_and_settlement,
+            normalize_state,
+        )
+
+        rules = await self.get_active_rules(force_refresh=True)
+        gst_cfg = rules.get("gst") or {}
+        items_sub = float(payload.get("itemsSubtotal") or 500.0)
+        delivery_fee = float(payload.get("deliveryFee") or 30.0)
+        platform_fee = float(payload.get("platformFee") or 15.0)
+        discount_amt = float(payload.get("discountAmount") or 0.0)
+        comm_pct = float(payload.get("commissionPercent") or 20.0)
+        c_state = str(payload.get("customerState") or gst_cfg.get("defaultState") or "Uttar Pradesh")
+        p_state = str(payload.get("partnerState") or gst_cfg.get("defaultState") or "Uttar Pradesh")
+        reg_type = str(payload.get("gstRegistrationType") or "unregistered").strip().lower()
+        has_pan = bool(payload.get("hasValidPan", True))
+        entity_type = str(payload.get("entityType") or "individual_huf").strip().lower()
+        fy_gmv = float(payload.get("fyCumulativeGmv") or 120000.0)
+        is_refund_cn = bool(payload.get("isRefundCreditNote", False))
+        rider_payout_val = float(payload.get("riderPayout") or 40.0)
+        item_sac = str(payload.get("categorySacCode") or gst_cfg.get("sacCode") or "9997").strip()
+
+        composition_blocked = reg_type == "composition" and bool(gst_cfg.get("compositionBlockEnabled", True))
+        eff_reg_type = "unregistered" if reg_type == "composition" else reg_type
+        sim_doc = {
+            "gstRegistrationType": eff_reg_type,
+            "isGstRegistered": eff_reg_type == "regular",
+            "gstin": "09AAACC1234F1Z2" if eff_reg_type == "regular" else "",
+            "pan": "ABCDE1234F" if has_pan else "",
+            "entityType": "company_llp_firm" if entity_type == "company_llp_firm" else "individual_huf",
+            "fyCumulativeGmv": fy_gmv,
+        }
+
+        gst_enabled = bool(gst_cfg.get("enabled", True))
+        pricing_mode = str(gst_cfg.get("pricingMode") or "exclusive").lower()
+        del_gst_mode = str(gst_cfg.get("deliveryGstMode") or "taxable_18").lower()
+        del_gst_rate = 0.0 if del_gst_mode == "exempt" else (0.05 if del_gst_mode == "sec_9_5_5pct" else float(gst_cfg.get("deliveryGstRate", 0.18)))
+
+        override_rate = None
+        for ov in (gst_cfg.get("categoryTaxOverrides") or []):
+            if isinstance(ov, dict) and ov.get("active") and str(ov.get("sacCode") or "") == item_sac:
+                override_rate = float(ov.get("gstRate") or 0.0)
+                break
+
+        calc = compute_option_a_tax_and_settlement(
+            items_subtotal=items_sub,
+            discount_amount=discount_amt,
+            customer_delivery_fee=delivery_fee,
+            customer_platform_fee=platform_fee,
+            commission_rate=comm_pct / 100.0,
+            partner_doc=sim_doc,
+            customer_state=c_state,
+            partner_state=p_state,
+            rider_payout=rider_payout_val,
+            gst_enabled=gst_enabled,
+            gst_inclusive=(pricing_mode == "inclusive"),
+            commission_gst_rate=float(gst_cfg.get("commissionGstRate", 0.18)),
+            service_gst_rate=float(gst_cfg.get("platformGstRate", 0.18)),
+            delivery_gst_rate=del_gst_rate,
+            commission_gst_exclusive=bool(gst_cfg.get("commissionGstExclusive", True)),
+            item_gst_rate_override=override_rate,
+            fy_cumulative_gmv=fy_gmv,
+            enable_individual_5l_exemption=bool(gst_cfg.get("enableIndividual5LakhExemption", False)),
+            registered_item_gst_rate=float(gst_cfg.get("registeredLaundryGstRate", 0.18)),
+            unregistered_item_gst_rate=float(gst_cfg.get("unregisteredLaundryGstRate", gst_cfg.get("laundryGstRate", 0.0))),
+            registered_tcs_rate=float(gst_cfg.get("registeredTcsRate", gst_cfg.get("tcsRate", 0.005))),
+            unregistered_tcs_rate=float(gst_cfg.get("unregisteredTcsRate", 0.0)),
+            valid_pan_tds_rate=float(gst_cfg.get("tdsRate", 0.001)),
+            no_pan_tds_rate=float(gst_cfg.get("tdsNoPanRate", 0.05)),
+        )
+
+        fy_warn = float(gst_cfg.get("fyWarningThreshold", 1500000.0))
+        fy_block = float(gst_cfg.get("fyBlockThreshold", 2000000.0))
+        if eff_reg_type == "regular":
+            fy_status = "GST_REGISTERED"
+        elif fy_gmv >= fy_block:
+            fy_status = "MANDATORY_GST_BLOCK"
+        elif fy_gmv >= fy_warn:
+            fy_status = "APPROACHING_20L_ALERT"
+        else:
+            fy_status = "EXEMPT_UNDER_20L"
+
+        rider_tds_enabled = bool(gst_cfg.get("riderTdsEnabled", False))
+        rider_tds_amt = (
+            round(rider_payout_val * float(gst_cfg.get("riderTdsRate", 0.01)), 2)
+            if rider_tds_enabled and rider_payout_val > 0
+            else 0.0
+        )
+
+        sec34_credit_note = None
+        if is_refund_cn and bool(gst_cfg.get("enableSec34CreditNote", True)):
+            sec34_credit_note = {
+                "section": "CGST Act Section 34 Credit Note",
+                "reversedCustomerTotal": calc["customerPayable"],
+                "reversedLaundryGst": calc["laundryGst"],
+                "reversedPlatformServiceGst": calc["serviceGst"],
+                "reversedCommissionGst": calc["commissionGst"],
+                "reversedTcsSec52": calc["tcsDeduction"],
+                "tds194OAdjustment": "Reclaimable / Adjusted against next settlement",
+            }
+
+        is_inter = normalize_state(c_state) != normalize_state(p_state)
+        return {
+            "ok": True,
+            "supplyType": "INTER_STATE_IGST" if is_inter else "INTRA_STATE_CGST_SGST",
+            "placeOfSupply": c_state,
+            "originState": p_state,
+            "quickpressGstin": str(gst_cfg.get("quickpressGstin") or "09AAECQ1234F1Z5"),
+            "sacCodeApplied": item_sac,
+            "compositionBlockedWarning": BLOCKED_COMPOSITION_GST_MSG if composition_blocked else None,
+            "fyThresholdStatus": fy_status,
+            "riderTdsPreview": {
+                "enabled": rider_tds_enabled,
+                "section": str(gst_cfg.get("riderTdsSection") or "194C"),
+                "tdsAmount": rider_tds_amt,
+                "netRiderPayable": round(rider_payout_val - rider_tds_amt, 2),
+            },
+            "sec34CreditNote": sec34_credit_note,
+            "breakdown": calc,
         }
 
     # =========================================================================

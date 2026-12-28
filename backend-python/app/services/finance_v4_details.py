@@ -29,50 +29,74 @@ from app.services.finance_v2_overview import (
 from app.services.finance_v4_rosters import canon_partner_key, canon_rider_key
 
 
-async def get_finance_v2_today_payouts(filters: FinanceV2Filters) -> Dict[str, Any]:
+async def get_finance_v2_today_payouts(
+    filters: FinanceV2Filters,
+    *,
+    scope: str = "strict_today",
+) -> Dict[str, Any]:
     ds = await build_finance_v2_dataset(filters)
     partners_roster: List[Dict[str, Any]] = ds["partnerPayoutRoster"]
     riders_roster: List[Dict[str, Any]] = ds["riderPayoutRoster"]
     today_ymd = ds["todayYmd"]
 
-    partners_due = [p for p in partners_roster if p["maturedPayable"] > 0.01]
-    partners_accruing = [p for p in partners_roster if p["accruingPayable"] > 0.01]
-    riders_due = [r for r in riders_roster if r["maturedPayable"] > 0.01]
-    riders_accruing = [r for r in riders_roster if r["accruingPayable"] > 0.01]
+    scope_norm = (
+        "all_matured"
+        if str(scope or "").strip().lower() in ("all_matured", "all", "overdue", "with_overdue")
+        else "strict_today"
+    )
 
-    partner_due_amt = paise_to_inr(sum_paise(p["maturedPayable"] for p in partners_due))
-    rider_due_amt = paise_to_inr(sum_paise(r["maturedPayable"] for r in riders_due))
-    total_due_today = paise_to_inr(to_paise(partner_due_amt) + to_paise(rider_due_amt))
+    valid_riders = [r for r in riders_roster if not r.get("isUnassignedPlaceholder")]
+    unassigned_accrual = paise_to_inr(
+        sum_paise(r["maturedPayable"] for r in riders_roster if r.get("isUnassignedPlaceholder"))
+    )
 
-    settled_today: List[Dict[str, Any]] = []
-    partner_by_pk = {p["partnerKey"]: p["businessName"] for p in partners_roster}
-    rider_by_rk = {r["riderKey"]: r["riderName"] for r in riders_roster}
-    for d in ds.get("disbursalsRaw") or []:
-        if str(d.get("status") or "").upper() != "PAID":
-            continue
-        if to_ist_date_str(d.get("paidAt") or d.get("createdAt")) != today_ymd:
-            continue
-        eid = str(d.get("entityId") or "")
-        etype = str(d.get("entityType") or "partner").lower()
-        name = (
-            rider_by_rk.get(canon_rider_key(eid))
-            if etype == "rider"
-            else partner_by_pk.get(canon_partner_key(eid))
-        ) or eid
-        settled_today.append({
-            "id": str(d.get("_id") or d.get("id") or ""),
-            "entityId": eid,
-            "entityType": etype,
-            "name": name,
-            "amount": round(float(d.get("amount") or 0.0), 2),
-            "utr": str(d.get("utr") or ""),
-            "mode": str(d.get("mode") or "IMPS"),
-            "paidAt": str(d.get("paidAt") or d.get("createdAt") or ""),
-        })
-    settled_today.sort(key=lambda x: str(x.get("paidAt") or ""), reverse=True)
+    strict_partners = [p for p in partners_roster if p["dueStrictlyToday"] > 0.01]
+    strict_riders = [r for r in valid_riders if r["dueStrictlyToday"] > 0.01]
+    overdue_partners = [p for p in partners_roster if p["overdueBacklog"] > 0.01]
+    overdue_riders = [r for r in valid_riders if r["overdueBacklog"] > 0.01]
+    all_matured_partners = [p for p in partners_roster if p["maturedPayable"] > 0.01]
+    all_matured_riders = [r for r in valid_riders if r["maturedPayable"] > 0.01]
+
+    strict_partner_amt = paise_to_inr(sum_paise(p["dueStrictlyToday"] for p in strict_partners))
+    strict_rider_amt = paise_to_inr(sum_paise(r["dueStrictlyToday"] for r in strict_riders))
+    strict_total_amt = paise_to_inr(to_paise(strict_partner_amt) + to_paise(strict_rider_amt))
+
+    overdue_partner_amt = paise_to_inr(sum_paise(p["overdueBacklog"] for p in overdue_partners))
+    overdue_rider_amt = paise_to_inr(sum_paise(r["overdueBacklog"] for r in overdue_riders))
+    overdue_total_amt = paise_to_inr(to_paise(overdue_partner_amt) + to_paise(overdue_rider_amt))
+
+    all_matured_partner_amt = paise_to_inr(sum_paise(p["maturedPayable"] for p in all_matured_partners))
+    all_matured_rider_amt = paise_to_inr(sum_paise(r["maturedPayable"] for r in all_matured_riders))
+    all_matured_total_amt = paise_to_inr(to_paise(all_matured_partner_amt) + to_paise(all_matured_rider_amt))
+
+    if scope_norm == "strict_today":
+        partners_due = [
+            {**p, "queuePayableAmount": p["dueStrictlyToday"], "queueOrderIds": p["dueStrictlyTodayOrderIds"]}
+            for p in strict_partners
+        ]
+        riders_due = [
+            {**r, "queuePayableAmount": r["dueStrictlyToday"], "queueOrderIds": r["dueStrictlyTodayOrderIds"]}
+            for r in strict_riders
+        ]
+        partner_due_amt = strict_partner_amt
+        rider_due_amt = strict_rider_amt
+        total_due_today = strict_total_amt
+    else:
+        partners_due = [
+            {**p, "queuePayableAmount": p["maturedPayable"], "queueOrderIds": p["maturedOrderIds"]}
+            for p in all_matured_partners
+        ]
+        riders_due = [
+            {**r, "queuePayableAmount": r["maturedPayable"], "queueOrderIds": r["maturedOrderIds"]}
+            for r in all_matured_riders
+        ]
+        partner_due_amt = all_matured_partner_amt
+        rider_due_amt = all_matured_rider_amt
+        total_due_today = all_matured_total_amt
 
     return {
         "ok": True,
+        "scope": scope_norm,
         "todayYmd": today_ymd,
         "partnerCycleDays": ds["partnerCycleDays"],
         "riderCycleDays": ds["riderCycleDays"],
@@ -81,21 +105,33 @@ async def get_finance_v2_today_payouts(filters: FinanceV2Filters) -> Dict[str, A
         "availableAreas": ds["availableAreas"],
         "availablePincodes": ds["availablePincodes"],
         "summary": {
+            "scope": scope_norm,
             "totalDueToday": total_due_today,
             "partnerDueToday": partner_due_amt,
             "riderDueToday": rider_due_amt,
             "partnersDueCount": len(partners_due),
             "ridersDueCount": len(riders_due),
+            "strictTodayAmount": strict_total_amt,
+            "strictTodayPartnerDue": strict_partner_amt,
+            "strictTodayRiderDue": strict_rider_amt,
+            "strictTodayPartnerCount": len(strict_partners),
+            "strictTodayRiderCount": len(strict_riders),
+            "overdueBacklogAmount": overdue_total_amt,
+            "overduePartnerAmount": overdue_partner_amt,
+            "overdueRiderAmount": overdue_rider_amt,
+            "overduePartnerCount": len(overdue_partners),
+            "overdueRiderCount": len(overdue_riders),
+            "unassignedAccrualAmount": unassigned_accrual,
             "partnerAccruing": ds["kpis"]["today_payouts"]["partnerAccruing"],
             "riderAccruing": ds["kpis"]["today_payouts"]["riderAccruing"],
             "settledTodayAmount": ds["kpis"]["today_payouts"]["settledToday"],
-            "settledTodayCount": len(settled_today),
+            "settledTodayCount": 0,
         },
         "partnersDue": partners_due,
-        "partnersAccruing": partners_accruing,
+        "partnersAccruing": [],
         "ridersDue": riders_due,
-        "ridersAccruing": riders_accruing,
-        "settledToday": settled_today,
+        "ridersAccruing": [],
+        "settledToday": [],
     }
 
 
@@ -119,7 +155,8 @@ async def get_finance_v2_partner_detail(
     orders = [
         eo
         for eo in ds["evaluatedOrders"]
-        if canon_partner_key(str(eo.get("partnerId") or "")) == target_pk or str(eo.get("partnerId") or "") == partner_id
+        if eo.get("hasFinancialMovement")
+        and (canon_partner_key(str(eo.get("partnerId") or "")) == target_pk or str(eo.get("partnerId") or "") == partner_id)
     ]
     orders.sort(key=lambda r: str(r.get("createdAt") or ""), reverse=True)
 
@@ -210,7 +247,8 @@ async def get_finance_v2_rider_detail(
     trips = [
         eo
         for eo in ds["evaluatedOrders"]
-        if (
+        if eo.get("hasFinancialMovement")
+        and (
             canon_rider_key(str(eo.get("riderId") or ""), ds["riderById"].get(str(eo.get("riderId") or ""))) == target_rk
             or str(eo.get("riderId") or "") == rider_id
         )

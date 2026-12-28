@@ -32,7 +32,9 @@ import { Route as DashboardKpiKeyRouteImport } from './routes/dashboard.$kpiKey'
 import { Route as DeliveryKitsIndexRouteImport } from './routes/delivery-kits.index'
 import { Route as FinanceEngineIndexRouteImport } from './routes/finance-engine.index'
 import { Route as FinanceEngineKpiKeyRouteImport } from './routes/finance-engine.$kpiKey'
+import { Route as FinanceEngineRulesRouteImport } from './routes/finance-engine.rules'
 import { Route as FinanceEngineScopeRouteImport } from './routes/finance-engine.scope'
+import { Route as FinanceEngineTaxRulesRouteImport } from './routes/finance-engine.tax-rules'
 import { Route as FinanceEngineTodayPayoutsRouteImport } from './routes/finance-engine.today-payouts'
 import { Route as LeadsIndexRouteImport } from './routes/leads.index'
 import { Route as NotificationsIndexRouteImport } from './routes/notifications.index'
@@ -187,9 +189,19 @@ const FinanceEngineKpiKeyRoute = FinanceEngineKpiKeyRouteImport.update({
   path: '/finance-engine/$kpiKey',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FinanceEngineRulesRoute = FinanceEngineRulesRouteImport.update({
+  id: '/finance-engine/rules',
+  path: '/finance-engine/rules',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FinanceEngineScopeRoute = FinanceEngineScopeRouteImport.update({
   id: '/finance-engine/scope',
   path: '/finance-engine/scope',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinanceEngineTaxRulesRoute = FinanceEngineTaxRulesRouteImport.update({
+  id: '/finance-engine/tax-rules',
+  path: '/finance-engine/tax-rules',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FinanceEngineTodayPayoutsRoute =
@@ -406,7 +418,9 @@ export interface FileRoutesByFullPath {
   '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
+  '/finance-engine/rules': typeof FinanceEngineRulesRoute
   '/finance-engine/scope': typeof FinanceEngineScopeRoute
+  '/finance-engine/tax-rules': typeof FinanceEngineTaxRulesRoute
   '/finance-engine/today-payouts': typeof FinanceEngineTodayPayoutsRoute
   '/notifications/settings': typeof NotificationsSettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
@@ -470,7 +484,9 @@ export interface FileRoutesByTo {
   '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
+  '/finance-engine/rules': typeof FinanceEngineRulesRoute
   '/finance-engine/scope': typeof FinanceEngineScopeRoute
+  '/finance-engine/tax-rules': typeof FinanceEngineTaxRulesRoute
   '/finance-engine/today-payouts': typeof FinanceEngineTodayPayoutsRoute
   '/notifications/settings': typeof NotificationsSettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
@@ -535,7 +551,9 @@ export interface FileRoutesById {
   '/customers/$customerId': typeof CustomersCustomerIdRoute
   '/dashboard/$kpiKey': typeof DashboardKpiKeyRoute
   '/finance-engine/$kpiKey': typeof FinanceEngineKpiKeyRoute
+  '/finance-engine/rules': typeof FinanceEngineRulesRoute
   '/finance-engine/scope': typeof FinanceEngineScopeRoute
+  '/finance-engine/tax-rules': typeof FinanceEngineTaxRulesRoute
   '/finance-engine/today-payouts': typeof FinanceEngineTodayPayoutsRoute
   '/notifications/settings': typeof NotificationsSettingsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
@@ -601,7 +619,9 @@ export interface FileRouteTypes {
     | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
+    | '/finance-engine/rules'
     | '/finance-engine/scope'
+    | '/finance-engine/tax-rules'
     | '/finance-engine/today-payouts'
     | '/notifications/settings'
     | '/orders/$orderId'
@@ -665,7 +685,9 @@ export interface FileRouteTypes {
     | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
+    | '/finance-engine/rules'
     | '/finance-engine/scope'
+    | '/finance-engine/tax-rules'
     | '/finance-engine/today-payouts'
     | '/notifications/settings'
     | '/orders/$orderId'
@@ -729,7 +751,9 @@ export interface FileRouteTypes {
     | '/customers/$customerId'
     | '/dashboard/$kpiKey'
     | '/finance-engine/$kpiKey'
+    | '/finance-engine/rules'
     | '/finance-engine/scope'
+    | '/finance-engine/tax-rules'
     | '/finance-engine/today-payouts'
     | '/notifications/settings'
     | '/orders/$orderId'
@@ -794,7 +818,9 @@ export interface RootRouteChildren {
   CustomersCustomerIdRoute: typeof CustomersCustomerIdRoute
   DashboardKpiKeyRoute: typeof DashboardKpiKeyRoute
   FinanceEngineKpiKeyRoute: typeof FinanceEngineKpiKeyRoute
+  FinanceEngineRulesRoute: typeof FinanceEngineRulesRoute
   FinanceEngineScopeRoute: typeof FinanceEngineScopeRoute
+  FinanceEngineTaxRulesRoute: typeof FinanceEngineTaxRulesRoute
   FinanceEngineTodayPayoutsRoute: typeof FinanceEngineTodayPayoutsRoute
   NotificationsSettingsRoute: typeof NotificationsSettingsRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
@@ -1004,11 +1030,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinanceEngineKpiKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/finance-engine/rules': {
+      id: '/finance-engine/rules'
+      path: '/finance-engine/rules'
+      fullPath: '/finance-engine/rules'
+      preLoaderRoute: typeof FinanceEngineRulesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/finance-engine/scope': {
       id: '/finance-engine/scope'
       path: '/finance-engine/scope'
       fullPath: '/finance-engine/scope'
       preLoaderRoute: typeof FinanceEngineScopeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/finance-engine/tax-rules': {
+      id: '/finance-engine/tax-rules'
+      path: '/finance-engine/tax-rules'
+      fullPath: '/finance-engine/tax-rules'
+      preLoaderRoute: typeof FinanceEngineTaxRulesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/finance-engine/today-payouts': {
@@ -1298,7 +1338,9 @@ const rootRouteChildren: RootRouteChildren = {
   CustomersCustomerIdRoute: CustomersCustomerIdRoute,
   DashboardKpiKeyRoute: DashboardKpiKeyRoute,
   FinanceEngineKpiKeyRoute: FinanceEngineKpiKeyRoute,
+  FinanceEngineRulesRoute: FinanceEngineRulesRoute,
   FinanceEngineScopeRoute: FinanceEngineScopeRoute,
+  FinanceEngineTaxRulesRoute: FinanceEngineTaxRulesRoute,
   FinanceEngineTodayPayoutsRoute: FinanceEngineTodayPayoutsRoute,
   NotificationsSettingsRoute: NotificationsSettingsRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,

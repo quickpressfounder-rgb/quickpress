@@ -124,7 +124,8 @@ export function PayoutsAndCashVaultView() {
 
   const partners = allPartners.filter((p) => {
     if (activeOnly && !p.hasActivity) return false;
-    if (statusFilter !== "all" && p.status !== statusFilter) return false;
+    if (statusFilter === "DUE_TODAY" && p.status !== "DUE_TODAY" && p.status !== "OVERDUE_DUE") return false;
+    if (statusFilter !== "all" && statusFilter !== "DUE_TODAY" && p.status !== statusFilter) return false;
     if (q) {
       const hay = `${p.businessName} ${p.partnerId} ${p.ownerName} ${p.phone} ${p.city} ${p.area} ${p.utr}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -134,7 +135,8 @@ export function PayoutsAndCashVaultView() {
 
   const riders = allRiders.filter((r) => {
     if (activeOnly && !r.hasActivity) return false;
-    if (statusFilter !== "all" && r.status !== statusFilter) return false;
+    if (statusFilter === "DUE_TODAY" && r.status !== "DUE_TODAY" && r.status !== "OVERDUE_DUE") return false;
+    if (statusFilter !== "all" && statusFilter !== "DUE_TODAY" && r.status !== statusFilter) return false;
     if (q) {
       const hay = `${r.riderName} ${r.riderId} ${r.phone} ${r.city} ${r.vehicle} ${r.utr}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -147,18 +149,22 @@ export function PayoutsAndCashVaultView() {
     if (subTab === "partners") {
       downloadFinanceCsv(
         `QuickPress_Partner_Payouts_${stamp}.csv`,
-        ["Partner Store", "ID", "Phone", "City", "Orders", "GMV", "Deductions", "7d Matured", "In Cycle", "Net Payable", "Status", "UTR"],
+        ["Partner Store", "ID", "Phone", "City", "Bank / UPI", "IFSC", "Orders", "GMV", "Deductions", "Overdue Unpaid", "Due Today", "In 7d Cycle", "Total Net Payable", "Paid To Date", "Status", "UTR"],
         partners.map((p) => [
           p.businessName,
           p.partnerId,
           p.phone,
           p.city,
+          p.bankDetails.upiId || `${p.bankDetails.bankName} ${p.bankDetails.accountNumberMasked}`,
+          p.bankDetails.ifsc || "",
           p.orderCount,
           p.grossRevenue,
           Number(p.commissionDeducted + p.commissionGst + p.tdsDeducted + p.tcsDeducted).toFixed(2),
-          p.maturedPayable,
+          p.overdueBacklog ?? 0,
+          p.dueStrictlyToday ?? 0,
           p.accruingPayable,
           p.netPayable,
+          p.settledAmount,
           p.status,
           p.utr || "",
         ])
@@ -166,14 +172,16 @@ export function PayoutsAndCashVaultView() {
     } else if (subTab === "riders") {
       downloadFinanceCsv(
         `QuickPress_Captain_Payouts_${stamp}.csv`,
-        ["Captain", "ID", "Phone", "City", "Trips", "1d Matured", "Today Trips", "Net Payable", "COD Pending", "Status", "UTR"],
+        ["Captain", "ID", "Phone", "City", "Bank / UPI", "Trips", "Overdue Unpaid", "Due Today", "In 1d Cycle", "Total Net Payable", "COD Pending", "Status", "UTR"],
         riders.map((r) => [
           r.riderName,
           r.riderId,
           r.phone,
           r.city,
+          r.bankDetails.upiId || `${r.bankDetails.bankName} ${r.bankDetails.accountNumberMasked}`,
           r.tripCount,
-          r.maturedPayable,
+          r.overdueBacklog ?? 0,
+          r.dueStrictlyToday ?? 0,
           r.accruingPayable,
           r.netPayable,
           r.codPendingCash,
@@ -376,12 +384,12 @@ export function PayoutsAndCashVaultView() {
               <thead className="border-b border-[#e5e5e5] bg-[#fafafa] text-[#717680] font-semibold">
                 <tr>
                   <th className="py-2.5 px-3">Partner Store</th>
-                  <th className="py-2.5 px-3">GST / Track</th>
-                  <th className="py-2.5 px-3 text-right">Orders</th>
-                  <th className="py-2.5 px-3 text-right">Gross GMV</th>
-                  <th className="py-2.5 px-3 text-right">7d Matured</th>
+                  <th className="py-2.5 px-3">Bank / UPI Account</th>
+                  <th className="py-2.5 px-3 text-right">Orders · GMV</th>
+                  <th className="py-2.5 px-3 text-right">Deductions</th>
+                  <th className="py-2.5 px-3 text-right">Overdue / Due Today</th>
                   <th className="py-2.5 px-3 text-right">In 7d Cycle</th>
-                  <th className="py-2.5 px-3 text-right">Net Payable</th>
+                  <th className="py-2.5 px-3 text-right">Total Payable</th>
                   <th className="py-2.5 px-3">Cycle Status</th>
                   <th className="py-2.5 px-3 text-right">Action</th>
                 </tr>
@@ -411,27 +419,59 @@ export function PayoutsAndCashVaultView() {
                           <ExternalLink className="size-3 opacity-60" />
                         </p>
                         <p className="text-[11px] text-[#717680]">
-                          {p.phone || p.partnerId} · {p.city}
+                          {p.phone || p.partnerId} · {p.city} ({p.area})
+                        </p>
+                        <p className="text-[10px] text-[#717680]">
+                          {p.gstRegistrationType}
+                          {p.usesOwnRiders ? " · Own Fleet" : ""}
                         </p>
                       </td>
-                      <td className="py-2.5 px-3 text-[#717680]">
-                        {p.gstRegistrationType}
-                        {p.usesOwnRiders ? " · Own Fleet" : ""}
+                      <td className="py-2.5 px-3 font-mono text-[11px]">
+                        <div className="text-[#171717]">
+                          {p.bankDetails.upiId ||
+                            `${p.bankDetails.bankName} ${p.bankDetails.accountNumberMasked}`}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[10px] text-[#717680]">
+                          {p.bankDetails.ifsc ? <span>IFSC {p.bankDetails.ifsc}</span> : null}
+                          <span
+                            className={
+                              p.bankDetails.verified ? "text-[#05ac5f] font-semibold" : "text-amber-700"
+                            }
+                          >
+                            {p.bankDetails.verified ? "Verified" : "Pending KYC/Bank"}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums">
+                        <div className="font-medium text-[#171717]">{formatExactInr(p.grossRevenue)}</div>
+                        <div className="text-[10px] text-[#717680]">{p.orderCount} orders</div>
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
-                        {p.orderCount}
+                        {formatExactInr(
+                          Number(p.commissionDeducted + p.commissionGst + p.tdsDeducted + p.tcsDeducted)
+                        )}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-[#171717]">
-                        {formatExactInr(p.grossRevenue)}
-                      </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#286cf0]">
-                        {formatExactInr(p.maturedPayable)}
+                      <td className="py-2.5 px-3 text-right tabular-nums">
+                        <div className="font-semibold text-[#286cf0]">
+                          Matured {formatExactInr(p.maturedPayable)}
+                        </div>
+                        {(p.overdueBacklog ?? 0) > 0.01 ? (
+                          <div className="text-[10px] text-amber-700">
+                            Overdue {formatExactInr(p.overdueBacklog)} · Today{" "}
+                            {formatExactInr(p.dueStrictlyToday ?? 0)}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-amber-700">
                         {formatExactInr(p.accruingPayable)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#171717]">
-                        {formatExactInr(p.netPayable)}
+                        <div>{formatExactInr(p.netPayable)}</div>
+                        {p.settledAmount > 0.01 ? (
+                          <div className="text-[10px] font-medium text-[#05ac5f]">
+                            Paid {formatExactInr(p.settledAmount)}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="py-2.5 px-3">
                         <CycleStatusBadge
@@ -486,10 +526,11 @@ export function PayoutsAndCashVaultView() {
               <thead className="border-b border-[#e5e5e5] bg-[#fafafa] text-[#717680] font-semibold">
                 <tr>
                   <th className="py-2.5 px-3">Delivery Captain</th>
+                  <th className="py-2.5 px-3">Bank / UPI Account</th>
                   <th className="py-2.5 px-3 text-right">Trips</th>
-                  <th className="py-2.5 px-3 text-right">1d Matured</th>
+                  <th className="py-2.5 px-3 text-right">Overdue / Due Today</th>
                   <th className="py-2.5 px-3 text-right">Today Accruing</th>
-                  <th className="py-2.5 px-3 text-right">Net Payable</th>
+                  <th className="py-2.5 px-3 text-right">Total Payable</th>
                   <th className="py-2.5 px-3 text-right">COD Cash in Hand</th>
                   <th className="py-2.5 px-3">1d Status</th>
                   <th className="py-2.5 px-3 text-right">Actions</th>
@@ -498,7 +539,7 @@ export function PayoutsAndCashVaultView() {
               <tbody className="divide-y divide-[#e5e5e5]/70">
                 {riders.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-[#717680]">
+                    <td colSpan={9} className="p-8 text-center text-[#717680]">
                       No captain payout records match the current filter.
                     </td>
                   </tr>
@@ -523,17 +564,43 @@ export function PayoutsAndCashVaultView() {
                           {r.phone || r.riderId} · {r.city} · {r.vehicle}
                         </p>
                       </td>
+                      <td className="py-2.5 px-3 font-mono text-[11px]">
+                        <div className="text-[#171717]">
+                          {r.bankDetails.upiId ||
+                            `${r.bankDetails.bankName} ${r.bankDetails.accountNumberMasked}`}
+                        </div>
+                        <span
+                          className={
+                            r.bankDetails.verified ? "text-[10px] text-[#05ac5f] font-semibold" : "text-[10px] text-amber-700"
+                          }
+                        >
+                          {r.bankDetails.verified ? "Verified" : "Bank Pending"}
+                        </span>
+                      </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-[#717680]">
                         {r.tripCount}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#286cf0]">
-                        {formatExactInr(r.maturedPayable)}
+                      <td className="py-2.5 px-3 text-right tabular-nums">
+                        <div className="font-semibold text-[#286cf0]">
+                          {formatExactInr(r.maturedPayable)}
+                        </div>
+                        {(r.dueStrictlyToday ?? 0) > 0.01 || (r.overdueBacklog ?? 0) > 0.01 ? (
+                          <div className="text-[10px] text-[#717680]">
+                            Today {formatExactInr(r.dueStrictlyToday ?? 0)} · Overdue{" "}
+                            {formatExactInr(r.overdueBacklog ?? 0)}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-amber-700">
                         {formatExactInr(r.accruingPayable)}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#171717]">
-                        {formatExactInr(r.netPayable)}
+                        <div>{formatExactInr(r.netPayable)}</div>
+                        {r.settledAmount > 0.01 ? (
+                          <div className="text-[10px] font-medium text-[#05ac5f]">
+                            Paid {formatExactInr(r.settledAmount)}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums">
                         <span

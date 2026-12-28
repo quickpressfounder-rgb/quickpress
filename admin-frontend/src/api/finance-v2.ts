@@ -121,10 +121,16 @@ export interface FinancePartnerRosterRow {
   settledAmount: number;
   netPayable: number;
   maturedPayable: number;
+  dueStrictlyToday?: number;
+  overdueBacklog?: number;
   accruingPayable: number;
   nextUnlockDate: string;
   cycleDays: number;
   maturedOrderIds: string[];
+  dueStrictlyTodayOrderIds?: string[];
+  overdueOrderIds?: string[];
+  queuePayableAmount?: number;
+  queueOrderIds?: string[];
   status: string;
   utr: string;
   paidAt: string;
@@ -140,6 +146,7 @@ export interface FinanceRiderRosterRow {
   city: string;
   vehicle: string;
   usesOwnFleet: boolean;
+  isUnassignedPlaceholder?: boolean;
   bankDetails: FinanceBankInfo;
   tripCount: number;
   baseFare: number;
@@ -150,10 +157,16 @@ export interface FinanceRiderRosterRow {
   settledAmount: number;
   netPayable: number;
   maturedPayable: number;
+  dueStrictlyToday?: number;
+  overdueBacklog?: number;
   accruingPayable: number;
   nextUnlockDate: string;
   cycleDays: number;
   maturedOrderIds: string[];
+  dueStrictlyTodayOrderIds?: string[];
+  overdueOrderIds?: string[];
+  queuePayableAmount?: number;
+  queueOrderIds?: string[];
   codCollected: number;
   codDeposited: number;
   codPendingCash: number;
@@ -318,6 +331,7 @@ export interface FinanceOverviewResponse {
 
 export interface FinanceTodayPayoutsResponse {
   ok: boolean;
+  scope?: "strict_today" | "all_matured";
   todayYmd: string;
   partnerCycleDays: number;
   riderCycleDays: number;
@@ -326,11 +340,23 @@ export interface FinanceTodayPayoutsResponse {
   availableAreas: string[];
   availablePincodes: string[];
   summary: {
+    scope?: "strict_today" | "all_matured";
     totalDueToday: number;
     partnerDueToday: number;
     riderDueToday: number;
     partnersDueCount: number;
     ridersDueCount: number;
+    strictTodayAmount?: number;
+    strictTodayPartnerDue?: number;
+    strictTodayRiderDue?: number;
+    strictTodayPartnerCount?: number;
+    strictTodayRiderCount?: number;
+    overdueBacklogAmount?: number;
+    overduePartnerAmount?: number;
+    overdueRiderAmount?: number;
+    overduePartnerCount?: number;
+    overdueRiderCount?: number;
+    unassignedAccrualAmount?: number;
     partnerAccruing: number;
     riderAccruing: number;
     settledTodayAmount: number;
@@ -599,8 +625,84 @@ export async function fetchFinanceV2Rules(): Promise<{ ok: boolean; rules: Recor
   return apiGetJson("/api/finance-v2/rules");
 }
 
+export interface TaxRulesCategoryOverride {
+  id: string;
+  category: string;
+  gstRate: number;
+  sacCode: string;
+  active: boolean;
+}
+
+export interface TaxRulesPayload {
+  gst: Record<string, any>;
+  registeredTax: Record<string, any>;
+  unregisteredTax: Record<string, any>;
+  complianceControls: Record<string, any>;
+}
+
+export interface TaxSimulationResult {
+  ok: boolean;
+  supplyType: "INTRA_STATE_CGST_SGST" | "INTER_STATE_IGST";
+  placeOfSupply: string;
+  originState: string;
+  quickpressGstin: string;
+  sacCodeApplied: string;
+  compositionBlockedWarning?: string | null;
+  fyThresholdStatus: string;
+  riderTdsPreview: {
+    enabled: boolean;
+    section: string;
+    tdsAmount: number;
+    netRiderPayable: number;
+  };
+  sec34CreditNote?: {
+    section: string;
+    reversedCustomerTotal: number;
+    reversedLaundryGst: number;
+    reversedPlatformServiceGst: number;
+    reversedCommissionGst: number;
+    reversedTcsSec52: number;
+    tds194OAdjustment: string;
+  } | null;
+  breakdown: Record<string, any>;
+}
+
 export async function saveFinanceV2Rules(rules: Record<string, any>, reason: string) {
   return apiPutJson("/api/finance-v2/rules", { rules, reason });
+}
+
+export async function fetchFinanceV2TaxRules(): Promise<{
+  ok: boolean;
+  taxRules: TaxRulesPayload;
+  auditLogs: any[];
+}> {
+  return apiGetJson("/api/finance-v2/tax-rules");
+}
+
+export async function saveFinanceV2TaxRules(taxRules: TaxRulesPayload, reason: string) {
+  return apiPutJson<{ ok: boolean; taxRules: TaxRulesPayload; auditLogId?: string }>(
+    "/api/finance-v2/tax-rules",
+    { taxRules, reason }
+  );
+}
+
+export async function simulateFinanceV2Tax(payload: {
+  itemsSubtotal: number;
+  deliveryFee: number;
+  platformFee: number;
+  discountAmount: number;
+  commissionPercent: number;
+  customerState: string;
+  partnerState: string;
+  gstRegistrationType: "regular" | "unregistered" | "composition";
+  hasValidPan: boolean;
+  entityType: "individual_huf" | "company_llp_firm";
+  fyCumulativeGmv: number;
+  categorySacCode: string;
+  riderPayout: number;
+  isRefundCreditNote: boolean;
+}) {
+  return apiPostJson<TaxSimulationResult>("/api/finance-v2/tax-rules/simulate", payload);
 }
 
 export async function simulateFinanceV2Split(payload: {
@@ -612,7 +714,7 @@ export async function simulateFinanceV2Split(payload: {
   partnerType: "independent" | "regional_chain" | "franchise_collab";
   isGstRegistered: boolean;
   usesOwnRiders: boolean;
-  customCommissionPct?: number;
+  customCommissionPct?: number | undefined;
 }) {
   return apiPostJson<{ ok: boolean; quote: FinanceSimulateQuote }>("/api/finance-v2/rules/simulate", payload);
 }
@@ -622,10 +724,11 @@ export async function fetchFinanceV2Payouts(filters: FinanceV2Filters) {
 }
 
 export async function fetchFinanceV2TodayPayouts(
-  filters: FinanceV2Filters
+  filters: FinanceV2Filters,
+  scope: "strict_today" | "all_matured" = "strict_today"
 ): Promise<FinanceTodayPayoutsResponse> {
   return apiGetJson<FinanceTodayPayoutsResponse>(
-    `/api/finance-v2/today-payouts${buildFilterQuery(filters)}`
+    `/api/finance-v2/today-payouts${buildFilterQuery(filters, { scope })}`
   );
 }
 

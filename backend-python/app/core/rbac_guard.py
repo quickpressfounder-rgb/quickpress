@@ -259,6 +259,8 @@ def _classify_admin_request(method: str, path: str) -> Optional[Tuple[str, str]]
     if m == "POST" and (
         "/emails/templates/" in p and p.endswith("/preview")
         or p.endswith("/finance-v2/search")
+        or p.endswith("/finance-v2/rules/simulate")
+        or p.endswith("/finance-v2/tax-rules/simulate")
     ):
         mod = "emails" if "/emails/" in p else "finance-engine"
         return mod, "read"

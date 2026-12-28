@@ -135,14 +135,20 @@ function getAvatarInitials(name?: string, email?: string): string {
   return "QP";
 }
 
-export const FINANCE_SUB_ITEMS = [
-  { id: "overview", label: "One-View Overview", tab: "overview", search: { tab: "overview" } },
-  { id: "today-payouts", label: "Today Payouts", tab: "today-payouts", search: { tab: "today-payouts" } },
-  { id: "payouts", label: "Payouts & Cash Vault", tab: "settlements", search: { tab: "settlements" } },
-  { id: "order-audit", label: "Paisa Order Audit", tab: "order-audit", search: { tab: "order-audit" } },
-  { id: "rules", label: "Fresh Finance Rules", tab: "rules", search: { tab: "rules" } },
-  { id: "tax-center", label: "Expenses & Tax", tab: "tax-center", search: { tab: "tax-center" } },
-] as const;
+export const FINANCE_SUB_ITEMS: ReadonlyArray<{
+  id: string;
+  label: string;
+  to: string;
+  search?: { tab: string };
+}> = [
+  { id: "overview", label: "One-View Overview", to: "/finance-engine", search: { tab: "overview" } },
+  { id: "today-payouts", label: "Today Due", to: "/finance-engine/today-payouts" },
+  { id: "payouts", label: "Payouts & Vault", to: "/finance-engine", search: { tab: "settlements" } },
+  { id: "order-audit", label: "Paisa Order Audit", to: "/finance-engine", search: { tab: "order-audit" } },
+  { id: "tax-center", label: "Expenses & Tax Ledger", to: "/finance-engine", search: { tab: "tax-center" } },
+  { id: "tax-rules", label: "Tax Rules", to: "/finance-engine/tax-rules" },
+  { id: "finance-rules", label: "Finance Rules", to: "/finance-engine/rules" },
+];
 
 export const SUPPORT_SUB_ITEMS = [
   { id: "customer", label: "Customer Support", to: "/support/customer" },
@@ -364,23 +370,34 @@ function SidebarNav({
                                     {FINANCE_SUB_ITEMS.map((sub) => {
                                       const isSubActive =
                                         isFinanceRoute &&
-                                        (currentFinanceTab === sub.tab ||
-                                          (!currentFinanceTab &&
-                                            sub.tab === "overview" &&
-                                            (pathname === "/finance-engine" || pathname === "/finance-engine/")) ||
-                                          (sub.tab === "today-payouts" &&
-                                            pathname.startsWith("/finance-engine/today-payouts")) ||
-                                          (sub.tab === "settlements" &&
-                                            (currentFinanceTab === "payouts" ||
-                                              currentFinanceTab === "settlements" ||
-                                              currentFinanceTab === "cod" ||
-                                              pathname.startsWith("/finance-engine/partner") ||
-                                              pathname.startsWith("/finance-engine/rider"))));
+                                        (sub.id === "tax-rules"
+                                          ? pathname.startsWith("/finance-engine/tax-rules") ||
+                                            currentFinanceTab === "tax-rules"
+                                          : sub.id === "finance-rules"
+                                            ? pathname.startsWith("/finance-engine/rules") ||
+                                              currentFinanceTab === "rules"
+                                            : sub.id === "today-payouts"
+                                              ? pathname.startsWith("/finance-engine/today-payouts") ||
+                                                currentFinanceTab === "today-payouts"
+                                              : sub.id === "payouts"
+                                                ? currentFinanceTab === "settlements" ||
+                                                  currentFinanceTab === "payouts" ||
+                                                  currentFinanceTab === "cod" ||
+                                                  pathname.startsWith("/finance-engine/partner") ||
+                                                  pathname.startsWith("/finance-engine/rider")
+                                                : sub.id === "tax-center"
+                                                  ? currentFinanceTab === "tax-center"
+                                                  : sub.id === "order-audit"
+                                                    ? currentFinanceTab === "order-audit"
+                                                    : currentFinanceTab === "overview" ||
+                                                      (!currentFinanceTab &&
+                                                        (pathname === "/finance-engine" ||
+                                                          pathname === "/finance-engine/")));
                                       return (
                                         <Link
                                           key={sub.id}
-                                          to="/finance-engine"
-                                          search={sub.search}
+                                          to={sub.to as any}
+                                          {...(sub.search ? { search: sub.search as any } : {})}
                                           onClick={onNavigate}
                                           className={`flex h-8 items-center gap-2 rounded-lg pl-2 pr-2 text-[13px] font-medium transition-colors ${
                                             isSubActive

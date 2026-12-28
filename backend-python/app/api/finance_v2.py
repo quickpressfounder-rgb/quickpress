@@ -169,6 +169,41 @@ async def finance_v2_update_rules(
     return res
 
 
+@router.get("/tax-rules", summary="Get Statutory Indian GST, TCS, TDS & Compliance Tax Rules")
+async def finance_v2_get_tax_rules(
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    tax_rules = await unified_finance_service.get_tax_rules()
+    logs = await database.find_many("financial_audit_logs", {})
+    tax_logs = [
+        l for l in logs
+        if "tax" in str(l.get("reason") or "").lower()
+        or isinstance((l.get("newRules") or {}).get("gst"), dict)
+    ]
+    tax_logs.sort(key=lambda x: str(x.get("timestamp", "")), reverse=True)
+    return {"ok": True, "taxRules": tax_rules, "auditLogs": tax_logs[:25]}
+
+
+@router.put("/tax-rules", summary="Save Statutory Tax Rules Partially Without Overwriting Commercial Pricing")
+async def finance_v2_update_tax_rules(
+    body: Dict[str, Any],
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    reason = str(body.get("reason") or "Tax Rules & Statutory Compliance Update")
+    admin_id = str(getattr(user, "id", None) or getattr(user, "email", None) or "super_admin")
+    res = await unified_finance_service.update_tax_rules(tax_payload=body, admin_id=admin_id, reason=reason)
+    await _invalidate_finance_caches()
+    return res
+
+
+@router.post("/tax-rules/simulate", summary="Simulate GST PoS, Sec 52 TCS, Sec 194-O TDS & Sec 34 Credit Notes")
+async def finance_v2_simulate_tax(
+    body: Dict[str, Any],
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    return await unified_finance_service.simulate_tax_compliance(body)
+
+
 @router.post("/rules/simulate", summary="Live Checkout & Profit Split Simulator")
 async def finance_v2_simulate(
     body: Dict[str, Any],
@@ -240,12 +275,13 @@ async def finance_v2_today_payouts(
     payment_mode: str = Query(default="all"),
     partner_id: str = Query(default="all"),
     rider_id: str = Query(default="all"),
+    scope: str = Query(default="strict_today"),
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
     filters = _make_filters(
         timeframe, date_from, date_to, city, area, pincode, partner_track, payment_mode, partner_id, rider_id
     )
-    return await get_finance_v2_today_payouts(filters)
+    return await get_finance_v2_today_payouts(filters, scope=scope)
 
 
 @router.get("/partner/{partner_id}", summary="Partner 360 Finance & 7-Day Cycle Dossier")

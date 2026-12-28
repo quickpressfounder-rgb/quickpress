@@ -42,6 +42,20 @@ from app.services.order_finance_guards import (
     resolve_order_grand_total,
 )
 
+def _has_financial_movement(
+    real_fin: Dict[str, Any],
+    retained_fee: float,
+    is_paid_ref: bool,
+    refund_amt: float,
+) -> bool:
+    """Exclude zero-rupee unpaid/cancelled entries from Finance Ledgers."""
+    return (
+        bool(real_fin.get("isRealizedRevenue"))
+        or float(retained_fee or 0.0) > 0.0
+        or (bool(is_paid_ref) and float(refund_amt or 0.0) > 0.0)
+    )
+
+
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
@@ -817,6 +831,7 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         is_paid_ref = is_order_refunded_paid(o, fin_doc=fin_doc)
         if is_paid_ref and refund_amt <= 0.0:
             refund_amt = resolve_order_grand_total(o, fin_doc)
+        has_fin_movement = _has_financial_movement(real_fin, retained_fee, is_paid_ref, refund_amt)
 
         maturity_ymd = to_ist_date_str(o.get("deliveredAt") or o.get("completedAt") or o.get("createdAt")) or ymd or today_ist_ymd
         maturity_dt = _parse_ymd_date(maturity_ymd)
@@ -825,11 +840,19 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             rider_unlock_dt = maturity_dt + timedelta(days=rider_cycle_days)
             partner_matured = partner_unlock_dt <= today_ist_date
             rider_matured = rider_unlock_dt <= today_ist_date
+            partner_due_today = partner_unlock_dt == today_ist_date
+            rider_due_today = rider_unlock_dt == today_ist_date
+            partner_overdue = partner_unlock_dt < today_ist_date
+            rider_overdue = rider_unlock_dt < today_ist_date
             partner_unlock_str = partner_unlock_dt.isoformat()
             rider_unlock_str = rider_unlock_dt.isoformat()
         else:
             partner_matured = False
             rider_matured = False
+            partner_due_today = False
+            rider_due_today = False
+            partner_overdue = False
+            rider_overdue = False
             partner_unlock_str = ""
             rider_unlock_str = ""
 
@@ -861,14 +884,19 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             "partnerPendingAmount": round(partner_pending_amt, 2),
             "partnerSettled": partner_settled,
             "partnerMatured": partner_matured,
+            "partnerDueToday": partner_due_today,
+            "partnerOverdue": partner_overdue,
             "partnerUnlockDate": partner_unlock_str,
             "riderSettledAmount": round(rider_settled_amt, 2),
             "riderPendingAmount": round(rider_pending_amt, 2),
             "riderSettled": rider_settled,
             "riderMatured": rider_matured,
+            "riderDueToday": rider_due_today,
+            "riderOverdue": rider_overdue,
             "riderUnlockDate": rider_unlock_str,
             "retainedFee": round(retained_fee, 2),
             "isPaidRefund": is_paid_ref,
+            "hasFinancialMovement": has_fin_movement,
             "refundAmount": round(refund_amt, 2) if is_paid_ref else 0.0,
             "refundReason": str(o.get("refundReason") or o.get("cancellationReason") or ""),
             "refundId": str(pay_block.get("razorpayRefundId") or o.get("refundId") or ""),
@@ -1128,11 +1156,13 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         for b in (bank_accounts_raw or [])
     ]
 
-    # Aggregate 13 Core KPIs strictly in integer paise (exact Rs 0.01 precision)
-    realized_orders = [eo for eo in evaluated_orders if eo["financials"]["isRealizedRevenue"]]
-    delivered_orders = [eo for eo in evaluated_orders if eo["status"] in ("delivered", "delivery_otp_verified")]
+    # Aggregate Core KPIs strictly in integer paise (exclude ₹0.00 unpaid/cancelled entries from Finance Ledgers)
+    monetary_orders = [eo for eo in evaluated_orders if eo.get("hasFinancialMovement")]
+    unpaid_excluded_orders = [eo for eo in evaluated_orders if not eo.get("hasFinancialMovement")]
+    realized_orders = [eo for eo in monetary_orders if eo["financials"]["isRealizedRevenue"]]
+    delivered_orders = [eo for eo in monetary_orders if eo["status"] in ("delivered", "delivery_otp_verified")]
     cancelled_orders = [eo for eo in evaluated_orders if eo["financials"]["isCancelled"]]
-    inflight_orders = [eo for eo in evaluated_orders if not eo["financials"]["isCancelled"] and not eo["financials"]["isRefunded"] and eo["status"] not in ("delivered", "delivery_otp_verified")]
+    inflight_orders = [eo for eo in monetary_orders if not eo["financials"]["isCancelled"] and not eo["financials"]["isRefunded"] and eo["status"] not in ("delivered", "delivery_otp_verified")]
 
     order_revenue = paise_to_inr(sum_paise(eo["financials"]["grandTotal"] for eo in realized_orders))
     membership_revenue = paise_to_inr(sum_paise(m["amount"] for m in paid_memberships))
@@ -1252,7 +1282,7 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
             }
         return days_map[d_key]
 
-    for eo in evaluated_orders:
+    for eo in monetary_orders:
         row = _ensure_day(eo["ymd"])
         row["orders"] += 1
         row["profit"] = round(row["profit"] + eo["orderProfit"], 2)
@@ -1289,9 +1319,9 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
 
     day_wise_rows = sorted(days_map.values(), key=lambda x: x["date"], reverse=True)
 
-    # City-Wise Aggregation
+    # City-Wise Aggregation (excluding zero-money unpaid rows)
     cities_map: Dict[str, Dict[str, Any]] = {}
-    for eo in evaluated_orders:
+    for eo in monetary_orders:
         ck = eo["city"] or "Unknown"
         c_row = cities_map.setdefault(ck, {
             "city": ck,
@@ -1318,9 +1348,9 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
 
     city_wise_rows = sorted(cities_map.values(), key=lambda x: x["revenue"], reverse=True)
 
-    # Area / Pincode-Wise Aggregation
+    # Area / Pincode-Wise Aggregation (excluding zero-money unpaid rows)
     areas_map: Dict[str, Dict[str, Any]] = {}
-    for eo in evaluated_orders:
+    for eo in monetary_orders:
         ak = f"{eo['city']}|{eo['area']}|{eo['pincode']}"
         a_row = areas_map.setdefault(ak, {
             "city": eo["city"],
@@ -1358,9 +1388,9 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
 
     area_wise_rows = sorted(areas_map.values(), key=lambda x: x["customerEarned"], reverse=True)
 
-    # Order-level Paisa-by-Paisa Audit Ledger
+    # Order-level Paisa-by-Paisa Audit Ledger (strictly monetary / paid-refund orders only)
     order_audit_rows: List[Dict[str, Any]] = []
-    for eo in sorted(evaluated_orders, key=lambda r: str(r.get("createdAt") or ""), reverse=True):
+    for eo in sorted(monetary_orders, key=lambda r: str(r.get("createdAt") or ""), reverse=True):
         pe = eo["paisaEquation"]
         fin = eo["financials"]
         tb = eo["taxBreakdown"]
@@ -1494,11 +1524,20 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
 
     partner_matured_total = paise_to_inr(sum_paise(p["maturedPayable"] for p in partner_payout_roster))
     partner_accruing_total = paise_to_inr(sum_paise(p["accruingPayable"] for p in partner_payout_roster))
-    rider_matured_total = paise_to_inr(sum_paise(r["maturedPayable"] for r in rider_payout_roster))
-    rider_accruing_total = paise_to_inr(sum_paise(r["accruingPayable"] for r in rider_payout_roster))
+    partner_strict_today_total = paise_to_inr(sum_paise(p["dueStrictlyToday"] for p in partner_payout_roster))
+    partner_overdue_total = paise_to_inr(sum_paise(p["overdueBacklog"] for p in partner_payout_roster))
+    non_placeholder_riders = [r for r in rider_payout_roster if not r.get("isUnassignedPlaceholder")]
+    rider_matured_total = paise_to_inr(sum_paise(r["maturedPayable"] for r in non_placeholder_riders))
+    rider_accruing_total = paise_to_inr(sum_paise(r["accruingPayable"] for r in non_placeholder_riders))
+    rider_strict_today_total = paise_to_inr(sum_paise(r["dueStrictlyToday"] for r in non_placeholder_riders))
+    rider_overdue_total = paise_to_inr(sum_paise(r["overdueBacklog"] for r in non_placeholder_riders))
     today_payout_due_total = paise_to_inr(to_paise(partner_matured_total) + to_paise(rider_matured_total))
+    strict_today_due_total = paise_to_inr(to_paise(partner_strict_today_total) + to_paise(rider_strict_today_total))
+    overdue_backlog_total = paise_to_inr(to_paise(partner_overdue_total) + to_paise(rider_overdue_total))
     partners_due_count = sum(1 for p in partner_payout_roster if p["maturedPayable"] > 0.01)
-    riders_due_count = sum(1 for r in rider_payout_roster if r["maturedPayable"] > 0.01)
+    riders_due_count = sum(1 for r in non_placeholder_riders if r["maturedPayable"] > 0.01)
+    strict_partners_due_count = sum(1 for p in partner_payout_roster if p["dueStrictlyToday"] > 0.01)
+    strict_riders_due_count = sum(1 for r in non_placeholder_riders if r["dueStrictlyToday"] > 0.01)
     settled_today_total = paise_to_inr(
         sum_paise(
             float(d.get("amount") or 0.0)
@@ -1546,13 +1585,14 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         "orders": {
             "key": "orders",
             "label": "Total Orders",
-            "count": len(evaluated_orders),
-            "subtext": f"{len(delivered_orders)} Delivered · {len(inflight_orders)} Live · {len(cancelled_orders)} Void",
+            "count": len(monetary_orders),
+            "subtext": f"{len(realized_orders)} Realized · {len(refund_rows)} Refunded · {len(unpaid_excluded_orders)} Unpaid Excluded",
             "realizedCount": len(realized_orders),
             "deliveredCount": len(delivered_orders),
             "inFlightCount": len(inflight_orders),
             "cancelledCount": len(cancelled_orders),
             "refundedCount": len(refund_rows),
+            "unpaidExcludedCount": len(unpaid_excluded_orders),
         },
         "cash_bank": {
             "key": "cash_bank",
@@ -1645,15 +1685,22 @@ async def build_finance_v2_dataset(filters: FinanceV2Filters) -> Dict[str, Any]:
         "today_payouts": {
             "key": "today_payouts",
             "label": "Today Payouts Due",
-            "amount": today_payout_due_total,
+            "amount": strict_today_due_total,
+            "strictTodayAmount": strict_today_due_total,
+            "strictTodayPartnerDue": partner_strict_today_total,
+            "strictTodayRiderDue": rider_strict_today_total,
+            "overdueBacklogAmount": overdue_backlog_total,
+            "allMaturedAmount": today_payout_due_total,
             "partnerDue": partner_matured_total,
             "riderDue": rider_matured_total,
             "partnerAccruing": partner_accruing_total,
             "riderAccruing": rider_accruing_total,
-            "partnerCount": partners_due_count,
-            "riderCount": riders_due_count,
+            "partnerCount": strict_partners_due_count,
+            "riderCount": strict_riders_due_count,
+            "allMaturedPartnerCount": partners_due_count,
+            "allMaturedRiderCount": riders_due_count,
             "settledToday": settled_today_total,
-            "subtext": f"{partners_due_count} Partners (7d) · {riders_due_count} Captains (1d)",
+            "subtext": f"{strict_partners_due_count} Partners · {strict_riders_due_count} Captains due today ({today_ist_ymd})",
         },
         "cod_vault": {
             "key": "cod_vault",

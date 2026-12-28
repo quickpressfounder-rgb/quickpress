@@ -616,10 +616,14 @@ def build_partner_payout_roster(
         total_earned = paise_to_inr(to_paise(order_net) + to_paise(bonus_amt))
 
         matured_payable = paise_to_inr(sum_paise(eo["partnerPendingAmount"] for eo in p_orders if eo.get("partnerMatured")))
+        due_strictly_today = paise_to_inr(sum_paise(eo["partnerPendingAmount"] for eo in p_orders if eo.get("partnerDueToday")))
+        overdue_backlog = paise_to_inr(sum_paise(eo["partnerPendingAmount"] for eo in p_orders if eo.get("partnerOverdue")))
         accruing_payable = paise_to_inr(sum_paise(eo["partnerPendingAmount"] for eo in p_orders if not eo.get("partnerMatured")))
         net_payable = paise_to_inr(to_paise(matured_payable) + to_paise(accruing_payable))
 
         matured_oids = [eo["orderId"] for eo in p_orders if eo.get("partnerMatured") and eo["partnerPendingAmount"] > 0.01]
+        due_today_oids = [eo["orderId"] for eo in p_orders if eo.get("partnerDueToday") and eo["partnerPendingAmount"] > 0.01]
+        overdue_oids = [eo["orderId"] for eo in p_orders if eo.get("partnerOverdue") and eo["partnerPendingAmount"] > 0.01]
         accruing_dates = sorted([str(eo.get("partnerUnlockDate") or "") for eo in p_orders if not eo.get("partnerMatured") and eo["partnerPendingAmount"] > 0.01 and eo.get("partnerUnlockDate")])
         next_unlock = accruing_dates[0] if accruing_dates else ""
 
@@ -629,8 +633,10 @@ def build_partner_payout_roster(
 
         if total_earned > 0 and net_payable <= 0.01:
             st_label = "SETTLED"
-        elif matured_payable > 0.01:
+        elif due_strictly_today > 0.01:
             st_label = "DUE_TODAY"
+        elif overdue_backlog > 0.01:
+            st_label = "OVERDUE_DUE"
         elif accruing_payable > 0.01:
             st_label = "CYCLE_ACTIVE"
         else:
@@ -667,10 +673,14 @@ def build_partner_payout_roster(
             "settledAmount": settled_amt,
             "netPayable": net_payable,
             "maturedPayable": matured_payable,
+            "dueStrictlyToday": due_strictly_today,
+            "overdueBacklog": overdue_backlog,
             "accruingPayable": accruing_payable,
             "nextUnlockDate": next_unlock,
             "cycleDays": partner_cycle_days,
             "maturedOrderIds": matured_oids,
+            "dueStrictlyTodayOrderIds": due_today_oids,
+            "overdueOrderIds": overdue_oids,
             "status": st_label,
             "utr": utr,
             "paidAt": paid_at,
@@ -785,10 +795,14 @@ def build_rider_payout_roster(
         total_earned = paise_to_inr(to_paise(order_payout) + to_paise(bonus_amt))
 
         matured_payable = paise_to_inr(sum_paise(eo["riderPendingAmount"] for eo in r_orders if eo.get("riderMatured")))
+        due_strictly_today = paise_to_inr(sum_paise(eo["riderPendingAmount"] for eo in r_orders if eo.get("riderDueToday")))
+        overdue_backlog = paise_to_inr(sum_paise(eo["riderPendingAmount"] for eo in r_orders if eo.get("riderOverdue")))
         accruing_payable = paise_to_inr(sum_paise(eo["riderPendingAmount"] for eo in r_orders if not eo.get("riderMatured")))
         net_payable = paise_to_inr(to_paise(matured_payable) + to_paise(accruing_payable))
 
         matured_oids = [eo["orderId"] for eo in r_orders if eo.get("riderMatured") and eo["riderPendingAmount"] > 0.01]
+        due_today_oids = [eo["orderId"] for eo in r_orders if eo.get("riderDueToday") and eo["riderPendingAmount"] > 0.01]
+        overdue_oids = [eo["orderId"] for eo in r_orders if eo.get("riderOverdue") and eo["riderPendingAmount"] > 0.01]
         accruing_dates = sorted([str(eo.get("riderUnlockDate") or "") for eo in r_orders if not eo.get("riderMatured") and eo["riderPendingAmount"] > 0.01 and eo.get("riderUnlockDate")])
         next_unlock = accruing_dates[0] if accruing_dates else ""
 
@@ -806,14 +820,17 @@ def build_rider_payout_roster(
             st_label = "SETTLED"
         elif cod_hold:
             st_label = "COD_HOLD"
-        elif matured_payable > 0.01:
+        elif due_strictly_today > 0.01:
             st_label = "DUE_TODAY"
+        elif overdue_backlog > 0.01:
+            st_label = "OVERDUE_DUE"
         elif accruing_payable > 0.01:
             st_label = "CYCLE_ACTIVE"
         else:
             st_label = "IDLE"
 
         wdoc = wallet_by_rk.get(rk) or {}
+        is_unassigned_placeholder = bool(rk == "UNASSIGNED" or rid == "UNASSIGNED")
         roster.append({
             "riderId": str(rdoc.get("_id") or rid),
             "riderKey": rk,
@@ -822,6 +839,7 @@ def build_rider_payout_roster(
             "city": r_city,
             "vehicle": str(rdoc.get("vehicleType") or rdoc.get("vehicleModel") or rdoc.get("vehicle") or "Motorcycle"),
             "usesOwnFleet": is_own_fleet,
+            "isUnassignedPlaceholder": is_unassigned_placeholder,
             "bankDetails": _extract_bank_info(rdoc, display_name, ),
             "tripCount": len(r_orders),
             "baseFare": order_payout,
@@ -832,10 +850,14 @@ def build_rider_payout_roster(
             "settledAmount": settled_amt,
             "netPayable": net_payable,
             "maturedPayable": matured_payable,
+            "dueStrictlyToday": due_strictly_today,
+            "overdueBacklog": overdue_backlog,
             "accruingPayable": accruing_payable,
             "nextUnlockDate": next_unlock,
             "cycleDays": rider_cycle_days,
             "maturedOrderIds": matured_oids,
+            "dueStrictlyTodayOrderIds": due_today_oids,
+            "overdueOrderIds": overdue_oids,
             "codCollected": cod_collected,
             "codDeposited": cod_deposited,
             "codPendingCash": cod_pending,

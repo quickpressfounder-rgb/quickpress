@@ -10,6 +10,7 @@ import { TodayPayoutsView } from "../components/finance-v2/TodayPayoutsView";
 import { PaisaAuditLedgerView } from "../components/finance-v2/PaisaAuditLedgerView";
 import { PayoutsAndCashVaultView } from "../components/finance-v2/PayoutsAndCashVaultView";
 import { FreshFinanceRulesView } from "../components/finance-v2/FreshFinanceRulesView";
+import { TaxRulesView } from "../components/finance-v2/TaxRulesView";
 import { ExpensesAndTaxView } from "../components/finance-v2/ExpensesAndTaxView";
 import { useStaffPermissions } from "../lib/rbac";
 
@@ -19,14 +20,15 @@ type FinanceTab =
   | "settlements"
   | "order-audit"
   | "tax-center"
+  | "tax-rules"
   | "rules";
 
 const PRIMARY_FIVE_TABS: Array<{ id: FinanceTab; label: string; icon: any }> = [
   { id: "overview", label: "One-View Position", icon: LayoutGrid },
-  { id: "today-payouts", label: "Today Payouts", icon: CalendarCheck2 },
+  { id: "today-payouts", label: "Today Due", icon: CalendarCheck2 },
   { id: "settlements", label: "Payouts & Vault", icon: Wallet },
   { id: "order-audit", label: "Paisa Order Audit", icon: FileSpreadsheet },
-  { id: "tax-center", label: "Tax & Rules", icon: Receipt },
+  { id: "tax-center", label: "Expenses & Tax", icon: Receipt },
 ];
 
 export const Route = createFileRoute("/finance-engine/")({
@@ -35,7 +37,7 @@ export const Route = createFileRoute("/finance-engine/")({
   head: () =>
     adminHead(
       "Finance Engine",
-      "One-View Business Financial Position, Today Payouts, Paisa Order Audit, COD Vault, Rules & Tax"
+      "One-View Business Financial Position, Today Due, Paisa Order Audit, COD Vault, Tax & Finance Rules"
     ),
   component: FinanceEnginePage,
 });
@@ -44,6 +46,7 @@ function resolveTab(raw?: string | null): FinanceTab {
   if (raw === "today-payouts" || raw === "today") return "today-payouts";
   if (raw === "order-audit" || raw === "audit" || raw === "ledger") return "order-audit";
   if (raw === "settlements" || raw === "payouts" || raw === "cod") return "settlements";
+  if (raw === "tax-rules") return "tax-rules";
   if (raw === "rules") return "rules";
   if (raw === "tax-center" || raw === "expenses" || raw === "reports") return "tax-center";
   return "overview";
@@ -87,7 +90,9 @@ export function FinanceEnginePage() {
           {PRIMARY_FIVE_TABS.map((tab) => {
             const Icon = tab.icon;
             const active =
-              activeTab === tab.id || (tab.id === "tax-center" && activeTab === "rules");
+              activeTab === tab.id ||
+              (tab.id === "tax-center" &&
+                (activeTab === "rules" || activeTab === "tax-rules"));
             return (
               <button
                 key={tab.id}
@@ -106,8 +111,8 @@ export function FinanceEnginePage() {
           })}
         </div>
 
-        {(activeTab === "tax-center" || activeTab === "rules") && (
-          <div className="inline-flex items-center rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-0.5">
+        {(activeTab === "tax-center" || activeTab === "rules" || activeTab === "tax-rules") && (
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#e5e5e5] bg-[#fafafa] p-0.5">
             <button
               type="button"
               onClick={() => handleSelectTab("tax-center")}
@@ -121,14 +126,25 @@ export function FinanceEnginePage() {
             </button>
             <button
               type="button"
-              onClick={() => handleSelectTab("rules")}
+              onClick={() => void navigate({ to: "/finance-engine/tax-rules" as any })}
+              className={`h-7 rounded-md px-3 text-xs font-semibold cursor-pointer ${
+                activeTab === "tax-rules"
+                  ? "bg-white text-[#286cf0] shadow-xs border border-[#e5e5e5]"
+                  : "text-[#717680] hover:text-[#171717]"
+              }`}
+            >
+              Tax Rules
+            </button>
+            <button
+              type="button"
+              onClick={() => void navigate({ to: "/finance-engine/rules" as any })}
               className={`h-7 rounded-md px-3 text-xs font-semibold cursor-pointer ${
                 activeTab === "rules"
                   ? "bg-white text-[#286cf0] shadow-xs border border-[#e5e5e5]"
                   : "text-[#717680] hover:text-[#171717]"
               }`}
             >
-              Fresh Finance Rules (7d / 1d Cycles)
+              Finance Rules
             </button>
           </div>
         )}
@@ -139,6 +155,7 @@ export function FinanceEnginePage() {
         {activeTab === "settlements" && <PayoutsAndCashVaultView />}
         {activeTab === "order-audit" && <PaisaAuditLedgerView />}
         {activeTab === "tax-center" && <ExpensesAndTaxView />}
+        {activeTab === "tax-rules" && <TaxRulesView />}
         {activeTab === "rules" && <FreshFinanceRulesView />}
       </div>
     </AdminShell>

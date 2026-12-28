@@ -421,7 +421,7 @@ async def test_finance_v4_payout_cycles_cod_deposits_and_global_txs() -> None:
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         ov = (await client.get("/api/finance-v2/overview", headers=headers)).json()
         po = (await client.get("/api/finance-v2/payouts", headers=headers)).json()
-        tp = (await client.get("/api/finance-v2/today-payouts", headers=headers)).json()
+        tp = (await client.get("/api/finance-v2/today-payouts?scope=all_matured", headers=headers)).json()
 
         # Single-source parity: Partner & Rider totals match 100% between One-View & Payouts
         assert ov["kpis"]["partner_payout"]["amount"] == round(343.80 + 217.74, 2)
@@ -466,3 +466,244 @@ async def test_finance_v4_payout_cycles_cod_deposits_and_global_txs() -> None:
         sc_res = await client.get("/api/finance-v2/scope-detail?area=Soron%20Gate", headers=headers)
         assert sc_res.status_code == 200
         assert len(sc_res.json()["orders"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_finance_v5_zero_money_exclusion_strict_today_and_tax_rules() -> None:
+    from app.services.finance_v2_overview import IST
+
+    for col in (
+        "users",
+        "admin_staff",
+        "customer_orders",
+        "order_financials",
+        "order_settlements",
+        "partner_profiles",
+        "partners",
+        "stores",
+        "rider_profiles",
+        "riders",
+        "wallet_transactions",
+        "financial_rules",
+        "financial_audit_logs",
+    ):
+        await database.delete_many(col, {})
+
+    uid = uuid.uuid4().hex[:8]
+    admin = await user_repository.create(
+        User(
+            id=f"fin5-admin-{uid}",
+            firebase_uid=f"fb5-{uid}",
+            role=Role.super_admin,
+            phone="+919900112255",
+            email=f"fin5-{uid}@withquickpress.com",
+            display_name="CA Finance Director",
+            photo_url=None,
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+        )
+    )
+    token, _ = create_access_token(admin.id, admin.role.value)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Use IST dates cleanly matching today_ist_date on backend
+    now_ist = datetime.now(IST)
+    dt_7d_ago = (now_ist - timedelta(days=7)).isoformat()   # Unlocks STRICTLY TODAY on 7d Partner cycle
+    dt_9d_ago = (now_ist - timedelta(days=9)).isoformat()   # Overdue Partner arrears (unlocked 2d ago)
+    dt_1d_ago = (now_ist - timedelta(days=1)).isoformat()   # Unlocks STRICTLY TODAY on 1d Rider cycle
+    dt_today = now_ist.isoformat()
+
+    await database.insert_one(
+        "partner_profiles",
+        {"_id": "prt-v5-1", "id": "prt-v5-1", "businessName": "CleanCraft Hub", "city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+    )
+    await database.insert_one(
+        "rider_profiles",
+        {"_id": "rdr-v5-1", "id": "rdr-v5-1", "fullName": "Captain Mohan", "phone": "+919111222444", "city": "Kasganj"},
+    )
+
+    # 1. Zero-money unpaid cancelled order in New Delhi -> MUST BE EXCLUDED everywhere in Finance
+    await database.insert_one(
+        "customer_orders",
+        {
+            "_id": "ord-v5-zero",
+            "id": "ord-v5-zero",
+            "code": "QP-ZERO-99",
+            "status": "cancelled",
+            "paymentMode": "cod",
+            "paymentStatus": "pending",
+            "createdAt": dt_today,
+            "partnerId": "prt-v5-1",
+            "partner": {"id": "prt-v5-1", "name": "CleanCraft Hub", "city": "New Delhi", "area": "Connaught Place", "pincode": "110001"},
+            "address": {"city": "New Delhi", "area": "Connaught Place", "pincode": "110001"},
+            "financialSnapshot": {"grandTotal": 299.0, "itemsSubtotal": 284.0, "platformFee": 15.0},
+        },
+    )
+
+    # 2. Paid & Refunded order -> MUST REMAIN auditable in Order Audit with isRefunded=True
+    await database.insert_one(
+        "customer_orders",
+        {
+            "_id": "ord-v5-ref",
+            "id": "ord-v5-ref",
+            "code": "QP-REF-51",
+            "status": "cancelled",
+            "paymentMode": "online",
+            "paymentStatus": "refunded",
+            "payment": {"paid": True, "razorpayPaymentId": "pay_test_ref_51", "status": "refunded"},
+            "refundAmount": 240.0,
+            "refundReason": "Customer Rescheduled",
+            "createdAt": dt_today,
+            "partnerId": "prt-v5-1",
+            "partner": {"id": "prt-v5-1", "name": "CleanCraft Hub", "city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+            "address": {"city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+            "financialSnapshot": {"grandTotal": 240.0, "itemsSubtotal": 225.0, "platformFee": 15.0},
+        },
+    )
+
+    # 3. Delivered 7 days ago -> Partner ₹180 unlocks STRICTLY TODAY; Unassigned rider should not leak into Today Due
+    await database.insert_one(
+        "customer_orders",
+        {
+            "_id": "ord-v5-7d",
+            "id": "ord-v5-7d",
+            "code": "QP-7D-TODAY",
+            "status": "delivered",
+            "paymentMode": "online",
+            "paymentStatus": "paid",
+            "createdAt": dt_7d_ago,
+            "deliveredAt": dt_7d_ago,
+            "partnerId": "prt-v5-1",
+            "partner": {"id": "prt-v5-1", "name": "CleanCraft Hub", "city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+            "address": {"city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+            "financialSnapshot": {
+                "grandTotal": 265.0, "itemsSubtotal": 250.0, "deliveryFee": 0.0, "platformFee": 15.0,
+                "platformFeeGst": 2.7, "commission": 50.0, "commissionGst": 9.0, "partnerAmount": 191.0,
+                "riderAmount": 35.0, "gatewayFee": 0.0,
+            },
+        },
+    )
+
+    # 4. Delivered 9 days ago -> Partner ₹100 OVERDUE arrears
+    await database.insert_one(
+        "customer_orders",
+        {
+            "_id": "ord-v5-9d",
+            "id": "ord-v5-9d",
+            "code": "QP-9D-OVERDUE",
+            "status": "delivered",
+            "paymentMode": "online",
+            "paymentStatus": "paid",
+            "createdAt": dt_9d_ago,
+            "deliveredAt": dt_9d_ago,
+            "partnerId": "prt-v5-1",
+            "partner": {"id": "prt-v5-1", "name": "CleanCraft Hub", "city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+            "address": {"city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+            "financialSnapshot": {
+                "grandTotal": 150.0, "itemsSubtotal": 135.0, "deliveryFee": 0.0, "platformFee": 15.0,
+                "platformFeeGst": 2.7, "commission": 27.0, "commissionGst": 4.86, "partnerAmount": 103.14,
+                "riderAmount": 0.0, "gatewayFee": 0.0,
+            },
+        },
+    )
+
+    # 5. Delivered 1 day ago -> Rider Captain Mohan ₹40 unlocks STRICTLY TODAY on 1d cycle
+    await database.insert_one(
+        "customer_orders",
+        {
+            "_id": "ord-v5-1d",
+            "id": "ord-v5-1d",
+            "code": "QP-1D-RIDER",
+            "status": "delivered",
+            "paymentMode": "online",
+            "paymentStatus": "paid",
+            "createdAt": dt_1d_ago,
+            "deliveredAt": dt_1d_ago,
+            "partnerId": "prt-v5-1",
+            "partner": {"id": "prt-v5-1", "name": "CleanCraft Hub", "city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+            "address": {"city": "Kasganj", "area": "Soron Gate", "pincode": "207123"},
+            "deliveryRider": {"id": "rdr-v5-1", "name": "Captain Mohan"},
+            "financialSnapshot": {
+                "grandTotal": 215.0, "itemsSubtotal": 200.0, "deliveryFee": 0.0, "platformFee": 15.0,
+                "platformFeeGst": 2.7, "commission": 40.0, "commissionGst": 7.2, "partnerAmount": 152.8,
+                "riderAmount": 40.0, "gatewayFee": 0.0,
+            },
+        },
+    )
+
+    app = create_app()
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        ov = (await client.get("/api/finance-v2/overview", headers=headers)).json()
+        # Zero-money New Delhi order excluded from cities, areas, and audit rows
+        assert ov["kpis"]["orders"]["count"] == 4
+        assert ov["kpis"]["orders"]["unpaidExcludedCount"] == 1
+        assert all(c["city"] != "New Delhi" for c in ov["cityWise"])
+        assert all(a["city"] != "New Delhi" for a in ov["areaWise"])
+
+        audit = (await client.get("/api/finance-v2/order-audit", headers=headers)).json()
+        codes = {r["orderCode"] for r in audit["rows"]}
+        assert "QP-ZERO-99" not in codes
+        assert "QP-REF-51" in codes
+
+        # Strict Today Due: strictly Partner QP-7D-TODAY (191.0) & Rider QP-1D-RIDER (40.0); Overdue (103.14) only in summary + all_matured
+        tp_strict = (await client.get("/api/finance-v2/today-payouts", headers=headers)).json()
+        assert tp_strict["scope"] == "strict_today"
+        assert tp_strict["summary"]["partnerDueToday"] == 191.0
+        assert tp_strict["summary"]["riderDueToday"] == 40.0
+        assert tp_strict["summary"]["overdueBacklogAmount"] == 103.14
+        assert all(r["riderId"] != "UNASSIGNED" for r in tp_strict["ridersDue"])
+        assert tp_strict["partnersAccruing"] == []
+        assert tp_strict["settledToday"] == []
+
+        tp_matured = (await client.get("/api/finance-v2/today-payouts?scope=all_matured", headers=headers)).json()
+        assert tp_matured["scope"] == "all_matured"
+        assert tp_matured["summary"]["partnerDueToday"] == round(191.0 + 103.14, 2)
+
+        # Commercial rule isolation test: save Tax Rules and confirm commercial MOV untouched
+        await client.put(
+            "/api/finance-v2/rules",
+            headers=headers,
+            json={"rules": {"pricing": {"minimumOrderValue": 275.0}}, "reason": "Set commercial MOV"},
+        )
+        tax_save = await client.put(
+            "/api/finance-v2/tax-rules",
+            headers=headers,
+            json={
+                "taxRules": {
+                    "gst": {
+                        "quickpressGstin": "09TESTGSTIN123Z9",
+                        "deliveryGstMode": "sec_9_5_5pct",
+                        "enableIndividual5LakhExemption": True,
+                    },
+                },
+                "reason": "CA update Sec 9(5) delivery tax & 5L exemption",
+            },
+        )
+        assert tax_save.status_code == 200
+        assert tax_save.json()["taxRules"]["gst"]["quickpressGstin"] == "09TESTGSTIN123Z9"
+        assert tax_save.json()["taxRules"]["gst"]["deliveryGstRate"] == 0.05
+
+        rules_after = (await client.get("/api/finance-v2/rules", headers=headers)).json()["rules"]
+        assert rules_after["pricing"]["minimumOrderValue"] == 275.0
+
+        sim_res = await client.post(
+            "/api/finance-v2/tax-rules/simulate",
+            headers=headers,
+            json={
+                "itemsSubtotal": 1000.0,
+                "deliveryFee": 40.0,
+                "platformFee": 15.0,
+                "customerState": "Delhi",
+                "partnerState": "Uttar Pradesh",
+                "gstRegistrationType": "regular",
+                "hasValidPan": True,
+                "isRefundCreditNote": True,
+            },
+        )
+        assert sim_res.status_code == 200
+        sim_body = sim_res.json()
+        assert sim_body["supplyType"] == "INTER_STATE_IGST"
+        assert sim_body["breakdown"]["igst"] > 0
+        assert sim_body["sec34CreditNote"] is not None

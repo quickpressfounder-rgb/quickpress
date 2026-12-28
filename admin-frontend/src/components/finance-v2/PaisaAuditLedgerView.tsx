@@ -26,6 +26,7 @@ export function PaisaAuditLedgerView() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [onlyUnbalanced, setOnlyUnbalanced] = useState(false);
+  const [includeRefunded, setIncludeRefunded] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<FinanceOrderAuditRow | null>(null);
 
   useEffect(() => {
@@ -41,7 +42,10 @@ export function PaisaAuditLedgerView() {
 
   const data = auditQuery.data;
   const summary = data?.summary;
-  const rows: FinanceOrderAuditRow[] = data?.rows || [];
+  const allRows: FinanceOrderAuditRow[] = data?.rows || [];
+  const rows: FinanceOrderAuditRow[] = includeRefunded
+    ? allRows
+    : allRows.filter((r) => !r.isRefunded);
 
   const handleExportAuditCsv = () => {
     if (!rows.length) return;
@@ -243,6 +247,18 @@ export function PaisaAuditLedgerView() {
                 </span>
               </span>
             ) : null}
+
+            <button
+              type="button"
+              onClick={() => setIncludeRefunded((v) => !v)}
+              className={`h-8 rounded-lg border px-2.5 text-xs font-medium cursor-pointer transition-colors ${
+                includeRefunded
+                  ? "border-[#286cf0]/30 bg-[#286cf0]/8 text-[#286cf0]"
+                  : "border-[#d5d7da] bg-white text-[#717680] hover:text-[#171717]"
+              }`}
+            >
+              {includeRefunded ? "Include Refunded" : "Refunded Hidden"}
+            </button>
 
             <button
               type="button"
