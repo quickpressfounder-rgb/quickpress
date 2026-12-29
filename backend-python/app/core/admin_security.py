@@ -143,7 +143,7 @@ def is_business_email(email: str) -> Tuple[bool, str]:
 
 
 def mask_email(email: str) -> str:
-    """Mask email for 2FA screen (e.g., 'admin@quickpress.online' -> 'ad***@quickpress.online')."""
+    """Mask email for 2FA screen (e.g., 'ops.lead@withquickpress.com' -> 'op***d@withquickpress.com')."""
     if not email or "@" not in email:
         return email or ""
     parts = email.split("@")
@@ -189,9 +189,10 @@ async def check_email_otp_limits(email: str) -> None:
             detail=f"Security Lockout: Account is locked for 24 hours due to 3 consecutive failed OTP attempts. Please try again after {remaining_hours} hour{'s' if remaining_hours != 1 else ''} or contact Super Admin.",
         )
 
-    # 2. 1-Hour Rolling Window Check (Max 5 OTP requests for staff/users)
-    super_admin_email = os.getenv("ADMIN_EMAIL", "admin@quickpress.online").strip().lower()
-    limit = 100 if email_clean == super_admin_email else MAX_OTP_SENDS_PER_HOUR
+    # 2. 1-Hour Rolling Window Check (Max 5 OTP requests for staff/users; explicit env owners get elevated cap)
+    owner_env = os.getenv("ADMIN_EMAILS", os.getenv("ADMIN_EMAIL", "")).strip().lower()
+    owner_emails = {e.strip() for e in re.split(r"[,\s;]+", owner_env) if e.strip()}
+    limit = 100 if (owner_emails and email_clean in owner_emails) else MAX_OTP_SENDS_PER_HOUR
     timestamps = [float(ts) for ts in sec_doc.get("sendTimestamps", []) if (now_ts - float(ts)) < OTP_SEND_WINDOW_SECONDS]
     if len(timestamps) >= limit:
         oldest = timestamps[0]
@@ -847,72 +848,91 @@ async def list_admin_login_history(admin_id: Optional[str] = None, limit: int = 
 
 async def ensure_super_admin_seed() -> dict:
     """
-    Ensure Super Admin accounts are securely seeded
-    in the database with configurable environment credentials and full operational permissions.
+    Bootstrap an initial Super Admin ONLY when the staff directory has zero active Super Admins
+    and an email is explicitly provided via ADMIN_EMAILS / ADMIN_EMAIL in environment variables.
+    Never creates hardcoded fallback accounts or passwords.
     """
     from app.models.user import Role, UserStatus
 
-    admin_env_raw = os.getenv("ADMIN_EMAILS", os.getenv("ADMIN_EMAIL", "admin@quickpress.online")).strip().lower()
-    seed_emails = [e.strip() for e in re.split(r"[,\s;]+", admin_env_raw) if e.strip()]
+    existing_staff = await database.find_many("admin_staff", {}) or []
+    for doc in existing_staff:
+        st = str(doc.get("status") or "").strip().lower()
+        rl = str(doc.get("role") or "").strip().lower()
+        perms = [str(p).strip().lower() for p in (doc.get("permissions") or [])]
+        if st == "active" and ("super" in rl or "all" in perms or "*" in perms):
+            return doc
+
+    admin_env_raw = os.getenv("ADMIN_EMAILS", os.getenv("ADMIN_EMAIL", "")).strip().lower()
+    seed_emails = [e.strip() for e in re.split(r"[,\s;]+", admin_env_raw) if e.strip() and "@" in e]
     if not seed_emails:
         return {}
 
-    admin_password = os.getenv("ADMIN_PASSWORD", "Admin@QuickPress2026!")
-    admin_name = os.getenv("ADMIN_NAME", "Super Admin")
-    admin_phone = os.getenv("ADMIN_PHONE", "+91 92587 30561")
-    pwd_hash = hash_password(admin_password)
+    admin_password = os.getenv("ADMIN_PASSWORD", "").strip()
+    admin_name = os.getenv("ADMIN_NAME", "QuickPress Super Admin").strip()
+    admin_phone = os.getenv("ADMIN_PHONE", "").strip()
+    pwd_hash = hash_password(admin_password) if len(admin_password) >= 6 else None
     now = _now_iso()
 
     last_doc = {}
     for email in seed_emails:
-        existing_staff = await database.find_one("admin_staff", {"email": email})
-        staff_id = existing_staff.get("_id") if existing_staff else f"stf_admin_{email.split('@')[0]}"
+        existing_for_email = await database.find_one(
+            "admin_staff",
+            {"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}},
+        )
+        if existing_for_email:
+            # Never resurrect a suspended or deactivated staff account automatically
+            continue
 
+        staff_id = f"stf_owner_{secrets.token_hex(4)}"
         super_admin_staff_doc = {
             "_id": staff_id,
+            "id": staff_id,
+            "userId": staff_id,
             "name": admin_name,
             "email": email,
             "phone": admin_phone,
             "role": "Super Admin",
-            "scope": "All India Hubs",
-            "passwordHash": pwd_hash,
-            "permissions": [
-                "all", "*", "orders", "customers", "partners", "riders", "services",
-                "finance", "finance-engine", "wallet", "cities", "coupons", "memberships",
-                "analytics", "notifications", "emails", "support", "staff", "settings",
-                "crm", "b2b", "promotions"
-            ],
+            "scope": "All India Cities",
+            "allCities": True,
+            "allowedCities": [],
+            "allowedPincodes": [],
+            "permissions": ["all", "*"],
             "status": "Active",
             "isVerified": True,
             "lastActive": "Active now",
+            "createdAt": now,
             "updatedAt": now,
         }
-        if not existing_staff:
-            super_admin_staff_doc["createdAt"] = now
+        if pwd_hash:
+            super_admin_staff_doc["passwordHash"] = pwd_hash
 
         await database.update_one(
             "admin_staff",
-            {"email": email},
+            {"_id": staff_id},
             {"$set": super_admin_staff_doc},
             upsert=True,
         )
 
+        user_doc = {
+            "_id": staff_id,
+            "id": staff_id,
+            "phone": admin_phone,
+            "email": email,
+            "display_name": admin_name,
+            "role": Role.super_admin.value,
+            "status": UserStatus.active.value,
+            "is_verified": True,
+            "is_onboarded": True,
+            "updated_at": now,
+            "created_at": now,
+        }
+        if pwd_hash:
+            user_doc["password_hash"] = pwd_hash
+
         await database.update_one(
             "users",
-            {"email": email},
-            {
-                "$set": {
-                    "_id": staff_id,
-                    "phone": admin_phone,
-                    "email": email,
-                    "display_name": admin_name,
-                    "role": Role.admin.value,
-                    "status": UserStatus.active.value,
-                    "is_verified": True,
-                    "is_onboarded": True,
-                    "updated_at": now,
-                }
-            },
+            {"_id": staff_id},
+            {"$set": user_doc},
             upsert=True,
         )
         last_doc = super_admin_staff_doc

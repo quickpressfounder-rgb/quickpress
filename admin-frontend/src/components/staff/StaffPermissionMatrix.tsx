@@ -17,7 +17,9 @@ import {
 } from "@/shared/ui/select";
 import {
   ALL_PERMISSION_MODULES,
+  moduleHasPermission,
   ROLE_PRESETS,
+  toggleModulePermission,
   type PermissionModuleDef,
 } from "@/lib/staff-rbac";
 import { updateStaffPermissions, type StaffMember } from "@/api/staff";
@@ -38,25 +40,7 @@ function moduleHasAction(
   action: "read" | "edit" | "payment" | "delete"
 ): boolean {
   if (isAll) return true;
-  if (perms.has(key)) return true;
-  if (action === "read") {
-    return (
-      perms.has(`${key}:read`) ||
-      perms.has(`${key}:view`) ||
-      perms.has(`${key}:edit`) ||
-      perms.has(`${key}:payment`) ||
-      perms.has(`${key}:delete`) ||
-      (key === "finance-engine" &&
-        (perms.has("finance:read") ||
-          perms.has("finance:view") ||
-          perms.has("finance:edit") ||
-          perms.has("finance:payment")))
-    );
-  }
-  if (key === "finance-engine") {
-    return perms.has(`${key}:${action}`) || perms.has(`finance:${action}`);
-  }
-  return perms.has(`${key}:${action}`);
+  return moduleHasPermission(Array.from(perms), key, action);
 }
 
 export function StaffPermissionMatrix({
@@ -96,35 +80,7 @@ export function StaffPermissionMatrix({
     action: "read" | "edit" | "payment" | "delete"
   ) => {
     if (disabled || staff.isSuperAdmin) return;
-    const next = new Set(permSet);
-    // Expand bare module token or legacy :view before mutating cleanly
-    if (next.has("all") || next.has("*")) {
-      next.delete("all");
-      next.delete("*");
-    }
-    if (next.has(mod.key)) {
-      next.delete(mod.key);
-      next.add(`${mod.key}:read`);
-      next.add(`${mod.key}:edit`);
-    }
-    if (next.has(`${mod.key}:view`)) {
-      next.delete(`${mod.key}:view`);
-      next.add(`${mod.key}:read`);
-    }
-
-    const token = `${mod.key}:${action}`;
-    if (next.has(token)) {
-      next.delete(token);
-      if (action === "read") {
-        next.delete(`${mod.key}:edit`);
-        next.delete(`${mod.key}:payment`);
-        next.delete(`${mod.key}:delete`);
-      }
-    } else {
-      next.add(token);
-      next.add(`${mod.key}:read`);
-    }
-    setPerms(Array.from(next).sort());
+    setPerms(toggleModulePermission(perms, mod.key, action));
   };
 
   const applyPreset = (presetKey: string) => {
@@ -158,7 +114,10 @@ export function StaffPermissionMatrix({
     },
     onSuccess: () => {
       toast.success(`Permissions & area scope saved for ${staff.name}`);
-      queryClient.invalidateQueries({ queryKey: ["admin", "staff"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "staff"] });
+      void queryClient.invalidateQueries({ queryKey: ["staff-command"] });
+      void queryClient.invalidateQueries({ queryKey: ["staff-kpi"] });
+      void queryClient.invalidateQueries({ queryKey: ["staff-audit-logs"] });
       onSaved?.();
     },
     onError: (err: any) => toast.error(err?.message || "Failed to save permissions"),

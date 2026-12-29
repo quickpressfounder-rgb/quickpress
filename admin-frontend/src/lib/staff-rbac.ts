@@ -383,3 +383,70 @@ export function summarizeStaffCapabilities(member: {
   };
 }
 
+export function moduleHasPermission(
+  rawPerms: string[],
+  key: string,
+  action: "read" | "edit" | "payment" | "delete"
+): boolean {
+  const perms = new Set(
+    rawPerms.map((p) => String(p).trim().toLowerCase()).filter(Boolean)
+  );
+  if (perms.has("all") || perms.has("*")) return true;
+  if (perms.has(key)) return true;
+  if (action === "read") {
+    return (
+      perms.has(`${key}:read`) ||
+      perms.has(`${key}:view`) ||
+      perms.has(`${key}:edit`) ||
+      perms.has(`${key}:payment`) ||
+      perms.has(`${key}:delete`) ||
+      (key === "finance-engine" &&
+        (perms.has("finance:read") ||
+          perms.has("finance:view") ||
+          perms.has("finance:edit") ||
+          perms.has("finance:payment")))
+    );
+  }
+  if (key === "finance-engine") {
+    return perms.has(`${key}:${action}`) || perms.has(`finance:${action}`);
+  }
+  return perms.has(`${key}:${action}`);
+}
+
+export function toggleModulePermission(
+  rawPerms: string[],
+  modKey: string,
+  action: "read" | "edit" | "payment" | "delete"
+): string[] {
+  const next = new Set(
+    rawPerms.map((p) => String(p).trim().toLowerCase()).filter(Boolean)
+  );
+  if (next.has("all") || next.has("*")) {
+    next.delete("all");
+    next.delete("*");
+  }
+  if (next.has(modKey)) {
+    next.delete(modKey);
+    next.add(`${modKey}:read`);
+    next.add(`${modKey}:edit`);
+  }
+  if (next.has(`${modKey}:view`)) {
+    next.delete(`${modKey}:view`);
+    next.add(`${modKey}:read`);
+  }
+
+  const token = `${modKey}:${action}`;
+  if (next.has(token)) {
+    next.delete(token);
+    if (action === "read") {
+      next.delete(`${modKey}:edit`);
+      next.delete(`${modKey}:payment`);
+      next.delete(`${modKey}:delete`);
+    }
+  } else {
+    next.add(token);
+    next.add(`${modKey}:read`);
+  }
+  return Array.from(next).sort();
+}
+

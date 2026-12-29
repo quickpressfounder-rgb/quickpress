@@ -288,3 +288,134 @@ async def test_working_staff_email_login_isolation_and_company_legal_sync():
         )
         assert b2b_pdf.startswith(b"%PDF")
 
+
+@pytest.mark.asyncio
+async def test_new_staff_add_without_password_customer_email_safe_and_otp_login():
+    await _reset_collections()
+
+    super_id = f"sup-{uuid.uuid4().hex[:8]}"
+    super_user = await user_repository.create(
+        User(
+            id=super_id,
+            firebase_uid=f"fb-{super_id}",
+            role=Role.super_admin,
+            phone="+919900000009",
+            email="root.owner@withquickpress.com",
+            display_name="Root Owner",
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+        )
+    )
+    await _enroll_staff(
+        name="Root Owner",
+        email="root.owner@withquickpress.com",
+        role_label="Super Admin",
+        permissions=["all", "*"],
+    )
+    super_token, _ = create_access_token(super_user.id, super_user.role.value)
+    super_headers = {"Authorization": f"Bearer {super_token}"}
+
+    # Existing Customer account sharing the same personal email as the soon-to-be-added staff
+    shared_email = f"operator.{uuid.uuid4().hex[:6]}@gmail.com"
+    cust_user = await user_repository.create(
+        User(
+            id="cust-existing-001",
+            firebase_uid="fb-cust-001",
+            role=Role.customer,
+            phone="+919800009999",
+            email=shared_email,
+            display_name="Existing Customer",
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+        )
+    )
+
+    app = create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        # 1. Super Admin adds new staff WITHOUT setting password (Email OTP onboarding)
+        create_res = await client.post(
+            "/api/admin/staff",
+            headers=super_headers,
+            json={
+                "name": "Deepak Kasganj",
+                "email": shared_email,
+                "phone": "9812345670",
+                "role": "City Operations Lead",
+                "allCities": False,
+                "allowedCities": ["Kasganj"],
+                "allowedPincodes": ["207123"],
+                "permissions": ["orders:read", "orders:edit", "finance-engine:read", "finance-engine:payment"],
+                "sendInviteEmail": False,
+            },
+        )
+        assert create_res.status_code == 201
+        created_staff = create_res.json()
+        staff_id = created_staff["id"]
+        assert created_staff["email"] == shared_email
+        assert created_staff["isSuperAdmin"] is False
+        assert created_staff["allCities"] is False
+        assert created_staff["allowedCities"] == ["Kasganj"]
+
+        # Verify existing Customer user row was NOT hijacked or converted to admin
+        preserved_cust = await user_repository.by_id("cust-existing-001")
+        assert preserved_cust is not None
+        assert preserved_cust.role == Role.customer
+
+        # 2. Hardcoded Staff@2026 default password must NOT work
+        no_pw_login = await client.post(
+            "/api/auth/admin/login",
+            json={"email": shared_email, "password": "Staff@2026"},
+        )
+        assert no_pw_login.status_code == 400
+        assert "No password configured" in no_pw_login.json()["detail"]
+
+        # 3. Staff signs in with their email via Email OTP (uppercase input verified case-insensitively)
+        otp_req = await client.post("/api/auth/staff/email/send-otp", json={"email": shared_email.upper()})
+        assert otp_req.status_code == 200
+        otp_code = otp_req.json()["debugOtp"]
+
+        otp_ver = await client.post(
+            "/api/auth/staff/email/verify",
+            json={"email": shared_email, "otp": otp_code},
+        )
+        assert otp_ver.status_code == 200
+        sess = otp_ver.json()
+        acct = sess["account"]
+        assert acct["email"] == shared_email
+        assert acct["isSuperAdmin"] is False
+        assert acct["allCities"] is False
+        assert acct["allowedCities"] == ["Kasganj"]
+        assert acct["permissions"] == ["orders:read", "orders:edit", "finance-engine:read", "finance-engine:payment"]
+
+        staff_headers = {"Authorization": f"Bearer {sess['token']}"}
+
+        # 4. Permitted module + reference cities dropdown work; unassigned module + cross-city fail with 403
+        assert (await client.get("/api/admin/orders?city=Kasganj", headers=staff_headers)).status_code == 200
+        assert (await client.get("/api/admin/cities/intelligence", headers=staff_headers)).status_code == 200
+        assert (await client.get("/api/finance-v2/overview?city=Kasganj", headers=staff_headers)).status_code == 200
+        assert (await client.get("/api/admin/orders?city=Kanpur", headers=staff_headers)).status_code == 403
+        assert (await client.get("/api/admin/settings/company-profile", headers=staff_headers)).status_code == 403
+
+        # 5. Live permission update propagates cleanly on /api/auth/me
+        upd_perm = await client.put(
+            f"/api/admin/staff/{staff_id}/permissions",
+            headers=super_headers,
+            json={
+                "permissions": ["orders:read", "orders:edit", "coupons:read"],
+                "allCities": False,
+                "allowedCities": ["Kasganj"],
+            },
+        )
+        assert upd_perm.status_code == 200
+        me_res = await client.get("/api/auth/me", headers=staff_headers)
+        assert me_res.status_code == 200
+        assert me_res.json()["permissions"] == ["orders:read", "orders:edit", "coupons:read"]
+        assert (await client.get("/api/finance-v2/overview?city=Kasganj", headers=staff_headers)).status_code == 403
+
+        # 6. Deleting staff revokes both active token and subsequent Email OTP login
+        del_res = await client.delete(f"/api/admin/staff/{staff_id}", headers=super_headers)
+        assert del_res.status_code == 200
+        assert (await client.post("/api/auth/staff/email/send-otp", json={"email": shared_email})).status_code == 403
+

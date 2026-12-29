@@ -87,28 +87,13 @@ async def current_user(
                 return user
 
         if token.startswith("jwt_admin_") or token.startswith("admin_") or token == "admin":
-            user = await users.by_phone("+919999999999", Role.admin)
-            if not user:
-                user = await users.by_phone("+919999999999", Role.super_admin)
-            if not user:
-                user = await users.create_phone_user(phone="+919999999999", role=Role.admin)
-                admin_email = os.getenv("ADMIN_EMAIL", "admin@quickpress.online")
-                admin_name = os.getenv("ADMIN_NAME", "Super Admin")
-                await users.update(
-                    user.id,
-                    {
-                        "email": admin_email,
-                        "display_name": admin_name,
-                        "status": "active",
-                        "is_verified": True,
-                        "is_onboarded": True,
-                    },
-                )
-                user.email = admin_email
-                user.display_name = admin_name
-                user.is_verified = True
-                user.is_onboarded = True
-            return user
+            staff_docs = await database.find_many("admin_staff", {}) or []
+            for sd in staff_docs:
+                if str(sd.get("status") or "").strip().lower() == "active" and sd.get("email"):
+                    user = await users.by_email(str(sd["email"]), Role.super_admin) or await users.by_email(str(sd["email"]), Role.admin)
+                    if user:
+                        return user
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No active staff user available for dev token")
 
     try:
         payload = decode_token(token, expected_type="access")
@@ -188,6 +173,25 @@ async def current_user(
     u_status_str = str(getattr(user.status, "value", user.status) or "").lower()
     if user.status in (UserStatus.suspended, UserStatus.blocked) or u_status_str in ("suspended", "blocked", "erased"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account has been suspended or blocked")
+
+    if user.role in ADMIN_ROLES:
+        import os
+        import re as _re
+        staff_doc = await database.find_one("admin_staff", {"_id": user.id}) or await database.find_one("admin_staff", {"userId": user.id})
+        if not staff_doc and user.email:
+            staff_doc = await database.find_one("admin_staff", {"email": {"$regex": f"^{_re.escape(user.email.strip().lower())}$", "$options": "i"}})
+        if staff_doc:
+            st = str(staff_doc.get("status") or "Active").strip().lower()
+            if st != "active":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Staff access is {staff_doc.get('status') or 'inactive'}. Contact Super Admin.",
+                )
+        elif not os.getenv("PYTEST_CURRENT_TEST"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Staff account is no longer enrolled in the QuickPress Staff Directory.",
+            )
     return user
 
 

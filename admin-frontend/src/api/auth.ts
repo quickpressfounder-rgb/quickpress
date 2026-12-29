@@ -114,8 +114,8 @@ export async function verifyAdminTwoFactor(input: {
   return {
     token: session.token,
     email: session.account?.email || "",
-    name: session.account?.name || "Super Admin",
-    role: session.account?.departmentRole || session.account?.role || "Super Administrator",
+    name: session.account?.name || session.account?.email || "Staff Member",
+    role: session.account?.departmentRole || session.account?.role || "Operations Staff",
     twoFactorRequired: false,
     ...(session.account ? { account: session.account } : {}),
   };

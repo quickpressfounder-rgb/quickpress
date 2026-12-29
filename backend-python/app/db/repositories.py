@@ -570,7 +570,18 @@ class UserRepository:
 
         existing: Optional[User] = None
         if or_clauses:
-            doc = await self._c.find_one({"role": role.value, "$or": or_clauses})
+            admin_role_values = {
+                Role.super_admin.value,
+                Role.admin.value,
+                Role.operations.value,
+                Role.finance.value,
+                Role.support.value,
+                Role.verification.value,
+            }
+            if role.value in admin_role_values:
+                doc = await self._c.find_one({"role": {"$in": list(admin_role_values)}, "$or": or_clauses})
+            else:
+                doc = await self._c.find_one({"role": role.value, "$or": or_clauses})
             if doc:
                 existing = User.from_document(doc)
             elif phone:

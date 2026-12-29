@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckSquare, Globe, Lock, MapPin, Square, UserPlus } from "lucide-react";
+import { CheckSquare, ChevronDown, Globe, Lock, Mail, MapPin, Shield, Square, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -22,7 +23,12 @@ import {
   SelectValue,
 } from "@/shared/ui/select";
 import { inviteStaff, updateStaff, type StaffMember } from "@/api/staff";
-import { ROLE_PRESETS } from "@/lib/staff-rbac";
+import {
+  ALL_PERMISSION_MODULES,
+  moduleHasPermission,
+  ROLE_PRESETS,
+  toggleModulePermission,
+} from "@/lib/staff-rbac";
 
 export function AddEditStaffDialog({
   open,
@@ -50,9 +56,13 @@ export function AddEditStaffDialog({
   const [permissions, setPermissions] = useState<string[]>(
     ROLE_PRESETS["Operations Admin"]!.permissions
   );
+  const [showCustomPerms, setShowCustomPerms] = useState(false);
+  const [sendInviteEmail, setSendInviteEmail] = useState(true);
 
   useEffect(() => {
     if (!open) return;
+    setShowCustomPerms(false);
+    setSendInviteEmail(true);
     if (editing) {
       setName(editing.name || "");
       setEmail(editing.email || "");
@@ -78,9 +88,11 @@ export function AddEditStaffDialog({
 
   const handleRoleChange = (nextRole: string) => {
     setRole(nextRole);
-    if (!editing && ROLE_PRESETS[nextRole]) {
+    if (ROLE_PRESETS[nextRole]) {
       setPermissions([...ROLE_PRESETS[nextRole]!.permissions]);
-      setAllCities(ROLE_PRESETS[nextRole]!.defaultAllCities);
+      if (!editing) {
+        setAllCities(ROLE_PRESETS[nextRole]!.defaultAllCities);
+      }
     }
   };
 
@@ -89,6 +101,8 @@ export function AddEditStaffDialog({
       prev.includes(c) ? prev.filter((it) => it !== c) : [...prev, c]
     );
   };
+
+  const isSelectedSuper = role.toLowerCase().includes("super") || permissions.includes("all");
 
   const saveMutation = useMutation({
     mutationFn: () => {
@@ -101,10 +115,11 @@ export function AddEditStaffDialog({
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
         role,
-        allCities,
-        allowedCities: allCities ? [] : allowedCities,
-        allowedPincodes: allCities ? [] : pins,
+        allCities: isSelectedSuper ? true : allCities,
+        allowedCities: isSelectedSuper || allCities ? [] : allowedCities,
+        allowedPincodes: isSelectedSuper || allCities ? [] : pins,
         permissions,
+        ...(editing ? {} : { sendInviteEmail }),
         ...(password.trim().length >= 6 ? { password: password.trim() } : {}),
       };
       if (editing) {
@@ -112,11 +127,18 @@ export function AddEditStaffDialog({
       }
       return inviteStaff(base);
     },
-    onSuccess: () => {
-      toast.success(
-        editing ? `Updated staff profile for ${name}` : `Enrolled staff member ${name}`
-      );
-      queryClient.invalidateQueries({ queryKey: ["admin", "staff"] });
+    onSuccess: (res: any) => {
+      if (editing) {
+        toast.success(`Updated staff profile for ${name}`);
+      } else if (sendInviteEmail && res?.inviteEmailSent) {
+        toast.success(`${name} added & sign-in invite sent to ${email.trim().toLowerCase()}`);
+      } else {
+        toast.success(`Enrolled ${name} — can now sign in with ${email.trim().toLowerCase()}`);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["admin", "staff"] });
+      void queryClient.invalidateQueries({ queryKey: ["staff-command"] });
+      void queryClient.invalidateQueries({ queryKey: ["staff-kpi"] });
+      void queryClient.invalidateQueries({ queryKey: ["staff-audit-logs"] });
       onClose();
     },
     onError: (err: any) => {
@@ -192,13 +214,13 @@ export function AddEditStaffDialog({
             </div>
             <div>
               <Label className="text-xs font-medium">
-                {editing ? "New Password (Optional)" : "Temporary Password"}
+                {editing ? "New Password (Optional)" : "Password (Optional — OTP Ready)"}
               </Label>
               <Input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={editing ? "Leave blank to keep" : "Min 6 characters"}
+                placeholder={editing ? "Leave blank to keep" : "Blank = Email OTP / Google"}
                 className="mt-1 h-8 border-[#d5d7da]"
               />
             </div>
@@ -300,6 +322,105 @@ export function AddEditStaffDialog({
               </div>
             ) : null}
           </div>
+
+          {/* Inline Module Permissions Selector */}
+          {!isSelectedSuper ? (
+            <div className="rounded-lg border border-[#e5e5e5] bg-white">
+              <button
+                type="button"
+                onClick={() => setShowCustomPerms((prev) => !prev)}
+                className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-semibold text-[#171717] hover:bg-[#fafafa] cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Shield className="size-3.5 text-[#286cf0]" />
+                  <span>Module Permissions ({permissions.length} assigned)</span>
+                </span>
+                <ChevronDown
+                  className={`size-4 text-[#717680] transition-transform ${
+                    showCustomPerms ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              {showCustomPerms ? (
+                <div className="max-h-56 overflow-y-auto border-t border-[#e5e5e5] p-2.5 space-y-1.5">
+                  <div className="grid grid-cols-[1fr_44px_44px_44px_44px] items-center gap-1 px-1 pb-1 text-[10px] font-semibold uppercase text-[#717680] border-b border-[#e5e5e5]">
+                    <span>Module</span>
+                    <span className="text-center">Read</span>
+                    <span className="text-center">Edit</span>
+                    <span className="text-center">Pay</span>
+                    <span className="text-center">Del</span>
+                  </div>
+                  {ALL_PERMISSION_MODULES.map((mod) => {
+                    const r = moduleHasPermission(permissions, mod.key, "read");
+                    const e = moduleHasPermission(permissions, mod.key, "edit");
+                    const p = moduleHasPermission(permissions, mod.key, "payment");
+                    const d = moduleHasPermission(permissions, mod.key, "delete");
+                    return (
+                      <div
+                        key={mod.key}
+                        className="grid grid-cols-[1fr_44px_44px_44px_44px] items-center gap-1 px-1 py-1 text-[11px] hover:bg-[#fafafa] rounded"
+                      >
+                        <span className="font-medium text-[#171717] truncate" title={mod.description}>
+                          {mod.label}
+                        </span>
+                        <div className="flex justify-center">
+                          <Checkbox
+                            checked={r}
+                            onCheckedChange={() =>
+                              setPermissions((prev) => toggleModulePermission(prev, mod.key, "read"))
+                            }
+                          />
+                        </div>
+                        <div className="flex justify-center">
+                          <Checkbox
+                            checked={e}
+                            onCheckedChange={() =>
+                              setPermissions((prev) => toggleModulePermission(prev, mod.key, "edit"))
+                            }
+                          />
+                        </div>
+                        <div className="flex justify-center">
+                          {mod.supportsPayment ? (
+                            <Checkbox
+                              checked={p}
+                              onCheckedChange={() =>
+                                setPermissions((prev) => toggleModulePermission(prev, mod.key, "payment"))
+                              }
+                            />
+                          ) : (
+                            <span className="text-[#d5d7da]">—</span>
+                          )}
+                        </div>
+                        <div className="flex justify-center">
+                          {mod.supportsDelete ? (
+                            <Checkbox
+                              checked={d}
+                              onCheckedChange={() =>
+                                setPermissions((prev) => toggleModulePermission(prev, mod.key, "delete"))
+                              }
+                            />
+                          ) : (
+                            <span className="text-[#d5d7da]">—</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {!editing ? (
+            <label className="flex items-center gap-2 rounded-lg border border-[#e5e5e5] bg-[#fafafa] px-3 py-2 text-xs text-[#171717] cursor-pointer">
+              <Checkbox
+                checked={sendInviteEmail}
+                onCheckedChange={(val) => setSendInviteEmail(Boolean(val))}
+              />
+              <Mail className="size-3.5 text-[#286cf0]" />
+              <span>Send Staff Sign-In Invite email immediately after creation</span>
+            </label>
+          ) : null}
 
           <DialogFooter className="pt-2">
             <Button type="button" variant="outline" size="sm" onClick={onClose}>

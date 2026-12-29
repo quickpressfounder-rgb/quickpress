@@ -13,26 +13,20 @@ const MODULE_ALIASES: Record<string, string[]> = {
 };
 
 export function isSuperAdminAccount(account?: Account | null): boolean {
-  if (!account) return true;
+  if (!account) return false;
   if (account.isSuperAdmin === true) return true;
+  if (account.isSuperAdmin === false) return false;
   const role = String(account.role || "").toLowerCase();
   const dept = String(account.departmentRole || "").toLowerCase();
-  const perms = account.permissions || [];
+  const perms = (account.permissions || []).map((p) => String(p).trim().toLowerCase());
 
-  if (
+  return (
     role === "super_admin" ||
     role === "owner" ||
-    !role ||
     dept.includes("super") ||
     perms.includes("all") ||
     perms.includes("*")
-  ) {
-    return true;
-  }
-  if (account.isSuperAdmin === false) return false;
-  // Empty permissions array on an enrolled admin defaults only when no departmentRole exists
-  if (perms.length === 0 && !dept) return true;
-  return false;
+  );
 }
 
 const ORDERED_MODULE_ROUTES: Array<{ moduleId: string; route: string }> = [
@@ -62,7 +56,8 @@ const ORDERED_MODULE_ROUTES: Array<{ moduleId: string; route: string }> = [
 ];
 
 export function getDefaultRouteForAccount(account?: Account | null): string {
-  if (!account || isSuperAdminAccount(account)) {
+  if (!account) return "/auth";
+  if (isSuperAdminAccount(account)) {
     return "/dashboard";
   }
   for (const item of ORDERED_MODULE_ROUTES) {
@@ -78,7 +73,7 @@ export function canPerformAction(
   action: PermissionAction,
   account?: Account | null
 ): boolean {
-  if (!account) return true;
+  if (!account) return false;
   if (isSuperAdminAccount(account)) return true;
 
   const perms = new Set(

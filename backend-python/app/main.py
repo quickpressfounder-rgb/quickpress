@@ -94,14 +94,13 @@ async def lifespan(app: FastAPI):
     if report:
         logger.info("Identity index migrations complete: %s", report)
     await database.ensure_indexes()
-    # Background Routine: Preserve Super Admin Access & Operational Seed
+    # Bootstrap initial Super Admin only if staff directory has no active Super Admins
     async def _run_startup_seeds() -> None:
         try:
             from app.core.admin_security import ensure_super_admin_seed
             await ensure_super_admin_seed()
-            logger.info("Super Admin authentication initialized successfully.")
         except Exception as err:
-            logger.warning("Startup routine warning: %s", err)
+            logger.warning("Startup bootstrap warning: %s", err)
 
         try:
             from app.db.admin_seed import ensure_admin_operational_seed

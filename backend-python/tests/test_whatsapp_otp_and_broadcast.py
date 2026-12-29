@@ -318,7 +318,7 @@ async def test_admin_2fa_rejects_706513_bypass_in_production(monkeypatch):
     async def fake_find_one(col, query):
         return {
             "_id": "chg_test_prod",
-            "email": "admin@quickpress.online",
+            "email": "owner@quickpress.test",
             "otp": "948271",
             "expiresAt": 9999999999.0,
         }

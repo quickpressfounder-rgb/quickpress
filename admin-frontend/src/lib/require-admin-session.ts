@@ -1,12 +1,10 @@
 /**
  * Route guard for the QuickPress Admin console.
- * Uses native Cloudflare Zero Trust perimeter authentication.
- *
- * If a valid local session exists, execution proceeds without delay.
- * If no local session is present, it auto-verifies with Cloudflare Access (/api/auth/admin/cf-sso).
- * If the user's email is verified in admin_staff, the session is created and the role console loads directly.
+ * Verifies stored JWT session or Cloudflare Zero Trust SSO,
+ * and redirects unauthenticated visitors cleanly to /auth.
  */
-import { readSession, sessionExpiresAt, writeSession } from "@/api/core/session-store";
+import { redirect } from "@tanstack/react-router";
+import { clearSession, readSession, sessionExpiresAt, writeSession } from "@/api/core/session-store";
 import { authenticateCloudflareZeroTrust, refreshAdminSession } from "../api/auth";
 
 export async function requireAdminSession(): Promise<void> {
@@ -28,11 +26,13 @@ export async function requireAdminSession(): Promise<void> {
         return;
       }
     } catch {
-      /* continue to CF SSO / interactive staff login */
+      clearSession("admin");
     }
+  } else if (session) {
+    clearSession("admin");
   }
 
-  // Seamless Cloudflare Zero Trust perimeter verification if active
+  // Seamless Cloudflare Zero Trust perimeter verification when active
   try {
     const cfSession = await authenticateCloudflareZeroTrust();
     if (cfSession?.token) {
@@ -40,19 +40,28 @@ export async function requireAdminSession(): Promise<void> {
       return;
     }
   } catch (err: any) {
-    if (
-      import.meta.env.DEV ||
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1"
-    ) {
-      return;
-    }
-
     const msg = String(err?.message || "");
-    if (err?.status === 403 || msg.includes("Staff Directory") || msg.includes("enrolled") || msg.includes("suspended")) {
-      throw new Error(msg || "Your email is not enrolled or active in the QuickPress Staff Directory.");
-    }
+    const isDirectoryDenied =
+      err?.status === 403 ||
+      msg.includes("Staff Directory") ||
+      msg.includes("enrolled") ||
+      msg.includes("suspended");
 
-    throw new Error("Staff authentication required. Please sign in with your registered staff email.");
+    const currentPath =
+      typeof window !== "undefined"
+        ? `${window.location.pathname}${window.location.search}`
+        : undefined;
+
+    throw redirect({
+      to: "/auth" as any,
+      search: {
+        ...(currentPath && currentPath !== "/auth" && currentPath !== "/"
+          ? { redirect: currentPath }
+          : {}),
+        ...(isDirectoryDenied && msg ? { error: msg } : {}),
+      } as any,
+    });
   }
+
+  throw redirect({ to: "/auth" as any });
 }

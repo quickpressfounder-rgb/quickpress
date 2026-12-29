@@ -39,8 +39,44 @@ async def test_password_hashing_and_verification():
     assert verify_password("WrongPassword", hashed) is False
 
 
+async def _seed_explicit_owner_for_test(email: str = "owner@quickpress.test", password: str = "OwnerSecret@2026!") -> dict:
+    from app.core.admin_security import ensure_super_admin_seed
+    os.environ["ADMIN_EMAILS"] = email
+    os.environ["ADMIN_PASSWORD"] = password
+    return await ensure_super_admin_seed()
+
+
+@pytest.mark.asyncio
+async def test_no_hardcoded_super_admins_and_denied_legacy_emails(monkeypatch):
+    await database.delete_many("admin_staff", {})
+    await database.delete_many("users", {})
+    monkeypatch.delenv("ADMIN_EMAILS", raising=False)
+    monkeypatch.delenv("ADMIN_EMAIL", raising=False)
+    monkeypatch.delenv("ADMIN_PASSWORD", raising=False)
+
+    from app.core.admin_security import ensure_super_admin_seed
+    seeded = await ensure_super_admin_seed()
+    assert seeded == {}
+    assert await database.find_many("admin_staff", {}) == []
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        for forbidden_email in ("admin@quickpress.in", "admin@quickpress.online"):
+            r1 = await client.post("/api/auth/admin/login", json={"email": forbidden_email, "password": "Admin@QuickPress2026!"})
+            assert r1.status_code == 403
+            r2 = await client.post("/api/auth/staff/email/send-otp", json={"email": forbidden_email})
+            assert r2.status_code == 403
+            r3 = await client.get("/api/auth/admin/cf-sso", headers={"cf-access-authenticated-user-email": forbidden_email})
+            assert r3.status_code == 403
+
+
 @pytest.mark.asyncio
 async def test_unregistered_email_login_denied_in_staff_directory():
+    await database.delete_many("admin_staff", {})
+    await database.delete_many("users", {})
+    owner_email = f"owner.{uuid.uuid4().hex[:6]}@quickpress.test"
+    await _seed_explicit_owner_for_test(email=owner_email, password="OwnerSecret@2026!")
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # 1. Attempt login with random unregistered email -> Must get 403 Forbidden
@@ -58,7 +94,7 @@ async def test_unregistered_email_login_denied_in_staff_directory():
         wrong_pwd_res = await client.post(
             "/api/auth/admin/login",
             json={
-                "email": "admin@quickpress.online",
+                "email": owner_email,
                 "password": "CompletelyWrongPassword@999",
             },
         )
@@ -119,14 +155,19 @@ async def test_staff_registration_and_email_otp_flow():
 
 @pytest.mark.asyncio
 async def test_super_admin_email_password_and_2fa_login():
+    await database.delete_many("admin_staff", {})
+    await database.delete_many("users", {})
+    owner_email = f"owner.{uuid.uuid4().hex[:6]}@quickpress.test"
+    await _seed_explicit_owner_for_test(email=owner_email, password="OwnerSecret@2026!")
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # 1. Step 1: Login with Email + Password
         login_res = await client.post(
             "/api/auth/admin/login",
             json={
-                "email": "admin@quickpress.online",
-                "password": "Admin@QuickPress2026!",
+                "email": owner_email,
+                "password": "OwnerSecret@2026!",
             },
         )
         assert login_res.status_code == 200
@@ -186,12 +227,17 @@ async def test_super_admin_email_password_and_2fa_login():
 
 @pytest.mark.asyncio
 async def test_staff_member_login_receives_assigned_permissions_and_profile():
+    await database.delete_many("admin_staff", {})
+    await database.delete_many("users", {})
+    owner_email = f"owner.{uuid.uuid4().hex[:6]}@quickpress.test"
+    await _seed_explicit_owner_for_test(email=owner_email, password="OwnerSecret@2026!")
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # 1. Super Admin logs in
         admin_login = await client.post(
             "/api/auth/admin/login",
-            json={"email": "admin@quickpress.online", "password": "Admin@QuickPress2026!"},
+            json={"email": owner_email, "password": "OwnerSecret@2026!"},
         )
         ch_id = admin_login.json()["challengeId"]
         ch_doc = await database.find_one("admin_2fa_challenges", {"_id": ch_id})

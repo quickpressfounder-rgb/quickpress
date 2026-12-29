@@ -176,7 +176,7 @@ fi
 ensure_env_default "SUPABASE_URL" "${SUPABASE_URL:-}" .env
 ensure_env_default "SUPABASE_SERVICE_ROLE_KEY" "${SUPABASE_SERVICE_ROLE_KEY:-}" .env
 ensure_env_default "JWT_SECRET" "${JWT_SECRET:-}" .env
-ensure_env_default "ADMIN_EMAILS" "official.quickpress@gmail.com,admin@quickpress.online,admin@quickpress.in" .env
+ensure_env_default "ADMIN_EMAILS" "${ADMIN_EMAILS:-official.quickpress@gmail.com}" .env
 ensure_env_default "PORT" "8000" .env
 upsert_env "CF_ACCESS_TEAM_DOMAIN" "${CF_ACCESS_TEAM_DOMAIN:-}" .env
 upsert_env "CF_ACCESS_AUD" "${CF_ACCESS_AUD:-}" .env

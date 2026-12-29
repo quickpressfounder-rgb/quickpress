@@ -8,6 +8,8 @@ blank even against a brand new database.
 
 from __future__ import annotations
 
+import os
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -3220,6 +3222,66 @@ async def delete_banner(banner_id: str, user: User = Depends(current_user)):
 
 
 # ---------------------------------------------------------------------- staff & RBAC
+def _normalize_staff_perms(raw_perms: Optional[List[str]]) -> List[str]:
+    out: List[str] = []
+    seen = set()
+    for p in (raw_perms or []):
+        tok = str(p or "").strip()
+        if not tok:
+            continue
+        if tok.lower().endswith(":view"):
+            tok = tok[:-5] + ":read"
+        low = tok.lower()
+        if low not in seen:
+            seen.add(low)
+            out.append(tok)
+    return out
+
+
+async def _find_linked_admin_user_doc(existing_staff: dict) -> Optional[dict]:
+    from app.db.client import database
+
+    admin_role_values = [
+        Role.super_admin.value,
+        Role.admin.value,
+        Role.operations.value,
+        Role.support.value,
+        Role.finance.value,
+        Role.verification.value,
+    ]
+    for cand_id in (existing_staff.get("userId"), existing_staff.get("_id"), existing_staff.get("id")):
+        if not cand_id:
+            continue
+        u = await database.find_one("users", {"_id": str(cand_id), "role": {"$in": admin_role_values}})
+        if u:
+            return u
+    clean_email = str(existing_staff.get("email") or "").strip().lower()
+    if clean_email:
+        u = await database.find_one(
+            "users",
+            {
+                "email": {"$regex": f"^{re.escape(clean_email)}$", "$options": "i"},
+                "role": {"$in": admin_role_values},
+            },
+        )
+        if u:
+            return u
+    return None
+
+
+async def _emit_staff_access_event(target_ids: List[str], reason: str) -> None:
+    try:
+        from app.core.socket_manager import socket_manager
+        for uid in set(str(x) for x in target_ids if x):
+            await socket_manager.emit_to_room(
+                f"user:{uid}",
+                "staff.access_updated",
+                {"reason": reason, "userId": uid},
+            )
+    except Exception:
+        pass
+
+
 def _normalize_staff_out(doc: Dict[str, Any]) -> Dict[str, Any]:
     from app.core.rbac_guard import normalize_area_fields
 
@@ -3227,9 +3289,9 @@ def _normalize_staff_out(doc: Dict[str, Any]) -> Dict[str, Any]:
     out.pop("passwordHash", None)
     out.pop("password_hash", None)
     out["id"] = str(out.get("_id") or out.get("id") or "")
-    perms = list(out.get("permissions") or [])
+    perms = _normalize_staff_perms(list(out.get("permissions") or []))
     role_name = str(out.get("role") or "Operations Admin")
-    is_super = "super" in role_name.lower() or "all" in perms or "*" in perms
+    is_super = "super" in role_name.lower() or "all" in [p.lower() for p in perms] or "*" in perms
     all_cities, allowed_cities, allowed_pins, scope_label = normalize_area_fields(
         all_cities=out.get("allCities"),
         allowed_cities=out.get("allowedCities"),
@@ -3298,10 +3360,6 @@ async def staff_command(
     today_ist = datetime.now(ist).strftime("%Y-%m-%d")
 
     raw_members = await database.find_many("admin_staff") or []
-    if not raw_members:
-        from app.core.admin_security import ensure_super_admin_seed
-        super_admin_doc = await ensure_super_admin_seed()
-        raw_members = [super_admin_doc]
 
     all_members = [_normalize_staff_out(m) for m in raw_members]
     all_logs = await database.find_sorted("admin_audit_logs", {}, sort=[("createdAt", -1), ("at", -1)], limit=400) or []
@@ -3444,12 +3502,7 @@ async def staff_kpi_detail(
 @router.get("/staff")
 async def list_staff(user: User = Depends(current_user)):
     from app.db.client import database
-    members = await database.find_many("admin_staff")
-    if not members:
-        from app.core.admin_security import ensure_super_admin_seed
-        super_admin_doc = await ensure_super_admin_seed()
-        members = [super_admin_doc]
-
+    members = await database.find_many("admin_staff") or []
     return [_normalize_staff_out(m) for m in members]
 
 
@@ -3500,7 +3553,6 @@ async def _send_staff_access_email(member_doc: dict) -> dict:
 
 @router.post("/staff", status_code=status.HTTP_201_CREATED)
 async def create_staff(payload: StaffPayload, user: User = Depends(current_user)):
-    import re
     from app.core.admin_security import hash_password
     from app.core.rbac_guard import normalize_area_fields
     from app.db.client import database
@@ -3517,7 +3569,10 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
 
     _ensure_super_for_privilege(user, payload.role, payload.permissions)
 
-    existing = await database.find_one("admin_staff", {"email": email})
+    existing = await database.find_one(
+        "admin_staff",
+        {"$or": [{"email": email}, {"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}}]},
+    )
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -3525,11 +3580,13 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
         )
 
     staff_id = f"stf_{uuid.uuid4().hex[:10]}"
-    raw_password = payload.password if (payload.password and len(payload.password) >= 6) else "Staff@2026"
-    pwd_hash = hash_password(raw_password)
+    raw_password = str(payload.password or "").strip()
+    if payload.password and raw_password and len(raw_password) < 6:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password must be at least 6 characters long.")
+    pwd_hash = hash_password(raw_password) if len(raw_password) >= 6 else None
     now = now_iso()
 
-    perms = payload.permissions or ["orders:read", "orders:edit", "partners:read", "riders:read", "support:read"]
+    perms = _normalize_staff_perms(payload.permissions) or ["orders:read", "orders:edit", "partners:read", "riders:read", "support:read"]
     all_cities, allowed_cities, allowed_pins, scope_label = normalize_area_fields(
         all_cities=payload.allCities,
         allowed_cities=payload.allowedCities,
@@ -3537,50 +3594,69 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
         scope=payload.scope,
     )
 
-    member_doc = {
+    # Link or create an admin-scoped User row without colliding with Customer/Partner/Rider users
+    admin_role_values = [Role.super_admin.value, Role.admin.value, Role.operations.value, Role.support.value, Role.finance.value, Role.verification.value]
+    is_super_new = "super" in str(payload.role or "").lower() or "all" in [p.lower() for p in perms] or "*" in perms
+    assigned_user_role = Role.super_admin.value if is_super_new else Role.admin.value
+    existing_admin_user = await database.find_one(
+        "users",
+        {"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}, "role": {"$in": admin_role_values}},
+    )
+    collision_any = await database.find_one("users", {"_id": staff_id})
+    linked_user_id = (
+        str(existing_admin_user.get("_id") or existing_admin_user.get("id"))
+        if existing_admin_user
+        else (f"usr_stf_{uuid.uuid4().hex[:8]}" if collision_any else staff_id)
+    )
+
+    member_doc: Dict[str, Any] = {
         "_id": staff_id,
+        "id": staff_id,
+        "userId": linked_user_id,
         "name": name,
         "email": email,
         "phone": payload.phone or "",
         "role": payload.role or "Operations Admin",
-        "scope": scope_label,
-        "allCities": all_cities,
-        "allowedCities": allowed_cities,
-        "allowedPincodes": allowed_pins,
+        "scope": "All India Cities" if is_super_new else scope_label,
+        "allCities": True if is_super_new else all_cities,
+        "allowedCities": [] if is_super_new else allowed_cities,
+        "allowedPincodes": [] if is_super_new else allowed_pins,
         "permissions": perms,
-        "passwordHash": pwd_hash,
-        "lastActive": "Just now",
+        "lastActive": "Invited" if str(payload.status or "Active").lower() == "active" else "Just now",
         "status": payload.status or "Active",
         "isVerified": True,
         "createdAt": now,
         "updatedAt": now,
     }
+    if pwd_hash:
+        member_doc["passwordHash"] = pwd_hash
     await database.update_one("admin_staff", {"_id": staff_id}, {"$set": member_doc}, upsert=True)
 
-    assigned_user_role = Role.super_admin.value if "super" in str(member_doc["role"]).lower() else Role.admin.value
-    await database.update_one(
-        "users",
-        {"email": email},
-        {
-            "$set": {
-                "_id": staff_id,
-                "phone": member_doc["phone"],
-                "email": email,
-                "display_name": name,
-                "role": assigned_user_role,
-                "password_hash": pwd_hash,
-                "status": "active" if member_doc["status"] == "Active" else "suspended",
-                "is_verified": True,
-                "is_onboarded": True,
-                "updated_at": now,
-            }
-        },
-        upsert=True,
-    )
+    user_doc: Dict[str, Any] = {
+        "_id": linked_user_id,
+        "id": linked_user_id,
+        "phone": member_doc["phone"],
+        "email": email,
+        "display_name": name,
+        "role": assigned_user_role,
+        "status": "active" if str(member_doc["status"]).lower() == "active" else "suspended",
+        "is_verified": True,
+        "is_onboarded": True,
+        "updated_at": now,
+    }
+    if not existing_admin_user:
+        user_doc["created_at"] = now
+    if pwd_hash:
+        user_doc["password_hash"] = pwd_hash
+    await database.update_one("users", {"_id": linked_user_id}, {"$set": user_doc}, upsert=True)
 
+    invite_result: Dict[str, Any] = {"ok": False, "skipped": True}
     if payload.sendInviteEmail is not False and str(member_doc["status"]).lower() == "active" and not os.getenv("PYTEST_CURRENT_TEST"):
         import asyncio
-        asyncio.create_task(_send_staff_access_email(member_doc))
+        try:
+            invite_result = await asyncio.wait_for(_send_staff_access_email(member_doc), timeout=4.0)
+        except Exception as inv_exc:
+            invite_result = {"ok": False, "error": str(inv_exc)}
 
     await audit_repository.log(
         await _actor(user),
@@ -3590,14 +3666,16 @@ async def create_staff(payload: StaffPayload, user: User = Depends(current_user)
             "name": name,
             "email": email,
             "role": member_doc["role"],
-            "scope": scope_label,
-            "allCities": all_cities,
-            "allowedCities": allowed_cities,
+            "scope": member_doc["scope"],
+            "allCities": member_doc["allCities"],
+            "allowedCities": member_doc["allowedCities"],
             "permissions": perms,
             "permissionType": "rbac",
         },
     )
-    return _normalize_staff_out(member_doc)
+    out = _normalize_staff_out(member_doc)
+    out["inviteEmailSent"] = bool(invite_result.get("ok"))
+    return out
 
 
 @router.put("/staff/{staff_id}")
@@ -3618,10 +3696,17 @@ async def update_staff(staff_id: str, payload: StaffPayload, user: User = Depend
 
     target_id = existing.get("_id") or existing.get("id") or staff_id
     update_dict = payload.model_dump(exclude_unset=True)
+    update_dict.pop("sendInviteEmail", None)
     if "password" in update_dict and update_dict["password"]:
-        update_dict["passwordHash"] = hash_password(update_dict.pop("password"))
+        raw_pw = str(update_dict.pop("password")).strip()
+        if len(raw_pw) < 6:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password must be at least 6 characters long.")
+        update_dict["passwordHash"] = hash_password(raw_pw)
     else:
         update_dict.pop("password", None)
+
+    if "permissions" in update_dict:
+        update_dict["permissions"] = _normalize_staff_perms(update_dict["permissions"])
 
     if any(k in update_dict for k in ("allCities", "allowedCities", "allowedPincodes", "scope")):
         all_c, ac_list, ap_list, sc_label = normalize_area_fields(
@@ -3640,22 +3725,33 @@ async def update_staff(staff_id: str, payload: StaffPayload, user: User = Depend
     await database.update_one("admin_staff", {"_id": target_id}, {"$set": update_dict})
     updated = await database.find_one("admin_staff", {"_id": target_id})
 
+    linked_u = await _find_linked_admin_user_doc(updated or existing)
+    linked_uid = str((linked_u or {}).get("_id") or existing.get("userId") or target_id)
     sync_user: dict = {}
     if "name" in update_dict:
         sync_user["display_name"] = update_dict["name"]
-    if "role" in update_dict:
-        sync_user["role"] = Role.super_admin.value if "super" in str(update_dict["role"]).lower() else Role.admin.value
+    if "phone" in update_dict:
+        sync_user["phone"] = update_dict["phone"]
+    if "passwordHash" in update_dict:
+        sync_user["password_hash"] = update_dict["passwordHash"]
+    if "role" in update_dict or "permissions" in update_dict:
+        cur_doc = updated or existing
+        cur_perms = [str(p).strip().lower() for p in (cur_doc.get("permissions") or [])]
+        is_sup = "super" in str(cur_doc.get("role") or "").lower() or "all" in cur_perms or "*" in cur_perms
+        sync_user["role"] = Role.super_admin.value if is_sup else Role.admin.value
     if "status" in update_dict:
         sync_user["status"] = "active" if str(update_dict["status"]).lower() == "active" else "suspended"
-    if sync_user:
+    if sync_user and linked_u:
         sync_user["updated_at"] = now_iso()
-        await database.update_one("users", {"_id": target_id}, {"$set": sync_user})
+        await database.update_one("users", {"_id": linked_uid}, {"$set": sync_user})
         if sync_user.get("status") == "suspended":
             try:
                 from app.db.repositories import refresh_tokens
-                await refresh_tokens.revoke_all_for_user(str(target_id))
+                await refresh_tokens.revoke_all_for_user(linked_uid)
             except Exception:
                 pass
+
+    await _emit_staff_access_event([linked_uid, str(target_id)], "profile_updated")
 
     audit_meta = {k: v for k, v in update_dict.items() if k != "passwordHash"}
     audit_meta["permissionType"] = "rbac"
@@ -3673,7 +3769,8 @@ async def update_staff_permissions(staff_id: str, payload: StaffPermissionsPaylo
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff member not found")
 
-    _ensure_super_for_privilege(user, None, payload.permissions)
+    clean_perms = _normalize_staff_perms(payload.permissions)
+    _ensure_super_for_privilege(user, None, clean_perms)
     ctx = get_active_staff_context() or {}
     actor_is_super = user.role.value == "super_admin" or bool(ctx.get("isSuperAdmin"))
     if "super" in str(existing.get("role") or "").lower() and not actor_is_super:
@@ -3693,7 +3790,7 @@ async def update_staff_permissions(staff_id: str, payload: StaffPermissionsPaylo
         {"_id": target_id},
         {
             "$set": {
-                "permissions": payload.permissions,
+                "permissions": clean_perms,
                 "allCities": all_c,
                 "allowedCities": ac_list,
                 "allowedPincodes": ap_list,
@@ -3702,12 +3799,22 @@ async def update_staff_permissions(staff_id: str, payload: StaffPermissionsPaylo
             }
         },
     )
+    linked_u = await _find_linked_admin_user_doc(existing)
+    linked_uid = str((linked_u or {}).get("_id") or existing.get("userId") or target_id)
+    if linked_u:
+        is_sup = "super" in str(existing.get("role") or "").lower() or "all" in [p.lower() for p in clean_perms] or "*" in clean_perms
+        await database.update_one(
+            "users",
+            {"_id": linked_uid},
+            {"$set": {"role": Role.super_admin.value if is_sup else Role.admin.value, "updated_at": now}},
+        )
+    await _emit_staff_access_event([linked_uid, str(target_id)], "permissions_updated")
     await audit_repository.log(
         await _actor(user),
         "staff.update_permissions",
         staff_id,
         meta={
-            "permissions": payload.permissions,
+            "permissions": clean_perms,
             "allCities": all_c,
             "allowedCities": ac_list,
             "allowedPincodes": ap_list,
@@ -3718,7 +3825,7 @@ async def update_staff_permissions(staff_id: str, payload: StaffPermissionsPaylo
     )
     return {
         "ok": True,
-        "permissions": payload.permissions,
+        "permissions": clean_perms,
         "allCities": all_c,
         "allowedCities": ac_list,
         "allowedPincodes": ap_list,
@@ -3748,14 +3855,18 @@ async def update_staff_status(staff_id: str, payload: StaffStatusPayload, user: 
         {"_id": target_id},
         {"$set": {"status": new_status, "updatedAt": now}},
     )
+    linked_u = await _find_linked_admin_user_doc(existing)
+    linked_uid = str((linked_u or {}).get("_id") or existing.get("userId") or target_id)
     user_status = "active" if new_status.lower() in ("active", "approved") else "suspended"
-    await database.update_one("users", {"_id": target_id}, {"$set": {"status": user_status, "updated_at": now}})
+    if linked_u:
+        await database.update_one("users", {"_id": linked_uid}, {"$set": {"status": user_status, "updated_at": now}})
     if user_status != "active":
         try:
             from app.db.repositories import refresh_tokens
-            await refresh_tokens.revoke_all_for_user(str(target_id))
+            await refresh_tokens.revoke_all_for_user(linked_uid)
         except Exception:
             pass
+    await _emit_staff_access_event([linked_uid, str(target_id)], f"status_{user_status}")
 
     await audit_repository.log(
         await _actor(user),
@@ -3779,17 +3890,32 @@ async def delete_staff(staff_id: str, user: User = Depends(current_user)):
     if existing.get("email") and str(existing.get("email")).lower() == str(user.email or "").lower():
         raise HTTPException(status_code=400, detail="You cannot remove your own currently signed-in account.")
     actor_is_super = user.role.value == "super_admin" or bool(ctx.get("isSuperAdmin"))
-    if "super" in str(existing.get("role") or "").lower() and not actor_is_super:
-        raise HTTPException(status_code=403, detail="Super Admin account cannot be removed.")
+    if "super" in str(existing.get("role") or "").lower():
+        if not actor_is_super:
+            raise HTTPException(status_code=403, detail="Only Super Admin can remove a Super Admin account.")
+        all_staff = await database.find_many("admin_staff", {}) or []
+        other_active_supers = sum(
+            1
+            for s in all_staff
+            if str(s.get("_id") or s.get("id")) != str(existing.get("_id") or existing.get("id"))
+            and str(s.get("status") or "").strip().lower() == "active"
+            and "super" in str(s.get("role") or "").lower()
+        )
+        if other_active_supers < 1:
+            raise HTTPException(status_code=400, detail="Cannot remove the last active Super Admin account.")
 
     target_id = existing.get("_id") or existing.get("id") or staff_id
+    linked_u = await _find_linked_admin_user_doc(existing)
+    linked_uid = str((linked_u or {}).get("_id") or existing.get("userId") or target_id)
     await database.delete_many("admin_staff", {"_id": target_id})
-    await database.update_one("users", {"_id": target_id}, {"$set": {"status": "blocked"}})
+    if linked_u:
+        await database.update_one("users", {"_id": linked_uid}, {"$set": {"status": "blocked", "active_session_id": f"revoked_{uuid.uuid4().hex[:8]}"}})
     try:
         from app.db.repositories import refresh_tokens
-        await refresh_tokens.revoke_all_for_user(str(target_id))
+        await refresh_tokens.revoke_all_for_user(linked_uid)
     except Exception:
         pass
+    await _emit_staff_access_event([linked_uid, str(target_id)], "staff_deleted")
     await audit_repository.log(
         await _actor(user),
         "staff.delete",
@@ -3843,7 +3969,9 @@ async def staff_roles(user: User = Depends(current_user)):
             "permissions": [
                 "dashboard:read", "finance-engine:read", "finance-engine:edit", "finance-engine:payment",
                 "wallet:read", "wallet:payment", "orders:read", "orders:payment", "customers:read", "customers:payment",
-                "partners:read", "partners:payment", "riders:read", "riders:payment", "analytics:read",
+                "partners:read", "partners:payment", "riders:read", "riders:payment", "delivery-kits:read",
+                "delivery-kits:payment", "referrals:read", "referrals:payment", "memberships:read",
+                "memberships:payment", "analytics:read",
             ],
         },
         {

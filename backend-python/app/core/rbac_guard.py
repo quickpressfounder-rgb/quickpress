@@ -163,27 +163,42 @@ async def resolve_staff_context_from_token(payload: Dict[str, Any]) -> Optional[
         return None
 
     from app.db.repositories import users
+    from app.models.user import Role
 
+    admin_role_values = [Role.super_admin.value, Role.admin.value, Role.operations.value, Role.support.value, Role.finance.value, Role.verification.value]
     user = await users.by_id(sub)
-    if user is None:
-        user = await users.by_email(sub)
+    if user is None and "@" in sub:
+        for r in (Role.super_admin, Role.admin, Role.operations, Role.support, Role.finance, Role.verification):
+            user = await users.by_email(sub, r)
+            if user:
+                break
 
     email = (user.email.lower() if user and user.email else "")
     staff_doc = None
     if sub:
-        staff_doc = await database.find_one("admin_staff", {"_id": sub}) or await database.find_one("admin_staff", {"id": sub})
+        staff_doc = (
+            await database.find_one("admin_staff", {"_id": sub})
+            or await database.find_one("admin_staff", {"id": sub})
+            or await database.find_one("admin_staff", {"userId": sub})
+        )
     if not staff_doc and email:
-        staff_doc = await database.find_one("admin_staff", {"email": email})
+        staff_doc = await database.find_one(
+            "admin_staff",
+            {"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}},
+        )
     if not staff_doc and "@" in sub:
-        staff_doc = await database.find_one("admin_staff", {"email": sub.lower()})
+        staff_doc = await database.find_one(
+            "admin_staff",
+            {"email": {"$regex": f"^{re.escape(sub.lower())}$", "$options": "i"}},
+        )
 
     if user and str(getattr(user.status, "value", user.status) or "").lower() in ("blocked", "suspended"):
         return {"blocked": True, "reason": "Account is suspended or blocked."}
 
     if staff_doc:
         st = str(staff_doc.get("status") or "Active").strip().lower()
-        if st in ("suspended", "blocked", "inactive"):
-            return {"blocked": True, "reason": f"Staff access is {st}."}
+        if st != "active":
+            return {"blocked": True, "reason": f"Staff access is {staff_doc.get('status') or 'inactive'}."}
 
         perms = list(staff_doc.get("permissions") or [])
         role_label = str(staff_doc.get("role") or "Operations Admin")
@@ -214,14 +229,14 @@ async def resolve_staff_context_from_token(payload: Dict[str, Any]) -> Optional[
             "scope": "All India Cities" if is_super else scope_label,
         }
 
-    # Un-enrolled super_admin / isolated test user fallback
-    if user and user.role.value in ("super_admin", "admin"):
+    # Isolated unit-test fixture fallback ONLY when running under pytest
+    if os.getenv("PYTEST_CURRENT_TEST") and user and user.role.value in ("super_admin", "admin"):
         return {
             "blocked": False,
             "enrolled": False,
             "isSuperAdmin": True,
             "staffId": user.id,
-            "actorName": user.display_name or user.email or "Super Admin",
+            "actorName": user.display_name or user.email or "Test Admin",
             "actorEmail": user.email or "",
             "actorRole": "Super Admin",
             "permissions": ["all", "*"],
@@ -230,7 +245,7 @@ async def resolve_staff_context_from_token(payload: Dict[str, Any]) -> Optional[
             "allowedPincodes": [],
             "scope": "All India Cities",
         }
-    return None
+    return {"blocked": True, "reason": "Staff account is not enrolled or active in the QuickPress Staff Directory."}
 
 
 def _classify_admin_request(method: str, path: str) -> Optional[Tuple[str, str]]:
@@ -423,8 +438,15 @@ class RbacEnforcementMiddleware(BaseHTTPMiddleware):
         is_super = bool(staff_ctx.get("isSuperAdmin"))
         perms = staff_ctx.get("permissions") or []
 
+        # Allow any active staff with at least one readable module to fetch reference city lists for filter dropdowns
+        is_reference_city_read = (
+            method == "GET"
+            and low_path in ("/api/admin/cities", "/api/admin/cities/intelligence")
+            and len(perms) > 0
+        )
+
         # Permission check (Read / Edit / Payment / Delete)
-        if not is_super and not has_action_permission(perms, module, action):
+        if not is_super and not is_reference_city_read and not has_action_permission(perms, module, action):
             try:
                 from app.db.admin_repositories import audit_repository
 

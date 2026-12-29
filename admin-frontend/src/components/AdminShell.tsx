@@ -681,24 +681,31 @@ export function AdminShell({
         const st = Number(err?.status || 0);
         if (st === 401 || st === 403) {
           clearSession("admin");
-          window.location.href = "/";
+          window.location.href = "/auth";
         }
       });
     };
     syncMe();
     const onFocus = () => syncMe();
     window.addEventListener("focus", onFocus);
+    const curUserId = readSession("admin")?.account?.id;
+    const leaveStaffRoom = curUserId ? joinRoom(`user:${curUserId}`) : () => {};
+    const unsubAccessUpdated = onRealtimeEvent("staff.access_updated", () => {
+      syncMe();
+    });
     return () => {
       cancelled = true;
       window.removeEventListener("focus", onFocus);
+      leaveStaffRoom();
+      unsubAccessUpdated();
     };
   }, []);
 
   const account = session?.account;
   const isSuper = isSuperAdminAccount(account);
   const staffName = account?.name || (isSuper ? "Super Admin" : "Staff Member");
-  const staffEmail = account?.email || "ops@withquickpress.com";
-  const staffRole = account?.departmentRole || (isSuper ? "Super Administrator" : "Operations Staff");
+  const staffEmail = account?.email || "";
+  const staffRole = account?.departmentRole || (isSuper ? "Super Admin" : "Operations Staff");
   const areaScope = getAreaScope(account);
   const staffScope = areaScope.label;
   const avatarLetters = getAvatarInitials(staffName, staffEmail);
