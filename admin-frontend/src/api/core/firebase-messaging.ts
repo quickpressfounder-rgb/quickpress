@@ -5,6 +5,7 @@
  */
 
 import { firebaseConfig, isFirebaseConfigured } from "./firebase-config";
+import { readToken } from "./session-store";
 import { apiPostJson, apiDeleteJson } from "./transport";
 import { toast } from "sonner";
 
@@ -96,15 +97,17 @@ export async function requestPushNotificationPermission(): Promise<string | null
 
     if (token) {
       currentToken = token;
-      try {
-        await apiPostJson("/api/notifications/fcm-token", {
-          token,
-          device: "web",
-          deviceType: "web",
-          role: "admin",
-        });
-      } catch (apiErr) {
-        console.debug("[Admin-FCM] Token sync notice:", apiErr);
+      if (readToken()) {
+        try {
+          await apiPostJson("/api/notifications/fcm-token", {
+            token,
+            device: "web",
+            deviceType: "web",
+            role: "admin",
+          });
+        } catch (apiErr) {
+          console.debug("[Admin-FCM] Token sync notice:", apiErr);
+        }
       }
       return token;
     }

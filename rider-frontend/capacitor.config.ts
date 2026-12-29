@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: "QuickPress Rider",
   webDir: ".output/public",
   android: {
-    allowMixedContent: true,
+    allowMixedContent: false,
     backgroundColor: "#ffffff",
   },
   plugins: {

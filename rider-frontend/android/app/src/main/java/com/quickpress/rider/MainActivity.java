@@ -726,6 +726,73 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private boolean isDebuggableApp() {
+        try {
+            return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isTrustedQuickPressWebView() {
+        final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) {
+            return false;
+        }
+        final String[] urlHolder = new String[1];
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            urlHolder[0] = webView.getUrl();
+        } else {
+            final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> {
+                try {
+                    urlHolder[0] = webView.getUrl();
+                } catch (Exception ignored) {
+                    urlHolder[0] = null;
+                } finally {
+                    latch.countDown();
+                }
+            });
+            try {
+                latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return isTrustedUrlString(urlHolder[0]);
+    }
+
+    private boolean isTrustedUrlString(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            Uri uri = Uri.parse(rawUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
+            String host = uri.getHost() != null ? uri.getHost().toLowerCase(java.util.Locale.ROOT) : "";
+            if ("capacitor".equals(scheme) && "localhost".equals(host)) {
+                return true;
+            }
+            if ("https".equals(scheme)) {
+                return "localhost".equals(host)
+                        || "127.0.0.1".equals(host)
+                        || "withquickpress.com".equals(host)
+                        || host.endsWith(".withquickpress.com")
+                        || "quickpress.online".equals(host)
+                        || host.endsWith(".quickpress.online");
+            }
+            if ("http".equals(scheme) && isDebuggableApp()) {
+                return "localhost".equals(host)
+                        || "127.0.0.1".equals(host)
+                        || "10.0.2.2".equals(host);
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     /**
      * Configures Android WebView cleanly using Chromium's native compositor
      * (LAYER_TYPE_NONE)
@@ -747,14 +814,18 @@ public class MainActivity extends BridgeActivity {
                 webView.setFocusable(true);
                 webView.setFocusableInTouchMode(true);
 
+                final boolean debuggableApp = isDebuggableApp();
                 WebSettings settings = webView.getSettings();
                 settings.setJavaScriptEnabled(true);
                 settings.setCacheMode(WebSettings.LOAD_DEFAULT);
                 settings.setDomStorageEnabled(true);
                 settings.setDatabaseEnabled(true);
                 settings.setGeolocationEnabled(true);
-                settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                settings.setMixedContentMode(
+                        debuggableApp ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                : WebSettings.MIXED_CONTENT_NEVER_ALLOW);
                 settings.setMediaPlaybackRequiresUserGesture(false);
+                WebView.setWebContentsDebuggingEnabled(debuggableApp);
 
                 // Register Native Captain Bridge once
                 webView.addJavascriptInterface(riderBridge, "QuickPressNativeBridge");
@@ -876,6 +947,9 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void setCaptainOnlineStatus(boolean online) {
+            if (!isTrustedQuickPressWebView()) {
+                return;
+            }
             isCaptainOnline = online;
             runOnUiThread(() -> {
                 if (online) {
@@ -889,6 +963,9 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void startBackgroundLocation() {
+            if (!isTrustedQuickPressWebView()) {
+                return;
+            }
             runOnUiThread(MainActivity.this::startCaptainLocationServiceInternal);
         }
 
@@ -1135,6 +1212,9 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void startBackgroundOrderRing(final String orderCode, final String amount, final String customerName,
                 final String pickupAddress) {
+            if (!isTrustedQuickPressWebView()) {
+                return;
+            }
             runOnUiThread(() -> startOrderAlarmDirectly(
                     MainActivity.this,
                     orderCode != null ? orderCode : "OFFER",
@@ -1150,11 +1230,17 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void stopBackgroundOrderRing() {
+            if (!isTrustedQuickPressWebView()) {
+                return;
+            }
             stopBackgroundOrderRingDirectly(MainActivity.this);
         }
 
         @JavascriptInterface
         public String getNativeFcmToken() {
+            if (!isTrustedQuickPressWebView()) {
+                return "";
+            }
             try {
                 SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME,
                         Context.MODE_PRIVATE);
@@ -1172,7 +1258,6 @@ public class MainActivity extends BridgeActivity {
                             String tok = task.getResult();
                             SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME,
                                     Context.MODE_PRIVATE);
-                            prefs.edit().putString(QuickPressFirebaseService.KEY_FCM_TOKEN, task.getResult()).apply();
                             prefs.edit().putString(QuickPressFirebaseService.KEY_FCM_TOKEN, tok).apply();
                             QuickPressFirebaseService.syncTokenToBackend(getApplicationContext(), tok);
                         } catch (Exception ignored) {
@@ -1186,6 +1271,9 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void clearRiderIdentity() {
+            if (!isTrustedQuickPressWebView()) {
+                return;
+            }
             isCaptainOnline = false;
             try {
                 SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME, Context.MODE_PRIVATE);
@@ -1193,6 +1281,7 @@ public class MainActivity extends BridgeActivity {
                         .remove("rider_id")
                         .remove("user_id")
                         .remove("phone")
+                        .remove("auth_token")
                         .apply();
             } catch (Exception ignored) {
             }
@@ -1205,6 +1294,9 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public String consumeForceLogoutReason() {
+            if (!isTrustedQuickPressWebView()) {
+                return "";
+            }
             try {
                 SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME, Context.MODE_PRIVATE);
                 String reason = prefs.getString("force_logout_reason", "");
@@ -1218,14 +1310,27 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
-        public void setRiderIdentity(final String riderId, final String userId, final String phone) {
+        public void setRiderAuthIdentity(final String riderId, final String userId, final String phone,
+                final String authToken) {
+            if (!isTrustedQuickPressWebView()) {
+                return;
+            }
             try {
                 SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME, Context.MODE_PRIVATE);
-                prefs.edit()
+                SharedPreferences.Editor editor = prefs.edit()
                         .putString("rider_id", riderId != null ? riderId : "")
                         .putString("user_id", userId != null ? userId : "")
-                        .putString("phone", phone != null ? phone : "")
-                        .apply();
+                        .putString("phone", phone != null ? phone : "");
+                if (authToken != null && !authToken.trim().isEmpty()) {
+                    editor.putString("auth_token", authToken.trim());
+                } else if (authToken != null) {
+                    editor.remove("auth_token");
+                }
+                editor.apply();
+                String storedAuth = prefs.getString("auth_token", "");
+                if (storedAuth == null || storedAuth.trim().isEmpty()) {
+                    return;
+                }
                 String savedToken = prefs.getString(QuickPressFirebaseService.KEY_FCM_TOKEN, "");
                 if (savedToken != null && !savedToken.isEmpty()) {
                     QuickPressFirebaseService.syncTokenToBackend(getApplicationContext(), savedToken);
@@ -1240,6 +1345,11 @@ public class MainActivity extends BridgeActivity {
                 }
             } catch (Exception ignored) {
             }
+        }
+
+        @JavascriptInterface
+        public void setRiderIdentity(final String riderId, final String userId, final String phone) {
+            setRiderAuthIdentity(riderId, userId, phone, null);
         }
 
         @JavascriptInterface

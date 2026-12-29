@@ -15,9 +15,14 @@ from typing import AsyncGenerator, List, Optional
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
-from app.core.deps import optional_user
+from app.core.deps import ADMIN_ROLES, optional_user, require_roles
 from app.core.realtime_bus import realtime_bus
 from app.models.user import User
+from app.services.socket_service import (
+    _get_partner_room_variants,
+    is_realtime_room_authorized,
+    resolve_realtime_actor_context,
+)
 
 logger = logging.getLogger("quickpress.realtime_sse")
 
@@ -25,8 +30,8 @@ router = APIRouter(tags=["realtime"])
 
 
 @router.get("/realtime/stats")
-async def realtime_stats() -> dict:
-    """Returns active real-time rooms and connected subscriber metrics."""
+async def realtime_stats(_admin: User = Depends(require_roles(*ADMIN_ROLES))) -> dict:
+    """Returns active real-time rooms and connected subscriber metrics (Admin only)."""
     return realtime_bus.stats()
 
 
@@ -36,31 +41,42 @@ async def realtime_stream(
     rooms: Optional[str] = Query(default=None, description="Comma-separated rooms to subscribe to"),
     user: Optional[User] = Depends(optional_user),
 ) -> StreamingResponse:
-    """Streams real-time events over HTTP SSE (Server-Sent Events)."""
+    """Streams real-time events over HTTP SSE (Server-Sent Events) with strict room ACL."""
+    actor_ctx = await resolve_realtime_actor_context(user)
     subscribed_rooms: List[str] = []
 
-    # 1. Automatic role and identity room subscriptions
-    if user:
-        subscribed_rooms.append(f"user:{user.id}")
-        subscribed_rooms.append(f"customer:{user.id}")
-        subscribed_rooms.append(f"role:{user.role}")
-        if user.role == "admin":
-            subscribed_rooms.append("admins")
-        elif user.role == "partner":
-            subscribed_rooms.append(f"partner:{user.id}")
-            subscribed_rooms.append("partners")
-        elif user.role == "rider":
-            subscribed_rooms.append(f"rider:{user.id}")
-            subscribed_rooms.append("riders")
+    def _add_room(room_name: str) -> None:
+        if room_name and room_name not in subscribed_rooms:
+            subscribed_rooms.append(room_name)
 
-    # 2. Additional explicitly requested rooms
+    # 1. Automatic role and verified identity room subscriptions
+    if actor_ctx["authenticated"]:
+        uid = actor_ctx["user_id"]
+        role = actor_ctx["role"]
+        _add_room(f"user:{uid}")
+        _add_room(f"customer:{uid}")
+        _add_room(f"role:{role}")
+        if actor_ctx["is_admin"]:
+            _add_room("admins")
+        elif role == "partner":
+            _add_room("partners")
+            for pid in actor_ctx["partner_ids"]:
+                for variant in _get_partner_room_variants(pid):
+                    _add_room(variant)
+        elif role == "rider":
+            _add_room("riders")
+            for rid in actor_ctx["rider_ids"]:
+                _add_room(f"rider:{rid}")
+                _add_room(f"rider_{rid}")
+
+    # 2. Additional explicitly requested rooms (filtered strictly by room authorization)
     if rooms:
         for r in rooms.split(","):
             clean = r.strip()
-            if clean and clean not in subscribed_rooms:
-                subscribed_rooms.append(clean)
+            if clean and await is_realtime_room_authorized(actor_ctx, clean):
+                _add_room(clean)
 
-    # If no specific rooms, listen to general public announcements
+    # If no specific authorized rooms, listen to general public announcements
     if not subscribed_rooms:
         subscribed_rooms.append("public")
 

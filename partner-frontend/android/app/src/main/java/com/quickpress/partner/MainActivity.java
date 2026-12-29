@@ -602,6 +602,73 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private boolean isDebuggableApp() {
+        try {
+            return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isTrustedQuickPressWebView() {
+        final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) {
+            return false;
+        }
+        final String[] urlHolder = new String[1];
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            urlHolder[0] = webView.getUrl();
+        } else {
+            final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> {
+                try {
+                    urlHolder[0] = webView.getUrl();
+                } catch (Exception ignored) {
+                    urlHolder[0] = null;
+                } finally {
+                    latch.countDown();
+                }
+            });
+            try {
+                latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return isTrustedUrlString(urlHolder[0]);
+    }
+
+    private boolean isTrustedUrlString(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            Uri uri = Uri.parse(rawUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
+            String host = uri.getHost() != null ? uri.getHost().toLowerCase(java.util.Locale.ROOT) : "";
+            if ("capacitor".equals(scheme) && "localhost".equals(host)) {
+                return true;
+            }
+            if ("https".equals(scheme)) {
+                return "localhost".equals(host)
+                        || "127.0.0.1".equals(host)
+                        || "withquickpress.com".equals(host)
+                        || host.endsWith(".withquickpress.com")
+                        || "quickpress.online".equals(host)
+                        || host.endsWith(".quickpress.online");
+            }
+            if ("http".equals(scheme) && isDebuggableApp()) {
+                return "localhost".equals(host)
+                        || "127.0.0.1".equals(host)
+                        || "10.0.2.2".equals(host);
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     /**
      * Configures Android WebView for 120 FPS compositor pipeline,
      * pre-rasterization,
@@ -611,6 +678,7 @@ public class MainActivity extends BridgeActivity {
         try {
             WebView webView = getBridge() != null ? getBridge().getWebView() : null;
             if (webView != null) {
+                final boolean debuggableApp = isDebuggableApp();
                 webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                 webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
@@ -620,8 +688,11 @@ public class MainActivity extends BridgeActivity {
                 settings.setDomStorageEnabled(true);
                 settings.setDatabaseEnabled(true);
                 settings.setGeolocationEnabled(true);
-                settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                settings.setMixedContentMode(
+                        debuggableApp ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                : WebSettings.MIXED_CONTENT_NEVER_ALLOW);
                 settings.setMediaPlaybackRequiresUserGesture(false);
+                WebView.setWebContentsDebuggingEnabled(debuggableApp);
 
                 // Register Native Merchant Bridge for Physical WakeLock & Battery Optimization
                 QuickPressMerchantBridge merchantBridge = new QuickPressMerchantBridge();
@@ -635,11 +706,15 @@ public class MainActivity extends BridgeActivity {
                 webView.addJavascriptInterface(new Object() {
                     @JavascriptInterface
                     public boolean isAvailable() {
-                        return googleSignInClient != null && googleSignInLauncher != null;
+                        return isTrustedQuickPressWebView()
+                                && googleSignInClient != null && googleSignInLauncher != null;
                     }
 
                     @JavascriptInterface
                     public void signIn() {
+                        if (!isTrustedQuickPressWebView()) {
+                            return;
+                        }
                         runOnUiThread(() -> {
                             if (googleSignInClient == null || googleSignInLauncher == null) {
                                 JSONObject err = new JSONObject();
@@ -668,6 +743,9 @@ public class MainActivity extends BridgeActivity {
 
                     @JavascriptInterface
                     public void signOut() {
+                        if (!isTrustedQuickPressWebView()) {
+                            return;
+                        }
                         runOnUiThread(() -> {
                             try {
                                 if (googleSignInClient != null) {
@@ -683,16 +761,22 @@ public class MainActivity extends BridgeActivity {
                 webView.addJavascriptInterface(new Object() {
                     @JavascriptInterface
                     public boolean isAvailable() {
-                        return true;
+                        return isTrustedQuickPressWebView();
                     }
 
                     @JavascriptInterface
                     public String saveAndOpenBase64File(String base64Data, String fileName, String mimeType) {
+                        if (!isTrustedQuickPressWebView()) {
+                            return "{\"ok\":false,\"error\":\"Untrusted origin\"}";
+                        }
                         return handleNativeFileDownload(base64Data, fileName, mimeType, true);
                     }
 
                     @JavascriptInterface
                     public String saveBase64File(String base64Data, String fileName, String mimeType) {
+                        if (!isTrustedQuickPressWebView()) {
+                            return "{\"ok\":false,\"error\":\"Untrusted origin\"}";
+                        }
                         return handleNativeFileDownload(base64Data, fileName, mimeType, false);
                     }
                 }, "QuickPressFileDownloader");
@@ -1152,16 +1236,25 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void startBackgroundOrderRing(final String orderCode, final String amount, final String customerName) {
+            if (!isTrustedQuickPressWebView()) {
+                return;
+            }
             runOnUiThread(() -> startOrderAlarmDirectly(MainActivity.this, orderCode, amount, customerName));
         }
 
         @JavascriptInterface
         public void stopBackgroundOrderRing() {
+            if (!isTrustedQuickPressWebView()) {
+                return;
+            }
             stopBackgroundOrderRingNative();
         }
 
         @JavascriptInterface
         public String getNativeFcmToken() {
+            if (!isTrustedQuickPressWebView()) {
+                return "";
+            }
             try {
                 return getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE)
                         .getString("fcm_token", "");
@@ -1171,14 +1264,27 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
-        public void setPartnerIdentity(final String partnerId, final String userId, final String phone) {
+        public void setPartnerAuthIdentity(final String partnerId, final String userId, final String phone,
+                final String authToken) {
+            if (!isTrustedQuickPressWebView()) {
+                return;
+            }
             try {
                 SharedPreferences prefs = getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE);
-                prefs.edit()
+                SharedPreferences.Editor editor = prefs.edit()
                         .putString("partner_id", partnerId != null ? partnerId : "")
                         .putString("user_id", userId != null ? userId : "")
-                        .putString("phone", phone != null ? phone : "")
-                        .apply();
+                        .putString("phone", phone != null ? phone : "");
+                if (authToken != null && !authToken.trim().isEmpty()) {
+                    editor.putString("auth_token", authToken.trim());
+                } else if (authToken != null) {
+                    editor.remove("auth_token");
+                }
+                editor.apply();
+                String storedAuth = prefs.getString("auth_token", "");
+                if (storedAuth == null || storedAuth.trim().isEmpty()) {
+                    return;
+                }
                 String savedToken = prefs.getString("fcm_token", "");
                 if (savedToken != null && !savedToken.isEmpty()) {
                     QuickPressFirebaseService.syncTokenToBackend(getApplicationContext(), savedToken);
@@ -1194,6 +1300,32 @@ public class MainActivity extends BridgeActivity {
                 }
             } catch (Exception ignored) {
             }
+        }
+
+        @JavascriptInterface
+        public void setPartnerIdentity(final String partnerId, final String userId, final String phone) {
+            setPartnerAuthIdentity(partnerId, userId, phone, null);
+        }
+
+        @JavascriptInterface
+        public void clearPartnerIdentity() {
+            if (!isTrustedQuickPressWebView()) {
+                return;
+            }
+            try {
+                SharedPreferences prefs = getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE);
+                prefs.edit()
+                        .remove("partner_id")
+                        .remove("user_id")
+                        .remove("phone")
+                        .remove("auth_token")
+                        .apply();
+            } catch (Exception ignored) {
+            }
+            runOnUiThread(() -> {
+                stopBackgroundOrderRingNative();
+                PartnerStoreOnlineService.stop(MainActivity.this);
+            });
         }
 
         @JavascriptInterface

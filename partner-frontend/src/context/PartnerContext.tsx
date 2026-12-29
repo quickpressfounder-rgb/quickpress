@@ -465,6 +465,10 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     clearSession("partner");
     setSession(null);
     syncStoreStatusNotification(true);
+    try {
+      (window as any).QuickPressNativeBridge?.clearPartnerIdentity?.();
+      (window as any).QuickPressMerchantBridge?.clearPartnerIdentity?.();
+    } catch {}
     if (typeof window !== "undefined") {
       try {
         window.localStorage.removeItem("quickpress:partner:cached_orders");

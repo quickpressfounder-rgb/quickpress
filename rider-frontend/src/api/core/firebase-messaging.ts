@@ -5,6 +5,7 @@
  */
 
 import { firebaseConfig, isFirebaseConfigured } from "./firebase-config";
+import { readToken } from "./session-store";
 import { apiPostJson, apiDeleteJson } from "./transport";
 import { toast } from "sonner";
 
@@ -78,6 +79,9 @@ export async function syncNativeFcmToken(): Promise<string | null> {
     if (nativeToken && typeof nativeToken === "string" && nativeToken.trim().length > 10) {
       const cleanToken = nativeToken.trim();
       currentToken = cleanToken;
+      if (!readToken()) {
+        return cleanToken;
+      }
       console.log("[Rider-FCM] Syncing native Android FCM token to backend:", cleanToken.slice(0, 18) + "...");
       try {
         await apiPostJson("/api/notifications/fcm-token", {
@@ -143,15 +147,17 @@ export async function requestPushNotificationPermission(): Promise<string | null
 
     if (token) {
       currentToken = token;
-      try {
-        await apiPostJson("/api/notifications/fcm-token", {
-          token,
-          device: "web",
-          deviceType: "web",
-          role: "rider",
-        });
-      } catch (apiErr) {
-        console.debug("[Rider-FCM] Token sync notice:", apiErr);
+      if (readToken()) {
+        try {
+          await apiPostJson("/api/notifications/fcm-token", {
+            token,
+            device: "web",
+            deviceType: "web",
+            role: "rider",
+          });
+        } catch (apiErr) {
+          console.debug("[Rider-FCM] Token sync notice:", apiErr);
+        }
       }
       return token;
     }

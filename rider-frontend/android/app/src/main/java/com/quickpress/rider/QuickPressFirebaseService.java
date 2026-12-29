@@ -126,6 +126,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                             .remove("rider_id")
                             .remove("user_id")
                             .remove("phone")
+                            .remove("auth_token")
                             .putString("force_logout_reason",
                                     "Aapki Captain ID dusre phone me login ho gayi hai, isliye is phone se logout kar diya gaya hai.")
                             .apply();
@@ -230,11 +231,9 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
         new Thread(() -> {
             try {
                 SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-                String riderId = prefs.getString("rider_id", "");
-                String userId = prefs.getString("user_id", "");
-                String phone = prefs.getString("phone", "");
-                if (riderId.isEmpty() && userId.isEmpty() && phone.isEmpty()) {
-                    Log.d(TAG, "Skipping native rider token sync until Captain logs in.");
+                String authToken = prefs.getString("auth_token", "");
+                if (authToken == null || authToken.trim().isEmpty()) {
+                    Log.d(TAG, "Skipping native rider token sync until Captain auth token is available.");
                     return;
                 }
 
@@ -243,6 +242,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
+                conn.setRequestProperty("Authorization", "Bearer " + authToken.trim());
                 conn.setConnectTimeout(8000);
                 conn.setReadTimeout(8000);
                 conn.setDoOutput(true);
@@ -252,12 +252,6 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 json.put("device", "android");
                 json.put("deviceType", "android");
                 json.put("role", "rider");
-                if (!riderId.isEmpty())
-                    json.put("riderId", riderId);
-                if (!userId.isEmpty())
-                    json.put("userId", userId);
-                if (!phone.isEmpty())
-                    json.put("phone", phone);
 
                 try (OutputStream os = conn.getOutputStream()) {
                     byte[] input = json.toString().getBytes(StandardCharsets.UTF_8);
@@ -266,6 +260,9 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
 
                 int code = conn.getResponseCode();
                 Log.d(TAG, "Rider Token sync HTTP response code: " + code);
+                if (code == 401) {
+                    prefs.edit().remove("auth_token").apply();
+                }
                 conn.disconnect();
             } catch (Exception e) {
                 Log.w(TAG, "Rider Token sync network notice: " + e.getMessage());

@@ -10,6 +10,7 @@
  */
 
 import { firebaseConfig, isFirebaseConfigured } from "./firebase-config";
+import { readToken } from "./session-store";
 import { apiPostJson, apiDeleteJson } from "./transport";
 import { toast } from "sonner";
 
@@ -77,6 +78,24 @@ export async function initFirebaseMessaging() {
 
 /** Request notification permission and register FCM device token with backend. */
 export async function requestPushNotificationPermission(): Promise<string | null> {
+  if (typeof window !== "undefined") {
+    try {
+      const cachedNative = String(window.localStorage.getItem("qp.customer.nativeFcmToken") || "").trim();
+      if (cachedNative.length > 10) {
+        currentToken = cachedNative;
+        if (readToken()) {
+          await apiPostJson("/api/notifications/fcm-token", {
+            token: cachedNative,
+            device: "android",
+            deviceType: "android",
+            role: "customer",
+          }).catch(() => {});
+        }
+        return cachedNative;
+      }
+    } catch {}
+  }
+
   if (!isPushNotificationSupported()) {
     return null;
   }
@@ -105,15 +124,17 @@ export async function requestPushNotificationPermission(): Promise<string | null
 
     if (token) {
       currentToken = token;
-      // Sync token with FastAPI backend
-      try {
-        await apiPostJson("/api/notifications/fcm-token", {
-          token,
-          device: "web",
-          deviceType: "web",
-        });
-      } catch (apiErr) {
-        console.debug("[FCM] Token backend sync notice:", apiErr);
+      // Sync token with FastAPI backend only when user session is active
+      if (readToken()) {
+        try {
+          await apiPostJson("/api/notifications/fcm-token", {
+            token,
+            device: "web",
+            deviceType: "web",
+          });
+        } catch (apiErr) {
+          console.debug("[FCM] Token backend sync notice:", apiErr);
+        }
       }
       return token;
     }

@@ -70,50 +70,25 @@ async def mark_read(
 @router.post("/notifications/fcm-token")
 async def save_fcm_token(
     payload: dict,
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> dict:
-    """Save user / partner / rider FCM push notification token.
-    Supports authenticated sessions as well as unauthenticated native Android boot sync.
+    """Save authenticated user's / partner's / rider's FCM push notification token.
+
+    Strictly binds token ONLY to the authenticated caller (`user.id`). Cross-user or
+    anonymous `userId` / `partnerId` / `riderId` / `phone` overrides are ignored.
     """
     token = str(payload.get("token") or payload.get("fcmToken") or "").strip()
     device = str(payload.get("device") or payload.get("deviceType") or "web").strip()
-    role = str(payload.get("role") or "").strip().lower()
-    user_id = str(payload.get("userId") or payload.get("user_id") or "").strip()
-    partner_id = str(payload.get("partnerId") or payload.get("partner_id") or "").strip()
-    rider_id = str(payload.get("riderId") or payload.get("rider_id") or "").strip()
-    phone = str(payload.get("phone") or "").strip()
+    if not token or len(token) < 10:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A valid FCM push token is required.",
+        )
 
-    target_user_id: Optional[str] = user.id if user else None
-
-    from app.db.client import database
     from app.core.fcm import register_fcm_token
+    await register_fcm_token(user.id, token, device)
 
-    if not target_user_id:
-        if user_id:
-            target_user_id = user_id
-        elif partner_id:
-            pp = await database.find_one("partner_profiles", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}, {"partner_id": partner_id}]})
-            if pp and pp.get("userId"):
-                target_user_id = str(pp["userId"])
-            else:
-                target_user_id = partner_id
-        elif rider_id:
-            rp = await database.find_one("rider_profiles", {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"rider_id": rider_id}]})
-            if rp and rp.get("userId"):
-                target_user_id = str(rp["userId"])
-            else:
-                target_user_id = rider_id
-        elif phone:
-            digits = "".join(c for c in phone if c.isdigit())
-            u = await database.find_one("users", {"$or": [{"phone": phone}, {"phone": f"+91{digits[-10:]}" if len(digits) >= 10 else phone}]})
-            if u:
-                target_user_id = str(u.get("_id") or u.get("id"))
-        # Strictly do NOT fall back to partners[0]/riders[0] on anonymous boot — wait for login/identity sync!
-
-    if token and target_user_id:
-        await register_fcm_token(target_user_id, token, device)
-
-    return {"ok": True, "registered": bool(token and target_user_id), "device": device, "userId": target_user_id}
+    return {"ok": True, "registered": True, "device": device, "userId": user.id}
 
 
 @router.delete("/notifications/fcm-token")
@@ -222,10 +197,17 @@ async def send_test_push(
     deep_link = str(body_data.get("url") or body_data.get("deepLink") or "/notifications")
     is_urgent = bool(body_data.get("isUrgent") or body_data.get("urgent") or "urgent" in title.lower())
 
-    # Target resolution: raw fcmToken, phone, userId, or self
+    # Target resolution: raw fcmToken, phone, userId (admins only) or self
     raw_token = body_data.get("fcmToken") or body_data.get("token")
     target_phone = str(body_data.get("phone") or body_data.get("toPhone") or "").strip()
     target_uid = str(body_data.get("userId") or "").strip()
+    is_admin_caller = getattr(user, "role", None) in (Role.admin, Role.super_admin)
+
+    if (raw_token or target_phone or (target_uid and target_uid != user.id)) and not is_admin_caller:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Targeting other users or raw FCM tokens requires administrative privileges.",
+        )
 
     target_uids = [user.id]
     direct_token_sent = 0

@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { readToken } from "./session-store";
 import { apiPostJson } from "./transport";
 
 let isInitialized = false;
@@ -32,6 +33,12 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
     // On registration success, sync device token to FastAPI backend
     await PushNotifications.addListener("registration", async (token) => {
       console.log(`[NativePush] Device token registered (${Capacitor.getPlatform()}):`, token.value);
+      try {
+        window.localStorage.setItem("qp.customer.nativeFcmToken", token.value);
+      } catch {}
+      if (!readToken()) {
+        return;
+      }
       try {
         await apiPostJson("/api/notifications/fcm-token", {
           token: token.value,

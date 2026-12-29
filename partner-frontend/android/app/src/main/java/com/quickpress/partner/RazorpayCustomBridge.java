@@ -105,8 +105,54 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
         activity.runOnUiThread(() -> cancelActiveOverlay("Payment cancelled by user."));
     }
 
+    private boolean isDebuggableApp() {
+        try {
+            return (activity.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isTrustedBridgeOrigin() {
+        if (attachedBridgeWebView == null) {
+            return false;
+        }
+        String rawUrl = attachedBridgeWebView.getUrl();
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            android.net.Uri uri = android.net.Uri.parse(rawUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
+            String host = uri.getHost() != null ? uri.getHost().toLowerCase(java.util.Locale.ROOT) : "";
+            if ("capacitor".equals(scheme) && "localhost".equals(host)) {
+                return true;
+            }
+            if ("https".equals(scheme)) {
+                return "localhost".equals(host)
+                        || "127.0.0.1".equals(host)
+                        || "withquickpress.com".equals(host)
+                        || host.endsWith(".withquickpress.com")
+                        || "quickpress.online".equals(host)
+                        || host.endsWith(".quickpress.online");
+            }
+            if ("http".equals(scheme) && isDebuggableApp()) {
+                return "localhost".equals(host)
+                        || "127.0.0.1".equals(host)
+                        || "10.0.2.2".equals(host);
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private void runPayment(String optionsJson, boolean forceStandardSheet) {
         activity.runOnUiThread(() -> {
+            if (!isTrustedBridgeOrigin()) {
+                failPayment(-1, "Blocked payment call from untrusted WebView origin.");
+                return;
+            }
             try {
                 JSONObject options = new JSONObject(optionsJson);
                 String key = options.optString("key", "").trim();
@@ -438,7 +484,10 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
         ws.setSupportMultipleWindows(false);
         CookieManager.getInstance().setAcceptCookie(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            final boolean debuggableApp = isDebuggableApp();
+            ws.setMixedContentMode(
+                debuggableApp ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE : WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            );
             CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
         }
 

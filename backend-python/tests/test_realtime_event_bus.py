@@ -53,10 +53,36 @@ async def test_realtime_bus_subscribe_broadcast_unsubscribe():
 
 @pytest.mark.asyncio
 async def test_realtime_stats_endpoint():
-    """Verify /api/realtime/stats endpoint returns valid metric payload."""
+    """Verify /api/realtime/stats enforces Admin auth and returns metric payload."""
+    import uuid
+    from app.core.security import create_access_token
+    from app.db.client import database
+    from app.models.user import Role, User, UserStatus
+
+    admin_id = f"adm-rt-{uuid.uuid4().hex[:8]}"
+    admin = User(
+        id=admin_id,
+        firebase_uid=f"fb-{uuid.uuid4().hex[:8]}",
+        role=Role.admin,
+        phone=f"+9197{uuid.uuid4().int % 100000000:08d}",
+        display_name="Realtime Admin",
+        status=UserStatus.active,
+        is_verified=True,
+    )
+    doc = admin.to_document()
+    doc["_id"] = admin_id
+    await database.collection("users").insert_one(doc)
+    token, _ = create_access_token(admin.id, admin.role.value)
+
     transport = ASGITransport(app=fastapi_app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        res = await client.get("/api/realtime/stats")
+        anon_res = await client.get("/api/realtime/stats")
+        assert anon_res.status_code == 401
+
+        res = await client.get(
+            "/api/realtime/stats",
+            headers={"Authorization": f"Bearer {token}"},
+        )
         assert res.status_code == 200
         data = res.json()
         assert "active_rooms_count" in data

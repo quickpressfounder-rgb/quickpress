@@ -183,11 +183,9 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
         new Thread(() -> {
             try {
                 SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-                String partnerId = prefs.getString("partner_id", "");
-                String userId = prefs.getString("user_id", "");
-                String phone = prefs.getString("phone", "");
-                if (partnerId.isEmpty() && userId.isEmpty() && phone.isEmpty()) {
-                    Log.d(TAG, "Skipping native token sync until Partner logs in.");
+                String authToken = prefs.getString("auth_token", "");
+                if (authToken == null || authToken.trim().isEmpty()) {
+                    Log.d(TAG, "Skipping native token sync until Partner auth token is available.");
                     return;
                 }
 
@@ -196,6 +194,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
+                conn.setRequestProperty("Authorization", "Bearer " + authToken.trim());
                 conn.setConnectTimeout(8000);
                 conn.setReadTimeout(8000);
                 conn.setDoOutput(true);
@@ -205,12 +204,6 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 json.put("device", "android");
                 json.put("deviceType", "android");
                 json.put("role", "partner");
-                if (!partnerId.isEmpty())
-                    json.put("partnerId", partnerId);
-                if (!userId.isEmpty())
-                    json.put("userId", userId);
-                if (!phone.isEmpty())
-                    json.put("phone", phone);
 
                 try (OutputStream os = conn.getOutputStream()) {
                     byte[] input = json.toString().getBytes(StandardCharsets.UTF_8);
@@ -219,6 +212,9 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
 
                 int code = conn.getResponseCode();
                 Log.d(TAG, "Token sync HTTP response code: " + code);
+                if (code == 401) {
+                    prefs.edit().remove("auth_token").apply();
+                }
                 conn.disconnect();
             } catch (Exception e) {
                 Log.w(TAG, "Token sync network notice: " + e.getMessage());

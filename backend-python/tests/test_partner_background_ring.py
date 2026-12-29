@@ -16,18 +16,23 @@ from app.services import order_notifications
 def test_fcm_token_endpoint_rejects_anonymous_steal_of_first_partner() -> None:
     app = create_app()
     with TestClient(app) as client:
-        res = client.post(
-            "/api/notifications/fcm-token",
-            json={
+        for payload in (
+            {
                 "token": f"anon-tok-{uuid.uuid4().hex[:8]}",
                 "device": "android",
                 "role": "partner",
             },
-        )
-        assert res.status_code == 200, res.text
-        data = res.json()
-        assert data["registered"] is False
-        assert data["userId"] is None
+            {
+                "token": f"anon-spoof-{uuid.uuid4().hex[:8]}",
+                "device": "android",
+                "role": "partner",
+                "partnerId": "PRT-VICTIM-1",
+                "userId": "usr-victim-1",
+                "phone": "+919999999999",
+            },
+        ):
+            res = client.post("/api/notifications/fcm-token", json=payload)
+            assert res.status_code == 401, res.text
 
 
 def test_order_created_sends_rich_zomato_ring_data_and_accept_sends_stop_ring(monkeypatch) -> None:
@@ -44,7 +49,12 @@ def test_order_created_sends_rich_zomato_ring_data_and_accept_sends_stop_ring(mo
     ) -> None:
         pushed.append({"recipient_id": recipient_id, "role": role, "title": title, "data": dict(data)})
 
+    async def fake_fcm(recipient_id: Any, *, title: str = "", body: str = "", data: Dict[str, Any] | None = None, role: str = "customer", **kwargs) -> int:
+        pushed.append({"recipient_id": recipient_id, "role": role, "title": title, "data": dict(data or {})})
+        return 1
+
     monkeypatch.setattr(order_notifications, "_dispatch_external_pushes", fake_push)
+    monkeypatch.setattr(fcm, "send_fcm_push", fake_fcm)
 
     order_doc = {
         "_id": f"ord-zom-{uuid.uuid4().hex[:6]}",

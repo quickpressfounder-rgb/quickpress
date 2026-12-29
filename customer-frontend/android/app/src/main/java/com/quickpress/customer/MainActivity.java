@@ -311,6 +311,73 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private boolean isDebuggableApp() {
+        try {
+            return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isTrustedQuickPressWebView() {
+        final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) {
+            return false;
+        }
+        final String[] urlHolder = new String[1];
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            urlHolder[0] = webView.getUrl();
+        } else {
+            final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> {
+                try {
+                    urlHolder[0] = webView.getUrl();
+                } catch (Exception ignored) {
+                    urlHolder[0] = null;
+                } finally {
+                    latch.countDown();
+                }
+            });
+            try {
+                latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return isTrustedUrlString(urlHolder[0]);
+    }
+
+    private boolean isTrustedUrlString(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            Uri uri = Uri.parse(rawUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
+            String host = uri.getHost() != null ? uri.getHost().toLowerCase(java.util.Locale.ROOT) : "";
+            if ("capacitor".equals(scheme) && "localhost".equals(host)) {
+                return true;
+            }
+            if ("https".equals(scheme)) {
+                return "localhost".equals(host)
+                        || "127.0.0.1".equals(host)
+                        || "withquickpress.com".equals(host)
+                        || host.endsWith(".withquickpress.com")
+                        || "quickpress.online".equals(host)
+                        || host.endsWith(".quickpress.online");
+            }
+            if ("http".equals(scheme) && isDebuggableApp()) {
+                return "localhost".equals(host)
+                        || "127.0.0.1".equals(host)
+                        || "10.0.2.2".equals(host);
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     /**
      * Configures Android WebView for 120 FPS compositor pipeline, pre-rasterization,
      * and zero touch jitter.
@@ -319,6 +386,7 @@ public class MainActivity extends BridgeActivity {
         try {
             WebView webView = getBridge() != null ? getBridge().getWebView() : null;
             if (webView != null) {
+                final boolean debuggableApp = isDebuggableApp();
                 webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                 webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
@@ -328,7 +396,10 @@ public class MainActivity extends BridgeActivity {
                 settings.setDomStorageEnabled(true);
                 settings.setDatabaseEnabled(true);
                 settings.setGeolocationEnabled(true);
-                settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                settings.setMixedContentMode(
+                        debuggableApp ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                : WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+                WebView.setWebContentsDebuggingEnabled(debuggableApp);
 
                 // Safely enable offscreen pre-rasterization via reflection if supported by Chromium engine
                 try {
@@ -340,11 +411,15 @@ public class MainActivity extends BridgeActivity {
                 webView.addJavascriptInterface(new Object() {
                     @android.webkit.JavascriptInterface
                     public boolean isAvailable() {
-                        return googleSignInClient != null && googleSignInLauncher != null;
+                        return isTrustedQuickPressWebView()
+                                && googleSignInClient != null && googleSignInLauncher != null;
                     }
 
                     @android.webkit.JavascriptInterface
                     public void signIn() {
+                        if (!isTrustedQuickPressWebView()) {
+                            return;
+                        }
                         runOnUiThread(() -> {
                             if (googleSignInClient == null || googleSignInLauncher == null) {
                                 JSONObject err = new JSONObject();
@@ -366,6 +441,9 @@ public class MainActivity extends BridgeActivity {
 
                     @android.webkit.JavascriptInterface
                     public void signOut() {
+                        if (!isTrustedQuickPressWebView()) {
+                            return;
+                        }
                         runOnUiThread(() -> {
                             try {
                                 if (googleSignInClient != null) {
@@ -380,18 +458,29 @@ public class MainActivity extends BridgeActivity {
                 webView.addJavascriptInterface(new Object() {
                     @android.webkit.JavascriptInterface
                     public boolean openUpiApp(String uriStr, String packageName) {
+                        if (!isTrustedQuickPressWebView() || uriStr == null) {
+                            return false;
+                        }
+                        String cleanedUri = uriStr.trim();
+                        if (!cleanedUri.toLowerCase(java.util.Locale.ROOT).startsWith("upi://pay")) {
+                            return false;
+                        }
                         try {
                             android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-                            intent.setData(android.net.Uri.parse(uriStr));
+                            intent.setData(android.net.Uri.parse(cleanedUri));
                             if (packageName != null && !packageName.trim().isEmpty()) {
-                                intent.setPackage(packageName.trim());
+                                String cleanPkg = packageName.trim();
+                                if (!cleanPkg.matches("^[a-zA-Z0-9._-]+$")) {
+                                    return false;
+                                }
+                                intent.setPackage(cleanPkg);
                             }
                             intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
                             startActivity(intent);
                             return true;
                         } catch (Exception e) {
                             try {
-                                android.content.Intent fallback = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uriStr));
+                                android.content.Intent fallback = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(cleanedUri));
                                 fallback.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
                                 startActivity(fallback);
                                 return true;
@@ -402,6 +491,9 @@ public class MainActivity extends BridgeActivity {
 
                     @android.webkit.JavascriptInterface
                     public String getInstalledUpiApps() {
+                        if (!isTrustedQuickPressWebView()) {
+                            return "[]";
+                        }
                         try {
                             android.content.pm.PackageManager pm = getPackageManager();
                             android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
@@ -495,11 +587,17 @@ public class MainActivity extends BridgeActivity {
                 webView.addJavascriptInterface(new Object() {
                     @android.webkit.JavascriptInterface
                     public boolean showNotification(String title, String message, String orderId) {
+                        if (!isTrustedQuickPressWebView()) {
+                            return false;
+                        }
                         return showNotificationWithUrl(title, message, orderId, null);
                     }
 
                     @android.webkit.JavascriptInterface
                     public boolean showNotificationWithUrl(String title, String message, String orderId, String url) {
+                        if (!isTrustedQuickPressWebView()) {
+                            return false;
+                        }
                         try {
                             NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                             if (manager == null) return false;
@@ -558,16 +656,22 @@ public class MainActivity extends BridgeActivity {
                 webView.addJavascriptInterface(new Object() {
                     @android.webkit.JavascriptInterface
                     public boolean isAvailable() {
-                        return true;
+                        return isTrustedQuickPressWebView();
                     }
 
                     @android.webkit.JavascriptInterface
                     public String saveAndOpenBase64File(String base64Data, String fileName, String mimeType) {
+                        if (!isTrustedQuickPressWebView()) {
+                            return "{\"ok\":false,\"error\":\"Untrusted origin\"}";
+                        }
                         return handleNativeFileDownload(base64Data, fileName, mimeType, true);
                     }
 
                     @android.webkit.JavascriptInterface
                     public String saveBase64File(String base64Data, String fileName, String mimeType) {
+                        if (!isTrustedQuickPressWebView()) {
+                            return "{\"ok\":false,\"error\":\"Untrusted origin\"}";
+                        }
                         return handleNativeFileDownload(base64Data, fileName, mimeType, false);
                     }
                 }, "QuickPressFileDownloader");

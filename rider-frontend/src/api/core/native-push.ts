@@ -36,11 +36,17 @@ export async function syncRiderFcmTokenWithIdentity(sessionLike?: any): Promise<
   ).trim();
   const userId = String(storedSession?.userId || storedSession?.account?.id || "").trim();
   const phone = String(storedSession?.phone || storedSession?.account?.phone || "").trim();
+  const authToken = String(storedSession?.token || "").trim();
 
-  if (!riderId && !userId && !phone) return;
+  if ((!riderId && !userId && !phone) || !authToken) return;
 
   try {
-    getBridge()?.setRiderIdentity?.(riderId, userId, phone);
+    const bridge = getBridge();
+    if (bridge?.setRiderAuthIdentity) {
+      bridge.setRiderAuthIdentity(riderId, userId, phone, authToken);
+    } else if (bridge?.setRiderIdentity) {
+      bridge.setRiderIdentity(riderId, userId, phone);
+    }
   } catch {}
 
   const token = getStoredOrBridgeFcmToken();

@@ -34,6 +34,39 @@
 -keep class com.quickpress.rider.MainActivity {
     public *;
 }
+-keep class com.quickpress.rider.MainActivity$* {
+    public *;
+}
 -keep class com.quickpress.rider.RazorpayCustomBridge {
     public *;
 }
+-keep class com.quickpress.rider.QuickPressFirebaseService {
+    *;
+}
+-keep class com.quickpress.rider.RiderOrderRingService {
+    *;
+}
+-keep class com.quickpress.rider.CaptainLocationService {
+    *;
+}
+-keep class com.quickpress.rider.FloatingBubbleService {
+    *;
+}
+-keep class com.quickpress.rider.BlinkitNavigationActivity {
+    *;
+}
+
+# Preserve Capacitor Bridge & Plugins
+-keep class * extends com.getcapacitor.Plugin {
+    *;
+}
+-keep class * extends com.getcapacitor.BridgeActivity {
+    *;
+}
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod <methods>;
+    @com.getcapacitor.annotation.CapacitorPlugin <init>(...);
+}
+-dontwarn com.google.android.play.**
+-dontwarn com.razorpay.**
+-dontwarn org.apache.http.**

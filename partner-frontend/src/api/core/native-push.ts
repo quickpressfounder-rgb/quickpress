@@ -31,10 +31,16 @@ export async function syncPartnerFcmTokenWithIdentity(sessionLike?: any): Promis
   ).trim();
   const userId = String(storedSession?.account?.id || storedSession?.userId || "").trim();
   const phone = String(storedSession?.phone || storedSession?.account?.phone || "").trim();
+  const authToken = String(storedSession?.token || "").trim();
 
-  if (!partnerId && !userId && !phone) return;
+  if ((!partnerId && !userId && !phone) || !authToken) return;
   try {
-    (window as any).QuickPressNativeBridge?.setPartnerIdentity?.(partnerId, userId, phone);
+    const bridge = (window as any).QuickPressNativeBridge || (window as any).QuickPressMerchantBridge;
+    if (bridge?.setPartnerAuthIdentity) {
+      bridge.setPartnerAuthIdentity(partnerId, userId, phone, authToken);
+    } else if (bridge?.setPartnerIdentity) {
+      bridge.setPartnerIdentity(partnerId, userId, phone);
+    }
   } catch {}
   const token = getStoredOrBridgeFcmToken();
   if (!token) {

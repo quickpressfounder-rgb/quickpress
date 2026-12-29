@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: "QuickPress",
   webDir: ".output/public",
   android: {
-    allowMixedContent: true,
+    allowMixedContent: false,
   },
   ios: {
     allowsLinkPreview: false,
