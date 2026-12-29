@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import re
 from datetime import datetime, timezone
-import logging
+from typing import Any
 import uuid
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 
@@ -42,6 +43,45 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 _ADMIN_ROLES = (Role.admin, Role.super_admin, Role.operations, Role.support, Role.finance)
+_CF_JWK_CLIENTS: dict[str, Any] = {}
+
+
+def _cf_zero_trust_config(settings: Any | None = None) -> tuple[bool, str, str]:
+    cfg = settings or get_settings()
+    is_prod = (getattr(cfg, "app_env", "development") or "development").strip().lower() in ("production", "prod")
+    team_domain = (
+        getattr(cfg, "cf_access_team_domain", "") or os.getenv("CF_ACCESS_TEAM_DOMAIN", "")
+    ).strip().rstrip("/")
+    if team_domain and not team_domain.startswith("https://"):
+        team_domain = f"https://{team_domain}"
+    aud = (
+        getattr(cfg, "cf_access_aud", "") or os.getenv("CF_ACCESS_AUD", "")
+    ).strip()
+    return is_prod, team_domain, aud
+
+
+def _get_cf_jwk_client(team_domain: str) -> Any:
+    import jwt as pyjwt
+
+    certs_url = f"{team_domain}/cdn-cgi/access/certs"
+    cached = _CF_JWK_CLIENTS.get(certs_url)
+    if cached is not None:
+        return cached
+    try:
+        client = pyjwt.PyJWKClient(certs_url, cache_keys=True, lifespan=3600)
+    except TypeError:
+        client = pyjwt.PyJWKClient(certs_url)
+    _CF_JWK_CLIENTS[certs_url] = client
+    return client
+
+
+def _require_direct_admin_auth_allowed() -> None:
+    is_prod, team_domain, aud = _cf_zero_trust_config()
+    if is_prod and team_domain and aud:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Direct password/OTP login is disabled. Open https://ops.withquickpress.com and verify via Cloudflare Zero Trust.",
+        )
 
 
 async def _find_staff_doc_by_email(
@@ -608,6 +648,7 @@ async def _login_with_firebase(
     # Guard: Public Firebase authentication must never self-provision unvetted admin accounts
     staff_doc_for_admin: dict | None = None
     if role in _ADMIN_ROLES:
+        _require_direct_admin_auth_allowed()
         phone_val = str(identity.get("phone") or "").strip()
         email_val = str(identity.get("email") or "").strip().lower()
         if email_val:
@@ -1239,6 +1280,7 @@ async def admin_login(payload: dict, request: Request) -> dict:
     Step 1 of Super Admin / Staff Authentication.
     Validates Email and Password, then issues a 2FA OTP Challenge.
     """
+    _require_direct_admin_auth_allowed()
     from app.core.admin_security import (
         check_admin_rate_limit,
         create_admin_2fa_challenge,
@@ -1326,6 +1368,7 @@ async def admin_2fa_verify(payload: dict, request: Request) -> AuthSessionRespon
     Step 2 of Super Admin / Staff Authentication.
     Verifies 2FA OTP code and issues JWT access token.
     """
+    _require_direct_admin_auth_allowed()
     from app.core.admin_security import (
         check_admin_rate_limit,
         record_successful_login,
@@ -1374,6 +1417,7 @@ async def admin_2fa_verify(payload: dict, request: Request) -> AuthSessionRespon
 @router.post("/staff/email/send-otp")
 async def staff_email_send_otp(payload: dict, request: Request) -> dict:
     """Send a 6-digit login OTP exclusively to an Active registered email in admin_staff."""
+    _require_direct_admin_auth_allowed()
     from app.core.admin_security import (
         check_email_otp_limits,
         generate_numeric_otp,
@@ -1453,6 +1497,7 @@ async def staff_email_send_otp(payload: dict, request: Request) -> dict:
 @router.post("/staff/email/verify", response_model=AuthSessionResponse)
 async def staff_email_verify_otp(payload: dict, request: Request) -> AuthSessionResponse:
     """Verify Staff Email OTP and issue a scoped Admin Console session with exact staff permissions."""
+    _require_direct_admin_auth_allowed()
     import hmac
     import time
     from app.core.admin_security import (
@@ -1528,60 +1573,37 @@ async def admin_cf_sso_login(request: Request) -> AuthSessionResponse:
     """
     Cloudflare Zero Trust Single Sign-On (SSO) Auto-Authentication.
     Verifies perimeter identity cryptographically via Cloudflare Access JWT JWKS
-    in production (or verified Admin Bearer JWT), checks admin_staff allowlist,
+    ahead of any cached Bearer JWT, checks admin_staff allowlist & Active status,
     and issues an authentic session without trusting spoofable query/generic headers.
     """
     from app.core.admin_security import record_successful_login
     from app.db.client import database
 
-    settings = get_settings()
-    is_prod = (settings.app_env or "development").strip().lower() in ("production", "prod")
+    is_prod, team_domain, aud = _cf_zero_trust_config()
     client_ip = request.client.host if request.client else "127.0.0.1"
     user_agent = request.headers.get("user-agent", "")
 
     cf_email: str | None = None
     auth_header = request.headers.get("authorization", "")
 
-    # 1a. Accept cryptographically verified QuickPress Admin/Super-Admin Bearer JWT only
-    if auth_header.lower().startswith("bearer "):
-        bearer_tok = auth_header[7:].strip()
-        try:
-            payload = decode_token(bearer_tok, expected_type="access")
-            token_role = str(payload.get("role") or "").strip().lower()
-            token_uid = payload.get("sub")
-            if token_uid and token_role in ("admin", "super_admin", "operations", "finance", "support"):
-                cached_user = await users.by_id(token_uid)
-                if cached_user and cached_user.email:
-                    cf_email = cached_user.email
-        except Exception:
-            pass
-
-    # 1b. Verify Cloudflare Zero Trust JWT assertion cryptographically via JWKS
+    # 1a. Highest priority: Verify Cloudflare Zero Trust JWT assertion cryptographically via JWKS
     cf_jwt = (
         request.headers.get("cf-access-jwt-assertion")
         or request.headers.get("x-cf-access-jwt-assertion")
         or request.cookies.get("CF_Authorization")
         or request.cookies.get("cf_authorization")
     )
-    if not cf_email and cf_jwt:
+    if cf_jwt:
         import urllib.parse
         clean_cf_jwt = urllib.parse.unquote(str(cf_jwt)).strip().strip('"').strip("'")
-        team_domain = (
-            getattr(settings, "cf_access_team_domain", "") or os.getenv("CF_ACCESS_TEAM_DOMAIN", "")
-        ).strip().rstrip("/")
-        aud = (
-            getattr(settings, "cf_access_aud", "") or os.getenv("CF_ACCESS_AUD", "")
-        ).strip()
         if not team_domain or not aud:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Cloudflare Zero Trust verification is not configured on this server.",
             )
-        if not team_domain.startswith("https://"):
-            team_domain = f"https://{team_domain}"
         try:
             import jwt as pyjwt
-            jwk_client = pyjwt.PyJWKClient(f"{team_domain}/cdn-cgi/access/certs")
+            jwk_client = _get_cf_jwk_client(team_domain)
             signing_key = jwk_client.get_signing_key_from_jwt(clean_cf_jwt)
             cf_claims = pyjwt.decode(
                 clean_cf_jwt,
@@ -1597,6 +1619,25 @@ async def admin_cf_sso_login(request: Request) -> AuthSessionResponse:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired Cloudflare Zero Trust assertion.",
             )
+        if not cf_email:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Cloudflare Zero Trust assertion did not include a verified email.",
+            )
+
+    # 1b. When no CF Access assertion is attached, accept a verified QuickPress Admin Bearer JWT
+    if not cf_email and auth_header.lower().startswith("bearer "):
+        bearer_tok = auth_header[7:].strip()
+        try:
+            payload = decode_token(bearer_tok, expected_type="access")
+            token_role = str(payload.get("role") or "").strip().lower()
+            token_uid = payload.get("sub")
+            if token_uid and token_role in ("admin", "super_admin", "operations", "finance", "support"):
+                cached_user = await users.by_id(token_uid)
+                if cached_user and cached_user.email:
+                    cf_email = cached_user.email
+        except Exception:
+            pass
 
     # 1c. Strictly non-production dev/test fallback: CF-Access header ONLY (never query params / X-Email)
     if not cf_email and not is_prod:
@@ -1607,8 +1648,8 @@ async def admin_cf_sso_login(request: Request) -> AuthSessionResponse:
     if not cf_email or not cf_email.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Staff authentication required. Please enter your registered staff email.",
-            headers={"WWW-Authenticate": 'Bearer realm="QuickPressStaff", error="missing_staff_identity"'}
+            detail="Cloudflare Zero Trust verification required. Open ops.withquickpress.com and verify via Cloudflare Email OTP.",
+            headers={"WWW-Authenticate": 'Bearer realm="QuickPressStaff", error="missing_cf_zero_trust"'}
         )
 
     email = cf_email.strip().lower()
@@ -1620,6 +1661,7 @@ async def admin_cf_sso_login(request: Request) -> AuthSessionResponse:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Access Denied: Email '{email}' is not enrolled in the QuickPress Staff Directory. Please contact your Super Admin to be assigned a staff role.",
+            headers={"X-CF-Verified-Email": email},
         )
 
     # 3. Check active status in database
@@ -1628,6 +1670,7 @@ async def admin_cf_sso_login(request: Request) -> AuthSessionResponse:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Access Denied: Staff account for '{email}' is currently {staff_doc.get('status') or staff_status}. Please contact Super Admin.",
+            headers={"X-CF-Verified-Email": email},
         )
 
     # 4. Sync / load admin-scoped User model
@@ -1635,7 +1678,11 @@ async def admin_cf_sso_login(request: Request) -> AuthSessionResponse:
     now = datetime.now(timezone.utc).isoformat()
 
     # 5. Update last active timestamp in database
-    await database.update_one("admin_staff", {"email": email}, {"$set": {"lastActive": now, "updatedAt": now}})
+    staff_pk = staff_doc.get("_id")
+    if staff_pk:
+        await database.update_one("admin_staff", {"_id": staff_pk}, {"$set": {"lastActive": now, "updatedAt": now}})
+    else:
+        await database.update_one("admin_staff", {"email": email}, {"$set": {"lastActive": now, "updatedAt": now}})
 
     # 6. Audit log login event
     try:
@@ -1659,6 +1706,7 @@ async def staff_register(payload: dict, request: Request) -> dict:
     """
     Onboard a new Staff member with Corporate Business Email validation & Email OTP.
     """
+    _require_direct_admin_auth_allowed()
     from app.core.admin_security import (
         check_email_otp_limits,
         create_email_otp,
@@ -1762,6 +1810,7 @@ async def staff_verify_email(payload: dict) -> dict:
     """
     Verify Staff Business Email with OTP code.
     """
+    _require_direct_admin_auth_allowed()
     from app.core.admin_security import verify_email_otp
     from app.db.client import database
 

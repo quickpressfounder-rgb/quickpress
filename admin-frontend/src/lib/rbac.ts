@@ -56,7 +56,7 @@ const ORDERED_MODULE_ROUTES: Array<{ moduleId: string; route: string }> = [
 ];
 
 export function getDefaultRouteForAccount(account?: Account | null): string {
-  if (!account) return "/auth";
+  if (!account) return "/";
   if (isSuperAdminAccount(account)) {
     return "/dashboard";
   }

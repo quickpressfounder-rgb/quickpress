@@ -48,7 +48,6 @@ export function AddEditStaffDialog({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
   const [role, setRole] = useState("Operations Admin");
   const [allCities, setAllCities] = useState(true);
   const [allowedCities, setAllowedCities] = useState<string[]>([]);
@@ -67,7 +66,6 @@ export function AddEditStaffDialog({
       setName(editing.name || "");
       setEmail(editing.email || "");
       setPhone(editing.phone || "");
-      setPassword("");
       setRole(editing.role || "Operations Admin");
       setAllCities(editing.isSuperAdmin ? true : editing.allCities !== false);
       setAllowedCities(editing.allowedCities || []);
@@ -77,7 +75,6 @@ export function AddEditStaffDialog({
       setName("");
       setEmail("");
       setPhone("");
-      setPassword("");
       setRole("Operations Admin");
       setAllCities(true);
       setAllowedCities([]);
@@ -120,7 +117,6 @@ export function AddEditStaffDialog({
         allowedPincodes: isSelectedSuper || allCities ? [] : pins,
         permissions,
         ...(editing ? {} : { sendInviteEmail }),
-        ...(password.trim().length >= 6 ? { password: password.trim() } : {}),
       };
       if (editing) {
         return updateStaff(editing.id, base);
@@ -213,16 +209,11 @@ export function AddEditStaffDialog({
               />
             </div>
             <div>
-              <Label className="text-xs font-medium">
-                {editing ? "New Password (Optional)" : "Password (Optional — OTP Ready)"}
-              </Label>
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={editing ? "Leave blank to keep" : "Blank = Email OTP / Google"}
-                className="mt-1 h-8 border-[#d5d7da]"
-              />
+              <Label className="text-xs font-medium">Zero Trust Authentication</Label>
+              <div className="mt-1 flex h-8 items-center gap-1.5 rounded-md border border-[#05ac5f]/30 bg-[#05ac5f]/5 px-2.5 text-[11px] font-medium text-[#048a4c]">
+                <Shield className="size-3.5 shrink-0" />
+                <span className="truncate">Cloudflare Zero Trust OTP Ready</span>
+              </div>
             </div>
           </div>
 

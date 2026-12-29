@@ -12,8 +12,8 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import "../styles.css";
 import { reportLovableError } from "@/shared/lib/lovable-error-reporting";
-import { startAdminAutoRefresh } from "@/api/admin/admin-auth-api";
-import { StaffLoginCard } from "@/components/auth/StaffLoginCard";
+import { authenticateCloudflareZeroTrust, startAdminAutoRefresh, ZeroTrustAccessError } from "@/api/auth";
+import { ZeroTrustAccessScreen } from "@/components/auth/ZeroTrustAccessScreen";
 
 function NotFoundComponent() {
   return (
@@ -120,16 +120,34 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   }
 
   const chunkErr = isChunkLoadError(errorMsg);
+  const isZeroTrustObj = error instanceof ZeroTrustAccessError;
   const isAuthError =
     !chunkErr &&
-    (errorMsg.includes("Cloudflare") ||
+    (isZeroTrustObj ||
+      errorMsg.includes("Cloudflare") ||
       errorMsg.includes("perimeter") ||
       errorMsg.includes("headers") ||
       errorMsg.includes("Zero Trust") ||
-      errorMsg.includes("Staff") ||
-      errorMsg.includes("staff") ||
-      errorMsg.includes("authentication") ||
-      errorMsg.includes("enrolled"));
+      errorMsg.includes("Staff Directory") ||
+      errorMsg.includes("enrolled") ||
+      errorMsg.includes("suspended") ||
+      errorMsg.includes("Access Denied"));
+
+  if (isAuthError) {
+    const ztErr = error as Partial<ZeroTrustAccessError>;
+    return (
+      <ZeroTrustAccessScreen
+        status={typeof ztErr?.status === "number" ? ztErr.status : 403}
+        message={errorMessageProp || "Cloudflare Zero Trust verification required."}
+        verifiedEmail={typeof ztErr?.verifiedEmail === "string" ? ztErr.verifiedEmail : null}
+        onRetry={async (devEmail) => {
+          await authenticateCloudflareZeroTrust(devEmail);
+          reset();
+          await router.invalidate();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 text-zinc-900">
@@ -138,53 +156,43 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           QP
         </div>
         <h1 className="text-xl font-black tracking-tight text-zinc-950">
-          {chunkErr
-            ? "Updating QuickPress Admin..."
-            : isAuthError
-            ? "Staff Console Authentication"
-            : "Something went wrong"}
+          {chunkErr ? "Updating QuickPress Admin..." : "Something went wrong"}
         </h1>
 
-        {isAuthError ? (
-          <StaffLoginCard defaultMessage={errorMessageProp || "Enter your registered staff email to access your role console."} />
-        ) : (
-          <>
-            <p className="mt-2 text-xs text-zinc-600 break-words">
-              {chunkErr
-                ? "A newer version of the console was deployed. Click below to load the latest console."
-                : errorMessageProp || "An unexpected view error occurred. Retry or reload the console."}
-            </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              {!chunkErr && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    reset();
-                    void router.invalidate();
-                  }}
-                  className="inline-flex items-center justify-center rounded-xl border border-zinc-300 bg-white px-5 py-2.5 text-xs font-bold text-zinc-800 transition-all hover:bg-zinc-50 active:scale-95 cursor-pointer"
-                >
-                  Retry View
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof window !== "undefined") {
-                    try {
-                      sessionStorage.removeItem("__qp_chunk_reload_count");
-                      sessionStorage.removeItem("__qp_chunk_reload_ts");
-                    } catch {}
-                    hardReloadLatestConsole(window.location.pathname);
-                  }
-                }}
-                className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white transition-all hover:bg-emerald-500 active:scale-95 shadow-md shadow-emerald-600/20 cursor-pointer"
-              >
-                Reload Console
-              </button>
-            </div>
-          </>
-        )}
+        <p className="mt-2 text-xs text-zinc-600 break-words">
+          {chunkErr
+            ? "A newer version of the console was deployed. Click below to load the latest console."
+            : errorMessageProp || "An unexpected view error occurred. Retry or reload the console."}
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          {!chunkErr && (
+            <button
+              type="button"
+              onClick={() => {
+                reset();
+                void router.invalidate();
+              }}
+              className="inline-flex items-center justify-center rounded-xl border border-zinc-300 bg-white px-5 py-2.5 text-xs font-bold text-zinc-800 transition-all hover:bg-zinc-50 active:scale-95 cursor-pointer"
+            >
+              Retry View
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                try {
+                  sessionStorage.removeItem("__qp_chunk_reload_count");
+                  sessionStorage.removeItem("__qp_chunk_reload_ts");
+                } catch {}
+                hardReloadLatestConsole(window.location.pathname);
+              }
+            }}
+            className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white transition-all hover:bg-emerald-500 active:scale-95 shadow-md shadow-emerald-600/20 cursor-pointer"
+          >
+            Reload Console
+          </button>
+        </div>
       </div>
     </div>
   );

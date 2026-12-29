@@ -3518,19 +3518,19 @@ async def _send_staff_access_email(member_doc: dict) -> dict:
             return {"ok": False, "error": "Missing email"}
         console_url = os.getenv("ADMIN_CONSOLE_URL", "https://ops.withquickpress.com").strip().rstrip("/")
         html = _render_base_email(
-            preheader_text=f"Your QuickPress Operations Console access ({role_label}) is ready.",
+            preheader_text=f"Your QuickPress Operations Console access ({role_label}) is ready via Cloudflare Zero Trust.",
             badge_label="QuickPress Staff Access",
             headline="Welcome to QuickPress Operations",
             subheadline=f"{role_label} · {scope_label}",
             content_html=f"""
               <p style="font-size:15px;color:#171717;margin-top:0;">Hello <strong>{name}</strong>,</p>
               <p style="font-size:14px;color:#475569;line-height:1.6;">
-                Your staff access on the QuickPress Operations Console has been activated with your registered email <strong>{email}</strong>.
+                Your staff access on the QuickPress Operations Console has been activated for <strong>{email}</strong>.
               </p>
               <div style="background:#fafafa;border:1px solid #e5e5e5;border-radius:10px;padding:16px;margin:18px 0;">
                 <p style="margin:4px 0;font-size:13px;color:#171717;"><strong>Role:</strong> {role_label}</p>
                 <p style="margin:4px 0;font-size:13px;color:#171717;"><strong>Territory Scope:</strong> {scope_label}</p>
-                <p style="margin:4px 0;font-size:13px;color:#171717;"><strong>Sign-In Method:</strong> Enter <code>{email}</code> on the login screen and verify with Email OTP (or Google Sign-In / password if configured).</p>
+                <p style="margin:4px 0;font-size:13px;color:#171717;"><strong>Sign-In Method:</strong> Open the console link below, enter <code>{email}</code> on the Cloudflare Zero Trust gate, and verify with your Cloudflare Email OTP. Your workspace opens automatically.</p>
               </div>
               <p style="margin-top:16px;">
                 <a href="{console_url}" style="display:inline-block;background:#286cf0;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 18px;border-radius:8px;">Open Operations Console</a>
@@ -3541,7 +3541,7 @@ async def _send_staff_access_email(member_doc: dict) -> dict:
             to=email,
             subject=f"QuickPress Staff Console Access Ready — {role_label}",
             html=html,
-            text=f"Hello {name}, sign in at {console_url} using {email} via Email OTP.",
+            text=f"Hello {name}, open {console_url} and sign in with {email} using Cloudflare Zero Trust Email OTP.",
             recipient_name=name,
             audience="admin",
             category="staff_invite",

@@ -17,8 +17,8 @@ function resolveRole(raw?: string): CommunicationRoleKey {
 }
 
 export const Route = createFileRoute("/notifications/$role/kpi/$kpiKey")({
-  beforeLoad: ({ params }) => {
-    requireAdminSession();
+  beforeLoad: async ({ params }) => {
+    await requireAdminSession();
     const raw = String(params.role || "").toLowerCase();
     if (!VALID_COMMUNICATION_ROLES.has(raw) && raw !== "fleet") {
       throw redirect({

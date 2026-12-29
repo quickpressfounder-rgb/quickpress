@@ -36,7 +36,8 @@ import {
 } from "@/shared/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/shared/ui/sheet";
 import { adminNavItems, adminRoutes } from "../navigation/admin-routes";
-import { adminLogout, fetchMyAdminAccount } from "../api/auth";
+import { adminLogout, authenticateCloudflareZeroTrust, fetchMyAdminAccount } from "../api/auth";
+import { markZeroTrustSessionReset } from "../lib/require-admin-session";
 import { clearSession, readSession, subscribeSession } from "../api/core/session-store";
 import { joinRoom, onRealtimeEvent } from "../api/core/socket-client";
 import { fetchOrder, fetchOrders, type AdminOrder, type OrderDetail } from "../api/orders";
@@ -679,9 +680,17 @@ export function AdminShell({
       fetchMyAdminAccount().catch((err: any) => {
         if (cancelled) return;
         const st = Number(err?.status || 0);
-        if (st === 401 || st === 403) {
+        if (st === 401) {
+          markZeroTrustSessionReset();
+          authenticateCloudflareZeroTrust().catch(() => {
+            if (cancelled) return;
+            clearSession("admin");
+            window.location.assign("/");
+          });
+        } else if (st === 403) {
+          markZeroTrustSessionReset();
           clearSession("admin");
-          window.location.href = "/auth";
+          window.location.assign("/");
         }
       });
     };
@@ -838,6 +847,7 @@ export function AdminShell({
     } catch {
       /* ignore */
     } finally {
+      markZeroTrustSessionReset();
       clearSession("admin");
       try {
         localStorage.removeItem("admin_session");
@@ -852,28 +862,11 @@ export function AdminShell({
         (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 
       if (isLocalHost) {
-        window.location.assign("/auth");
+        window.location.assign("/");
         return;
       }
 
-      try {
-        const probe = await fetch("/cdn-cgi/access/logout", {
-          method: "HEAD",
-          credentials: "include",
-          redirect: "manual",
-        });
-        if (
-          probe.type === "opaqueredirect" ||
-          probe.status === 302 ||
-          (probe.ok && Boolean(probe.headers.get("cf-ray")))
-        ) {
-          window.location.href = "/cdn-cgi/access/logout";
-          return;
-        }
-      } catch {
-        /* fall back */
-      }
-      window.location.assign("/auth");
+      window.location.assign("/cdn-cgi/access/logout");
     }
   };
 

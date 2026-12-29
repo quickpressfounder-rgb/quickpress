@@ -1,11 +1,19 @@
 /**
  * Route guard for the QuickPress Admin console.
- * Verifies stored JWT session or Cloudflare Zero Trust SSO,
- * and redirects unauthenticated visitors cleanly to /auth.
+ * Verifies the active Cloudflare Zero Trust SSO session (`GET /api/auth/admin/cf-sso`)
+ * and binds the scoped staff RBAC session without rendering a secondary login form.
  */
-import { redirect } from "@tanstack/react-router";
 import { clearSession, readSession, sessionExpiresAt, writeSession } from "@/api/core/session-store";
-import { authenticateCloudflareZeroTrust, refreshAdminSession } from "../api/auth";
+import {
+  authenticateCloudflareZeroTrust,
+  ZeroTrustAccessError,
+} from "../api/auth";
+
+let verifiedForTab = false;
+
+export function markZeroTrustSessionReset(): void {
+  verifiedForTab = false;
+}
 
 export async function requireAdminSession(): Promise<void> {
   if (typeof window === "undefined") return;
@@ -14,54 +22,36 @@ export async function requireAdminSession(): Promise<void> {
   const expiresAt = sessionExpiresAt("admin");
   const expired = typeof expiresAt === "number" && expiresAt <= Date.now();
 
-  if (session?.token && !expired) {
+  if (session?.token && !expired && verifiedForTab) {
     return;
   }
 
-  // Try token refresh first if a session exists
-  if (session?.refreshToken) {
-    try {
-      const refreshed = await refreshAdminSession();
-      if (refreshed?.token) {
-        return;
-      }
-    } catch {
-      clearSession("admin");
-    }
-  } else if (session) {
+  if (expired) {
     clearSession("admin");
   }
 
-  // Seamless Cloudflare Zero Trust perimeter verification when active
   try {
     const cfSession = await authenticateCloudflareZeroTrust();
     if (cfSession?.token) {
       writeSession(cfSession, "admin");
+      verifiedForTab = true;
       return;
     }
-  } catch (err: any) {
-    const msg = String(err?.message || "");
-    const isDirectoryDenied =
-      err?.status === 403 ||
-      msg.includes("Staff Directory") ||
-      msg.includes("enrolled") ||
-      msg.includes("suspended");
-
-    const currentPath =
-      typeof window !== "undefined"
-        ? `${window.location.pathname}${window.location.search}`
-        : undefined;
-
-    throw redirect({
-      to: "/auth" as any,
-      search: {
-        ...(currentPath && currentPath !== "/auth" && currentPath !== "/"
-          ? { redirect: currentPath }
-          : {}),
-        ...(isDirectoryDenied && msg ? { error: msg } : {}),
-      } as any,
-    });
+  } catch (err) {
+    clearSession("admin");
+    verifiedForTab = false;
+    if (err instanceof ZeroTrustAccessError) {
+      throw err;
+    }
+    const msg = err instanceof Error ? err.message : "Cloudflare Zero Trust verification required.";
+    throw new ZeroTrustAccessError(msg, 401, null);
   }
 
-  throw redirect({ to: "/auth" as any });
+  clearSession("admin");
+  verifiedForTab = false;
+  throw new ZeroTrustAccessError(
+    "Cloudflare Zero Trust verification required. Open ops.withquickpress.com and verify via Cloudflare Email OTP.",
+    401,
+    null,
+  );
 }

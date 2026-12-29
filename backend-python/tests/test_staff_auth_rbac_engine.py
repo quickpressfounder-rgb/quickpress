@@ -378,3 +378,150 @@ async def test_cloudflare_zero_trust_sso_and_rbac():
         assert priya_session["account"]["permissions"] == ["finance", "finance-engine", "wallet"]
 
 
+@pytest.mark.asyncio
+async def test_cloudflare_zero_trust_jwt_jwks_precedence_and_production_lock(monkeypatch):
+    from types import SimpleNamespace
+    import jwt as pyjwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from app.api import auth as auth_mod
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = private_key.public_key()
+
+    class _FakeJwkClient:
+        def get_signing_key_from_jwt(self, _token: str):
+            return SimpleNamespace(key=public_key)
+
+    sfx = uuid.uuid4().hex[:6]
+    ops_email = f"ops.{sfx}@withquickpress.com"
+    sup_email = f"sup.{sfx}@withquickpress.com"
+    susp_email = f"susp.{sfx}@withquickpress.com"
+    unknown_email = f"unknown.{sfx}@withquickpress.com"
+    cf_aud = f"aud-{sfx}"
+
+    await database.update_one(
+        "admin_staff",
+        {"email": ops_email},
+        {
+            "$set": {
+                "_id": f"stf-ops-{sfx}",
+                "email": ops_email,
+                "name": "Kasganj Ops Lead",
+                "role": "Operations Admin",
+                "allCities": False,
+                "allowedCities": ["Kasganj"],
+                "allowedPincodes": ["207123"],
+                "permissions": ["orders:read", "orders:edit", "riders:read"],
+                "status": "Active",
+                "isVerified": True,
+            }
+        },
+        upsert=True,
+    )
+    await database.update_one(
+        "admin_staff",
+        {"email": sup_email},
+        {
+            "$set": {
+                "_id": f"stf-sup-{sfx}",
+                "email": sup_email,
+                "name": "Support Desk Agent",
+                "role": "Support Executive",
+                "allCities": True,
+                "permissions": ["support:read", "support:edit"],
+                "status": "Active",
+                "isVerified": True,
+            }
+        },
+        upsert=True,
+    )
+    await database.update_one(
+        "admin_staff",
+        {"email": susp_email},
+        {
+            "$set": {
+                "_id": f"stf-susp-{sfx}",
+                "email": susp_email,
+                "name": "Suspended Staff",
+                "role": "Operations Admin",
+                "permissions": ["orders:read"],
+                "status": "Suspended",
+                "isVerified": True,
+            }
+        },
+        upsert=True,
+    )
+
+    monkeypatch.setattr(
+        "app.api.auth.get_settings",
+        lambda: SimpleNamespace(
+            app_env="production",
+            cf_access_team_domain="quickpress.cloudflareaccess.com",
+            cf_access_aud=cf_aud,
+        ),
+    )
+    monkeypatch.setattr("app.api.auth._get_cf_jwk_client", lambda _domain: _FakeJwkClient())
+    auth_mod._CF_JWK_CLIENTS.clear()
+
+    ops_cf_jwt = pyjwt.encode({"email": ops_email, "aud": cf_aud}, private_key, algorithm="RS256")
+    sup_cf_jwt = pyjwt.encode({"email": sup_email, "aud": cf_aud}, private_key, algorithm="RS256")
+    susp_cf_jwt = pyjwt.encode({"email": susp_email, "aud": cf_aud}, private_key, algorithm="RS256")
+    unk_cf_jwt = pyjwt.encode({"email": unknown_email, "aud": cf_aud}, private_key, algorithm="RS256")
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Valid Cloudflare Access header JWT logs in with exact city/pincode/module RBAC
+        res_ops = await client.get(
+            "/api/auth/admin/cf-sso",
+            headers={"CF-Access-Jwt-Assertion": ops_cf_jwt},
+        )
+        assert res_ops.status_code == 200
+        ops_data = res_ops.json()
+        assert ops_data["account"]["email"] == ops_email
+        assert ops_data["account"]["allCities"] is False
+        assert ops_data["account"]["allowedCities"] == ["Kasganj"]
+        assert ops_data["account"]["allowedPincodes"] == ["207123"]
+        assert ops_data["account"]["permissions"] == ["orders:read", "orders:edit", "riders:read"]
+
+        # 2. CF_Authorization cookie switches identity ahead of a stale Bearer JWT
+        res_switch = await client.get(
+            "/api/auth/admin/cf-sso",
+            headers={
+                "Authorization": f"Bearer {ops_data['token']}",
+                "Cookie": f"CF_Authorization={sup_cf_jwt}",
+            },
+        )
+        assert res_switch.status_code == 200
+        assert res_switch.json()["account"]["email"] == sup_email
+        assert res_switch.json()["account"]["permissions"] == ["support:read", "support:edit"]
+
+        # 3. Suspended or unenrolled staff returns 403 + verified identity header
+        res_susp = await client.get(
+            "/api/auth/admin/cf-sso",
+            headers={"CF-Access-Jwt-Assertion": susp_cf_jwt},
+        )
+        assert res_susp.status_code == 403
+        assert res_susp.headers.get("X-CF-Verified-Email") == susp_email
+
+        res_unk = await client.get(
+            "/api/auth/admin/cf-sso",
+            headers={"CF-Access-Jwt-Assertion": unk_cf_jwt},
+        )
+        assert res_unk.status_code == 403
+        assert res_unk.headers.get("X-CF-Verified-Email") == unknown_email
+
+        # 4. Direct password/OTP login routes locked down in Cloudflare Zero Trust production mode
+        assert (
+            await client.post("/api/auth/admin/login", json={"email": ops_email, "password": "secret"})
+        ).status_code == 403
+        assert (
+            await client.post("/api/auth/staff/email/send-otp", json={"email": ops_email})
+        ).status_code == 403
+        assert (
+            await client.post(
+                "/api/auth/staff/register",
+                json={"name": "Test", "email": "new@withquickpress.com", "password": "Password@123"},
+            )
+        ).status_code == 403
+
+
