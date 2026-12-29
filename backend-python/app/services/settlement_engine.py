@@ -267,6 +267,11 @@ def _partner_cands(partner_id: str) -> List[str]:
 class SettlementEngine:
     """Core accounting engine for Partner Payouts, Settlement Cycles, and Ledger."""
 
+    def __init__(self) -> None:
+        from app.core.async_locks import LoopScopedKeyedLocks
+
+        self._payout_locks = LoopScopedKeyedLocks()
+
     def _extract_partner_join_date(self, profile: Dict[str, Any]) -> Optional[datetime]:
         """Extracts the partner registration date from profile."""
         raw = profile.get("createdAt") or profile.get("signedAt") or profile.get("joinedAt")
@@ -385,7 +390,9 @@ class SettlementEngine:
                             return str(val).strip()
             return ""
 
-        bank_acc = _pick_bank_field("accountNumber", "account_number", "bankAccountNumber")
+        from app.core.field_crypto import decrypt_kyc_value, mask_kyc_value
+
+        bank_acc = decrypt_kyc_value(_pick_bank_field("accountNumber", "account_number", "bankAccountNumber"))
         bank_name = _pick_bank_field("bankName", "bank_name")
         ifsc = _pick_bank_field("ifscCode", "ifsc", "ifsc_code").upper()
         account_holder = _pick_bank_field("accountHolderName", "accountHolder", "account_holder") or str(
@@ -411,7 +418,7 @@ class SettlementEngine:
         bank_info = {
             "accountHolder": account_holder or "Store Partner",
             "bankName": bank_name or ("UPI Linked" if upi_id else "Bank Account Not Linked"),
-            "accountNumber": bank_acc,
+            "accountNumber": mask_kyc_value(bank_acc, 4) if bank_acc else "",
             "accountNumberMasked": masked_acc,
             "ifsc": ifsc,
             "upiId": upi_id,
@@ -2322,7 +2329,9 @@ class SettlementEngine:
                 "status": "COMPLETED",
             })
 
-        bank_acc = str(bank_doc.get("accountNumber") or profile.get("accountNumber") or "")
+        from app.core.field_crypto import decrypt_kyc_value
+
+        bank_acc = decrypt_kyc_value(bank_doc.get("accountNumber") or profile.get("accountNumber") or "")
         masked_acc = f"•••• •••• {bank_acc[-4:]}" if len(bank_acc) >= 4 else "Linked UPI"
         upi_id = str(bank_doc.get("upiId") or profile.get("upiId") or "")
 
@@ -2419,56 +2428,64 @@ class SettlementEngine:
         self, rider_id: str, amount: float, upi_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """Executes instant bank/UPI cashout for delivery captain via Settlement Engine."""
-        from app.db.rider_repositories import rider_wallet_repository
-        w_doc = await rider_wallet_repository.get(rider_id)
-        if not w_doc:
-            raise ValueError("Rider wallet not found")
+        async with self._payout_locks.get(f"rider:{rider_id}"):
+            from app.db.rider_repositories import rider_wallet_repository
 
-        curr_bal = float(w_doc.get("balance", 0.0))
-        if amount <= 0:
-            raise ValueError("Payout amount must be greater than zero")
-        if amount > curr_bal:
-            raise ValueError(f"Amount ₹{amount} exceeds available wallet balance ₹{curr_bal}")
+            w_doc = await rider_wallet_repository.get(rider_id)
+            if not w_doc:
+                raise ValueError("Rider wallet not found")
 
-        now_iso = datetime.now(timezone.utc).isoformat()
-        utr_ref = f"UPI{random.randint(100000000000, 999999999999)}"
+            curr_bal = float(w_doc.get("balance", 0.0))
+            if amount <= 0:
+                raise ValueError("Payout amount must be greater than zero")
+            if amount > curr_bal:
+                raise ValueError(f"Amount ₹{amount} exceeds available wallet balance ₹{curr_bal}")
 
-        res = await rider_wallet_repository.withdraw(rider_id, amount, upi_id=upi_id)
+            now_iso = datetime.now(timezone.utc).isoformat()
+            utr_ref = f"UPI{random.randint(100000000000, 999999999999)}"
 
-        settlement_id = f"stl_rdr_inst_{rider_id}_{int(datetime.now(timezone.utc).timestamp())}"
-        await database.collection("settlements").insert_one({
-            "_id": settlement_id,
-            "accountId": rider_id,
-            "role": "rider",
-            "periodLabel": "Instant On-Demand Payout",
-            "orders": 0,
-            "grossAmount": amount,
-            "commission": 0.0,
-            "taxDeducted": 0.0,
-            "incentives": 0.0,
-            "netAmount": amount,
-            "status": "settled",
-            "utr": utr_ref,
-            "transferMode": "Instant UPI Cashout",
-            "targetUpi": upi_id,
-            "settledAt": now_iso,
-            "createdAt": now_iso,
-        })
+            res = await rider_wallet_repository.withdraw(rider_id, amount, upi_id=upi_id)
 
-        return {
-            "ok": True,
-            "settlementId": settlement_id,
-            "amount": amount,
-            "utr": utr_ref,
-            "newBalance": res.get("balance", round(curr_bal - amount, 2)),
-            "settledAt": now_iso,
-            "message": f"₹{amount:.2f} credited instantly via UPI (UTR: {utr_ref})! 🚀",
-        }
+            settlement_id = f"stl_rdr_inst_{rider_id}_{int(datetime.now(timezone.utc).timestamp())}"
+            await database.collection("settlements").insert_one({
+                "_id": settlement_id,
+                "accountId": rider_id,
+                "role": "rider",
+                "periodLabel": "Instant On-Demand Payout",
+                "orders": 0,
+                "grossAmount": amount,
+                "commission": 0.0,
+                "taxDeducted": 0.0,
+                "incentives": 0.0,
+                "netAmount": amount,
+                "status": "settled",
+                "utr": utr_ref,
+                "transferMode": "Instant UPI Cashout",
+                "targetUpi": upi_id,
+                "settledAt": now_iso,
+                "createdAt": now_iso,
+            })
+
+            return {
+                "ok": True,
+                "settlementId": settlement_id,
+                "amount": amount,
+                "utr": utr_ref,
+                "newBalance": res.get("balance", round(curr_bal - amount, 2)),
+                "settledAt": now_iso,
+                "message": f"₹{amount:.2f} credited instantly via UPI (UTR: {utr_ref})! 🚀",
+            }
 
     async def process_instant_partner_payout(
         self, partner_id: str, amount: float
     ) -> Dict[str, Any]:
         """Executes instant settlement payout for laundry partner via Settlement Engine."""
+        async with self._payout_locks.get(f"partner:{partner_id}"):
+            return await self._process_instant_partner_payout_locked(partner_id, amount)
+
+    async def _process_instant_partner_payout_locked(
+        self, partner_id: str, amount: float
+    ) -> Dict[str, Any]:
         partner_profile = (
             await database.find_one("partner_profiles", {"_id": partner_id})
             or await database.find_one("partner_profiles", {"partnerId": partner_id})
@@ -2488,16 +2505,19 @@ class SettlementEngine:
         utr_ref = f"NPCI{random.randint(100000000000, 999999999999)}"
 
         new_bal = round(curr_bal - amount, 2)
-        await database.collection("partner_profiles").update_one(
-            {"_id": partner_profile["_id"]},
+        bal_field = "wallet.balance" if wallet.get("balance") is not None else "wallet.currentBalance"
+        update_res = await database.collection("partner_profiles").update_one(
+            {"_id": partner_profile["_id"], bal_field: {"$gte": round(amount, 2) - 0.001}},
             {
                 "$set": {
                     "wallet.balance": new_bal,
                     "wallet.currentBalance": new_bal,
                     "wallet.lastWithdrawalAt": now_iso,
                 }
-            }
+            },
         )
+        if getattr(update_res, "modified_count", 1) == 0:
+            raise ValueError("Concurrent payout detected or insufficient wallet balance")
 
         settlement_id = f"stl_prt_inst_{partner_id}_{int(datetime.now(timezone.utc).timestamp())}"
         await database.collection("settlements").insert_one({

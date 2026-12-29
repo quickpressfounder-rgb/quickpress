@@ -18,7 +18,11 @@ def _now() -> datetime:
 
 def create_access_token(user_id: str, role: str, session_id: Optional[str] = None) -> Tuple[str, datetime]:
     settings = get_settings()
-    ttl_minutes = max(settings.access_token_ttl_minutes, 43200)
+    role_l = str(role or "").strip().lower()
+    if role_l in ("admin", "super_admin", "operations", "finance", "support", "verification"):
+        ttl_minutes = min(max(5, int(getattr(settings, "admin_access_token_ttl_minutes", 15) or 15)), 30)
+    else:
+        ttl_minutes = min(max(5, int(getattr(settings, "access_token_ttl_minutes", 30) or 30)), 60)
     expires_at = _now() + timedelta(minutes=ttl_minutes)
     payload: Dict[str, Any] = {
         "sub": user_id,
@@ -36,7 +40,7 @@ def create_access_token(user_id: str, role: str, session_id: Optional[str] = Non
 def create_refresh_token(user_id: str, role: str, session_id: Optional[str] = None) -> Tuple[str, str, datetime]:
     settings = get_settings()
     token_id = str(uuid.uuid4())
-    ttl_days = max(settings.refresh_token_ttl_days, 180)
+    ttl_days = max(1, int(settings.refresh_token_ttl_days or 180))
     expires_at = _now() + timedelta(days=ttl_days)
     payload: Dict[str, Any] = {
         "sub": user_id,

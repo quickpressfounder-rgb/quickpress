@@ -59,6 +59,7 @@ from app.api.rider import router as rider_router
 from app.api.rider_delivery_kit import router as rider_delivery_kit_router
 from app.api.admin_delivery_kits import router as admin_delivery_kits_router
 from app.api.services import router as services_router
+from app.api.security import router as security_router
 from app.api.uploads import router as uploads_router
 from app.api.wallet import router as wallet_router
 from app.api.wallet_ledger import router as wallet_ledger_router
@@ -352,6 +353,9 @@ def create_app() -> FastAPI:
 
     # QuickPress B2B Bulk Order Partner routes.
     app.include_router(b2b_router, prefix=settings.api_prefix)
+
+    # QuickPress Mobile Security & Play Integrity Telemetry
+    app.include_router(security_router, prefix=settings.api_prefix)
 
     # Health check + meta (countries list) mounted exactly once under /api.
     app.include_router(health_router, prefix=settings.api_prefix)  # → /api/health, /api/countries

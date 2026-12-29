@@ -64,3 +64,11 @@
 -dontwarn com.google.android.play.**
 -dontwarn com.razorpay.**
 -dontwarn org.apache.http.**
+
+# Android Keystore EncryptedSharedPreferences & Play Integrity
+-keep class androidx.security.crypto.** {*;}
+-dontwarn com.google.api.client.**
+-dontwarn org.joda.time.**
+-keep class com.google.android.play.core.integrity.** {*;}
+-keep class com.quickpress.partner.SecurePrefsHelper { *; }
+-keep class com.quickpress.partner.AppIntegrityHelper { *; }

@@ -35,6 +35,7 @@ google-services.json
 !supabase/migrations/*.sql
 !supabase/security_rules.sql
 !scripts/apply_database_indexes.sql
+!scripts/supabase_rls_hardening.sql
 
 
 # ==================================================

@@ -16,33 +16,23 @@ from typing import Any, Dict, Optional
 from fastapi import HTTPException, Request, status
 
 from app.config import get_settings
-from app.core.rate_limiter import rate_limiter
+from app.core.rate_limiter import rate_limiter, resolve_trusted_client_ip
 from app.db.client import database
 from app.models.user import Role
 
 logger = logging.getLogger(__name__)
 
-_LOCAL_TEST_IPS = {"testclient", "testserver", "localhost", "127.0.0.1", "::1", "unknown", ""}
-
 
 def extract_client_ip(request: Optional[Request]) -> str:
-    """Resolve real client IP behind Cloudflare / Nginx proxy headers."""
+    """Resolve real client IP behind trusted proxies while blocking spoofed headers."""
     if request is None:
         return "unknown"
-    cf_ip = request.headers.get("cf-connecting-ip")
-    if cf_ip and cf_ip.strip():
-        return cf_ip.strip()
-    real_ip = request.headers.get("x-real-ip")
-    if real_ip and real_ip.strip():
-        return real_ip.strip()
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded and forwarded.strip():
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    peer = request.client.host if request.client else "unknown"
+    return resolve_trusted_client_ip(request.headers, peer)
 
 
 def _is_local_test_ip(client_ip: str) -> bool:
-    return client_ip.strip().lower() in _LOCAL_TEST_IPS
+    return client_ip.strip().lower() in ("testclient", "testserver")
 
 
 def _raise_429(detail: str, retry_after: int) -> None:

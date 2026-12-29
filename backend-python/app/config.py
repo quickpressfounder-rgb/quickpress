@@ -60,8 +60,9 @@ class Settings(BaseSettings):
     jwt_refresh_secret: str = ""
     database_encryption_key: str = ""
     jwt_algorithm: str = "HS256"
-    access_token_ttl_minutes: int = 43200  # 30 days — partner / merchant apps stay logged in permanently
-    refresh_token_ttl_days: int = 180      # 180 days (6 months)
+    access_token_ttl_minutes: int = 30        # Short-lived access JWT (frontends rotate silently via refresh token)
+    admin_access_token_ttl_minutes: int = 15  # Tighter TTL for Admin / Staff Console sessions
+    refresh_token_ttl_days: int = 180         # 180 days (6 months) rotating refresh token
 
     # --- Cloudinary ------------------------------------------------------
     cloudinary_cloud_name: str = ""
@@ -97,6 +98,10 @@ class Settings(BaseSettings):
     admin_2fa_enabled: bool = True
     cf_access_team_domain: str = ""
     cf_access_aud: str = ""
+    admin_allowed_ips: str = ""
+    require_payout_stepup: bool = True
+    play_integrity_enforce: bool = False
+    play_integrity_cloud_project_number: str = ""
     resend_api_key: str = ""
     resend_from_email: str = "QuickPress Security <onboarding@resend.dev>"
     smtp_host: str = "smtp.gmail.com"

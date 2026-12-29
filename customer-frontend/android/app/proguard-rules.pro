@@ -42,3 +42,7 @@
 -dontwarn com.razorpay.**
 -dontwarn org.apache.http.**
 
+# Play Integrity SDK
+-keep class com.google.android.play.core.integrity.** {*;}
+-keep class com.quickpress.customer.AppIntegrityHelper { *; }
+

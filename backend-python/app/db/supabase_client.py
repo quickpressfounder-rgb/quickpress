@@ -22,6 +22,7 @@ except ImportError:
 
 from app.config import get_settings
 from app.core.async_locks import LoopScopedLock
+from app.db.client import UpdateResult
 
 logger = logging.getLogger(__name__)
 
@@ -783,24 +784,109 @@ class SupabaseCollection:
                 pass
         return total
 
+    async def _atomic_find_and_modify(
+        self,
+        query: Dict[str, Any],
+        update: Dict[str, Any],
+        *,
+        upsert: bool = False,
+    ) -> Optional[Dict[str, Any]]:
+        """Atomically match and update one document using PostgreSQL FOR UPDATE row locking."""
+        where_clause, params = _compile_filter(self._name, query)
+        pool = await self._db.get_pool()
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                target: Optional[Dict[str, Any]] = None
+                if where_clause is not None:
+                    row = await conn.fetchrow(
+                        f"SELECT id, data FROM quickpress_documents WHERE {where_clause} LIMIT 1 FOR UPDATE",
+                        *params,
+                    )
+                    if row:
+                        target = json.loads(row["data"])
+                else:
+                    rows = await conn.fetch(
+                        "SELECT id, data FROM quickpress_documents WHERE collection = $1 ORDER BY updated_at DESC LIMIT 500 FOR UPDATE",
+                        self._name,
+                    )
+                    for r in rows:
+                        cand = json.loads(r["data"])
+                        if _matches(cand, query):
+                            target = cand
+                            break
+
+                if not target:
+                    if not upsert:
+                        return None
+                    new_doc = {k: v for k, v in query.items() if not str(k).startswith("$") and not isinstance(v, dict)}
+                    if any(str(k).startswith("$") for k in update.keys()):
+                        _apply_update(new_doc, update)
+                    else:
+                        new_doc.update(update)
+                    doc_id = str(new_doc.get("_id") or new_doc.get("id") or uuid.uuid4().hex)
+                    new_doc.setdefault("_id", doc_id)
+                    new_doc.setdefault("id", doc_id)
+                    await conn.execute(
+                        """
+                        INSERT INTO quickpress_documents (id, collection, data, updated_at)
+                        VALUES ($1, $2, $3::jsonb, NOW())
+                        ON CONFLICT (id) DO UPDATE
+                        SET data = EXCLUDED.data, updated_at = NOW();
+                        """,
+                        f"{self._name}:{doc_id}",
+                        self._name,
+                        json.dumps(new_doc, default=str),
+                    )
+                    target = new_doc
+                else:
+                    _apply_update(target, update)
+                    doc_id = str(target.get("_id") or target.get("id") or uuid.uuid4().hex)
+                    target.setdefault("_id", doc_id)
+                    target.setdefault("id", doc_id)
+                    await conn.execute(
+                        """
+                        INSERT INTO quickpress_documents (id, collection, data, updated_at)
+                        VALUES ($1, $2, $3::jsonb, NOW())
+                        ON CONFLICT (id) DO UPDATE
+                        SET data = EXCLUDED.data, updated_at = NOW();
+                        """,
+                        f"{self._name}:{doc_id}",
+                        self._name,
+                        json.dumps(target, default=str),
+                    )
+
+        self._invalidate_query_cache()
+        if self._cache is not None and target is not None:
+            doc_id = str(target.get("_id") or target.get("id"))
+            existing_idx = next((i for i, d in enumerate(self._cache) if str(d.get("_id") or d.get("id")) == doc_id), None)
+            if existing_idx is not None:
+                self._cache[existing_idx] = dict(target)
+            else:
+                self._cache.insert(0, dict(target))
+            self._cache_ts = time.time()
+        return target
+
     async def update_one(
         self, query: Dict[str, Any], update: Dict[str, Any], upsert: bool = False
-    ) -> Any:
-        target = await self.find_one(query)
-        if not target:
-            if upsert:
-                new_doc = dict(query)
-                if "$set" in update:
-                    new_doc.update(update["$set"])
-                else:
-                    new_doc.update(update)
-                await self._save_doc(new_doc)
-                return new_doc
-            return None
-
-        _apply_update(target, update)
-        await self._save_doc(target)
-        return target
+    ) -> UpdateResult:
+        try:
+            updated = await self._atomic_find_and_modify(query, update, upsert=upsert)
+            return UpdateResult(1 if updated else 0, 1 if updated else 0)
+        except Exception:
+            target = await self.find_one(query)
+            if not target:
+                if upsert:
+                    new_doc = {k: v for k, v in query.items() if not str(k).startswith("$") and not isinstance(v, dict)}
+                    if any(str(k).startswith("$") for k in update.keys()):
+                        _apply_update(new_doc, update)
+                    else:
+                        new_doc.update(update)
+                    await self._save_doc(new_doc)
+                    return UpdateResult(1, 1)
+                return UpdateResult(0, 0)
+            _apply_update(target, update)
+            await self._save_doc(target)
+            return UpdateResult(1, 1)
 
     async def update_many(self, query: Dict[str, Any], update: Dict[str, Any]) -> int:
         docs = await self.find_many(query)
@@ -816,21 +902,25 @@ class SupabaseCollection:
         return_document: Any = None,
         upsert: bool = False,
     ) -> Optional[Dict[str, Any]]:
-        target = await self.find_one(query)
-        if not target:
-            if not upsert:
-                return None
-            target = dict(query)
-            if "$set" in update:
-                target.update(update["$set"])
-            else:
-                target.update(update)
+        try:
+            res = await self._atomic_find_and_modify(query, update, upsert=upsert)
+            return dict(res) if res else None
+        except Exception:
+            target = await self.find_one(query)
+            if not target:
+                if not upsert:
+                    return None
+                target = {k: v for k, v in query.items() if not str(k).startswith("$") and not isinstance(v, dict)}
+                if "$set" in update:
+                    target.update(update["$set"])
+                else:
+                    target.update(update)
+                await self._save_doc(target)
+                return dict(target)
+
+            _apply_update(target, update)
             await self._save_doc(target)
             return dict(target)
-
-        _apply_update(target, update)
-        await self._save_doc(target)
-        return dict(target)
 
     async def delete_one(self, query: Dict[str, Any]) -> int:
         # Check by id directly

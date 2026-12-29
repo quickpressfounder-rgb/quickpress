@@ -156,6 +156,10 @@ export async function withdrawRiderEarnings(
     upiId?: string;
   }
 ) {
+  const idempotencyKey =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? `rdr_wd_${crypto.randomUUID()}`
+      : `rdr_wd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   const res = await apiPostJson<{
     ok: boolean;
     amount: number;
@@ -167,6 +171,7 @@ export async function withdrawRiderEarnings(
     message?: string;
   }>("/api/rider/wallet/withdraw", {
     amount: Math.abs(amount),
+    idempotencyKey,
     ...(bankDetails || {}),
   });
   return res;

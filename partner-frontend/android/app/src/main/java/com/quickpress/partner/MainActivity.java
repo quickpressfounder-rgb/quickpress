@@ -188,7 +188,7 @@ public class MainActivity extends BridgeActivity {
                         if (task.isSuccessful() && task.getResult() != null) {
                             String token = task.getResult();
                             android.util.Log.d("MainActivity", "FCM token retrieved: " + token);
-                            getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE)
+                            SecurePrefsHelper.get(getApplicationContext())
                                     .edit().putString("fcm_token", token).apply();
                             QuickPressFirebaseService.syncTokenToBackend(getApplicationContext(), token);
                         }
@@ -1256,7 +1256,7 @@ public class MainActivity extends BridgeActivity {
                 return "";
             }
             try {
-                return getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE)
+                return SecurePrefsHelper.get(getApplicationContext())
                         .getString("fcm_token", "");
             } catch (Exception e) {
                 return "";
@@ -1270,7 +1270,7 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
             try {
-                SharedPreferences prefs = getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE);
+                SharedPreferences prefs = SecurePrefsHelper.get(getApplicationContext());
                 SharedPreferences.Editor editor = prefs.edit()
                         .putString("partner_id", partnerId != null ? partnerId : "")
                         .putString("user_id", userId != null ? userId : "")
@@ -1313,7 +1313,7 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
             try {
-                SharedPreferences prefs = getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE);
+                SharedPreferences prefs = SecurePrefsHelper.get(getApplicationContext());
                 prefs.edit()
                         .remove("partner_id")
                         .remove("user_id")
@@ -1385,6 +1385,23 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
             });
+        }
+        @JavascriptInterface
+        public String getIntegritySignals() {
+            if (!isTrustedQuickPressWebView()) {
+                return "{}";
+            }
+            return AppIntegrityHelper.collectIntegritySignalsJson(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public String requestPlayIntegrityToken(final String nonce) {
+            if (!isTrustedQuickPressWebView()) {
+                return "untrusted";
+            }
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            AppIntegrityHelper.requestPlayIntegrityToken(MainActivity.this, webView, nonce);
+            return "pending";
         }
     }
 }

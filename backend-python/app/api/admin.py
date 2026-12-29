@@ -2154,12 +2154,15 @@ async def admin_approve_rider_change_request(rider_id: str, user: User = Depends
             await database.update_one("rider_approval_requests", {"_id": str(pcr["id"])}, {"$set": {"status": "approved", "reviewedAt": now_str, "reviewedBy": actor}}, upsert=False)
 
     if isinstance(bcr, dict) and bcr.get("requestedValues"):
-        bank_vals = bcr["requestedValues"]
+        from app.core.field_crypto import decrypt_kyc_value, encrypt_kyc_fields
+
+        bank_vals = dict(bcr["requestedValues"])
         for k, v in bank_vals.items():
             prev_vals[k] = profile.get(k)
-            applied[k] = v
-        await database.update("rider_bank_accounts", {"_id": canon_id}, {**bank_vals, "updatedAt": now_str}, upsert=True)
-        await database.update("rider_profiles", {"_id": canon_id}, {**bank_vals, "pendingBankChangeRequest": None, "updatedAt": now_str})
+            applied[k] = decrypt_kyc_value(v) if k == "accountNumber" else v
+        enc_bank_vals = {**bank_vals, **encrypt_kyc_fields(bank_vals)}
+        await database.update("rider_bank_accounts", {"_id": canon_id}, {**enc_bank_vals, "updatedAt": now_str}, upsert=True)
+        await database.update("rider_profiles", {"_id": canon_id}, {**enc_bank_vals, "pendingBankChangeRequest": None, "updatedAt": now_str})
         if bcr.get("id"):
             await database.update_one("rider_approval_requests", {"_id": str(bcr["id"])}, {"$set": {"status": "approved", "reviewedAt": now_str, "reviewedBy": actor}}, upsert=False)
 

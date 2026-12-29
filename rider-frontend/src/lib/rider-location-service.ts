@@ -300,7 +300,20 @@ class RiderLocationEngine {
         heading,
         speed,
         accuracy,
-      }).catch(() => undefined);
+      }).catch((err: any) => {
+        if (err?.status === 403 || String(err?.message || "").toLowerCase().includes("mock")) {
+          const msg = err?.message || "Fake GPS / Mock Location detected. Please disable mock location apps.";
+          this.currentData = {
+            ...this.currentData,
+            isMock: true,
+            error: msg,
+          };
+          this.scheduleUiNotify();
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("qp:mock_gps_blocked", { detail: { message: msg } }));
+          }
+        }
+      });
 
       if (!isMock && this.activeOrderId) {
         const freshNav =

@@ -95,6 +95,10 @@ export async function fetchRiderCycleBreakdown(cycleId: string): Promise<RiderCy
 
 /** POST /api/rider/finance/instant-payout — Instant settlement payout directly to UPI/Bank. */
 export async function requestInstantRiderSettlementPayout(amount: number, upiId: string = "") {
+  const idempotencyKey =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? `rdr_payout_${crypto.randomUUID()}`
+      : `rdr_payout_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   return await apiPostJson<{
     ok: boolean;
     settlementId: string;
@@ -106,5 +110,6 @@ export async function requestInstantRiderSettlementPayout(amount: number, upiId:
   }>("/api/rider/finance/instant-payout", {
     amount: Math.abs(amount),
     upiId: upiId.trim(),
+    idempotencyKey,
   });
 }

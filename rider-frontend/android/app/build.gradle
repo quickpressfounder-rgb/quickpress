@@ -86,6 +86,8 @@ dependencies {
     implementation project(':capacitor-cordova-android-plugins')
     implementation 'com.google.firebase:firebase-messaging:23.4.1'
     implementation 'com.google.android.gms:play-services-maps:19.0.0'
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+    implementation 'com.google.android.play:integrity:1.4.0'
 }
 
 apply from: 'capacitor.build.gradle'

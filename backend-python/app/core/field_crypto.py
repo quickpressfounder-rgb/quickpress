@@ -119,3 +119,131 @@ def mask_sensitive_field(plaintext: Optional[str], visible_suffix_len: int = 4) 
 
     mask_len = len(cleaned) - visible_suffix_len
     return ("X" * mask_len) + cleaned[-visible_suffix_len:]
+
+
+def blind_index_sensitive_field(value: Optional[str], *, field_type: str = "") -> str:
+    """Compute deterministic HMAC-SHA256 blind index for exact lookup of encrypted PII."""
+    import hashlib
+    import hmac
+    import re
+
+    if not value:
+        return ""
+    raw = str(value).strip()
+    if is_encrypted(raw):
+        raw = decrypt_sensitive_field(raw) or ""
+    raw = raw.strip()
+    if not raw:
+        return ""
+
+    ft = (field_type or "").strip().lower()
+    if ft == "aadhaar":
+        normalized = re.sub(r"\D", "", raw)
+    elif ft in ("pan", "account", "bank"):
+        normalized = re.sub(r"\s+", "", raw).upper()
+    else:
+        normalized = raw
+
+    if not normalized:
+        return ""
+
+    idx_key = hmac.new(_derive_encryption_key(), b"quickpress-blind-index-v1", hashlib.sha256).digest()
+    return hmac.new(idx_key, f"{ft}:{normalized}".encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def looks_masked_sensitive_value(value: Optional[str]) -> bool:
+    """True when value is an already-masked display string (e.g. XXXX-XXXX-9012 or ••••1234)."""
+    if not value:
+        return False
+    s = str(value).strip()
+    if not s or is_encrypted(s):
+        return False
+    return "XXX" in s.upper() or "•" in s or "***" in s
+
+
+def decrypt_kyc_value(value: Optional[str]) -> str:
+    """Safely decrypts an encrypted or legacy plaintext KYC/bank field."""
+    if not value:
+        return ""
+    return (decrypt_sensitive_field(str(value)) or "").strip()
+
+
+def mask_kyc_value(value: Optional[str], visible_suffix_len: int = 4) -> str:
+    """Decrypts if needed and returns masked display representation."""
+    if not value:
+        return ""
+    return mask_sensitive_field(str(value), visible_suffix_len=visible_suffix_len)
+
+
+def encrypt_kyc_fields(fields: dict) -> dict:
+    """Return encrypted values + HMAC blind indexes for sensitive Aadhaar/PAN/Bank fields."""
+    import re
+
+    out: dict = {}
+    if not isinstance(fields, dict):
+        return out
+
+    # Aadhaar fields
+    for key in ("aadhaar", "aadhaarNumber"):
+        val = fields.get(key)
+        if val is not None:
+            raw_s = str(val).strip()
+            if not raw_s or looks_masked_sensitive_value(raw_s):
+                continue
+            plain = decrypt_kyc_value(raw_s)
+            digits = re.sub(r"\D", "", plain) or plain
+            enc_val = raw_s if is_encrypted(raw_s) else (encrypt_sensitive_field(digits) or digits)
+            out[key] = enc_val
+            if digits:
+                out["aadhaarHash"] = blind_index_sensitive_field(digits, field_type="aadhaar")
+                if len(digits) >= 4:
+                    out["aadhaarLast4"] = digits[-4:]
+                    out["aadhaarMasked"] = f"XXXX-XXXX-{digits[-4:]}"
+
+    # PAN fields
+    for key in ("pan", "panNumber"):
+        val = fields.get(key)
+        if val is not None:
+            raw_s = str(val).strip()
+            if not raw_s or looks_masked_sensitive_value(raw_s):
+                continue
+            plain = re.sub(r"\s+", "", decrypt_kyc_value(raw_s)).upper()
+            enc_val = raw_s if is_encrypted(raw_s) else (encrypt_sensitive_field(plain) or plain)
+            out[key] = enc_val
+            if plain:
+                out["panHash"] = blind_index_sensitive_field(plain, field_type="pan")
+                if len(plain) >= 4:
+                    out["panLast4"] = plain[-4:]
+
+    # Bank Account Number
+    if "accountNumber" in fields and fields.get("accountNumber") is not None:
+        raw_s = str(fields.get("accountNumber") or "").strip()
+        if raw_s and not looks_masked_sensitive_value(raw_s):
+            plain = re.sub(r"\s+", "", decrypt_kyc_value(raw_s))
+            enc_val = raw_s if is_encrypted(raw_s) else (encrypt_sensitive_field(plain) or plain)
+            out["accountNumber"] = enc_val
+            if plain:
+                out["accountNumberHash"] = blind_index_sensitive_field(plain, field_type="account")
+                if len(plain) >= 4:
+                    out["accountLast4"] = plain[-4:]
+    return out
+
+
+def sensitive_lookup_clauses(field_names: tuple[str, ...], raw_value: str, *, field_type: str) -> list[dict]:
+    """Build Mongo/Supabase-compatible $or clauses matching legacy plaintext OR HMAC blind index."""
+    clean_raw = str(raw_value or "").strip()
+    clauses: list[dict] = []
+    if not clean_raw:
+        return clauses
+    for fname in field_names:
+        clauses.append({fname: clean_raw})
+    digest = blind_index_sensitive_field(clean_raw, field_type=field_type)
+    hash_field = {
+        "aadhaar": "aadhaarHash",
+        "pan": "panHash",
+        "account": "accountNumberHash",
+        "bank": "accountNumberHash",
+    }.get((field_type or "").lower())
+    if digest and hash_field:
+        clauses.append({hash_field: digest})
+    return clauses

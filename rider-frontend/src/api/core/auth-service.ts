@@ -68,6 +68,9 @@ function persist(session: AuthSession): AuthSession {
   writeSession(next, next.account.role);
   if (next.account?.id) {
     void onesignalLogin(next.account.id);
+    void import("./native-push")
+      .then((m) => m.syncRiderFcmTokenWithIdentity(next))
+      .catch(() => undefined);
   }
   return next;
 }

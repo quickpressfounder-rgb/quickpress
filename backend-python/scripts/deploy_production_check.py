@@ -137,6 +137,33 @@ def run_checks():
     else:
         print("  ✓ Razorpay Live key configured.")
 
+    # Priority 2 Security Controls Check
+    print("\n[7/7] Verifying Priority 2 Hardening Controls...")
+    if getattr(settings, "admin_access_token_ttl_minutes", 15) > 30:
+        errors.append("CRITICAL: ADMIN_ACCESS_TOKEN_TTL_MINUTES should not exceed 30 minutes.")
+    else:
+        print(f"  ✓ Admin short access token TTL verified ({settings.admin_access_token_ttl_minutes}m).")
+
+    if getattr(settings, "access_token_ttl_minutes", 30) > 60:
+        warnings.append(f"ACCESS_TOKEN_TTL_MINUTES ({settings.access_token_ttl_minutes}m) exceeds recommended 60m.")
+    else:
+        print(f"  ✓ User short access token TTL verified ({settings.access_token_ttl_minutes}m).")
+
+    if not getattr(settings, "require_payout_stepup", True):
+        warnings.append("REQUIRE_PAYOUT_STEPUP is disabled — enable OTP step-up for Partner payouts.")
+    else:
+        print("  ✓ Partner payout/bank OTP step-up enforcement enabled.")
+
+    from app.core.field_crypto import encrypt_sensitive_field, decrypt_sensitive_field, blind_index_sensitive_field
+
+    enc_sample = encrypt_sensitive_field("987654321012")
+    dec_sample = decrypt_sensitive_field(enc_sample)
+    idx_sample = blind_index_sensitive_field("987654321012", field_type="aadhaar")
+    if dec_sample != "987654321012" or not idx_sample:
+        errors.append("CRITICAL: AES-256-GCM field_crypto or HMAC blind index failed round-trip!")
+    else:
+        print("  ✓ AES-256-GCM KYC field encryption & HMAC blind index verified.")
+
     # Summary
     print("\n" + "=" * 70)
     if errors:

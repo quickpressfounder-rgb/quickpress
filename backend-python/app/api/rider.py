@@ -23,6 +23,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 from app.core.deps import ADMIN_ROLES, current_user, optional_user, require_approved_rider, require_roles
+from app.core.field_crypto import mask_kyc_value
 from app.core.identifiers import generate_rider_id, format_captain_id, format_partner_id
 from app.db.client import database
 from app.db.repositories import compute_rider_auth_state, find_rider_profile_for_user, users
@@ -160,12 +161,6 @@ def _public(document: dict) -> dict:
 # --------------------------------------------------------------------------
 
 
-@public_router.get("/auth/existing-numbers")
-async def existing_numbers() -> list:
-    profiles = await database.find_many("rider_profiles")
-    return [p.get("phone") for p in profiles if p.get("phone")]
-
-
 from app.services.identity_verification import (
     get_identity_config,
     send_aadhaar_otp,
@@ -178,9 +173,8 @@ from app.services.identity_verification import (
 
 # --- Rapido-style High-Security Verification APIs (UIDAI & MoRTH Registry) ---
 
-@public_router.post("/verify/aadhaar/send-otp")
 @router.post("/verify/aadhaar/send-otp")
-async def send_aadhaar_otp_route(body: dict) -> dict:
+async def send_aadhaar_otp_route(body: dict, user: User = Depends(current_user)) -> dict:
     from app.core.identity_guard import assert_aadhaar_unique
     raw_num = str(body.get("aadhaarNumber") or body.get("aadhaar") or "").replace(" ", "").replace("-", "").strip()
     if not raw_num or len(raw_num) != 12 or not raw_num.isdigit():
@@ -188,15 +182,13 @@ async def send_aadhaar_otp_route(body: dict) -> dict:
     if len(set(raw_num)) == 1:
         raise HTTPException(status_code=400, detail="Invalid Aadhaar number format")
 
-    await assert_aadhaar_unique(raw_num, entity_type="rider")
+    await assert_aadhaar_unique(raw_num, allowed_entity_id=user.linked_id or user.id, entity_type="rider")
     return await send_aadhaar_otp(raw_num)
 
 
-@public_router.post("/verify/aadhaar/verify-otp")
 @router.post("/verify/aadhaar/verify-otp")
-@public_router.post("/verify/aadhaar")
 @router.post("/verify/aadhaar")
-async def verify_aadhaar(body: dict) -> dict:
+async def verify_aadhaar(body: dict, user: User = Depends(current_user)) -> dict:
     from app.core.identity_guard import assert_aadhaar_unique
     raw_num = str(body.get("aadhaarNumber") or body.get("aadhaar") or "").replace(" ", "").replace("-", "").strip()
     otp = str(body.get("otp") or body.get("code") or "").strip()
@@ -206,28 +198,26 @@ async def verify_aadhaar(body: dict) -> dict:
         candidate_name = ""
 
     if raw_num and len(raw_num) == 12:
-        await assert_aadhaar_unique(raw_num, entity_type="rider")
+        await assert_aadhaar_unique(raw_num, allowed_entity_id=user.linked_id or user.id, entity_type="rider")
 
     if not otp or len(otp) != 6 or not otp.isdigit():
         raise HTTPException(status_code=400, detail="Please enter the valid 6-digit Aadhaar OTP.")
 
     result = await verify_aadhaar_otp(ref_id=ref_id, otp=otp, candidate_name=candidate_name)
     if raw_num:
-        result["aadhaar"] = raw_num
         result["maskedAadhaar"] = f"XXXX XXXX {raw_num[-4:]}"
     return result
 
 
-@public_router.post("/verify/pan")
 @router.post("/verify/pan")
-async def verify_pan(body: dict) -> dict:
+async def verify_pan(body: dict, user: User = Depends(current_user)) -> dict:
     import re
     from app.core.identity_guard import assert_pan_unique
     pan = str(body.get("panNumber") or body.get("pan") or "").replace(" ", "").strip().upper()
     if not pan or len(pan) != 10 or not re.match(r"^[A-Z]{5}[0-9]{4}[A-Z]{1}$", pan):
         raise HTTPException(status_code=400, detail="Please enter a valid 10-digit PAN (e.g. ABCDE1234F)")
 
-    await assert_pan_unique(pan, entity_type="rider")
+    await assert_pan_unique(pan, allowed_entity_id=user.linked_id or user.id, entity_type="rider")
     candidate_name = str(body.get("fullName") or body.get("name") or "").strip().upper()
     if candidate_name.startswith("+") or candidate_name.replace(" ", "").replace("-", "").isdigit():
         candidate_name = ""
@@ -235,15 +225,14 @@ async def verify_pan(body: dict) -> dict:
     return await verify_pan_card(pan, candidate_name)
 
 
-@public_router.post("/verify/dl")
 @router.post("/verify/dl")
-async def verify_dl(body: dict) -> dict:
+async def verify_dl(body: dict, user: User = Depends(current_user)) -> dict:
     from app.core.identity_guard import assert_dl_unique
     dl = str(body.get("dlNumber") or body.get("license") or body.get("licenseNumber") or "").replace("-", "").replace(" ", "").strip().upper()
     if not dl or len(dl) < 10:
         raise HTTPException(status_code=400, detail="Please enter a valid Driving Licence number (e.g. UP87 20210001234)")
 
-    await assert_dl_unique(dl)
+    await assert_dl_unique(dl, allowed_entity_id=user.linked_id or user.id)
     candidate_name = str(body.get("fullName") or body.get("name") or "").strip().upper()
     if candidate_name.startswith("+") or candidate_name.replace(" ", "").replace("-", "").isdigit():
         candidate_name = ""
@@ -252,15 +241,14 @@ async def verify_dl(body: dict) -> dict:
     return await verify_driving_license(dl, dob=dob, candidate_name=candidate_name)
 
 
-@public_router.post("/verify/rc")
 @router.post("/verify/rc")
-async def verify_rc(body: dict) -> dict:
+async def verify_rc(body: dict, user: User = Depends(current_user)) -> dict:
     from app.core.identity_guard import assert_rc_unique
     rc = str(body.get("rcNumber") or body.get("vehicleNumber") or "").replace("-", "").replace(" ", "").strip().upper()
     if not rc or len(rc) < 6:
         raise HTTPException(status_code=400, detail="Please enter a valid Vehicle Registration / RC Number")
 
-    await assert_rc_unique(rc)
+    await assert_rc_unique(rc, allowed_entity_id=user.linked_id or user.id)
     candidate_name = str(body.get("fullName") or body.get("name") or "").strip().upper()
     if candidate_name.startswith("+") or candidate_name.replace(" ", "").replace("-", "").isdigit():
         candidate_name = ""
@@ -334,9 +322,8 @@ async def verify_ifsc(body: dict) -> dict:
     }
 
 
-@public_router.post("/verify/bank-account")
 @router.post("/verify/bank-account")
-async def verify_bank_account(body: dict) -> dict:
+async def verify_bank_account(body: dict, _user: User = Depends(current_user)) -> dict:
     account_number = str(body.get("accountNumber") or "").replace(" ", "").strip()
     ifsc = str(body.get("ifsc") or "").replace(" ", "").strip().upper()
     candidate_name = str(body.get("accountHolder") or body.get("name") or "").strip()
@@ -364,9 +351,8 @@ async def verify_bank_account(body: dict) -> dict:
     }
 
 
-@public_router.post("/verify/face-match")
 @router.post("/verify/face-match")
-async def verify_face_match(body: dict) -> dict:
+async def verify_face_match(body: dict, _user: User = Depends(current_user)) -> dict:
     selfie_data = body.get("selfie") or body.get("selfieUrl")
     if not selfie_data:
         raise HTTPException(status_code=400, detail="Selfie image is required for face match")
@@ -383,9 +369,8 @@ async def verify_face_match(body: dict) -> dict:
     }
 
 
-@public_router.post("/verify/insurance")
 @router.post("/verify/insurance")
-async def verify_insurance(body: dict) -> dict:
+async def verify_insurance(body: dict, _user: User = Depends(current_user)) -> dict:
     policy = str(body.get("policyNumber") or body.get("insuranceNumber") or "").strip()
     provider = str(body.get("provider") or body.get("insuranceCompany") or "ICICI Lombard").strip()
     valid_till = str(body.get("validTill") or "2027-08-15").strip()
@@ -411,6 +396,7 @@ async def verify_insurance(body: dict) -> dict:
 async def get_onboarding_status(
     phone: Optional[str] = Query(None),
     rider_id: Optional[str] = Query(None),
+    user: Optional[User] = Depends(optional_user),
 ) -> dict:
     query = {}
     if rider_id:
@@ -437,14 +423,24 @@ async def get_onboarding_status(
 
     status_str = profile.get("status", "pending")
     is_verified = bool(profile.get("isVerified", False)) or status_str in ("active", "approved")
+    prof_id = str(profile.get("_id") or profile.get("riderId") or "")
+    prof_uid = str(profile.get("userId") or "")
+    is_owner_or_admin = bool(
+        user
+        and (
+            user.role in ADMIN_ROLES
+            or (prof_uid and user.id == prof_uid)
+            or (user.linked_id and prof_id and str(user.linked_id) == prof_id)
+        )
+    )
 
     return {
         "ok": True,
-        "riderId": str(profile.get("_id") or profile.get("riderId")),
+        "riderId": prof_id if is_owner_or_admin else None,
         "status": status_str,
         "isVerified": is_verified,
-        "fullName": profile.get("fullName") or profile.get("name"),
-        "phone": profile.get("phone"),
+        "fullName": (profile.get("fullName") or profile.get("name")) if is_owner_or_admin else None,
+        "phone": profile.get("phone") if is_owner_or_admin else mask_phone(profile.get("phone")),
         "documents": {
             "aadhaar": bool(profile.get("aadhaarFront") or profile.get("aadhaar")),
             "pan": bool(profile.get("panCard") or profile.get("pan")),
@@ -684,6 +680,9 @@ async def _dispatch_captain_agreement_pdf_and_email(rider_id: str, profile_data:
         return
 
     full_name = str(profile_data.get("fullName") or profile_data.get("name") or payload.get("fullName") or payload.get("name") or "Delivery Captain")
+    from app.core.field_crypto import decrypt_kyc_value
+
+    bank_acc_plain = decrypt_kyc_value(payload.get("accountNumber") or profile_data.get("accountNumber") or "")
     agreement_data = {
         "riderId": rider_id,
         "fullName": full_name,
@@ -694,7 +693,7 @@ async def _dispatch_captain_agreement_pdf_and_email(rider_id: str, profile_data:
         "vehicleNumber": payload.get("vehicleNumber") or payload.get("rcNumber") or profile_data.get("vehicleNumber") or "",
         "license": payload.get("license") or payload.get("dlNumber") or profile_data.get("license") or "",
         "bankName": payload.get("bankName") or profile_data.get("bankName") or "",
-        "accountNumber": payload.get("accountNumber") or profile_data.get("accountNumber") or "",
+        "accountNumber": bank_acc_plain,
         "ifsc": payload.get("ifsc") or profile_data.get("ifsc") or "",
         "signatureUrl": payload.get("signatureUrl") or payload.get("agreementSignature") or profile_data.get("agreementSignature") or "",
         "signedAt": payload.get("signedAt") or profile_data.get("agreementSignedAt") or datetime.now(timezone.utc).isoformat(),
@@ -807,9 +806,11 @@ async def _find_rider_agreement_profile(
 
 
 def _format_rider_agreement_response(profile: dict, token: str = "", *, mask_pii: bool = False) -> dict:
+    from app.core.field_crypto import decrypt_kyc_value
+
     r_id = str(profile.get("riderId") or profile.get("_id") or "")
     full_name = profile.get("fullName") or profile.get("name") or "Delivery Captain"
-    raw_acct = str(profile.get("accountNumber") or "")
+    raw_acct = decrypt_kyc_value(profile.get("accountNumber") or "")
     raw_lic = str(profile.get("license") or profile.get("dlNumber") or "")
     return {
         "ok": True,
@@ -1048,15 +1049,18 @@ async def _check_rider_uniqueness(
                     detail=f"This mobile number (+91 {clean_phone}) is already registered with another QuickPress account.",
                 )
 
+    from app.core.field_crypto import sensitive_lookup_clauses
+
     # 2. Aadhaar Uniqueness Check
     clean_aadhaar = re.sub(r"\D", "", aadhaar or "")
     if len(clean_aadhaar) == 12:
+        aadhaar_or = sensitive_lookup_clauses(("aadhaar", "aadhaarNumber"), clean_aadhaar, field_type="aadhaar")
         dup = await database.find_one(
             "rider_profiles",
-            {"aadhaar": clean_aadhaar, **exclude_filter},
+            {"$or": aadhaar_or, **exclude_filter},
         )
         if not dup:
-            dup = await database.find_one("admin_riders", {"aadhaar": clean_aadhaar, **exclude_filter})
+            dup = await database.find_one("admin_riders", {"$or": aadhaar_or, **exclude_filter})
         if dup:
             raise HTTPException(
                 status_code=400,
@@ -1066,12 +1070,13 @@ async def _check_rider_uniqueness(
     # 3. PAN Uniqueness Check
     clean_pan = (pan or "").strip().upper()
     if len(clean_pan) == 10:
+        pan_or = sensitive_lookup_clauses(("pan", "panNumber"), clean_pan, field_type="pan")
         dup = await database.find_one(
             "rider_profiles",
-            {"pan": clean_pan, **exclude_filter},
+            {"$or": pan_or, **exclude_filter},
         )
         if not dup:
-            dup = await database.find_one("admin_riders", {"pan": clean_pan, **exclude_filter})
+            dup = await database.find_one("admin_riders", {"$or": pan_or, **exclude_filter})
         if dup:
             raise HTTPException(
                 status_code=400,
@@ -1123,9 +1128,10 @@ async def _check_rider_uniqueness(
     # 6. Bank Account Uniqueness Check
     clean_bank = (account_number or "").strip()
     if len(clean_bank) >= 8:
+        bank_or = sensitive_lookup_clauses(("accountNumber",), clean_bank, field_type="account")
         dup = await database.find_one(
             "rider_profiles",
-            {"accountNumber": clean_bank, **exclude_filter},
+            {"$or": bank_or, **exclude_filter},
         )
         if dup:
             raise HTTPException(
@@ -1243,6 +1249,16 @@ async def rider_onboarding(body: dict, user: User = Depends(current_user)) -> di
     else:
         sectors = ["Bilram Gate Hub"]
 
+    from app.core.field_crypto import encrypt_kyc_fields, looks_masked_sensitive_value
+
+    raw_aadhaar_in = str(payload.get("aadhaar") or "").strip()
+    raw_pan_in = str(payload.get("pan") or "").strip()
+    raw_acct_in = str(payload.get("accountNumber") or "").strip()
+    eff_aadhaar = (existing_profile.get("aadhaar") or "") if (existing_profile and looks_masked_sensitive_value(raw_aadhaar_in)) else raw_aadhaar_in
+    eff_pan = (existing_profile.get("pan") or "") if (existing_profile and looks_masked_sensitive_value(raw_pan_in)) else raw_pan_in
+    eff_acct = (existing_profile.get("accountNumber") or "") if (existing_profile and looks_masked_sensitive_value(raw_acct_in)) else raw_acct_in
+    enc_rider_kyc = encrypt_kyc_fields({"aadhaar": eff_aadhaar, "pan": eff_pan, "accountNumber": eff_acct})
+
     profile_data = {
         "_id": rider_id_str,
         "riderId": rider_id_str,
@@ -1272,11 +1288,14 @@ async def rider_onboarding(body: dict, user: User = Depends(current_user)) -> di
         "sectors": sectors,
         "preferredArea": payload.get("preferredArea", sectors[0] if sectors else "City Center"),
         # Identity
-        "aadhaar": payload.get("aadhaar", ""),
+        "aadhaar": enc_rider_kyc.get("aadhaar", eff_aadhaar),
+        "aadhaarHash": enc_rider_kyc.get("aadhaarHash", existing_profile.get("aadhaarHash", "") if existing_profile else ""),
+        "aadhaarMasked": enc_rider_kyc.get("aadhaarMasked", existing_profile.get("aadhaarMasked", "") if existing_profile else ""),
         "aadhaarFront": payload.get("aadhaarFront", ""),
         "aadhaarBack": payload.get("aadhaarBack", ""),
         "aadhaarVerified": bool(payload.get("aadhaarVerified", True)),
-        "pan": payload.get("pan", ""),
+        "pan": enc_rider_kyc.get("pan", eff_pan),
+        "panHash": enc_rider_kyc.get("panHash", existing_profile.get("panHash", "") if existing_profile else ""),
         "panCard": payload.get("panCard", ""),
         "panVerified": bool(payload.get("panVerified", True)),
         # Live Selfie
@@ -1316,7 +1335,9 @@ async def rider_onboarding(body: dict, user: User = Depends(current_user)) -> di
         # Bank
         "accountHolder": payload.get("accountHolder", full_name),
         "bankName": payload.get("bankName", ""),
-        "accountNumber": payload.get("accountNumber", ""),
+        "accountNumber": enc_rider_kyc.get("accountNumber", eff_acct),
+        "accountNumberHash": enc_rider_kyc.get("accountNumberHash", existing_profile.get("accountNumberHash", "") if existing_profile else ""),
+        "accountLast4": enc_rider_kyc.get("accountLast4", existing_profile.get("accountLast4", "") if existing_profile else ""),
         "ifsc": payload.get("ifsc", ""),
         "branch": payload.get("branch", ""),
         "upiId": payload.get("upiId", ""),
@@ -1667,11 +1688,14 @@ async def submit_registration(body: dict) -> dict:
         "state": payload.get("state", "Uttar Pradesh"),
         "pincode": payload.get("pincode", ""),
         # Identity
-        "aadhaar": payload.get("aadhaar", ""),
+        "aadhaar": enc_rider_kyc.get("aadhaar", eff_aadhaar),
+        "aadhaarHash": enc_rider_kyc.get("aadhaarHash", existing_profile.get("aadhaarHash", "") if existing_profile else ""),
+        "aadhaarMasked": enc_rider_kyc.get("aadhaarMasked", existing_profile.get("aadhaarMasked", "") if existing_profile else ""),
         "aadhaarFront": payload.get("aadhaarFront", ""),
         "aadhaarBack": payload.get("aadhaarBack", ""),
         "aadhaarVerified": bool(payload.get("aadhaarVerified", True)),
-        "pan": payload.get("pan", ""),
+        "pan": enc_rider_kyc.get("pan", eff_pan),
+        "panHash": enc_rider_kyc.get("panHash", existing_profile.get("panHash", "") if existing_profile else ""),
         "panCard": payload.get("panCard", ""),
         "panVerified": bool(payload.get("panVerified", True)),
         # Live Selfie
@@ -1711,7 +1735,9 @@ async def submit_registration(body: dict) -> dict:
         # Bank
         "accountHolder": payload.get("accountHolder", full_name),
         "bankName": payload.get("bankName", ""),
-        "accountNumber": payload.get("accountNumber", ""),
+        "accountNumber": enc_rider_kyc.get("accountNumber", eff_acct),
+        "accountNumberHash": enc_rider_kyc.get("accountNumberHash", existing_profile.get("accountNumberHash", "") if existing_profile else ""),
+        "accountLast4": enc_rider_kyc.get("accountLast4", existing_profile.get("accountLast4", "") if existing_profile else ""),
         "ifsc": payload.get("ifsc", ""),
         "branch": payload.get("branch", ""),
         "upiId": payload.get("upiId", ""),
@@ -2557,22 +2583,24 @@ async def get_profile(user: User = Depends(current_user)) -> dict:
     pub["rcNumber"] = profile.get("rcNumber") or admin_rider.get("rcNumber") or raw_vehicle
 
     # Real Bank Details without fake mock defaults
+    from app.core.field_crypto import decrypt_kyc_value, mask_kyc_value
+
     real_bank_name = bank_doc.get("bankName") or profile.get("bankName") or admin_rider.get("bankName") or rider_row.get("bank_name") or ""
-    real_account_num = bank_doc.get("accountNumber") or profile.get("accountNumber") or admin_rider.get("accountNumber") or rider_row.get("account_number") or ""
+    real_account_num = decrypt_kyc_value(bank_doc.get("accountNumber") or profile.get("accountNumber") or admin_rider.get("accountNumber") or rider_row.get("account_number") or "")
     real_ifsc = bank_doc.get("ifsc") or profile.get("ifsc") or admin_rider.get("ifsc") or rider_row.get("ifsc") or ""
     real_holder = bank_doc.get("accountHolder") or profile.get("accountHolder") or admin_rider.get("accountHolder") or candidate_name
     real_upi = bank_doc.get("upiId") or profile.get("upiId") or admin_rider.get("upiId") or rider_row.get("upi_id") or ""
 
     pub["bankName"] = real_bank_name
-    pub["accountNumber"] = real_account_num
+    pub["accountNumber"] = mask_kyc_value(real_account_num, 4) if real_account_num else ""
     pub["accountLast4"] = str(real_account_num)[-4:] if real_account_num else ""
     pub["ifsc"] = real_ifsc
     pub["accountHolder"] = real_holder
     pub["upiId"] = real_upi
 
     pub["dlNumber"] = profile.get("dlNumber") or profile.get("license") or admin_rider.get("dlNumber") or rider_row.get("dl_number") or ""
-    pub["aadhaar"] = profile.get("aadhaar") or admin_rider.get("aadhaar") or ""
-    pub["pan"] = profile.get("pan") or admin_rider.get("pan") or ""
+    pub["aadhaar"] = mask_kyc_value(profile.get("aadhaar") or admin_rider.get("aadhaar") or "", 4)
+    pub["pan"] = mask_kyc_value(profile.get("pan") or admin_rider.get("pan") or "", 4)
     pub["aadhaarFront"] = profile.get("aadhaarFront") or admin_rider.get("aadhaarFront") or ""
     pub["aadhaarBack"] = profile.get("aadhaarBack") or admin_rider.get("aadhaarBack") or ""
     pub["panCard"] = profile.get("panCard") or profile.get("panUrl") or admin_rider.get("panCard") or ""
@@ -2741,21 +2769,30 @@ async def get_rider_support() -> dict:
     }
 
 
+def _assert_rider_ticket_owner(doc: dict, user: User, resolved_rider_id: str) -> None:
+    if user.role in ADMIN_ROLES:
+        return
+    t_uid = str(doc.get("userId") or "").strip()
+    t_rid = str(doc.get("riderId") or "").strip()
+    owned = {str(user.id or "").strip(), str(resolved_rider_id or "").strip(), str(user.linked_id or "").strip()} - {""}
+    if not (t_uid in owned or t_rid in owned):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to access this support ticket")
+
+
 @router.get("/tickets")
 async def get_rider_tickets(
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> list[dict]:
     r_id = ""
-    if user:
-        try:
-            r_id = await rider_profile_repository.resolve_rider_id(user)
-        except Exception:
-            r_id = user.id
+    try:
+        r_id = await rider_profile_repository.resolve_rider_id(user)
+    except Exception:
+        r_id = user.id
     if not r_id:
         return []
     docs = await database.find_sorted(
         "rider_support_tickets",
-        {"$or": [{"riderId": r_id}, {"userId": r_id}, *([{"userId": user.id}] if user and user.id else [])]},
+        {"$or": [{"riderId": r_id}, {"userId": r_id}, {"userId": user.id}]},
         sort=[("createdAt", -1)],
     )
     clean_docs = []
@@ -2767,38 +2804,37 @@ async def get_rider_tickets(
     return clean_docs
 
 
-@public_router.get("/tickets/{ticket_id}")
 @router.get("/tickets/{ticket_id}")
 async def get_rider_ticket(
     ticket_id: str,
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> dict:
     doc = await database.find_one("rider_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    try:
+        r_id = await rider_profile_repository.resolve_rider_id(user)
+    except Exception:
+        r_id = user.id
+    _assert_rider_ticket_owner(doc, user, r_id)
     item = dict(doc)
     item["_id"] = str(item.get("_id") or ticket_id)
     item.setdefault("id", item["_id"])
     return item
 
 
-@public_router.post("/tickets")
 @router.post("/tickets")
 async def create_rider_ticket(
     body: dict,
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> dict:
-    r_id = ""
-    u_id = user.id if user else ""
-    r_name = "Fleet Captain"
-    r_phone = ""
-    if user:
-        try:
-            r_id = await rider_profile_repository.resolve_rider_id(user)
-        except Exception:
-            r_id = user.id
-        r_name = getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Fleet Captain"
-        r_phone = user.phone or ""
+    u_id = user.id
+    try:
+        r_id = await rider_profile_repository.resolve_rider_id(user)
+    except Exception:
+        r_id = user.id
+    r_name = getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Fleet Captain"
+    r_phone = user.phone or ""
 
     now = datetime.now(timezone.utc).isoformat()
     ticket_id = body.get("id") or f"TKT-RDR-{int(datetime.now(timezone.utc).timestamp()) % 10000:04d}-{uuid.uuid4().hex[:4].upper()}"
@@ -2884,14 +2920,13 @@ async def create_rider_ticket(
     return {"ok": True, "ticket": ticket_doc}
 
 
-@public_router.post("/tickets/{ticket_id}/reply")
 @router.post("/tickets/{ticket_id}/reply")
 async def reply_rider_ticket(
     ticket_id: str,
     body: dict,
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> dict:
-    r_name = (getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Fleet Captain") if user else "Fleet Captain"
+    r_name = getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Fleet Captain"
     now = datetime.now(timezone.utc).isoformat()
     msg_body = (body.get("body") or "").strip()
     photos = list(body.get("photos") or ([body["attachmentUrl"]] if body.get("attachmentUrl") else []))
@@ -2918,6 +2953,11 @@ async def reply_rider_ticket(
     doc = await database.find_one("rider_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    try:
+        r_id = await rider_profile_repository.resolve_rider_id(user)
+    except Exception:
+        r_id = user.id
+    _assert_rider_ticket_owner(doc, user, r_id)
 
     actual_id = doc["_id"]
     replies = list(doc.get("replies") or [])
@@ -2951,16 +2991,20 @@ async def reply_rider_ticket(
     return {"ok": True, "message": new_msg}
 
 
-@public_router.post("/tickets/{ticket_id}/resolve")
 @router.post("/tickets/{ticket_id}/resolve")
 async def resolve_rider_ticket(
     ticket_id: str,
     body: dict,
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> dict:
     doc = await database.find_one("rider_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    try:
+        r_id = await rider_profile_repository.resolve_rider_id(user)
+    except Exception:
+        r_id = user.id
+    _assert_rider_ticket_owner(doc, user, r_id)
     now = datetime.now(timezone.utc).isoformat()
     rating = body.get("rating")
     feedback = str(body.get("feedback") or "").strip() or None
@@ -3223,7 +3267,7 @@ async def get_rider_verification_status(
         "dlFront": profile.get("dlFront") or "",
         "dlBack": profile.get("dlBack") or "",
         "bankName": profile.get("bankName") or "",
-        "accountNumber": profile.get("accountNumber") or "",
+        "accountNumber": mask_kyc_value(profile.get("accountNumber") or "", 4),
         "ifsc": profile.get("ifsc") or "",
         "upiId": profile.get("upiId") or "",
         "passbookPhoto": profile.get("passbookPhoto") or profile.get("passbookUrl") or "",
@@ -3494,8 +3538,7 @@ async def update_profile(body: dict, user: User = Depends(current_user)) -> dict
     return _public(updated)
 
 
-@public_router.post("/change-request/approve")
-@router.post("/change-request/approve")
+@public_router.post("/change-request/approve", dependencies=[Depends(require_roles(*ADMIN_ROLES))])
 async def approve_rider_change_request(body: dict) -> dict:
     rider_id = body.get("riderId")
     if not rider_id:
@@ -3549,8 +3592,7 @@ async def approve_rider_change_request(body: dict) -> dict:
     return {"ok": True, "message": f"Changes approved for Rider {rider_id}", "applied": applied}
 
 
-@public_router.post("/change-request/reject")
-@router.post("/change-request/reject")
+@public_router.post("/change-request/reject", dependencies=[Depends(require_roles(*ADMIN_ROLES))])
 async def reject_rider_change_request(body: dict) -> dict:
     rider_id = body.get("riderId")
     reason = body.get("reason", "Verification rejected by Admin")
@@ -6115,11 +6157,12 @@ async def withdraw(
     account_holder = str((body or {}).get("accountHolder") or "").strip()
     upi_id = str((body or {}).get("upiId") or "").strip()
 
+    import time
     idempotency_key = (
         request.headers.get("x-idempotency-key")
         or (body or {}).get("idempotencyKey")
         or (body or {}).get("clientRequestId")
-        or f"{rider_id}:{amount}:{account_number or upi_id}"
+        or f"{rider_id}:{amount}:{account_number or upi_id}:{int(time.time() // 15)}"
     )
 
     from app.core.idempotency import idempotency_engine
@@ -7437,8 +7480,10 @@ async def get_rider_bank(user: User = Depends(current_user)) -> dict:
     admin_rider = await database.find_one("admin_riders", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}) or {}
     rider_row = await database.find_one("riders", {"$or": [{"user_id": user.id}, {"rider_id": rider_id}]}) or {}
 
+    from app.core.field_crypto import decrypt_kyc_value, mask_kyc_value
+
     bank_name = (doc and doc.get("bankName")) or profile.get("bankName") or admin_rider.get("bankName") or rider_row.get("bank_name") or rider_row.get("bankName") or ""
-    account_number = (doc and doc.get("accountNumber")) or profile.get("accountNumber") or admin_rider.get("accountNumber") or rider_row.get("account_number") or rider_row.get("accountNumber") or ""
+    raw_account_number = decrypt_kyc_value((doc and doc.get("accountNumber")) or profile.get("accountNumber") or admin_rider.get("accountNumber") or rider_row.get("account_number") or rider_row.get("accountNumber") or "")
     ifsc = (doc and doc.get("ifsc")) or profile.get("ifsc") or admin_rider.get("ifsc") or rider_row.get("ifsc") or ""
     account_holder = (doc and doc.get("accountHolder")) or profile.get("accountHolder") or admin_rider.get("accountHolder") or profile.get("fullName") or rider_row.get("name") or user.display_name or ""
     upi_id = (doc and doc.get("upiId")) or profile.get("upiId") or admin_rider.get("upiId") or rider_row.get("upi_id") or ""
@@ -7446,38 +7491,54 @@ async def get_rider_bank(user: User = Depends(current_user)) -> dict:
     res = {
         "riderId": rider_id,
         "bankName": bank_name,
-        "accountNumber": account_number,
+        "accountNumber": mask_kyc_value(raw_account_number, 4) if raw_account_number else "",
+        "accountLast4": raw_account_number[-4:] if len(raw_account_number) >= 4 else "",
         "ifsc": ifsc,
         "accountHolder": account_holder,
         "upiId": upi_id,
-        "isVerified": bool(bank_name and account_number),
+        "isVerified": bool(bank_name and raw_account_number),
     }
     return res
 
 
 @router.patch("/bank")
 async def update_rider_bank(body: dict, user: User = Depends(current_user)) -> dict:
+    from app.core.field_crypto import decrypt_kyc_value, encrypt_kyc_fields, looks_masked_sensitive_value, mask_kyc_value
+
     rider_id = await _rider_id(user)
     existing_bank = await database.find_one("rider_bank_accounts", {"_id": rider_id}) or {}
     existing_profile = await database.find_one("rider_profiles", {"_id": rider_id}) or {}
 
     is_locked = bool(existing_profile.get("kycLocked") or existing_profile.get("bankVerified") or existing_bank.get("isVerified"))
 
-    # Check if sensitive bank credentials are changing
+    # Check if sensitive bank credentials are changing (ignoring echoed masked placeholders)
     critical_bank_fields = ["accountNumber", "ifsc", "accountHolder"]
     requested_bank_changes = {}
     for f in critical_bank_fields:
-        if f in body and body[f] and str(body[f]).strip() != str(existing_bank.get(f) or existing_profile.get(f) or "").strip():
-            requested_bank_changes[f] = body[f]
+        if f in body and body[f]:
+            cand_s = str(body[f]).strip()
+            if f == "accountNumber" and looks_masked_sensitive_value(cand_s):
+                continue
+            existing_s = decrypt_kyc_value(existing_bank.get(f) or existing_profile.get(f) or "") if f == "accountNumber" else str(existing_bank.get(f) or existing_profile.get(f) or "").strip()
+            if cand_s != existing_s:
+                requested_bank_changes[f] = cand_s
 
     if requested_bank_changes and is_locked and (existing_bank.get("accountNumber") or existing_profile.get("accountNumber")):
+        enc_req_changes = dict(requested_bank_changes)
+        if "accountNumber" in enc_req_changes:
+            enc_req_changes.update(encrypt_kyc_fields({"accountNumber": enc_req_changes["accountNumber"]}))
         change_req = {
             "id": f"bcr_{uuid.uuid4().hex[:8]}",
             "riderId": rider_id,
             "riderName": existing_profile.get("fullName", ""),
             "phone": existing_profile.get("phone", ""),
-            "currentValues": {k: existing_bank.get(k) or existing_profile.get(k) for k in requested_bank_changes},
-            "requestedValues": requested_bank_changes,
+            "currentValues": {
+                k: mask_kyc_value(existing_bank.get(k) or existing_profile.get(k), 4)
+                if k == "accountNumber"
+                else (existing_bank.get(k) or existing_profile.get(k))
+                for k in requested_bank_changes
+            },
+            "requestedValues": enc_req_changes,
             "bankName": body.get("bankName", existing_bank.get("bankName")),
             "status": "pending_admin_approval",
             "requestedAt": datetime.now(timezone.utc).isoformat(),
@@ -7522,27 +7583,36 @@ async def update_rider_bank(body: dict, user: User = Depends(current_user)) -> d
             "message": "Bank account changes submitted for Admin approval. Existing verified account remains active until approved.",
         }
 
+    raw_new_acc = str(body.get("accountNumber", "")).strip()
+    eff_acc = (existing_bank.get("accountNumber") or existing_profile.get("accountNumber") or "") if looks_masked_sensitive_value(raw_new_acc) else raw_new_acc
     update_data = {
         "bankName": body.get("bankName", ""),
-        "accountNumber": body.get("accountNumber", ""),
+        "accountNumber": eff_acc,
         "ifsc": body.get("ifsc", ""),
         "accountHolder": body.get("accountHolder", ""),
         "upiId": body.get("upiId", ""),
         "updatedAt": datetime.now(timezone.utc).isoformat(),
     }
+    update_data.update(encrypt_kyc_fields({"accountNumber": eff_acc}))
     await database.update("rider_bank_accounts", {"_id": rider_id}, update_data, upsert=True)
+    prof_bank_patch = {
+        "bankName": update_data["bankName"],
+        "accountNumber": update_data["accountNumber"],
+        "ifsc": update_data["ifsc"],
+        "accountHolder": update_data["accountHolder"],
+        "upiId": update_data["upiId"],
+    }
+    if update_data.get("accountNumberHash"):
+        prof_bank_patch["accountNumberHash"] = update_data["accountNumberHash"]
+    if update_data.get("accountLast4"):
+        prof_bank_patch["accountLast4"] = update_data["accountLast4"]
     await database.update(
         "rider_profiles",
         {"_id": rider_id},
-        {
-            "bankName": update_data["bankName"],
-            "accountNumber": update_data["accountNumber"],
-            "ifsc": update_data["ifsc"],
-            "accountHolder": update_data["accountHolder"],
-            "upiId": update_data["upiId"],
-        },
+        prof_bank_patch,
     )
-    return {"ok": True, "bank": update_data}
+    masked_resp = {**update_data, "accountNumber": mask_kyc_value(eff_acc, 4) if eff_acc else ""}
+    return {"ok": True, "bank": masked_resp}
 
 
 # --------------------------------------------------------------------------
@@ -7574,19 +7644,52 @@ async def get_rider_cycle_settlement_breakdown(
 
 @router.post("/finance/instant-payout")
 async def request_rider_instant_payout(
-    body: dict, user: Optional[User] = Depends(optional_user)
+    request: Request, body: dict, user: User = Depends(current_user)
 ) -> dict:
     """Executes on-demand instant UPI transfer via Settlement Engine."""
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
-    rider_id = await _rider_id(user)
+    import time
+    from app.core.idempotency import idempotency_engine
     from app.services.settlement_engine import settlement_engine
+
+    rider_id = await _rider_id(user)
+    is_own, _, _, _ = await _own_rider_context(rider_id)
+    if is_own:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Store Own Riders are salaried by their employer shop and do not withdraw from QuickPress Captain Wallet.",
+        )
+
     amount = float((body or {}).get("amount", 0))
     upi_id = str((body or {}).get("upiId") or "").strip() or None
+    idempotency_key = (
+        request.headers.get("x-idempotency-key")
+        or (body or {}).get("idempotencyKey")
+        or (body or {}).get("clientRequestId")
+        or f"{rider_id}:{amount}:{upi_id or ''}:{int(time.time() // 15)}"
+    )
+
+    idemp = await idempotency_engine.acquire_or_wait(
+        "rider_payout", f"{rider_id}:{idempotency_key}"
+    )
+    if idemp.is_duplicate:
+        if idemp.cached_data:
+            return idemp.cached_data
+        if idemp.is_processing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A payout request with this idempotency key is currently processing. Please wait.",
+            )
+
     try:
-        return await settlement_engine.process_instant_rider_payout(rider_id, amount, upi_id=upi_id)
+        res = await settlement_engine.process_instant_rider_payout(rider_id, amount, upi_id=upi_id)
+        await idempotency_engine.complete("rider_payout", f"{rider_id}:{idempotency_key}", res)
+        return res
     except ValueError as e:
+        await idempotency_engine.release("rider_payout", f"{rider_id}:{idempotency_key}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        await idempotency_engine.release("rider_payout", f"{rider_id}:{idempotency_key}")
+        raise
 
 
 # --------------------------------------------------------------------------

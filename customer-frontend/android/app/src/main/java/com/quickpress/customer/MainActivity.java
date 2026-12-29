@@ -676,6 +676,26 @@ public class MainActivity extends BridgeActivity {
                     }
                 }, "QuickPressFileDownloader");
 
+                // Expose Device Integrity & Play Integrity attestation bridge (guarded by trusted origin)
+                webView.addJavascriptInterface(new Object() {
+                    @android.webkit.JavascriptInterface
+                    public String getIntegritySignals() {
+                        if (!isTrustedQuickPressWebView()) {
+                            return "{}";
+                        }
+                        return AppIntegrityHelper.collectIntegritySignalsJson(getApplicationContext());
+                    }
+
+                    @android.webkit.JavascriptInterface
+                    public String requestPlayIntegrityToken(final String nonce) {
+                        if (!isTrustedQuickPressWebView()) {
+                            return "untrusted";
+                        }
+                        AppIntegrityHelper.requestPlayIntegrityToken(MainActivity.this, webView, nonce);
+                        return "pending";
+                    }
+                }, "QuickPressIntegrityBridge");
+
                 webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
                     try {
                         if (url == null || url.startsWith("blob:") || url.startsWith("data:")) {

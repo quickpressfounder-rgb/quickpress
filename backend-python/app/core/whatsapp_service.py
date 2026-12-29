@@ -325,19 +325,23 @@ class WhatsAppService:
         phone: str,
         role: str = "customer",
         ttl_seconds: Optional[int] = None,
+        *,
+        explicit_code: Optional[str] = None,
+        persist_login_otp: bool = True,
     ) -> Tuple[bool, str, Optional[str]]:
-        """Generates a 6-digit OTP, stores it in PostgreSQL, and sends via WhatsApp Auth Template."""
+        """Generates a 6-digit OTP, stores it in PostgreSQL (unless persist_login_otp=False), and sends via WhatsApp Auth Template."""
         settings = get_settings()
         ttl = ttl_seconds or settings.otp_ttl_seconds or 300
         clean_phone = _sanitize_wa_phone(phone)
-        otp_code = f"{secrets.randbelow(900000) + 100000}"
+        otp_code = str(explicit_code).strip() if explicit_code else f"{secrets.randbelow(900000) + 100000}"
 
-        await omni_channel_repo.store_phone_otp(
-            phone=clean_phone,
-            code=otp_code,
-            ttl_seconds=ttl,
-            role=role,
-        )
+        if persist_login_otp:
+            await omni_channel_repo.store_phone_otp(
+                phone=clean_phone,
+                code=otp_code,
+                ttl_seconds=ttl,
+                role=role,
+            )
 
         template_name = settings.whatsapp_otp_template_name or "quickpress_login_otp"
         lang = settings.whatsapp_template_language or "en_US"

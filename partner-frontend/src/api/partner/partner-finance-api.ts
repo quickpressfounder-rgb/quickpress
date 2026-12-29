@@ -387,7 +387,31 @@ export async function downloadSettlementExcelBlob(cycleId: string, customFileNam
   });
 }
 
-export async function requestPartnerInstantPayout(amount: number) {
+function createIdempotencyKey(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}_${crypto.randomUUID()}`;
+  }
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export async function sendPartnerStepUpOtp(): Promise<{
+  ok: boolean;
+  expiresInSeconds: number;
+  channel: string;
+}> {
+  return await apiPostJson("/api/partner/security/step-up/send-otp", {});
+}
+
+export async function verifyPartnerStepUpOtp(code: string): Promise<{
+  ok: boolean;
+  stepUpToken: string;
+  expiresInSeconds: number;
+}> {
+  return await apiPostJson("/api/partner/security/step-up/verify-otp", { code: code.trim() });
+}
+
+export async function requestPartnerInstantPayout(amount: number, stepUpToken?: string) {
+  const idempotencyKey = createIdempotencyKey("prt_payout");
   const res = await apiPostJson<{
     ok: boolean;
     settlementId: string;
@@ -398,6 +422,8 @@ export async function requestPartnerInstantPayout(amount: number) {
     message: string;
   }>("/api/partner/finance/instant-payout", {
     amount: Math.abs(amount),
+    idempotencyKey,
+    ...(stepUpToken ? { stepUpToken } : {}),
   });
   invalidateFinanceCaches();
   return res;

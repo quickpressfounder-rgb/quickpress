@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ipaddress
+import os
 import time
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
@@ -9,6 +11,75 @@ from fastapi import HTTPException, Request, status
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+_TRUSTED_PROXY_NETS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    # Cloudflare proxy ranges
+    ipaddress.ip_network("173.245.48.0/20"),
+    ipaddress.ip_network("103.21.244.0/22"),
+    ipaddress.ip_network("103.22.200.0/22"),
+    ipaddress.ip_network("103.31.4.0/22"),
+    ipaddress.ip_network("141.101.64.0/18"),
+    ipaddress.ip_network("108.162.192.0/18"),
+    ipaddress.ip_network("190.93.240.0/20"),
+    ipaddress.ip_network("188.114.96.0/20"),
+    ipaddress.ip_network("197.234.240.0/22"),
+    ipaddress.ip_network("198.41.128.0/17"),
+    ipaddress.ip_network("162.158.0.0/15"),
+    ipaddress.ip_network("104.16.0.0/13"),
+    ipaddress.ip_network("104.24.0.0/14"),
+    ipaddress.ip_network("172.64.0.0/13"),
+    ipaddress.ip_network("131.0.72.0/22"),
+)
+
+
+def is_trusted_proxy_peer(peer_host: str) -> bool:
+    """Return True if the immediate TCP peer is a local reverse proxy / Cloudflare CIDR."""
+    clean = str(peer_host or "").strip()
+    if not clean:
+        return False
+    if clean.lower() in ("localhost", "127.0.0.1", "::1"):
+        return True
+    try:
+        addr = ipaddress.ip_address(clean)
+        return any(addr in net for net in _TRUSTED_PROXY_NETS)
+    except ValueError:
+        return False
+
+
+def _clean_ip_candidate(raw_val: str) -> str:
+    cand = str(raw_val or "").strip()
+    if not cand:
+        return ""
+    if "," in cand:
+        cand = cand.split(",")[0].strip()
+    try:
+        ipaddress.ip_address(cand)
+        return cand
+    except ValueError:
+        return ""
+
+
+def resolve_trusted_client_ip(headers: Headers | Dict[str, str], direct_peer: str = "unknown") -> str:
+    """Resolve client IP while ignoring spoofed forwarding headers from untrusted peers."""
+    peer = str(direct_peer or "unknown").strip() or "unknown"
+    if not is_trusted_proxy_peer(peer):
+        return peer
+
+    for hdr_name in ("cf-connecting-ip", "x-real-ip", "x-forwarded-for"):
+        raw = headers.get(hdr_name) if hasattr(headers, "get") else None
+        cand = _clean_ip_candidate(str(raw or ""))
+        if not cand:
+            continue
+        # Reject header spoofing claiming loopback when coming through proxy headers
+        if cand in ("127.0.0.1", "::1"):
+            continue
+        return cand
+    return peer
 
 
 class SlidingWindowRateLimiter:
@@ -152,21 +223,17 @@ class GlobalRateLimiterMiddleware:
             if not (path.startswith("/api/admin/security/sudo-confirm") or "/sudo" in path):
                 return None, None
 
-        cf_ip = headers.get("cf-connecting-ip")
-        real_ip = headers.get("x-real-ip")
-        forwarded = headers.get("x-forwarded-for")
-
-        if cf_ip and cf_ip.strip():
-            client_ip = cf_ip.strip()
-        elif real_ip and real_ip.strip():
-            client_ip = real_ip.strip()
-        elif forwarded and forwarded.strip():
-            client_ip = forwarded.split(",")[0].strip()
-        else:
-            client_ip = client_host or "unknown"
-
-        if client_ip in ("testclient", "testserver", "localhost", "127.0.0.1", "::1"):
+        peer_host = str(client_host or "unknown").strip() or "unknown"
+        has_proxy_hdrs = bool(
+            headers.get("cf-connecting-ip") or headers.get("x-real-ip") or headers.get("x-forwarded-for")
+        )
+        # Exempt only genuine in-process ASGI test clients or direct local requests without proxy headers
+        if peer_host.lower() in ("testclient", "testserver") and not has_proxy_hdrs:
             return None, None
+        if peer_host.lower() in ("localhost", "127.0.0.1", "::1") and not has_proxy_hdrs and not os.getenv("APP_ENV", "").lower().startswith("prod"):
+            return None, None
+
+        client_ip = resolve_trusted_client_ip(headers, peer_host)
 
         if client_ip == "unknown":
             dev_id = headers.get("x-device-id") or headers.get("x-request-id")
@@ -222,11 +289,17 @@ class GlobalRateLimiterMiddleware:
             max_req, win_sec = self.GLOBAL_LIMIT
 
         auth_hdr = headers.get("authorization")
-        if auth_hdr and auth_hdr.startswith("Bearer ") and len(auth_hdr) > 15:
-            token_fingerprint = auth_hdr.strip()[-20:]
-            rate_key = f"{tier_name}:u_{token_fingerprint}"
-        else:
-            rate_key = f"{tier_name}:{client_ip}"
+        rate_key = f"{tier_name}:{client_ip}"
+        if tier_name not in ("otp_send", "auth", "sudo") and auth_hdr and auth_hdr.startswith("Bearer ") and len(auth_hdr) > 15:
+            try:
+                from app.core.security import decode_token
+
+                claims = decode_token(auth_hdr[7:].strip(), expected_type="access")
+                sub = str(claims.get("sub") or "").strip()
+                if sub:
+                    rate_key = f"{tier_name}:u_{sub}:{client_ip}"
+            except Exception:
+                pass
 
         allowed, remaining, reset_sec = rate_limiter.check_limit_with_info(rate_key, max_req, win_sec)
         if not allowed:

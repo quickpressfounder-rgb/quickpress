@@ -84,13 +84,17 @@ async def assert_aadhaar_unique(
     exclude = {"_id": {"$ne": str(allowed_entity_id)}} if allowed_entity_id else {}
     last4 = clean_a[-4:]
 
+    from app.core.field_crypto import sensitive_lookup_clauses
+
+    aadhaar_or = sensitive_lookup_clauses(("aadhaar", "aadhaarNumber"), clean_a, field_type="aadhaar")
+
     # Check rider profiles if entity_type is 'rider' or unspecified
     if entity_type in ("rider", None):
         dup_rider = await database.collection("rider_profiles").find_one({
-            "$or": [{"aadhaar": clean_a}, {"aadhaarNumber": clean_a}],
+            "$or": aadhaar_or,
             **exclude,
         }) or await database.collection("riders").find_one({
-            "$or": [{"aadhaar": clean_a}, {"aadhaarNumber": clean_a}],
+            "$or": aadhaar_or,
             **exclude,
         })
         if dup_rider:
@@ -102,10 +106,10 @@ async def assert_aadhaar_unique(
     # Check partner profiles if entity_type is 'partner' or unspecified
     if entity_type in ("partner", None):
         dup_partner = await database.collection("partner_profiles").find_one({
-            "$or": [{"aadhaar": clean_a}, {"aadhaarNumber": clean_a}],
+            "$or": aadhaar_or,
             **exclude,
         }) or await database.collection("partners").find_one({
-            "$or": [{"aadhaar": clean_a}, {"aadhaarNumber": clean_a}],
+            "$or": aadhaar_or,
             **exclude,
         })
         if dup_partner:
@@ -127,13 +131,17 @@ async def assert_pan_unique(
 
     exclude = {"_id": {"$ne": str(allowed_entity_id)}} if allowed_entity_id else {}
 
+    from app.core.field_crypto import sensitive_lookup_clauses
+
+    pan_or = sensitive_lookup_clauses(("pan", "panNumber"), clean_p, field_type="pan")
+
     # Check partner profiles if entity_type is 'partner' or unspecified
     if entity_type in ("partner", None):
         dup_partner = await database.collection("partner_profiles").find_one({
-            "$or": [{"pan": clean_p}, {"panNumber": clean_p}],
+            "$or": pan_or,
             **exclude,
         }) or await database.collection("partners").find_one({
-            "$or": [{"pan": clean_p}, {"panNumber": clean_p}],
+            "$or": pan_or,
             **exclude,
         })
         if dup_partner:
@@ -145,10 +153,10 @@ async def assert_pan_unique(
     # Check rider profiles if entity_type is 'rider' or unspecified
     if entity_type in ("rider", None):
         dup_rider = await database.collection("rider_profiles").find_one({
-            "$or": [{"pan": clean_p}, {"panNumber": clean_p}],
+            "$or": pan_or,
             **exclude,
         }) or await database.collection("riders").find_one({
-            "$or": [{"pan": clean_p}, {"panNumber": clean_p}],
+            "$or": pan_or,
             **exclude,
         })
         if dup_rider:

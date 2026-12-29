@@ -323,11 +323,13 @@ def resolve_partner_tax_profile(
     commission_applies_on_delivery_fee: bool = False,
 ) -> Dict[str, Any]:
     """Resolve canonical Partner Entity, GST & PAN status with safe Sec 194-O / Sec 52 defaults."""
+    from app.core.field_crypto import decrypt_kyc_value
+
     doc = partner_doc if isinstance(partner_doc, dict) else {}
     raw_gstin = str(doc.get("gstin") or doc.get("gstNumber") or "").strip().upper()
     valid_gstin = is_valid_gstin(raw_gstin)
 
-    raw_pan = str(doc.get("pan") or doc.get("panNumber") or "").strip().upper()
+    raw_pan = decrypt_kyc_value(doc.get("pan") or doc.get("panNumber") or "").upper()
     if not raw_pan and valid_gstin:
         raw_pan = extract_pan_from_gstin(raw_gstin)
     valid_pan = is_valid_pan(raw_pan)

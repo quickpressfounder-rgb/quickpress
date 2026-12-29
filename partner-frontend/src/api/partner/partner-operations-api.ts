@@ -179,7 +179,7 @@ export async function fetchBankDetails(): Promise<PartnerBankAccount> {
 }
 
 export async function updateBankDetails(
-  payload: Partial<PartnerBankAccount>
+  payload: Partial<PartnerBankAccount> & { stepUpToken?: string }
 ): Promise<PartnerBankAccount> {
   return await apiPatchJson<PartnerBankAccount>("/api/partner/bank", payload);
 }

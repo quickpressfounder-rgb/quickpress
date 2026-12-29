@@ -24,7 +24,6 @@ from app.main import create_app
 from app.models.user import Role, User, UserStatus
 
 PUBLIC_RIDER_PATHS = {
-    "/api/rider/auth/existing-numbers",
     "/api/rider/auth/registration",
     "/api/rider/auth/check-registered",
     "/api/rider/auth/agreement/details",
@@ -139,7 +138,7 @@ def test_rider_role_is_not_blocked_by_the_guard(client):
 
 
 def test_public_rider_onboarding_endpoints_stay_public(client):
-    assert client.get("/api/rider/auth/existing-numbers").status_code == 200
+    assert client.get("/api/rider/auth/existing-numbers").status_code == 404
     # Registration stays public (not blocked with 401/403) while strict city validation rejects empty {} with 400
     reg_empty = client.post("/api/rider/auth/registration", json={"payload": {}})
     assert reg_empty.status_code not in (401, 403)

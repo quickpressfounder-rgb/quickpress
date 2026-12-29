@@ -1775,11 +1775,14 @@ class Smart2RideEngine:
                     },
                 },
             )
-            modified_cnt = (
-                getattr(update_res, "modified_count", None)
-                if hasattr(update_res, "modified_count")
-                else (update_res.get("modified_count") if isinstance(update_res, dict) else (update_res.get("modifiedCount") if isinstance(update_res, dict) else 1))
-            )
+            if hasattr(update_res, "modified_count"):
+                modified_cnt = getattr(update_res, "modified_count", None)
+            elif isinstance(update_res, dict):
+                modified_cnt = update_res.get("modified_count", update_res.get("modifiedCount"))
+            elif update_res is None:
+                modified_cnt = 0
+            else:
+                modified_cnt = 1
             if modified_cnt is not None and modified_cnt == 0:
                 curr = await database.find_one(RIDES_COLLECTION, {"_id": ride_id})
                 if curr and curr.get("riderId") == rider_id:

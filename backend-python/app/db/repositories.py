@@ -848,15 +848,17 @@ class RefreshTokenRepository:
 
     async def is_active_or_grace(self, token_id: str, grace_seconds: int = 30) -> tuple[bool, Optional[Dict[str, Any]]]:
         """
-        Check if token is active OR revoked within the grace_seconds window.
-        Prevents race-condition logouts when concurrent requests refresh simultaneously.
+        Check if token is active OR rotated within the grace_seconds concurrency window.
+        Explicit hard revocations (logout-all / reuse-family kill) reject immediately with zero grace.
         """
         doc = await self._c.find_one({"token_id": token_id})
         if not doc:
             return False, None
         if not doc.get("revoked", False):
             return True, doc
-        # If revoked, check if still inside concurrency grace period
+        if doc.get("hard_revoked", False):
+            return False, doc
+        # If rotated cleanly, allow brief concurrency grace window
         revoked_at = doc.get("revoked_at")
         if revoked_at:
             try:
@@ -881,7 +883,7 @@ class RefreshTokenRepository:
 
     async def revoke_all_for_user(self, user_id: str) -> None:
         now_iso = utcnow().isoformat()
-        changes = {"$set": {"revoked": True, "revoked_at": now_iso}}
+        changes = {"$set": {"revoked": True, "hard_revoked": True, "revoked_at": now_iso}}
         try:
             await database.update_many(self.collection_name, {"user_id": user_id}, changes)
         except Exception:

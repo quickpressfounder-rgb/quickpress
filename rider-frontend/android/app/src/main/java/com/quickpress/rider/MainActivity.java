@@ -228,7 +228,7 @@ public class MainActivity extends BridgeActivity {
             FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
                 if (task.isSuccessful() && task.getResult() != null) {
                     String tok = task.getResult();
-                    getSharedPreferences(QuickPressFirebaseService.PREF_NAME, Context.MODE_PRIVATE)
+                    SecurePrefsHelper.get(getApplicationContext())
                             .edit().putString(QuickPressFirebaseService.KEY_FCM_TOKEN, tok).apply();
                     QuickPressFirebaseService.syncTokenToBackend(getApplicationContext(), tok);
                 }
@@ -1242,8 +1242,7 @@ public class MainActivity extends BridgeActivity {
                 return "";
             }
             try {
-                SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME,
-                        Context.MODE_PRIVATE);
+                SharedPreferences prefs = SecurePrefsHelper.get(getApplicationContext());
                 String token = prefs.getString(QuickPressFirebaseService.KEY_FCM_TOKEN, null);
                 if (token != null && !token.isEmpty()) {
                     return token;
@@ -1256,8 +1255,7 @@ public class MainActivity extends BridgeActivity {
                     if (task.isSuccessful() && task.getResult() != null) {
                         try {
                             String tok = task.getResult();
-                            SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME,
-                                    Context.MODE_PRIVATE);
+                            SharedPreferences prefs = SecurePrefsHelper.get(getApplicationContext());
                             prefs.edit().putString(QuickPressFirebaseService.KEY_FCM_TOKEN, tok).apply();
                             QuickPressFirebaseService.syncTokenToBackend(getApplicationContext(), tok);
                         } catch (Exception ignored) {
@@ -1276,7 +1274,7 @@ public class MainActivity extends BridgeActivity {
             }
             isCaptainOnline = false;
             try {
-                SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME, Context.MODE_PRIVATE);
+                SharedPreferences prefs = SecurePrefsHelper.get(getApplicationContext());
                 prefs.edit()
                         .remove("rider_id")
                         .remove("user_id")
@@ -1298,7 +1296,7 @@ public class MainActivity extends BridgeActivity {
                 return "";
             }
             try {
-                SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME, Context.MODE_PRIVATE);
+                SharedPreferences prefs = SecurePrefsHelper.get(getApplicationContext());
                 String reason = prefs.getString("force_logout_reason", "");
                 if (reason != null && !reason.isEmpty()) {
                     prefs.edit().remove("force_logout_reason").apply();
@@ -1316,7 +1314,7 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
             try {
-                SharedPreferences prefs = getSharedPreferences(QuickPressFirebaseService.PREF_NAME, Context.MODE_PRIVATE);
+                SharedPreferences prefs = SecurePrefsHelper.get(getApplicationContext());
                 SharedPreferences.Editor editor = prefs.edit()
                         .putString("rider_id", riderId != null ? riderId : "")
                         .putString("user_id", userId != null ? userId : "")
@@ -1350,6 +1348,24 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setRiderIdentity(final String riderId, final String userId, final String phone) {
             setRiderAuthIdentity(riderId, userId, phone, null);
+        }
+
+        @JavascriptInterface
+        public String getIntegritySignals() {
+            if (!isTrustedQuickPressWebView()) {
+                return "{}";
+            }
+            return AppIntegrityHelper.collectIntegritySignalsJson(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public String requestPlayIntegrityToken(final String nonce) {
+            if (!isTrustedQuickPressWebView()) {
+                return "untrusted";
+            }
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            AppIntegrityHelper.requestPlayIntegrityToken(MainActivity.this, webView, nonce);
+            return "pending";
         }
 
         @JavascriptInterface

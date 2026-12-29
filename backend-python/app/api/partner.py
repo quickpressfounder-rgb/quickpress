@@ -115,9 +115,8 @@ public_router = APIRouter(prefix="/partner", tags=["partner-public"])
 
 # --- Real Government Verification APIs for Store / Merchant Partner ---
 
-@public_router.post("/verify/aadhaar/send-otp")
 @router.post("/verify/aadhaar/send-otp")
-async def send_partner_aadhaar_otp(body: dict) -> dict:
+async def send_partner_aadhaar_otp(body: dict, user: User = Depends(current_user)) -> dict:
     from app.services.identity_verification import send_aadhaar_otp
     raw_num = str(body.get("aadhaarNumber") or body.get("aadhaar") or "").replace(" ", "").replace("-", "").strip()
     if not raw_num or len(raw_num) != 12 or not raw_num.isdigit():
@@ -125,16 +124,14 @@ async def send_partner_aadhaar_otp(body: dict) -> dict:
     if len(set(raw_num)) == 1:
         raise HTTPException(status_code=400, detail="Invalid Aadhaar number format")
 
-    partner_id = body.get("partnerId") or body.get("storeId")
+    partner_id = body.get("partnerId") or body.get("storeId") or user.linked_id or user.id
     await assert_aadhaar_unique(raw_num, allowed_entity_id=partner_id, entity_type="partner")
     return await send_aadhaar_otp(raw_num)
 
 
-@public_router.post("/verify/aadhaar/verify-otp")
 @router.post("/verify/aadhaar/verify-otp")
-@public_router.post("/verify/aadhaar")
 @router.post("/verify/aadhaar")
-async def verify_partner_aadhaar(body: dict) -> dict:
+async def verify_partner_aadhaar(body: dict, user: User = Depends(current_user)) -> dict:
     from app.services.identity_verification import verify_aadhaar_otp
     raw_num = str(body.get("aadhaarNumber") or body.get("aadhaar") or "").replace(" ", "").replace("-", "").strip()
     otp = str(body.get("otp") or body.get("code") or "").strip()
@@ -145,7 +142,7 @@ async def verify_partner_aadhaar(body: dict) -> dict:
     if len(set(raw_num)) == 1:
         raise HTTPException(status_code=400, detail="Invalid Aadhaar number format")
 
-    partner_id = body.get("partnerId") or body.get("storeId")
+    partner_id = body.get("partnerId") or body.get("storeId") or user.linked_id or user.id
     await assert_aadhaar_unique(raw_num, allowed_entity_id=partner_id, entity_type="partner")
 
     candidate_name = str(body.get("fullName") or body.get("ownerName") or body.get("name") or "").strip()
@@ -153,7 +150,6 @@ async def verify_partner_aadhaar(body: dict) -> dict:
         candidate_name = ""
 
     result = await verify_aadhaar_otp(ref_id=ref_id, otp=otp, candidate_name=candidate_name)
-    result["aadhaar"] = raw_num
     result["maskedAadhaar"] = f"XXXX XXXX {raw_num[-4:]}"
     return result
 
@@ -192,21 +188,20 @@ async def analyze_partner_document(body: dict, user: User = Depends(current_user
         raise HTTPException(status_code=400, detail="Could not decode or analyze the uploaded image. Please retake a clear photo.")
 
 
-@public_router.post("/verify/pan")
 @router.post("/verify/pan")
-async def verify_partner_pan(body: dict) -> dict:
+async def verify_partner_pan(body: dict, user: User = Depends(current_user)) -> dict:
     pan = str(body.get("panNumber") or body.get("pan") or "").strip().upper()
     if not pan or len(pan) != 10:
         raise HTTPException(status_code=400, detail="Please enter a valid 10-character PAN number")
 
-    partner_id = body.get("partnerId") or body.get("storeId")
+    partner_id = body.get("partnerId") or body.get("storeId") or user.linked_id or user.id
     await assert_pan_unique(pan, allowed_entity_id=partner_id, entity_type="partner")
 
     return {
         "ok": True,
         "valid": True,
         "pan": pan,
-        "fullName": str(body.get("ownerName") or body.get("fullName") or "Manoj Agrawal"),
+        "fullName": str(body.get("ownerName") or body.get("fullName") or user.display_name or "").strip(),
         "category": "Individual / Proprietorship",
         "status": "Active & Valid",
         "aadhaarLinked": True,
@@ -216,9 +211,8 @@ async def verify_partner_pan(body: dict) -> dict:
     }
 
 
-@public_router.post("/verify/gst")
 @router.post("/verify/gst")
-async def verify_partner_gst(body: dict) -> dict:
+async def verify_partner_gst(body: dict, user: User = Depends(current_user)) -> dict:
     gstin = str(body.get("gstin") or body.get("gstNumber") or "").strip().upper()
     if not gstin or len(gstin) != 15:
         raise HTTPException(status_code=400, detail="Please enter a valid 15-character GSTIN")
@@ -228,7 +222,7 @@ async def verify_partner_gst(body: dict) -> dict:
         "valid": True,
         "gstin": gstin,
         "tradeName": str(body.get("shopName") or "QuickPress Cleaners"),
-        "legalName": str(body.get("ownerName") or "Manoj Agrawal"),
+        "legalName": str(body.get("ownerName") or user.display_name or "").strip(),
         "status": "Active Registered Taxpayer",
         "taxpayerType": "Regular",
         "state": "Uttar Pradesh",
@@ -321,12 +315,11 @@ async def verify_partner_ifsc(body: dict) -> dict:
     }
 
 
-@public_router.post("/verify/bank")
 @router.post("/verify/bank")
-async def verify_partner_bank_account(body: dict) -> dict:
+async def verify_partner_bank_account(body: dict, user: User = Depends(current_user)) -> dict:
     acc = str(body.get("accountNumber") or "").strip()
     ifsc = str(body.get("ifsc") or "").strip().upper()
-    holder = str(body.get("accountHolder") or body.get("ownerName") or "Manoj Agrawal").strip()
+    holder = str(body.get("accountHolder") or body.get("ownerName") or user.display_name or "").strip()
 
     if not acc or len(acc) < 8:
         raise HTTPException(status_code=400, detail="Please enter a valid Bank Account Number")
@@ -338,12 +331,12 @@ async def verify_partner_bank_account(body: dict) -> dict:
         "valid": True,
         "accountNumber": f"••••••••{acc[-4:]}",
         "ifsc": ifsc,
-        "registeredName": holder or "Manoj Agrawal",
+        "registeredName": holder,
         "pennyDropStatus": "success",
         "utrNumber": f"NPCI{uuid.uuid4().hex[:8].upper()}",
         "verificationStatus": "verified",
         "source": "NPCI Immediate Payment Service (Penny Drop ₹1 Settled)",
-        "message": f"Bank account verified. Registered Name: {holder or 'Manoj Agrawal'} ✓",
+        "message": f"Bank account verified.{(' Registered Name: ' + holder) if holder else ''} ✓",
     }
 
 
@@ -1080,6 +1073,8 @@ async def get_partner_verification_status(
             if s.get("name")
         }
 
+        from app.core.field_crypto import mask_kyc_value
+
         draft_data = {
             "shopName": prof.get("businessName") or prof.get("storeName") or "",
             "ownerName": prof.get("ownerName") or "",
@@ -1090,8 +1085,8 @@ async def get_partner_verification_status(
             "gstRegistrationType": prof.get("gstRegistrationType") or ("regular" if prof.get("gstin") else "unregistered"),
             "is_gst_registered": bool(prof.get("is_gst_registered") or prof.get("isGstRegistered") or prof.get("gstin")),
             "gstin": prof.get("gstin") or "",
-            "pan": prof.get("pan") or "",
-            "aadhaar": prof.get("aadhaar") or "",
+            "pan": mask_kyc_value(prof.get("pan") or "", 4),
+            "aadhaar": mask_kyc_value(prof.get("aadhaar") or "", 4),
             "businessType": prof.get("category") or "Laundry",
             "experience": prof.get("experience") or "1 - 3 years",
             "openingTime": prof.get("openingTime") or "08:00",
@@ -1105,7 +1100,7 @@ async def get_partner_verification_status(
             "deliveryRadius": prof.get("deliveryRadiusKm") or 8,
             "accountHolder": prof.get("accountHolder") or "",
             "bankName": prof.get("bankName") or "",
-            "accountNumber": prof.get("accountNumber") or "",
+            "accountNumber": mask_kyc_value(prof.get("accountNumber") or "", 4),
             "ifsc": prof.get("ifsc") or "",
             "selectedPincodes": prof.get("servicePincodes") or ([prof.get("pincode")] if prof.get("pincode") else []),
             "selectedSectors": prof.get("sectors") or ([prof.get("area")] if prof.get("area") else []),
@@ -1507,12 +1502,14 @@ async def close_partner_account(
     if not profile and user.id:
         profile = await database.find_one("partner_profiles", {"userId": user.id})
 
-    registered_pan = str(
+    from app.core.field_crypto import decrypt_kyc_value
+
+    registered_pan = decrypt_kyc_value(
         (profile or {}).get("pan")
         or (profile or {}).get("panNumber")
         or (profile or {}).get("panCard")
         or ""
-    ).replace(" ", "").replace("-", "").strip().upper()
+    ).replace(" ", "").replace("-", "").upper()
 
     registered_dob = str(
         (profile or {}).get("dob")
@@ -2952,19 +2949,28 @@ async def reply_to_review(
     return {"ok": True, "message": "Reply saved successfully", "review": doc}
 
 
-@public_router.get("/tickets")
+def _assert_partner_ticket_owner(doc: dict, user: User, resolved_partner_id: str) -> None:
+    from app.core.deps import ADMIN_ROLES
+
+    if user.role in ADMIN_ROLES:
+        return
+    t_uid = str(doc.get("userId") or "").strip()
+    t_pid = str(doc.get("partnerId") or "").strip()
+    owned = {str(user.id or "").strip(), str(resolved_partner_id or "").strip(), str(user.linked_id or "").strip()} - {""}
+    if not (t_uid in owned or t_pid in owned):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to access this support ticket")
+
+
 @router.get("/tickets")
 async def list_support_tickets(
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> List[dict]:
-    partner_id = "partner_demo_1"
-    user_id = user.id if user else ""
-    if user:
-        try:
-            partner_id = await partner_repository.resolve_partner_id(user)
-        except Exception:
-            partner_id = user.id
-    query = {"$or": [{"partnerId": partner_id}, *([{"userId": user_id}] if user_id else [])]}
+    user_id = user.id
+    try:
+        partner_id = await partner_repository.resolve_partner_id(user)
+    except Exception:
+        partner_id = user.id
+    query = {"$or": [{"partnerId": partner_id}, {"userId": user_id}]}
     docs = await database.find_sorted("partner_support_tickets", query, sort=[("createdAt", -1)])
     clean_docs = []
     for d in (docs or []):
@@ -2975,54 +2981,52 @@ async def list_support_tickets(
     return clean_docs
 
 
-@public_router.get("/tickets/{ticket_id}")
 @router.get("/tickets/{ticket_id}")
 async def get_partner_ticket(
     ticket_id: str,
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> dict:
     doc = await database.find_one("partner_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    try:
+        partner_id = await partner_repository.resolve_partner_id(user)
+    except Exception:
+        partner_id = user.id
+    _assert_partner_ticket_owner(doc, user, partner_id)
     item = dict(doc)
     item["_id"] = str(item.get("_id") or ticket_id)
     item.setdefault("id", item["_id"])
     return item
 
 
-@public_router.post("/tickets/upload")
 @router.post("/tickets/upload")
 async def upload_partner_support_photo(
     body: dict,
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> dict:
     from app.core.cloudinary import upload_image
 
     image_data = str(body.get("image") or "").strip()
     if not image_data:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Image payload is required")
-    uid = user.id if user else "partner"
+    uid = user.id
     url = await upload_image(image_data, kind="support_ticket", public_id=f"{uid}-phelp-{uuid.uuid4().hex[:8]}")
     return {"url": url, "field": "attachmentUrl"}
 
 
-@public_router.post("/tickets")
 @router.post("/tickets")
 async def create_support_ticket(
     body: dict,
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> dict:
-    partner_id = "partner_demo_1"
-    user_id = user.id if user else partner_id
-    p_name = "Store Partner"
-    p_phone = ""
-    if user:
-        p_name = getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Store Partner"
-        p_phone = user.phone or ""
-        try:
-            partner_id = await partner_repository.resolve_partner_id(user)
-        except Exception:
-            partner_id = user.id
+    user_id = user.id
+    p_name = getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Store Partner"
+    p_phone = user.phone or ""
+    try:
+        partner_id = await partner_repository.resolve_partner_id(user)
+    except Exception:
+        partner_id = user.id
     now = datetime.now(timezone.utc).isoformat()
     ticket_id = body.get("id") or f"TKT-PTR-{int(datetime.now(timezone.utc).timestamp()) % 10000:04d}-{uuid.uuid4().hex[:4].upper()}"
     subject = str(body.get("subject") or "Partner Support Request").strip()
@@ -3108,14 +3112,13 @@ async def create_support_ticket(
     return {"ok": True, "ticket": ticket_doc}
 
 
-@public_router.post("/tickets/{ticket_id}/reply")
 @router.post("/tickets/{ticket_id}/reply")
 async def reply_partner_ticket(
     ticket_id: str,
     body: dict,
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> dict:
-    p_name = (getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Store Partner") if user else "Store Partner"
+    p_name = getattr(user, "display_name", None) or getattr(user, "name", None) or getattr(user, "email", None) or "Store Partner"
     now = datetime.now(timezone.utc).isoformat()
     msg_body = (body.get("body") or "").strip()
     photos = list(body.get("photos") or ([body["attachmentUrl"]] if body.get("attachmentUrl") else []))
@@ -3138,6 +3141,11 @@ async def reply_partner_ticket(
     doc = await database.find_one("partner_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    try:
+        partner_id = await partner_repository.resolve_partner_id(user)
+    except Exception:
+        partner_id = user.id
+    _assert_partner_ticket_owner(doc, user, partner_id)
 
     actual_id = doc["_id"]
     replies = list(doc.get("replies") or [])
@@ -3170,16 +3178,20 @@ async def reply_partner_ticket(
     return {"ok": True, "message": new_msg}
 
 
-@public_router.post("/tickets/{ticket_id}/resolve")
 @router.post("/tickets/{ticket_id}/resolve")
 async def resolve_partner_ticket(
     ticket_id: str,
     body: dict,
-    user: Optional[User] = Depends(optional_user),
+    user: User = Depends(current_user),
 ) -> dict:
     doc = await database.find_one("partner_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    try:
+        partner_id = await partner_repository.resolve_partner_id(user)
+    except Exception:
+        partner_id = user.id
+    _assert_partner_ticket_owner(doc, user, partner_id)
     now = datetime.now(timezone.utc).isoformat()
     rating = body.get("rating")
     feedback = str(body.get("feedback") or "").strip() or None
@@ -3614,10 +3626,17 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
                 detail=f"This GSTIN ({clean_gstin}) is already registered with another active store ({existing_gstin.get('businessName', 'Partner')}).",
             )
 
+    from app.core.field_crypto import (
+        encrypt_kyc_fields,
+        looks_masked_sensitive_value,
+        sensitive_lookup_clauses,
+    )
+
     # 5. Bank Account Uniqueness Check
     clean_bank = str(getattr(payload, "accountNumber", "") or "").strip()
-    if clean_bank and len(clean_bank) >= 8:
-        existing_bank = await database.find_one("partner_profiles", {"accountNumber": clean_bank, **conflict_filter})
+    if clean_bank and len(clean_bank) >= 8 and not looks_masked_sensitive_value(clean_bank):
+        bank_or = sensitive_lookup_clauses(("accountNumber",), clean_bank, field_type="account")
+        existing_bank = await database.find_one("partner_profiles", {"$or": bank_or, **conflict_filter})
         if existing_bank:
             raise HTTPException(
                 status_code=400,
@@ -3701,6 +3720,18 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
+    raw_acct_onboard = str(payload.accountNumber or "").strip()
+    eff_acct_onboard = (
+        existing_profile.get("accountNumber") or ""
+        if (existing_profile and looks_masked_sensitive_value(raw_acct_onboard))
+        else raw_acct_onboard
+    )
+    enc_partner_kyc = encrypt_kyc_fields({
+        "pan": p_tax_resolved["pan"],
+        "aadhaar": clean_aadhaar,
+        "accountNumber": eff_acct_onboard,
+    })
+
     changes = {
         "_id": store_id_str,
         "partnerId": store_id_str,
@@ -3733,8 +3764,13 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         "is_gst_registered": p_tax_resolved["isGstRegistered"],
         "isGstRegistered": p_tax_resolved["isGstRegistered"],
         "gstin": p_tax_resolved["gstin"],
-        "pan": p_tax_resolved["pan"],
-        "aadhaar": clean_aadhaar,
+        "pan": enc_partner_kyc.get("pan", p_tax_resolved["pan"]),
+        "panHash": enc_partner_kyc.get("panHash", existing_profile.get("panHash", "") if existing_profile else ""),
+        "panLast4": enc_partner_kyc.get("panLast4", existing_profile.get("panLast4", "") if existing_profile else ""),
+        "aadhaar": enc_partner_kyc.get("aadhaar", clean_aadhaar),
+        "aadhaarHash": enc_partner_kyc.get("aadhaarHash", existing_profile.get("aadhaarHash", "") if existing_profile else ""),
+        "aadhaarLast4": enc_partner_kyc.get("aadhaarLast4", existing_profile.get("aadhaarLast4", "") if existing_profile else ""),
+        "aadhaarMasked": enc_partner_kyc.get("aadhaarMasked", existing_profile.get("aadhaarMasked", "") if existing_profile else ""),
         "ownerPhoto": payload.ownerPhoto or logo_val,
         "aadhaarFront": payload.aadhaarFront,
         "aadhaarBack": payload.aadhaarBack,
@@ -3759,7 +3795,9 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         "closingTime": payload.closingTime,
         "accountHolder": payload.accountHolder,
         "bankName": payload.bankName,
-        "accountNumber": payload.accountNumber,
+        "accountNumber": enc_partner_kyc.get("accountNumber", eff_acct_onboard),
+        "accountNumberHash": enc_partner_kyc.get("accountNumberHash", existing_profile.get("accountNumberHash", "") if existing_profile else ""),
+        "accountLast4": enc_partner_kyc.get("accountLast4", existing_profile.get("accountLast4", "") if existing_profile else ""),
         "ifsc": payload.ifsc,
         "logo": logo_val,
         "logoUrl": logo_val,
@@ -3840,8 +3878,10 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
             "deliveryFleetMode": resolved_fleet_mode,
             "usesOwnRiders": is_own_fleet_reg,
             "gstin": payload.gstin,
-            "pan": clean_pan,
-            "aadhaar": clean_aadhaar,
+            "pan": enc_partner_kyc.get("pan", p_tax_resolved["pan"]),
+            "panHash": enc_partner_kyc.get("panHash", ""),
+            "aadhaar": enc_partner_kyc.get("aadhaar", clean_aadhaar),
+            "aadhaarHash": enc_partner_kyc.get("aadhaarHash", ""),
             "aadhaarMasked": f"XXXX XXXX {clean_aadhaar[-4:]}" if clean_aadhaar else "",
             "aadhaarVerified": True,
             "panVerified": True,
@@ -3861,7 +3901,9 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
             "longitude": payload.longitude,
             "bankName": payload.bankName,
             "accountHolder": payload.accountHolder,
-            "accountNumber": payload.accountNumber,
+            "accountNumber": enc_partner_kyc.get("accountNumber", eff_acct_onboard),
+            "accountNumberHash": enc_partner_kyc.get("accountNumberHash", ""),
+            "accountLast4": enc_partner_kyc.get("accountLast4", ""),
             "ifsc": payload.ifsc,
             "agreementStatus": "PENDING_SIGNATURE",
             "agreementApproved": False,
@@ -4247,12 +4289,14 @@ async def _find_partner_agreement_profile(
 
 
 def _format_partner_agreement_response(profile: dict, token: str = "", *, mask_pii: bool = False) -> dict:
+    from app.core.field_crypto import decrypt_kyc_value
+
     p_id = str(profile.get("partnerId") or profile.get("_id") or "")
     store_name = profile.get("businessName") or profile.get("storeName") or "Store Partner"
     owner_name = profile.get("ownerName") or "Authorized Partner"
-    raw_pan = str(profile.get("pan") or "")
-    raw_aadhaar = str(profile.get("aadhaar") or "")
-    raw_acct = str(profile.get("accountNumber") or "")
+    raw_pan = decrypt_kyc_value(profile.get("pan") or "")
+    raw_aadhaar = decrypt_kyc_value(profile.get("aadhaar") or "")
+    raw_acct = decrypt_kyc_value(profile.get("accountNumber") or "")
     return {
         "ok": True,
         "partnerId": p_id,
@@ -4324,6 +4368,8 @@ async def _execute_partner_agreement_signature(profile: dict, body: dict) -> dic
 
     clean_email = str(profile.get("email") or "").strip().lower()
     if clean_email:
+        from app.core.field_crypto import decrypt_kyc_value
+
         agreement_pdf_data = {
             "partnerId": target_id,
             "businessName": profile.get("businessName") or profile.get("storeName") or "Store Partner",
@@ -4334,10 +4380,10 @@ async def _execute_partner_agreement_signature(profile: dict, body: dict) -> dic
             "city": profile.get("city") or "Operating Territory",
             "state": profile.get("state") or "Uttar Pradesh",
             "pincode": profile.get("pincode") or "",
-            "pan": profile.get("pan") or "",
-            "aadhaar": profile.get("aadhaar") or "",
+            "pan": decrypt_kyc_value(profile.get("pan") or ""),
+            "aadhaar": decrypt_kyc_value(profile.get("aadhaar") or ""),
             "gstin": profile.get("gstin") or "",
-            "accountNumber": profile.get("accountNumber") or "",
+            "accountNumber": decrypt_kyc_value(profile.get("accountNumber") or ""),
             "ifsc": profile.get("ifsc") or "",
             "bankName": profile.get("bankName") or "",
             "signatureUrl": signature_url,
@@ -4637,10 +4683,14 @@ async def get_bank_details(partner_id: str = Depends(_partner_id)) -> dict:
         "partner_bank_accounts",
         {"$or": [{"partnerId": {"$in": p_cands}}, {"_id": {"$in": p_cands}}]},
     )
+    from app.core.field_crypto import decrypt_kyc_value, mask_kyc_value
+
     if doc and (doc.get("accountNumber") or doc.get("bankName") or doc.get("ifscCode")):
+        doc_acct = decrypt_kyc_value(doc.get("accountNumber", ""))
         return {
             "bankName": str(doc.get("bankName", "")),
-            "accountNumber": str(doc.get("accountNumber", "")),
+            "accountNumber": mask_kyc_value(doc_acct, 4) if doc_acct else "",
+            "accountLast4": doc_acct[-4:] if len(doc_acct) >= 4 else "",
             "ifscCode": str(doc.get("ifscCode") or doc.get("ifsc") or ""),
             "accountHolderName": str(doc.get("accountHolderName") or doc.get("accountHolder") or ""),
             "upiId": str(doc.get("upiId", "")),
@@ -4650,9 +4700,11 @@ async def get_bank_details(partner_id: str = Depends(_partner_id)) -> dict:
     # Fall back directly to registration / KYC / partner_profiles bank data
     profile, _ = await settlement_engine.resolve_partner_profile_and_bank(partner_id)
     nested = profile.get("bankDetails") if isinstance(profile.get("bankDetails"), dict) else {}
+    prof_acct = decrypt_kyc_value(profile.get("accountNumber") or nested.get("accountNumber") or "")
     return {
         "bankName": str(profile.get("bankName") or nested.get("bankName") or ""),
-        "accountNumber": str(profile.get("accountNumber") or nested.get("accountNumber") or ""),
+        "accountNumber": mask_kyc_value(prof_acct, 4) if prof_acct else "",
+        "accountLast4": prof_acct[-4:] if len(prof_acct) >= 4 else "",
         "ifscCode": str(profile.get("ifscCode") or profile.get("ifsc") or nested.get("ifsc") or "").upper(),
         "accountHolderName": str(
             profile.get("accountHolderName")
@@ -4662,35 +4714,171 @@ async def get_bank_details(partner_id: str = Depends(_partner_id)) -> dict:
             or ""
         ),
         "upiId": str(profile.get("upiId") or nested.get("upiId") or ""),
-        "isVerified": bool(profile.get("bankVerified") or (profile.get("accountNumber") and (profile.get("ifsc") or profile.get("ifscCode")))),
+        "isVerified": bool(profile.get("bankVerified") or (prof_acct and (profile.get("ifsc") or profile.get("ifscCode")))),
     }
+
+
+async def _require_partner_stepup(request: Request, body: Optional[dict], partner_id: str) -> None:
+    """Enforce verified OTP step-up token on sensitive Partner bank/payout actions."""
+    from app.config import get_settings
+    from app.core.admin_security import verify_sudo_token
+
+    if not getattr(get_settings(), "require_payout_stepup", True):
+        return
+    token = (
+        request.headers.get("x-payout-stepup-token")
+        or request.headers.get("x-sudo-token")
+        or str((body or {}).get("stepUpToken") or "")
+    ).strip()
+    if not token or not await verify_sudo_token(partner_id, token):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Step-up OTP verification required before modifying payout bank details or initiating instant payout.",
+        )
+
+
+@router.post("/security/step-up/send-otp")
+async def send_partner_stepup_otp(
+    request: Request,
+    partner_id: str = Depends(_partner_id),
+    user: User = Depends(current_user),
+) -> dict:
+    """Send 6-digit OTP to partner's verified phone before payout/bank mutations."""
+    import hashlib
+    import secrets
+    from datetime import datetime, timedelta, timezone
+    from app.core.otp_guard import enforce_phone_otp_send_guard, extract_client_ip
+    from app.core.whatsapp_service import whatsapp_service
+    from app.models.user import Role
+
+    profile = (
+        await database.find_one("partner_profiles", {"_id": partner_id})
+        or await database.find_one("partner_profiles", {"partnerId": partner_id})
+        or {}
+    )
+    phone = str(profile.get("phone") or profile.get("ownerPhone") or user.phone or "").strip()
+    if not phone:
+        raise HTTPException(status_code=400, detail="No verified phone number linked to this partner account.")
+
+    await enforce_phone_otp_send_guard(phone, Role.partner, extract_client_ip(request))
+    code = f"{secrets.randbelow(900000) + 100000}"
+    code_hash = hashlib.sha256(f"{partner_id}:{code}".encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc)
+    await database.update_one(
+        "partner_stepup_otps",
+        {"_id": partner_id},
+        {
+            "$set": {
+                "_id": partner_id,
+                "partnerId": partner_id,
+                "phone": phone,
+                "codeHash": code_hash,
+                "attempts": 0,
+                "expiresAt": (now + timedelta(minutes=10)).isoformat(),
+                "updatedAt": now.isoformat(),
+            }
+        },
+        upsert=True,
+    )
+    try:
+        await whatsapp_service.send_login_otp_whatsapp(
+            phone,
+            role="partner_stepup",
+            ttl_seconds=600,
+            explicit_code=code,
+            persist_login_otp=False,
+        )
+    except Exception:
+        pass
+    return {"ok": True, "expiresInSeconds": 600, "channel": "whatsapp"}
+
+
+@router.post("/security/step-up/verify-otp")
+async def verify_partner_stepup_otp(
+    body: dict,
+    partner_id: str = Depends(_partner_id),
+) -> dict:
+    """Verify partner payout/bank step-up OTP and issue short-lived 15m step-up token."""
+    import hashlib
+    import hmac
+    from datetime import datetime, timezone
+    from app.core.admin_security import issue_sudo_token
+
+    code = str((body or {}).get("code") or (body or {}).get("otp") or "").strip()
+    if not code:
+        raise HTTPException(status_code=400, detail="Verification OTP code is required.")
+    doc = await database.find_one("partner_stepup_otps", {"_id": partner_id})
+    if not doc or not doc.get("codeHash"):
+        raise HTTPException(status_code=400, detail="No active step-up OTP found. Please request a new code.")
+
+    attempts = int(doc.get("attempts") or 0)
+    if attempts >= 5:
+        raise HTTPException(status_code=429, detail="Too many failed step-up OTP attempts. Request a new code.")
+
+    exp_raw = str(doc.get("expiresAt") or "")
+    try:
+        exp_dt = datetime.fromisoformat(exp_raw.replace("Z", "+00:00"))
+        if exp_dt.tzinfo is None:
+            exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+        if exp_dt < datetime.now(timezone.utc):
+            raise HTTPException(status_code=400, detail="Step-up OTP expired. Please request a new code.")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step-up OTP state.")
+
+    candidate_hash = hashlib.sha256(f"{partner_id}:{code}".encode("utf-8")).hexdigest()
+    if not hmac.compare_digest(candidate_hash, str(doc.get("codeHash") or "")):
+        await database.update_one("partner_stepup_otps", {"_id": partner_id}, {"$inc": {"attempts": 1}})
+        raise HTTPException(status_code=401, detail="Invalid step-up OTP code.")
+
+    await database.update_one(
+        "partner_stepup_otps",
+        {"_id": partner_id},
+        {"$set": {"codeHash": "", "verifiedAt": datetime.now(timezone.utc).isoformat()}},
+    )
+    stepup_token = await issue_sudo_token(partner_id)
+    return {"ok": True, "stepUpToken": stepup_token, "expiresInSeconds": 900}
 
 
 @router.patch("/bank")
 @router.put("/bank")
-async def update_bank_details(payload: dict, partner_id: str = Depends(_partner_id)) -> dict:
+async def update_bank_details(
+    request: Request, payload: dict, partner_id: str = Depends(_partner_id)
+) -> dict:
+    await _require_partner_stepup(request, payload, partner_id)
+    from app.core.field_crypto import encrypt_kyc_fields, looks_masked_sensitive_value, mask_kyc_value
     from app.services.approval_engine import approval_engine
     from app.services.settlement_engine import invalidate_partner_finance_cache
+
+    raw_acct = str(payload.get("accountNumber", "")).strip()
+    if raw_acct and looks_masked_sensitive_value(raw_acct):
+        raw_acct = ""
     updates = {
         "bankName": str(payload.get("bankName", "")).strip(),
-        "accountNumber": str(payload.get("accountNumber", "")).strip(),
         "ifscCode": str(payload.get("ifscCode", "")).upper().strip(),
         "accountHolderName": str(payload.get("accountHolderName", "")).strip(),
         "upiId": str(payload.get("upiId", "")).strip(),
     }
+    if raw_acct:
+        updates["accountNumber"] = raw_acct
+    enc_updates = {**updates, **encrypt_kyc_fields(updates)}
     req = await approval_engine.submit_change_request(
         partner_id=partner_id,
         request_type="bank_update",
-        payload=updates,
+        payload=enc_updates,
         reason="Partner updated bank and payout account details",
     )
     invalidate_partner_finance_cache(partner_id)
+    resp_updates = {**updates}
+    if raw_acct:
+        resp_updates["accountNumber"] = mask_kyc_value(raw_acct, 4)
     return {
         "ok": True,
         "pendingApproval": True,
         "message": "Bank & Payout details submitted for Admin Verification and Approval.",
         "requestId": req["requestId"],
-        "updates": updates,
+        "updates": resp_updates,
     }
 
 
@@ -4707,7 +4895,15 @@ async def submit_kyc_change_request(payload: dict, partner_id: str = Depends(_pa
     )
     from app.services.marketplace_tax_service import assert_valid_gst_registration_type, is_valid_gstin, is_valid_pan
 
-    updates = {k: v for k, v in payload.items() if k in allowed and v is not None}
+    from app.core.field_crypto import encrypt_kyc_fields, looks_masked_sensitive_value, mask_kyc_value
+
+    updates = {
+        k: v
+        for k, v in payload.items()
+        if k in allowed
+        and v is not None
+        and not (k in ("pan", "aadhaar", "accountNumber") and looks_masked_sensitive_value(str(v)))
+    }
     if "entityType" in updates:
         ent_t = str(updates["entityType"] or "").strip().lower()
         if ent_t not in ("individual_huf", "company_llp_firm"):
@@ -4735,18 +4931,23 @@ async def submit_kyc_change_request(payload: dict, partner_id: str = Depends(_pa
             raise HTTPException(status_code=400, detail="PAN must be a valid 10-character PAN (e.g., ABCDE1234F).")
         updates["pan"] = p_val
     reason = str(payload.get("reason") or "Partner requested KYC and document update")
+    enc_updates = {**updates, **encrypt_kyc_fields(updates)}
     req = await approval_engine.submit_change_request(
         partner_id=partner_id,
         request_type="kyc_update",
-        payload=updates,
+        payload=enc_updates,
         reason=reason,
     )
+    resp_updates = dict(updates)
+    for k in ("pan", "aadhaar", "accountNumber"):
+        if resp_updates.get(k):
+            resp_updates[k] = mask_kyc_value(resp_updates[k], 4)
     return {
         "ok": True,
         "pendingApproval": True,
         "message": "KYC & Document update submitted for Admin Verification and Approval.",
         "requestId": req["requestId"],
-        "updates": updates,
+        "updates": resp_updates,
     }
 
 
@@ -4954,15 +5155,17 @@ async def request_partner_instant_payout(
     request: Request, body: dict, partner_id: str = Depends(_partner_id)
 ) -> dict:
     """Executes on-demand instant payout to registered partner bank account via Settlement Engine."""
+    import time
     from app.services.settlement_engine import settlement_engine
     from app.core.idempotency import idempotency_engine
 
+    await _require_partner_stepup(request, body, partner_id)
     amount = float((body or {}).get("amount", 0))
     idempotency_key = (
         request.headers.get("x-idempotency-key")
         or (body or {}).get("idempotencyKey")
         or (body or {}).get("clientRequestId")
-        or f"{partner_id}:{amount}"
+        or f"{partner_id}:{amount}:{int(time.time() // 15)}"
     )
 
     idemp = await idempotency_engine.acquire_or_wait(

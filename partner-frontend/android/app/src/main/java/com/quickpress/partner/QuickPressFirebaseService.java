@@ -28,9 +28,9 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
         super.onNewToken(token);
         Log.d(TAG, "New FCM Token received: " + token);
 
-        // Store token in SharedPreferences
+        // Store token in EncryptedSharedPreferences
         try {
-            SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            SharedPreferences prefs = SecurePrefsHelper.get(getApplicationContext());
             prefs.edit().putString(KEY_FCM_TOKEN, token).apply();
         } catch (Exception e) {
             Log.w(TAG, "Failed to persist FCM token in prefs: " + e.getMessage());
@@ -164,7 +164,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
     private boolean hasAlertedCancel(String key) {
         if (key == null || key.isEmpty())
             return false;
-        SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = SecurePrefsHelper.get(getApplicationContext());
         long exp = prefs.getLong("cancel_alert_" + key, 0L);
         return exp > System.currentTimeMillis();
     }
@@ -172,7 +172,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
     private void rememberAlertedCancel(String key) {
         if (key == null || key.isEmpty())
             return;
-        SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = SecurePrefsHelper.get(getApplicationContext());
         prefs.edit().putLong("cancel_alert_" + key, System.currentTimeMillis() + 86_400_000L).apply();
     }
 
@@ -182,7 +182,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
         }
         new Thread(() -> {
             try {
-                SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                SharedPreferences prefs = SecurePrefsHelper.get(context);
                 String authToken = prefs.getString("auth_token", "");
                 if (authToken == null || authToken.trim().isEmpty()) {
                     Log.d(TAG, "Skipping native token sync until Partner auth token is available.");

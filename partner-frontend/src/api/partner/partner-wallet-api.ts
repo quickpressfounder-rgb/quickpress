@@ -69,6 +69,13 @@ export async function fetchPartnerWalletTransactions(): Promise<PartnerWalletTra
 }
 
 export async function withdrawToBank(amount: number) {
-  const wallet = await apiPostJson<RawWallet>("/api/partner/wallet/withdraw", { amount: Math.abs(amount) });
+  const idempotencyKey =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? `prt_wd_${crypto.randomUUID()}`
+      : `prt_wd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const wallet = await apiPostJson<RawWallet>("/api/partner/wallet/withdraw", {
+    amount: Math.abs(amount),
+    idempotencyKey,
+  });
   return { ok: true as const, amount, wallet };
 }

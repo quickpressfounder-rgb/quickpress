@@ -1154,14 +1154,10 @@ async def refresh(payload: RefreshRequest) -> AuthSessionResponse:
             detail="Refresh token is required",
         )
 
-    claims = None
     try:
         claims = decode_token(raw_token, expected_type="refresh")
     except HTTPException:
-        try:
-            claims = decode_token(raw_token, expected_type="access")
-        except Exception:
-            pass
+        claims = None
 
     if not claims:
         raise HTTPException(
@@ -1254,6 +1250,32 @@ async def refresh(payload: RefreshRequest) -> AuthSessionResponse:
         try:
             active_or_grace, token_doc = await refresh_tokens.is_active_or_grace(old_jti, grace_seconds=60)
             if token_doc is not None and not active_or_grace:
+                target_uid = str(
+                    (token_doc or {}).get("userId")
+                    or (token_doc or {}).get("user_id")
+                    or claims.get("sub")
+                    or ""
+                ).strip()
+                if target_uid:
+                    try:
+                        await refresh_tokens.revoke_all_for_user(target_uid)
+                    except Exception:
+                        pass
+                    try:
+                        from app.db.admin_repositories import audit_repository
+
+                        await audit_repository.log(
+                            target_uid,
+                            "auth.refresh_token_reuse_detected",
+                            f"/api/auth/refresh:{old_jti}",
+                            meta={
+                                "userId": target_uid,
+                                "jti": old_jti,
+                                "action": "revoked_entire_refresh_family",
+                            },
+                        )
+                    except Exception:
+                        pass
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Refresh token has been revoked. Please log in again.",

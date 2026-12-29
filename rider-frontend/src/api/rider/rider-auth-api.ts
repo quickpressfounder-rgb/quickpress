@@ -469,10 +469,6 @@ export async function getMe(): Promise<{
   }
 }
 
-export async function fetchExistingRiderNumbers(): Promise<string[]> {
-  return apiGetJson<string[]>("/api/rider/auth/existing-numbers");
-}
-
 /** "Remember me" — keeps the rider signed in across browser restarts. */
 export function rememberRiderLogin(remember: boolean): void {
   setRememberSession(remember, ROLE);

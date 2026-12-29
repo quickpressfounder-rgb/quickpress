@@ -127,9 +127,11 @@ class PartnerApprovalEngine:
 
         # 2. Bank Account Update
         elif req_type == "bank_update":
+            from app.core.field_crypto import decrypt_kyc_value, encrypt_kyc_fields
+
             acc_holder = str(changes.get("accountHolder") or changes.get("accountHolderName") or "").strip()
             ifsc_code = str(changes.get("ifsc") or changes.get("ifscCode") or "").upper().strip()
-            acc_num = str(changes.get("accountNumber") or "").strip()
+            acc_num = decrypt_kyc_value(changes.get("accountNumber"))
             bank_name = str(changes.get("bankName") or "").strip()
             upi_id = str(changes.get("upiId") or "").strip()
 
@@ -145,6 +147,7 @@ class PartnerApprovalEngine:
                 "isVerified": True,
                 "updatedAt": now_iso,
             }
+            bank_patch.update(encrypt_kyc_fields({"accountNumber": acc_num}))
             if changes.get("chequePhoto"):
                 bank_patch["chequePhoto"] = changes.get("chequePhoto")
 
@@ -157,13 +160,16 @@ class PartnerApprovalEngine:
 
         # 3. PAN / KYC Details Update
         elif req_type == "pan_update":
-            pan_val = str(changes.get("pan") or changes.get("panNumber") or "").upper().strip()
+            from app.core.field_crypto import decrypt_kyc_value, encrypt_kyc_fields
+
+            pan_val = decrypt_kyc_value(changes.get("pan") or changes.get("panNumber")).upper()
             pan_patch = {
                 "pan": pan_val,
                 "panNumber": pan_val,
                 "panVerified": True,
                 "updatedAt": now_iso,
             }
+            pan_patch.update(encrypt_kyc_fields({"pan": pan_val, "panNumber": pan_val}))
             if changes.get("panCard"):
                 pan_patch["panCard"] = changes.get("panCard")
             await database.update(PROFILES_COLLECTION, {"_id": partner_id}, pan_patch, upsert=True)
@@ -173,6 +179,7 @@ class PartnerApprovalEngine:
 
         # 3b. Comprehensive KYC & Documents Update
         elif req_type == "kyc_update":
+            from app.core.field_crypto import decrypt_kyc_value, encrypt_kyc_fields
             from app.services.marketplace_tax_service import resolve_partner_tax_profile
 
             allowed_fields = (
@@ -188,7 +195,10 @@ class PartnerApprovalEngine:
                 kyc_patch["kycStatus"] = "verified"
 
                 if any(k in kyc_patch for k in ("gstRegistrationType", "gstin", "pan")):
-                    tax_prof = resolve_partner_tax_profile(kyc_patch)
+                    tax_input = dict(kyc_patch)
+                    if tax_input.get("pan"):
+                        tax_input["pan"] = decrypt_kyc_value(tax_input["pan"]).upper()
+                    tax_prof = resolve_partner_tax_profile(tax_input)
                     kyc_patch["gstRegistrationType"] = tax_prof["gstRegistrationType"]
                     kyc_patch["is_gst_registered"] = tax_prof["isGstRegistered"]
                     kyc_patch["isGstRegistered"] = tax_prof["isGstRegistered"]
@@ -210,9 +220,11 @@ class PartnerApprovalEngine:
                     kyc_patch["accountHolder"] = kyc_patch["accountHolderName"]
 
                 if "pan" in kyc_patch and "panNumber" not in kyc_patch:
-                    kyc_patch["panNumber"] = str(kyc_patch["pan"]).upper()
+                    kyc_patch["panNumber"] = decrypt_kyc_value(kyc_patch["pan"]).upper()
                 elif "panNumber" in kyc_patch and "pan" not in kyc_patch:
-                    kyc_patch["pan"] = str(kyc_patch["panNumber"]).upper()
+                    kyc_patch["pan"] = decrypt_kyc_value(kyc_patch["panNumber"]).upper()
+
+                kyc_patch.update(encrypt_kyc_fields(kyc_patch))
 
                 await database.update(PROFILES_COLLECTION, {"_id": partner_id}, kyc_patch, upsert=True)
                 await database.update(PROFILES_COLLECTION, {"partnerId": partner_id}, kyc_patch)
@@ -231,6 +243,10 @@ class PartnerApprovalEngine:
                         "bankVerified": True,
                         "updatedAt": now_iso,
                     }
+                    if kyc_patch.get("accountNumberHash"):
+                        bank_sub["accountNumberHash"] = kyc_patch["accountNumberHash"]
+                    if kyc_patch.get("accountLast4"):
+                        bank_sub["accountLast4"] = kyc_patch["accountLast4"]
                     if kyc_patch.get("chequePhoto"):
                         bank_sub["chequePhoto"] = kyc_patch["chequePhoto"]
                     await database.update("partner_bank_accounts", {"_id": partner_id}, {**bank_sub, "partnerId": partner_id}, upsert=True)

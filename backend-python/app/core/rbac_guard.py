@@ -408,6 +408,52 @@ def _is_admin_gateway_only_route(method: str, path: str) -> bool:
     return _classify_admin_request(method, path) is not None
 
 
+def _is_admin_ip_allowed(request: Request) -> tuple[bool, str]:
+    """Enforce optional comma-separated ADMIN_ALLOWED_IPS / CIDR allowlist for admin routes."""
+    import ipaddress
+    from app.config import get_settings
+    from app.core.rate_limiter import resolve_trusted_client_ip
+
+    raw_allowlist = str(getattr(get_settings(), "admin_allowed_ips", "") or "").strip()
+    peer_ip = request.client.host if request.client else "unknown"
+    client_ip = resolve_trusted_client_ip(request.headers, peer_ip)
+    if not raw_allowlist:
+        return True, client_ip
+    if not client_ip:
+        return False, ""
+    try:
+        client_addr = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return False, client_ip
+    for entry in (item.strip() for item in raw_allowlist.split(",") if item.strip()):
+        try:
+            if "/" in entry:
+                if client_addr in ipaddress.ip_network(entry, strict=False):
+                    return True, client_ip
+            elif client_addr == ipaddress.ip_address(entry):
+                return True, client_ip
+        except ValueError:
+            continue
+    return False, client_ip
+
+
+_RBAC_DENIAL_WINDOW: dict[str, list[float]] = {}
+
+
+def _track_rbac_denial_spike(actor_key: str) -> int:
+    import time
+
+    now = time.monotonic()
+    bucket = [t for t in _RBAC_DENIAL_WINDOW.get(actor_key, []) if now - t < 60.0]
+    bucket.append(now)
+    _RBAC_DENIAL_WINDOW[actor_key] = bucket
+    if len(_RBAC_DENIAL_WINDOW) > 2048:
+        stale = [k for k, vals in _RBAC_DENIAL_WINDOW.items() if not vals or now - vals[-1] >= 60.0]
+        for k in stale:
+            _RBAC_DENIAL_WINDOW.pop(k, None)
+    return len(bucket)
+
+
 class RbacEnforcementMiddleware(BaseHTTPMiddleware):
     """Enforces action-level RBAC (Read/Edit/Payment/Delete), city scope & append-only audit logs."""
 
@@ -420,6 +466,13 @@ class RbacEnforcementMiddleware(BaseHTTPMiddleware):
 
         # Isolate Admin, Staff & Admin-Finance APIs behind Cloudflare Zero Trust host (ops.withquickpress.com) in production
         if _is_admin_gateway_only_route(method, path):
+            ip_ok, client_ip = _is_admin_ip_allowed(request)
+            if not ip_ok:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": f"Admin access denied from IP {client_ip or 'unknown'}."},
+                )
+
             from app.api.auth import _cf_zero_trust_config
 
             is_prod, team_domain, aud = _cf_zero_trust_config()
@@ -490,23 +543,40 @@ class RbacEnforcementMiddleware(BaseHTTPMiddleware):
         # Permission check (Read / Edit / Payment / Delete)
         if not is_super and not is_reference_city_read and not has_action_permission(perms, module, action):
             try:
+                from app.core.rate_limiter import resolve_trusted_client_ip
                 from app.db.admin_repositories import audit_repository
 
+                peer_ip = request.client.host if request.client else "unknown"
+                client_ip = resolve_trusted_client_ip(request.headers, peer_ip)
+                staff_id = str(staff_ctx.get("staffId") or "")
+                denial_count = _track_rbac_denial_spike(f"{staff_id or client_ip}")
                 await audit_repository.log(
                     staff_ctx.get("actorName") or "staff",
                     f"rbac.denied.{module}.{action}",
                     path,
                     meta={
-                        "actorId": staff_ctx.get("staffId"),
+                        "actorId": staff_id,
                         "actorEmail": staff_ctx.get("actorEmail"),
                         "actorRole": staff_ctx.get("actorRole"),
                         "actorScope": staff_ctx.get("scope"),
                         "module": module,
                         "permissionType": "rbac",
                         "deniedAction": action,
-                        "ipAddress": request.client.host if request.client else "",
+                        "ipAddress": client_ip,
                     },
                 )
+                if denial_count == 5:
+                    await audit_repository.log(
+                        staff_ctx.get("actorName") or "staff",
+                        "security.admin_rbac_denial_spike",
+                        path,
+                        meta={
+                            "actorId": staff_id,
+                            "actorEmail": staff_ctx.get("actorEmail"),
+                            "denialsLast60s": denial_count,
+                            "ipAddress": client_ip,
+                        },
+                    )
             except Exception:
                 pass
             return JSONResponse(

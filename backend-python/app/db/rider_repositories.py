@@ -1132,13 +1132,15 @@ class RiderWalletRepository:
             or document.get("bankName")
             or ""
         ).strip()
-        real_account = str(
+        from app.core.field_crypto import decrypt_kyc_value, mask_kyc_value
+
+        real_account = decrypt_kyc_value(
             bank_doc.get("accountNumber")
             or prof_doc.get("accountNumber")
             or admin_doc.get("accountNumber")
             or document.get("accountNumber")
             or ""
-        ).strip()
+        )
         real_ifsc = str(
             bank_doc.get("ifsc")
             or prof_doc.get("ifsc")
@@ -1166,7 +1168,7 @@ class RiderWalletRepository:
 
         pub = _public(document)
         pub["bankName"] = real_bank_name
-        pub["accountNumber"] = real_account
+        pub["accountNumber"] = mask_kyc_value(real_account, 4) if real_account else ""
         pub["accountLast4"] = real_last4
         pub["bankAccountLast4"] = real_last4
         pub["ifsc"] = real_ifsc
@@ -1204,7 +1206,9 @@ class RiderWalletRepository:
             prof = await database.find_one("rider_profiles", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}) or {}
             bank_details = prof.get("bankDetails") or {}
             target_bank = bank_name or bank_details.get("bankName") or prof.get("bankName") or "Bank Account"
-            target_acc = account_number or bank_details.get("accountNumber") or prof.get("accountNumber") or wallet.get("accountNumber") or ""
+            from app.core.field_crypto import decrypt_kyc_value
+
+            target_acc = decrypt_kyc_value(account_number or bank_details.get("accountNumber") or prof.get("accountNumber") or wallet.get("accountNumber") or "")
             target_ifsc = ifsc or bank_details.get("ifsc") or prof.get("ifsc") or wallet.get("ifsc") or ""
             target_holder = account_holder or bank_details.get("accountHolderName") or prof.get("accountHolder") or prof.get("fullName") or "Captain"
             target_last4 = target_acc[-4:] if len(target_acc) >= 4 else (target_acc or "Primary")

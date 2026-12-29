@@ -114,7 +114,16 @@ def _apply_update(target: Dict[str, Any], update: Dict[str, Any]) -> None:
                 target[k] = [item for item in target[k] if item != v]
     if "$inc" in update:
         for k, v in update["$inc"].items():
-            target[k] = target.get(k, 0) + v
+            if "." in k:
+                parts = k.split(".")
+                curr = target
+                for part in parts[:-1]:
+                    if part not in curr or not isinstance(curr[part], dict):
+                        curr[part] = {}
+                    curr = curr[part]
+                curr[parts[-1]] = (curr.get(parts[-1], 0) or 0) + v
+            else:
+                target[k] = (target.get(k, 0) or 0) + v
     if "$unset" in update:
         for k in update["$unset"]:
             target.pop(k, None)
