@@ -1,7 +1,7 @@
 import { redirect } from "@tanstack/react-router";
 import { readRestrictionNotice } from "../api/core/account-restriction";
 import { readSession } from "../api/core/session-store";
-import { hasCompletedCaptainPermissions } from "./captain-device-opt";
+import { areAllCaptainPermissionsGranted } from "./captain-device-opt";
 
 function isSessionBlockedOrSuspended(sess: any): boolean {
   if (typeof window !== "undefined" && readRestrictionNotice("rider")) {
@@ -95,13 +95,14 @@ export function resolvePostAuthDestination(sess: any): "/auth" | "/suspended" | 
     return "/suspended";
   }
   if (!sess || !sess.token) return "/auth";
+  if (!areAllCaptainPermissionsGranted()) return "/permissions";
   if (!isRiderOnboarded(sess)) return "/registration";
   if (!isRiderApproved(sess)) return "/verification";
-  return hasCompletedCaptainPermissions() ? "/dashboard" : "/permissions";
+  return "/dashboard";
 }
 
 const PUBLIC_UNAUTH_PREFIXES = ["/auth", "/otp", "/language", "/onboarding", "/agreement/sign", "/support", "/help", "/suspended"];
-const SESSION_ONLY_PREFIXES = ["/registration", "/verification"];
+const SESSION_ONLY_PREFIXES = ["/permissions", "/registration", "/verification"];
 
 /**
  * Evaluates a target pathname against the current Captain session state for SSR hydration
@@ -140,6 +141,12 @@ export function getRouteGateRedirect(
   }
 
   if (SESSION_ONLY_PREFIXES.some((p) => path === p || path.startsWith(p + "/"))) {
+    if (path.startsWith("/permissions")) {
+      return null;
+    }
+    if (!areAllCaptainPermissionsGranted()) {
+      return "/permissions";
+    }
     if (path.startsWith("/registration")) {
       if (isRiderApproved(sess)) return "/dashboard";
       // Allow /registration if not yet onboarded or when editing/resubmitting
@@ -154,6 +161,7 @@ export function getRouteGateRedirect(
   }
 
   // All remaining routes are operational (/dashboard, /orders, /wallet, /menu, /profile, etc.)
+  if (!areAllCaptainPermissionsGranted()) return "/permissions";
   if (!isRiderOnboarded(sess)) return "/registration";
   if (!isRiderApproved(sess)) return "/verification";
   return null;
@@ -163,8 +171,9 @@ export function getRouteGateRedirect(
  * Strict Route Guard for all Rider / Captain operational screens (/dashboard, /orders, /wallet, /menu, /profile, etc.).
  * 1. Blocks unauthenticated access and immediately redirects to /auth.
  * 2. Clears suspended/blocked sessions and redirects to /auth.
- * 3. If rider is NOT registered/onboarded, redirects to /registration.
- * 4. If rider is registered (including rejected) and NOT yet approved by admin, redirects to /verification.
+ * 3. Enforces device notification & background alert permissions BEFORE onboarding/operations.
+ * 4. If rider is NOT registered/onboarded, redirects to /registration.
+ * 5. If rider is registered (including rejected) and NOT yet approved by admin, redirects to /verification.
  */
 export function requireRiderAuth() {
   if (typeof window === "undefined") return;
@@ -176,6 +185,10 @@ export function requireRiderAuth() {
 
   if (!sess || !sess.token) {
     throw redirect({ to: "/auth" });
+  }
+
+  if (!areAllCaptainPermissionsGranted()) {
+    throw redirect({ to: "/permissions" });
   }
 
   // Unregistered rider must complete registration first

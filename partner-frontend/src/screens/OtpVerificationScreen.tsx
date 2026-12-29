@@ -22,7 +22,6 @@ import { partnerRoutes } from "../navigation/partner-routes";
 import { checkPartnerVerificationStatus, requestOtp, verifyOtp } from "@/api/partner/partner-auth-api";
 import {
   areAllMerchantPermissionsGranted,
-  hasCompletedPermissionsOnboarding,
 } from "../lib/merchant-device-opt";
 import { useLanguage } from "../lib/i18n";
 
@@ -127,16 +126,25 @@ export function OtpVerificationScreen() {
     }
 
     toast.success("Phone verified successfully!");
+    import("@/api/core/firebase-messaging")
+      .then((m) => m.requestPushNotificationPermission())
+      .catch(() => {});
+    import("@/api/core/native-push")
+      .then((m) => m.syncPartnerFcmTokenWithIdentity(resolved))
+      .catch(() => {});
 
     window.setTimeout(() => {
-      if (!realIsOnboarded) {
+      if (!areAllMerchantPermissionsGranted()) {
+        const intended = !realIsOnboarded
+          ? partnerRoutes.registration
+          : realIsVerified
+            ? partnerRoutes.orders
+            : partnerRoutes.registrationSubmitted;
+        navigate({ to: partnerRoutes.permissions, search: { next: intended }, replace: true });
+      } else if (!realIsOnboarded) {
         navigate({ to: partnerRoutes.registration, replace: true });
       } else if (realIsVerified) {
-        if (hasCompletedPermissionsOnboarding() || areAllMerchantPermissionsGranted()) {
-          navigate({ to: partnerRoutes.orders, replace: true });
-        } else {
-          navigate({ to: partnerRoutes.permissions, replace: true });
-        }
+        navigate({ to: partnerRoutes.orders, replace: true });
       } else {
         navigate({ to: partnerRoutes.registrationSubmitted, replace: true });
       }

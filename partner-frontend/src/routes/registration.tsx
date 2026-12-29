@@ -8,6 +8,7 @@ import {
   isPartnerOnboarded,
   isPartnerSuspended,
 } from "../lib/auth-guard";
+import { areAllMerchantPermissionsGranted } from "../lib/merchant-device-opt";
 
 type RegistrationSearch = {
   resubmit?: boolean;
@@ -46,6 +47,13 @@ export const Route = createFileRoute("/registration")({
         window.localStorage?.getItem("qp_partner_resubmit_mode") === "true"
       ));
 
+    // Strict pre-onboarding notification & background alert gate
+    if (!areAllMerchantPermissionsGranted()) {
+      throw redirect({
+        to: partnerRoutes.permissions,
+        search: { next: partnerRoutes.registration },
+      });
+    }
     // If partner already submitted registration and neither resubmit nor edit is set -> go to submitted screen
     if (isPartnerOnboarded(sess) && !isResubmit) {
       throw redirect({ to: partnerRoutes.registrationSubmitted });

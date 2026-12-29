@@ -200,7 +200,15 @@ async def send_partner_notification(
     except Exception:
         pass
 
-    deep_link = f"/orders/{order_id}" if order_id else "/orders"
+    is_new_partner_order = kind == "order-new" or str((extra_data or {}).get("type") or "").lower() in (
+        "order.created",
+        "order-new",
+    )
+    if is_new_partner_order:
+        focus_ref = str(order_code or order_id or "").strip()
+        deep_link = f"/orders?tab=new&focusOrder={focus_ref}" if focus_ref else "/orders?tab=new"
+    else:
+        deep_link = f"/orders/{order_id}" if order_id else "/orders"
     push_data: Dict[str, Any] = {
         "orderId": str(order_id or ""),
         "orderCode": str(order_code or ""),
@@ -424,6 +432,174 @@ async def dispatch_order_created_notifications(order: Dict[str, Any]) -> None:
         print(f"[Notifications] Error dispatching order created: {e}")
 
 
+async def _expand_stop_ring_targets(role: str, target_ids: List[str]) -> tuple[List[str], List[str]]:
+    """Expand recipient IDs (linked userId, profile ID, and phone variants) for Socket.IO and FCM stop-ring fanout."""
+    fcm_targets: List[str] = []
+    seen_fcm: set[str] = set()
+    rooms: List[str] = []
+    seen_rooms: set[str] = set()
+
+    def _add_fcm(val: Any) -> None:
+        s = str(val or "").strip()
+        if s and s not in seen_fcm:
+            seen_fcm.add(s)
+            fcm_targets.append(s)
+
+    def _add_room(room: str) -> None:
+        if room and room not in seen_rooms:
+            seen_rooms.add(room)
+            rooms.append(room)
+
+    norm_role = "partner" if role == "partner" else "rider"
+    for raw_id in target_ids:
+        tid = str(raw_id or "").strip()
+        if not tid:
+            continue
+        _add_fcm(tid)
+        _add_room(f"{norm_role}:{tid}")
+        if norm_role == "rider":
+            _add_room(f"rider_{tid}")
+        elif tid.upper().startswith("PRT-"):
+            raw_num = tid[4:]
+            _add_room(f"partner:{raw_num}")
+
+        try:
+            if norm_role == "rider":
+                rp = await database.find_one(
+                    "rider_profiles",
+                    {"$or": [{"_id": tid}, {"riderId": tid}, {"rider_id": tid}, {"userId": tid}]},
+                )
+                if rp:
+                    for key in ("_id", "riderId", "rider_id", "userId"):
+                        _add_fcm(rp.get(key))
+                        val = str(rp.get(key) or "").strip()
+                        if val:
+                            _add_room(f"rider:{val}")
+                            _add_room(f"rider_{val}")
+                    uid = str(rp.get("userId") or "").strip()
+                    if uid:
+                        _add_room(f"user:{uid}")
+                    phone = str(rp.get("phone") or rp.get("mobile") or "").replace(" ", "").strip()
+                    if phone:
+                        clean_ph = phone.lstrip("+")
+                        for ph_var in (phone, clean_ph, clean_ph[-10:] if len(clean_ph) >= 10 else ""):
+                            if ph_var:
+                                _add_room(f"rider:{ph_var}")
+                                _add_room(f"rider:+{ph_var}" if not ph_var.startswith("+") else f"rider:{ph_var}")
+                                _add_room(f"rider_{ph_var}")
+            else:
+                pp = await database.find_one(
+                    "partner_profiles",
+                    {"$or": [{"_id": tid}, {"partnerId": tid}, {"userId": tid}]},
+                )
+                if pp:
+                    for key in ("_id", "partnerId", "userId"):
+                        _add_fcm(pp.get(key))
+                        val = str(pp.get(key) or "").strip()
+                        if val:
+                            _add_room(f"partner:{val}")
+                    uid = str(pp.get("userId") or "").strip()
+                    if uid:
+                        _add_room(f"user:{uid}")
+        except Exception:
+            pass
+
+    _add_room("partners" if norm_role == "partner" else "riders")
+    return fcm_targets, rooms
+
+
+async def emit_order_stop_ring_all_channels(
+    *,
+    role: str,
+    target_ids: List[str],
+    order_id: str = "",
+    order_code: str = "",
+    ride_id: str = "",
+    claimed_by: str = "",
+    reason: str = "",
+    fire_fcm_async: bool = True,
+) -> None:
+    """Broadcast instantaneous ring-stop over Socket.IO rooms AND high-priority data FCM."""
+    norm_role = "partner" if role == "partner" else "rider"
+    fcm_targets, rooms = await _expand_stop_ring_targets(norm_role, target_ids)
+    payload: Dict[str, str] = {
+        "orderId": str(order_id or ""),
+        "orderCode": str(order_code or ""),
+        "rideId": str(ride_id or ""),
+        "role": norm_role,
+        "kind": "order-stop-ring",
+        "type": "order.stop_ring",
+    }
+    if claimed_by:
+        payload["claimedBy"] = str(claimed_by)
+    if reason:
+        payload["reason"] = str(reason)
+
+    try:
+        from app.services.socket_service import sio
+        for room in rooms:
+            if norm_role == "rider" and claimed_by:
+                await sio.emit("ride.claimed", payload, room=room)
+                await sio.emit("order.claimed", payload, room=room)
+            await sio.emit("order.stop_ring", payload, room=room)
+    except Exception:
+        pass
+
+    if not fcm_targets:
+        return
+    try:
+        from app.core.fcm import send_fcm_push
+        target_arg: Any = fcm_targets[0] if len(fcm_targets) == 1 else fcm_targets
+        coro = send_fcm_push(
+            target_arg,
+            title="",
+            body="",
+            data=payload,
+            role=norm_role,
+        )
+        if fire_fcm_async:
+            asyncio.create_task(coro)
+        else:
+            await coro
+    except Exception:
+        pass
+
+
+def validate_and_normalize_device_permissions(device_perms: Any) -> Dict[str, Any]:
+    """Validate optional client permission snapshot and stamp verification metadata."""
+    now_iso = _now_iso()
+    if not isinstance(device_perms, dict) or not device_perms:
+        return {
+            "permissionsVerified": False,
+            "permissionsVerifiedAt": None,
+            "devicePermissions": None,
+        }
+
+    notifications_granted = bool(device_perms.get("notificationsGranted"))
+    if not notifications_granted:
+        raise ValueError(
+            "Notification and background alert permission must be granted before submitting onboarding."
+        )
+
+    platform = str(device_perms.get("platform") or "web").strip().lower()
+    snapshot = {
+        "platform": platform,
+        "notificationsGranted": True,
+        "overlayGranted": bool(device_perms.get("overlayGranted")),
+        "fullScreenIntentGranted": bool(device_perms.get("fullScreenIntentGranted")),
+        "batteryExempt": bool(device_perms.get("batteryExempt")),
+        "locationGranted": bool(device_perms.get("locationGranted")),
+        "cameraGranted": bool(device_perms.get("cameraGranted")),
+        "fcmTokenSynced": bool(device_perms.get("fcmTokenSynced")),
+        "verifiedAt": str(device_perms.get("verifiedAt") or now_iso),
+    }
+    return {
+        "permissionsVerified": True,
+        "permissionsVerifiedAt": now_iso,
+        "devicePermissions": snapshot,
+    }
+
+
 async def _push_stop_ring(
     recipient_id: str,
     *,
@@ -433,20 +609,12 @@ async def _push_stop_ring(
 ) -> None:
     if not recipient_id:
         return
-    deep_link = "/orders"
-    await _dispatch_external_pushes(
-        recipient_id,
-        title="",
-        body="",
-        deep_link=deep_link,
-        data={
-            "orderId": str(order_id or ""),
-            "orderCode": str(order_code or ""),
-            "role": role,
-            "kind": "order-stop-ring",
-            "type": "order.stop_ring",
-        },
+    await emit_order_stop_ring_all_channels(
         role=role,
+        target_ids=[recipient_id],
+        order_id=order_id,
+        order_code=order_code,
+        fire_fcm_async=False,
     )
 
 

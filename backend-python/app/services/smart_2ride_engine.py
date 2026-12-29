@@ -1979,6 +1979,21 @@ class Smart2RideEngine:
 
         from app.services.zomato_dispatch_engine import zomato_dispatch_engine
         managed_by_wave = await zomato_dispatch_engine.on_rider_rejected(ride_id, rider_id)
+        if not managed_by_wave:
+            try:
+                from app.services.order_notifications import emit_order_stop_ring_all_channels
+                asyncio.create_task(
+                    emit_order_stop_ring_all_channels(
+                        role="rider",
+                        target_ids=[str(rider_id)],
+                        order_id=str(ride.get("orderId") or ""),
+                        order_code=str(ride.get("orderCode") or ""),
+                        ride_id=str(ride_id),
+                        reason=reason,
+                    )
+                )
+            except Exception:
+                pass
         if not managed_by_wave and str(ride.get("status") or "").upper() not in ("ACCEPTED", "COMPLETED", "CANCELLED"):
             logger.info("Rider %s rejected ride %s (no active wave task). Dispatching next eligible candidate...", rider_id, ride_id)
             asyncio.create_task(self.dispatch_next_offer(ride_id))

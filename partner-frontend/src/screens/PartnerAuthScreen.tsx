@@ -31,7 +31,6 @@ import {
 } from "../lib/auth-guard";
 import {
   areAllMerchantPermissionsGranted,
-  hasCompletedPermissionsOnboarding,
 } from "../lib/merchant-device-opt";
 import {
   checkPartnerVerificationStatus,
@@ -115,17 +114,28 @@ export function PartnerAuthScreen() {
         }
       }
       signIn(resolved);
+      import("@/api/core/firebase-messaging")
+        .then((m) => m.requestPushNotificationPermission())
+        .catch(() => {});
+      import("@/api/core/native-push")
+        .then((m) => m.syncPartnerFcmTokenWithIdentity(resolved))
+        .catch(() => {});
 
       if (isPartnerSuspended(resolved)) {
         navigate({ to: partnerRoutes.suspended, replace: true });
+      } else if (!areAllMerchantPermissionsGranted()) {
+        const nextDest = !isPartnerOnboarded(resolved)
+          ? partnerRoutes.registration
+          : isPartnerApproved(resolved)
+            ? partnerRoutes.orders
+            : partnerRoutes.registrationSubmitted;
+        navigate({ to: partnerRoutes.permissions, search: { next: nextDest }, replace: true });
       } else if (!isPartnerOnboarded(resolved)) {
         navigate({ to: partnerRoutes.registration, replace: true });
       } else if (!isPartnerApproved(resolved)) {
         navigate({ to: partnerRoutes.registrationSubmitted, replace: true });
-      } else if (hasCompletedPermissionsOnboarding() || areAllMerchantPermissionsGranted()) {
-        navigate({ to: partnerRoutes.orders, replace: true });
       } else {
-        navigate({ to: partnerRoutes.permissions, replace: true });
+        navigate({ to: partnerRoutes.orders, replace: true });
       }
     },
     [navigate, signIn],
@@ -158,6 +168,13 @@ export function PartnerAuthScreen() {
     if (!hydrating && session && session.token) {
       if (isPartnerSuspended(session)) {
         navigate({ to: partnerRoutes.suspended, replace: true });
+      } else if (!areAllMerchantPermissionsGranted()) {
+        const nextDest = !isPartnerOnboarded(session)
+          ? partnerRoutes.registration
+          : isPartnerApproved(session)
+            ? partnerRoutes.orders
+            : partnerRoutes.registrationSubmitted;
+        navigate({ to: partnerRoutes.permissions, search: { next: nextDest }, replace: true });
       } else if (isPartnerApproved(session)) {
         navigate({ to: partnerRoutes.orders, replace: true });
       } else if (isPartnerOnboarded(session)) {

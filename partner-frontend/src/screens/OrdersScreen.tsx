@@ -202,7 +202,23 @@ export function OrdersScreen() {
   const [unreadCount, setUnreadCount] = useState<number>(0);
 
   const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<StageFilter>("new");
+  const [activeTab, setActiveTab] = useState<StageFilter>(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (
+        tab === "new" ||
+        tab === "accepted" ||
+        tab === "handover" ||
+        tab === "processing" ||
+        tab === "ready" ||
+        tab === "out_for_delivery" ||
+        tab === "completed"
+      ) {
+        return tab;
+      }
+    }
+    return "new";
+  });
   const [showScanModal, setShowScanModal] = useState(false);
   const [dispatchModalOrder, setDispatchModalOrder] = useState<ManagedOrder | null>(null);
   const [ownFleetModal, setOwnFleetModal] = useState<{
@@ -288,6 +304,10 @@ export function OrdersScreen() {
     };
     const onOpenOrdersTab = () => {
       setActiveTab("new");
+      setQuery("");
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
       void loadMetrics();
     };
     window.addEventListener("qp:partner:new_order", onNewOrder);

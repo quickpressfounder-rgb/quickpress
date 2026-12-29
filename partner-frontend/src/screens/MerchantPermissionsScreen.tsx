@@ -16,22 +16,29 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import {
+  areAllMerchantPermissionsGranted,
   areNotificationsEnabled,
   canDrawOverlays,
   canUseFullScreenIntent,
   isBatteryOptimizationIgnored,
   isCameraGranted,
   isLocationGranted,
+  isNativeAndroidApp,
   openAppSettings,
   openNotificationSettings,
+  requestAllPermissions,
   requestCameraPermission,
   requestFullScreenIntentPermission,
   requestIgnoreBatteryOptimization,
   requestLocationPermission,
   requestOverlayPermission,
-  hasCompletedPermissionsOnboarding,
   setPermissionsOnboardingCompleted,
 } from "../lib/merchant-device-opt";
+import {
+  isPartnerApproved,
+  isPartnerOnboarded,
+} from "../lib/auth-guard";
+import { readSession } from "../api/core/session-store";
 import {
   startPartnerOrderAlertRing,
   stopPartnerOrderAlertRing,
@@ -39,233 +46,149 @@ import {
 import { useLanguage } from "../lib/i18n";
 import { partnerRoutes } from "../navigation/partner-routes";
 
-const STORAGE_KEYS = {
-  battery: "qp_perm_battery",
-  notifications: "qp_perm_notifications",
-  overlay: "qp_perm_overlay",
-  location: "qp_perm_location",
-  camera: "qp_perm_camera",
-};
-
 export function MerchantPermissionsScreen() {
   const navigate = useNavigate();
   const { t } = useLanguage();
+  const isNative = typeof window !== "undefined" && isNativeAndroidApp();
 
-  const [batteryIgnored, setBatteryIgnored] = useState(() => {
-    if (typeof window !== "undefined") {
-      return (
-        isBatteryOptimizationIgnored() ||
-        localStorage.getItem(STORAGE_KEYS.battery) === "true"
-      );
-    }
-    return false;
-  });
-
-  const [notificationsAllowed, setNotificationsAllowed] = useState(() => {
-    if (typeof window !== "undefined") {
-      return (
-        areNotificationsEnabled() ||
-        localStorage.getItem(STORAGE_KEYS.notifications) === "true"
-      );
-    }
-    return false;
-  });
-
-  const [overlaysAllowed, setOverlaysAllowed] = useState(() => {
-    if (typeof window !== "undefined") {
-      return (
-        canDrawOverlays() ||
-        localStorage.getItem(STORAGE_KEYS.overlay) === "true"
-      );
-    }
-    return false;
-  });
-
-  const [locationAllowed, setLocationAllowed] = useState(() => {
-    if (typeof window !== "undefined") {
-      return (
-        isLocationGranted() ||
-        localStorage.getItem(STORAGE_KEYS.location) === "true"
-      );
-    }
-    return false;
-  });
-
-  const [cameraAllowed, setCameraAllowed] = useState(() => {
-    if (typeof window !== "undefined") {
-      return (
-        isCameraGranted() ||
-        localStorage.getItem(STORAGE_KEYS.camera) === "true"
-      );
-    }
-    return false;
-  });
+  const [batteryIgnored, setBatteryIgnored] = useState(() =>
+    typeof window !== "undefined" ? isBatteryOptimizationIgnored() : false
+  );
+  const [notificationsAllowed, setNotificationsAllowed] = useState(() =>
+    typeof window !== "undefined" ? areNotificationsEnabled() : false
+  );
+  const [overlaysAllowed, setOverlaysAllowed] = useState(() =>
+    typeof window !== "undefined" ? canDrawOverlays() : false
+  );
+  const [fsiAllowed, setFsiAllowed] = useState(() =>
+    typeof window !== "undefined" ? canUseFullScreenIntent() : true
+  );
+  const [locationAllowed, setLocationAllowed] = useState(() =>
+    typeof window !== "undefined" ? isLocationGranted() : false
+  );
+  const [cameraAllowed, setCameraAllowed] = useState(() =>
+    typeof window !== "undefined" ? isCameraGranted() : false
+  );
 
   const [isTestingSound, setIsTestingSound] = useState(false);
 
-  // Sync actual OS permission state if granted outside the app
+  const resolveDestination = (): string => {
+    if (typeof window !== "undefined") {
+      const nextParam = new URLSearchParams(window.location.search).get("next");
+      if (nextParam && nextParam.startsWith("/")) {
+        return nextParam;
+      }
+    }
+    const sess = readSession("partner");
+    if (!isPartnerOnboarded(sess)) return partnerRoutes.registration;
+    if (!isPartnerApproved(sess)) return partnerRoutes.registrationSubmitted;
+    return partnerRoutes.orders;
+  };
+
+  // Sync actual live OS / Browser permission states cleanly without optimistic localStorage bypasses
   const syncWithDevice = () => {
-    if (isBatteryOptimizationIgnored()) {
-      setBatteryIgnored(true);
-      localStorage.setItem(STORAGE_KEYS.battery, "true");
-    }
-    if (areNotificationsEnabled() && canUseFullScreenIntent()) {
-      setNotificationsAllowed(true);
-      localStorage.setItem(STORAGE_KEYS.notifications, "true");
-    } else if (areNotificationsEnabled() && !canUseFullScreenIntent()) {
-      setNotificationsAllowed(false);
-    }
-    if (canDrawOverlays() && canUseFullScreenIntent()) {
-      setOverlaysAllowed(true);
-      localStorage.setItem(STORAGE_KEYS.overlay, "true");
-    } else if (canDrawOverlays() && !canUseFullScreenIntent()) {
-      setOverlaysAllowed(false);
-    }
-    if (isLocationGranted()) {
-      setLocationAllowed(true);
-      localStorage.setItem(STORAGE_KEYS.location, "true");
-    }
-    if (isCameraGranted()) {
-      setCameraAllowed(true);
-      localStorage.setItem(STORAGE_KEYS.camera, "true");
-    }
+    setBatteryIgnored(isBatteryOptimizationIgnored());
+    setNotificationsAllowed(areNotificationsEnabled());
+    setOverlaysAllowed(canDrawOverlays());
+    setFsiAllowed(canUseFullScreenIntent());
+    setLocationAllowed(isLocationGranted());
+    setCameraAllowed(isCameraGranted());
   };
 
   useEffect(() => {
     syncWithDevice();
     const handleFocus = () => syncWithDevice();
+    const poll = window.setInterval(syncWithDevice, 900);
     window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleFocus);
     return () => {
+      window.clearInterval(poll);
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleFocus);
     };
   }, []);
 
-  // Auto-redirect to dashboard if all permissions are already allowed
+  const requiredGranted = isNative
+    ? batteryIgnored &&
+      notificationsAllowed &&
+      overlaysAllowed &&
+      fsiAllowed &&
+      locationAllowed &&
+      cameraAllowed
+    : notificationsAllowed;
+
+  // Auto-redirect only when REAL required OS/Browser permissions are confirmed
   useEffect(() => {
     const isManualManage =
       typeof window !== "undefined" &&
       window.location.search.includes("manage=true");
-    if (!isManualManage) {
-      const allGranted =
-        batteryIgnored &&
-        notificationsAllowed &&
-        overlaysAllowed &&
-        locationAllowed &&
-        cameraAllowed;
-      if (allGranted || hasCompletedPermissionsOnboarding()) {
-        setPermissionsOnboardingCompleted();
-        navigate({ to: partnerRoutes.dashboard, replace: true });
-      }
+    if (!isManualManage && requiredGranted && areAllMerchantPermissionsGranted()) {
+      setPermissionsOnboardingCompleted();
+      import("@/api/core/firebase-messaging")
+        .then((m) => m.requestPushNotificationPermission())
+        .catch(() => {});
+      navigate({ to: resolveDestination() as any, replace: true });
     }
-  }, [
-    batteryIgnored,
-    notificationsAllowed,
-    overlaysAllowed,
-    locationAllowed,
-    cameraAllowed,
-    navigate,
-  ]);
+  }, [requiredGranted, navigate]);
 
-  // Instant action handlers that update state immediately & trigger native/browser API
   const handleAllowBattery = () => {
-    setBatteryIgnored(true);
-    localStorage.setItem(STORAGE_KEYS.battery, "true");
-    toast.success(
-      t(
-        "Battery optimization disabled for instant order alerts",
-        "Battery optimization disabled for instant order alerts"
-      )
-    );
+    toast.info(t("Allow unrestricted battery usage in Android settings", "Allow unrestricted battery usage in Android settings"));
     try {
       requestIgnoreBatteryOptimization();
-    } catch { }
+    } catch {}
+    setTimeout(syncWithDevice, 600);
   };
 
   const handleAllowNotifications = () => {
-    const fsiAllowed = canUseFullScreenIntent();
-    if (fsiAllowed) {
-      setNotificationsAllowed(true);
-      localStorage.setItem(STORAGE_KEYS.notifications, "true");
-      toast.success(
-        t(
-          "Order siren & push notifications enabled",
-          "Order siren & push notifications enabled"
-        )
-      );
-    } else {
-      toast.info(t("Allow Full Screen Lockscreen Alerts in settings", "Allow Full Screen Lockscreen Alerts in settings"));
+    if (typeof window !== "undefined" && "Notification" in window && !isNative) {
+      void Notification.requestPermission().then((perm) => {
+        syncWithDevice();
+        if (perm === "granted") {
+          import("@/api/core/firebase-messaging")
+            .then((m) => m.requestPushNotificationPermission())
+            .catch(() => {});
+          toast.success(t("Order alerts enabled!", "Order alerts enabled!"));
+        } else if (perm === "denied") {
+          toast.error(t("Notifications blocked in browser settings. Please enable from the address bar icon.", "Notifications blocked in browser settings. Please enable from the address bar icon."));
+        }
+      });
+      return;
     }
+    toast.info(t("Enable notifications & loud order channel in App Settings", "Enable notifications & loud order channel in App Settings"));
     try {
-      if (typeof window !== "undefined" && "Notification" in window) {
-        Notification.requestPermission();
-      }
-      if (!fsiAllowed) {
-        requestFullScreenIntentPermission();
-      } else {
-        openNotificationSettings();
-      }
-    } catch { }
+      openNotificationSettings();
+    } catch {}
+    setTimeout(syncWithDevice, 700);
   };
 
   const handleAllowOverlay = () => {
-    const drawOk = canDrawOverlays();
-    const fsiOk = canUseFullScreenIntent();
-    if (drawOk && fsiOk) {
-      setOverlaysAllowed(true);
-      localStorage.setItem(STORAGE_KEYS.overlay, "true");
-    }
-    toast.success(
-      t(
-        "Order screen popup overlay enabled",
-        "Order screen popup overlay enabled"
-      )
-    );
+    toast.info(t("Enable Display Over Other Apps in settings", "Enable Display Over Other Apps in settings"));
     try {
-      if (!drawOk) {
-        requestOverlayPermission();
-      } else if (!fsiOk) {
-        requestFullScreenIntentPermission();
-      } else {
-        requestOverlayPermission();
-      }
-    } catch { }
+      requestOverlayPermission();
+    } catch {}
+    setTimeout(syncWithDevice, 700);
+  };
+
+  const handleAllowFullScreenIntent = () => {
+    toast.info(t("Allow Full-Screen Lockscreen Alerts in settings", "Allow Full-Screen Lockscreen Alerts in settings"));
+    try {
+      requestFullScreenIntentPermission();
+    } catch {}
+    setTimeout(syncWithDevice, 700);
   };
 
   const handleAllowLocation = () => {
-    setLocationAllowed(true);
-    localStorage.setItem(STORAGE_KEYS.location, "true");
-    toast.success(
-      t(
-        "Store GPS location enabled for captains",
-        "Store GPS location enabled for captains"
-      )
-    );
     try {
-      if (typeof navigator !== "undefined" && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          () => { },
-          () => { },
-          { timeout: 5000 }
-        );
-      }
-      requestLocationPermission();
-    } catch { }
+      requestLocationPermission(() => syncWithDevice());
+    } catch {}
+    setTimeout(syncWithDevice, 700);
   };
 
   const handleAllowCamera = () => {
-    setCameraAllowed(true);
-    localStorage.setItem(STORAGE_KEYS.camera, "true");
-    toast.success(
-      t("Camera enabled for tag scanning", "Camera enabled for tag scanning")
-    );
     try {
-      if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-        navigator.mediaDevices.getUserMedia({ video: true }).catch(() => { });
-      }
-      requestCameraPermission();
-    } catch { }
+      requestCameraPermission(() => syncWithDevice());
+    } catch {}
+    setTimeout(syncWithDevice, 700);
   };
 
   const handleToggleSoundTest = () => {
@@ -290,23 +213,41 @@ export function MerchantPermissionsScreen() {
   };
 
   const handleContinue = () => {
+    if (!requiredGranted || !areAllMerchantPermissionsGranted()) {
+      requestAllPermissions();
+      handleAllowNotifications();
+      toast.error(
+        t(
+          "Please allow all required notification & background permissions before onboarding.",
+          "Please allow all required notification & background permissions before onboarding."
+        )
+      );
+      return;
+    }
     stopPartnerOrderAlertRing();
     setPermissionsOnboardingCompleted();
-    navigate({ to: partnerRoutes.dashboard });
+    import("@/api/core/firebase-messaging")
+      .then((m) => m.requestPushNotificationPermission())
+      .catch(() => {});
+    navigate({ to: resolveDestination() as any, replace: true });
   };
 
   const permissionItems = [
-    {
-      id: "battery",
-      title: t("Background Battery Access", "Background Battery Access"),
-      description: t(
-        "Keep app active to receive new orders instantly even when phone screen is off.",
-        "Keep app active to receive new orders instantly even when phone screen is off."
-      ),
-      icon: BatteryCharging,
-      isAllowed: batteryIgnored,
-      onAllow: handleAllowBattery,
-    },
+    ...(isNative
+      ? [
+          {
+            id: "battery",
+            title: t("Background Battery Access", "Background Battery Access"),
+            description: t(
+              "Keep app active to receive new orders instantly even when phone screen is off.",
+              "Keep app active to receive new orders instantly even when phone screen is off."
+            ),
+            icon: BatteryCharging,
+            isAllowed: batteryIgnored,
+            onAllow: handleAllowBattery,
+          },
+        ]
+      : []),
     {
       id: "notifications",
       title: t("Order Siren & Notifications", "Order Siren & Notifications"),
@@ -318,17 +259,32 @@ export function MerchantPermissionsScreen() {
       isAllowed: notificationsAllowed,
       onAllow: handleAllowNotifications,
     },
-    {
-      id: "overlay",
-      title: t("Display Over Other Apps", "Display Over Other Apps"),
-      description: t(
-        "Show instant order popup over WhatsApp or other apps when a new order arrives.",
-        "Show instant order popup over WhatsApp or other apps when a new order arrives."
-      ),
-      icon: Layers,
-      isAllowed: overlaysAllowed,
-      onAllow: handleAllowOverlay,
-    },
+    ...(isNative
+      ? [
+          {
+            id: "overlay",
+            title: t("Display Over Other Apps", "Display Over Other Apps"),
+            description: t(
+              "Show instant order popup over WhatsApp or other apps when a new order arrives.",
+              "Show instant order popup over WhatsApp or other apps when a new order arrives."
+            ),
+            icon: Layers,
+            isAllowed: overlaysAllowed,
+            onAllow: handleAllowOverlay,
+          },
+          {
+            id: "fsi",
+            title: t("Lockscreen Full-Screen Alerts", "Lockscreen Full-Screen Alerts"),
+            description: t(
+              "Wake screen immediately on incoming order even if phone is locked.",
+              "Wake screen immediately on incoming order even if phone is locked."
+            ),
+            icon: Smartphone,
+            isAllowed: fsiAllowed,
+            onAllow: handleAllowFullScreenIntent,
+          },
+        ]
+      : []),
     {
       id: "location",
       title: t("Store GPS Location", "Store GPS Location"),
@@ -352,6 +308,10 @@ export function MerchantPermissionsScreen() {
       onAllow: handleAllowCamera,
     },
   ];
+
+  const destinationLabel = !isPartnerOnboarded(readSession("partner"))
+    ? t("Continue to Onboarding", "Continue to Onboarding")
+    : t("Continue to Orders", "Continue to Orders");
 
   return (
     <div className="min-h-screen bg-white text-zinc-950 pb-28">
@@ -388,22 +348,17 @@ export function MerchantPermissionsScreen() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={openAppSettings}
-              title={t("Open Device Settings", "Open Device Settings")}
-              className="hidden sm:flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 active:scale-95 transition cursor-pointer"
-            >
-              <Smartphone className="size-3.5" />
-              <span>{t("Settings", "Settings")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleContinue}
-              className="text-xs font-bold text-zinc-900 hover:text-black px-2 py-1 cursor-pointer"
-            >
-              {t("Skip", "Skip")}
-            </button>
+            {isNative ? (
+              <button
+                type="button"
+                onClick={openAppSettings}
+                title={t("Open Device Settings", "Open Device Settings")}
+                className="flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 active:scale-95 transition cursor-pointer"
+              >
+                <Smartphone className="size-3.5" />
+                <span>{t("Settings", "Settings")}</span>
+              </button>
+            ) : null}
           </div>
         </div>
       </header>
@@ -512,9 +467,17 @@ export function MerchantPermissionsScreen() {
           <button
             type="button"
             onClick={handleContinue}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-zinc-950 px-6 py-2.5 text-xs font-bold text-white hover:bg-black active:scale-95 transition-all shadow-xs cursor-pointer"
+            className={`w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl px-6 py-2.5 text-xs font-bold transition-all shadow-xs cursor-pointer ${
+              requiredGranted
+                ? "bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95"
+                : "bg-zinc-950 text-white hover:bg-black active:scale-95"
+            }`}
           >
-            <span>{t("Continue to Dashboard", "Continue to Dashboard")}</span>
+            <span>
+              {requiredGranted
+                ? destinationLabel
+                : t("Grant Required Permissions to Continue", "Grant Required Permissions to Continue")}
+            </span>
             <ArrowRight className="size-4" />
           </button>
         </div>

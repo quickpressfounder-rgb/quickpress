@@ -58,15 +58,17 @@ export function requestAllCaptainPermissions(): void {
 }
 
 export function hasCompletedCaptainPermissions(): boolean {
-  if (typeof window === "undefined") return true;
+  if (typeof window === "undefined") return false;
   return (
-    localStorage.getItem("qp_captain_permissions_allowed") === "1" ||
-    localStorage.getItem("qp_permissions_onboarded") === "true"
+    areAllCaptainPermissionsGranted() &&
+    (localStorage.getItem("qp_captain_permissions_allowed") === "1" ||
+      localStorage.getItem("qp_permissions_onboarded") === "true")
   );
 }
 
 export function setCaptainPermissionsCompleted(): void {
   if (typeof window === "undefined") return;
+  if (!areAllCaptainPermissionsGranted()) return;
   localStorage.setItem("qp_captain_permissions_allowed", "1");
   localStorage.setItem("qp_permissions_onboarded", "true");
 }
@@ -130,7 +132,7 @@ export function canDrawOverlays(): boolean {
       return false;
     }
   }
-  return window.localStorage.getItem("qp_rider_overlay_web_ack") === "true";
+  return !isNativeAndroidApp();
 }
 
 export function requestOverlayPermission(): void {
@@ -144,9 +146,6 @@ export function requestOverlayPermission(): void {
       console.warn("[CaptainOpt] requestOverlayPermission error:", err);
     }
   }
-  try {
-    window.localStorage.setItem("qp_rider_overlay_web_ack", "true");
-  } catch {}
 }
 
 export function isBatteryOptimizationIgnored(): boolean {
@@ -159,7 +158,7 @@ export function isBatteryOptimizationIgnored(): boolean {
       return false;
     }
   }
-  return window.localStorage.getItem("qp_rider_battery_web_ack") === "true";
+  return !isNativeAndroidApp();
 }
 
 export function requestIgnoreBatteryOptimization(): void {
@@ -173,9 +172,6 @@ export function requestIgnoreBatteryOptimization(): void {
       console.warn("[CaptainOpt] Battery opt request error:", err);
     }
   }
-  try {
-    window.localStorage.setItem("qp_rider_battery_web_ack", "true");
-  } catch {}
 }
 
 export function areNotificationsEnabled(): boolean {
@@ -206,7 +202,15 @@ export function openNotificationSettings(): void {
     }
   }
   if (typeof Notification !== "undefined" && typeof Notification.requestPermission === "function") {
-    Notification.requestPermission().catch(() => {});
+    Notification.requestPermission()
+      .then((perm) => {
+        if (perm === "granted") {
+          import("@/api/core/firebase-messaging")
+            .then((m) => m.requestPushNotificationPermission())
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
   }
 }
 
@@ -220,7 +224,7 @@ export function isLocationGranted(): boolean {
       return false;
     }
   }
-  if (typeof window !== "undefined" && window.localStorage.getItem("qp_rider_loc_granted") === "true") {
+  if (!isNativeAndroidApp() && window.localStorage.getItem("qp_rider_loc_granted") === "true") {
     return true;
   }
   return false;
@@ -285,10 +289,46 @@ export function isCameraGranted(): boolean {
       return false;
     }
   }
-  if (typeof window !== "undefined" && window.localStorage.getItem("qp_rider_cam_granted") === "true") {
+  if (!isNativeAndroidApp() && window.localStorage.getItem("qp_rider_cam_granted") === "true") {
     return true;
   }
   return false;
+}
+
+export function areAllCaptainPermissionsGranted(): boolean {
+  if (typeof window === "undefined") return false;
+  const notif = areNotificationsEnabled();
+  if (!isNativeAndroidApp()) {
+    return Boolean(notif);
+  }
+  const battery = isBatteryOptimizationIgnored();
+  const overlay = canDrawOverlays() && canUseFullScreenIntent();
+  const bgLoc = isBackgroundLocationGranted() || isLocationGranted();
+  const camera = isCameraGranted();
+  return Boolean(battery && notif && overlay && bgLoc && camera);
+}
+
+export function getCaptainPermissionSnapshot() {
+  const isNative = isNativeAndroidApp();
+  const bridge = getBridge();
+  let fcmTokenSynced = false;
+  try {
+    const tok =
+      (bridge && typeof bridge.getNativeFcmToken === "function" && bridge.getNativeFcmToken()) ||
+      window.localStorage.getItem("qp.rider.nativeFcmToken");
+    fcmTokenSynced = Boolean(tok && String(tok).trim().length > 10);
+  } catch {}
+  return {
+    platform: (isNative ? "android" : "web") as "android" | "web",
+    notificationsGranted: areNotificationsEnabled(),
+    overlayGranted: isNative ? canDrawOverlays() : true,
+    fullScreenIntentGranted: isNative ? canUseFullScreenIntent() : true,
+    batteryExempt: isNative ? isBatteryOptimizationIgnored() : true,
+    locationGranted: isBackgroundLocationGranted() || isLocationGranted(),
+    cameraGranted: isCameraGranted(),
+    fcmTokenSynced,
+    verifiedAt: new Date().toISOString(),
+  };
 }
 
 export function requestCameraPermission(): void {

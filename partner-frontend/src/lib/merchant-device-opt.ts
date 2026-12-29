@@ -6,12 +6,46 @@
 
 export function isNativeAndroidApp(): boolean {
   if (typeof window === "undefined") return false;
-  return Boolean((window as any).QuickPressNativeBridge);
+  return Boolean((window as any).QuickPressNativeBridge || (window as any).QuickPressMerchantBridge);
+}
+
+function getMerchantBridge(): any {
+  if (typeof window === "undefined") return null;
+  return (window as any).QuickPressNativeBridge || (window as any).QuickPressMerchantBridge || null;
+}
+
+type NavigateFn = (toRoute: string) => void;
+let partnerNavHook: NavigateFn | null = null;
+
+export function registerPartnerNavigationHook(fn: NavigateFn): () => void {
+  partnerNavHook = fn;
+  return () => {
+    if (partnerNavHook === fn) {
+      partnerNavHook = null;
+    }
+  };
+}
+
+export function navigatePartnerSpa(toRoute: string): void {
+  if (typeof window === "undefined") return;
+  const target = String(toRoute || "/orders").trim() || "/orders";
+  if (partnerNavHook) {
+    try {
+      partnerNavHook(target);
+      return;
+    } catch {}
+  }
+  try {
+    window.history.pushState({}, "", target);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  } catch {
+    window.location.href = target;
+  }
 }
 
 export function isBatteryOptimizationIgnored(): boolean {
   if (typeof window === "undefined") return false;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.isBatteryOptimizationIgnored === "function") {
     try {
       return Boolean(bridge.isBatteryOptimizationIgnored());
@@ -19,12 +53,12 @@ export function isBatteryOptimizationIgnored(): boolean {
       return false;
     }
   }
-  return false;
+  return !isNativeAndroidApp();
 }
 
 export function requestIgnoreBatteryOptimization(): void {
   if (typeof window === "undefined") return;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.requestIgnoreBatteryOptimization === "function") {
     try {
       bridge.requestIgnoreBatteryOptimization();
@@ -36,7 +70,7 @@ export function requestIgnoreBatteryOptimization(): void {
 
 export function canDrawOverlays(): boolean {
   if (typeof window === "undefined") return false;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.canDrawOverlays === "function") {
     try {
       return Boolean(bridge.canDrawOverlays());
@@ -44,12 +78,12 @@ export function canDrawOverlays(): boolean {
       return false;
     }
   }
-  return false;
+  return !isNativeAndroidApp();
 }
 
 export function requestOverlayPermission(): void {
   if (typeof window === "undefined") return;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.requestOverlayPermission === "function") {
     try {
       bridge.requestOverlayPermission();
@@ -61,7 +95,7 @@ export function requestOverlayPermission(): void {
 
 export function areNotificationsEnabled(): boolean {
   if (typeof window === "undefined") return false;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.areNotificationsEnabled === "function") {
     try {
       return Boolean(bridge.areNotificationsEnabled());
@@ -77,7 +111,7 @@ export function areNotificationsEnabled(): boolean {
 
 export function openNotificationSettings(): void {
   if (typeof window === "undefined") return;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.openNotificationSettings === "function") {
     try {
       bridge.openNotificationSettings();
@@ -85,13 +119,17 @@ export function openNotificationSettings(): void {
     } catch {}
   }
   if (typeof window !== "undefined" && "Notification" in window && Notification.permission !== "granted") {
-    void Notification.requestPermission();
+    void Notification.requestPermission().then((perm) => {
+      if (perm === "granted") {
+        import("@/api/core/firebase-messaging").then((m) => m.requestPushNotificationPermission()).catch(() => {});
+      }
+    });
   }
 }
 
 export function isLocationGranted(): boolean {
   if (typeof window === "undefined") return false;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.isLocationGranted === "function") {
     try {
       return Boolean(bridge.isLocationGranted());
@@ -99,15 +137,12 @@ export function isLocationGranted(): boolean {
       return false;
     }
   }
-  if (typeof window !== "undefined" && window.localStorage.getItem("qp_loc_granted") === "true") {
-    return true;
-  }
-  return false;
+  return window.localStorage.getItem("qp_loc_granted") === "true";
 }
 
-export function requestLocationPermission(): void {
+export function requestLocationPermission(onResolved?: (granted: boolean) => void): void {
   if (typeof window === "undefined") return;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.requestLocationPermission === "function") {
     try {
       bridge.requestLocationPermission();
@@ -118,16 +153,19 @@ export function requestLocationPermission(): void {
     navigator.geolocation.getCurrentPosition(
       () => {
         try { window.localStorage.setItem("qp_loc_granted", "true"); } catch {}
+        onResolved?.(true);
       },
-      () => {},
-      { timeout: 5000 }
+      () => {
+        onResolved?.(false);
+      },
+      { timeout: 6000 }
     );
   }
 }
 
 export function isCameraGranted(): boolean {
   if (typeof window === "undefined") return false;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.isCameraGranted === "function") {
     try {
       return Boolean(bridge.isCameraGranted());
@@ -135,15 +173,12 @@ export function isCameraGranted(): boolean {
       return false;
     }
   }
-  if (typeof window !== "undefined" && window.localStorage.getItem("qp_cam_granted") === "true") {
-    return true;
-  }
-  return false;
+  return window.localStorage.getItem("qp_cam_granted") === "true";
 }
 
-export function requestCameraPermission(): void {
+export function requestCameraPermission(onResolved?: (granted: boolean) => void): void {
   if (typeof window === "undefined") return;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.requestCameraPermission === "function") {
     try {
       bridge.requestCameraPermission();
@@ -154,13 +189,16 @@ export function requestCameraPermission(): void {
     navigator.mediaDevices.getUserMedia({ video: true }).then((stream) => {
       try { window.localStorage.setItem("qp_cam_granted", "true"); } catch {}
       stream.getTracks().forEach((track) => track.stop());
-    }).catch(() => {});
+      onResolved?.(true);
+    }).catch(() => {
+      onResolved?.(false);
+    });
   }
 }
 
 export function openAppSettings(): void {
   if (typeof window === "undefined") return;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.openAppSettings === "function") {
     try {
       bridge.openAppSettings();
@@ -170,47 +208,84 @@ export function openAppSettings(): void {
 
 export function requestAllPermissions(): void {
   if (typeof window === "undefined") return;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.requestAllPermissions === "function") {
     try {
       bridge.requestAllPermissions();
     } catch {}
   }
-  // Also request web notifications if supported
-  if ("Notification" in window && Notification.permission === "default") {
-    void Notification.requestPermission();
+  if ("Notification" in window && Notification.permission !== "granted") {
+    void Notification.requestPermission().then((perm) => {
+      if (perm === "granted") {
+        import("@/api/core/firebase-messaging").then((m) => m.requestPushNotificationPermission()).catch(() => {});
+      }
+    });
   }
   if ("geolocation" in navigator) {
-    navigator.geolocation.getCurrentPosition(() => {}, () => {});
+    navigator.geolocation.getCurrentPosition(
+      () => {
+        try { window.localStorage.setItem("qp_loc_granted", "true"); } catch {}
+      },
+      () => {},
+      { timeout: 6000 }
+    );
   }
 }
 
 export function areAllMerchantPermissionsGranted(): boolean {
   if (typeof window === "undefined") return false;
-  const battery = isBatteryOptimizationIgnored() || localStorage.getItem("qp_perm_battery") === "true";
-  const notif = areNotificationsEnabled() || localStorage.getItem("qp_perm_notifications") === "true";
-  const overlay = canDrawOverlays() || localStorage.getItem("qp_perm_overlay") === "true";
-  const location = isLocationGranted() || localStorage.getItem("qp_perm_location") === "true";
-  const camera = isCameraGranted() || localStorage.getItem("qp_perm_camera") === "true";
+  const notif = areNotificationsEnabled();
+  if (!isNativeAndroidApp()) {
+    return Boolean(notif);
+  }
+  const battery = isBatteryOptimizationIgnored();
+  const overlay = canDrawOverlays();
+  const fsi = canUseFullScreenIntent();
+  const location = isLocationGranted();
+  const camera = isCameraGranted();
+  return Boolean(battery && notif && overlay && fsi && location && camera);
+}
 
-  return Boolean(battery && notif && overlay && location && camera);
+export function getMerchantPermissionSnapshot() {
+  const isNative = isNativeAndroidApp();
+  const bridge = getMerchantBridge();
+  let fcmTokenSynced = false;
+  try {
+    const tok =
+      (bridge && typeof bridge.getNativeFcmToken === "function" && bridge.getNativeFcmToken()) ||
+      window.localStorage.getItem("qp.partner.nativeFcmToken");
+    fcmTokenSynced = Boolean(tok && String(tok).trim().length > 10);
+  } catch {}
+  return {
+    platform: (isNative ? "android" : "web") as "android" | "web",
+    notificationsGranted: areNotificationsEnabled(),
+    overlayGranted: isNative ? canDrawOverlays() : true,
+    fullScreenIntentGranted: isNative ? canUseFullScreenIntent() : true,
+    batteryExempt: isNative ? isBatteryOptimizationIgnored() : true,
+    locationGranted: isLocationGranted(),
+    cameraGranted: isCameraGranted(),
+    fcmTokenSynced,
+    verifiedAt: new Date().toISOString(),
+  };
 }
 
 export function hasCompletedPermissionsOnboarding(): boolean {
   if (typeof window === "undefined") return false;
-  return localStorage.getItem("qp_permissions_onboarded") === "true";
+  return areAllMerchantPermissionsGranted() && localStorage.getItem("qp_permissions_onboarded") === "true";
 }
 
 export function setPermissionsOnboardingCompleted(): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem("qp_permissions_onboarded", "true");
+    if (areAllMerchantPermissionsGranted()) {
+      localStorage.setItem("qp_permissions_onboarded", "true");
+    }
   } catch {}
 }
 
 export function canUseFullScreenIntent(): boolean {
   if (typeof window === "undefined") return true;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.canUseFullScreenIntent === "function") {
     try {
       return Boolean(bridge.canUseFullScreenIntent());
@@ -223,7 +298,7 @@ export function canUseFullScreenIntent(): boolean {
 
 export function requestFullScreenIntentPermission(): void {
   if (typeof window === "undefined") return;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.requestFullScreenIntentPermission === "function") {
     try {
       bridge.requestFullScreenIntentPermission();
@@ -233,7 +308,7 @@ export function requestFullScreenIntentPermission(): void {
 
 export function consumePendingOrderAction(): { action: "accept_order" | "view_order"; code: string } | null {
   if (typeof window === "undefined") return null;
-  const bridge = (window as any).QuickPressNativeBridge;
+  const bridge = getMerchantBridge();
   if (bridge && typeof bridge.consumePendingOrderAction === "function") {
     try {
       const raw = String(bridge.consumePendingOrderAction() || "").trim();

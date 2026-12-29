@@ -13,6 +13,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "@/shared/lib/lovable-error-reporting";
 import { configureSessionRole } from "../api/core/session-store";
 import { initTheme } from "../lib/theme";
+import { registerPartnerNavigationHook } from "../lib/merchant-device-opt";
 import { PartnerProvider } from "../context/PartnerContext";
 import { PartnerOrdersProvider } from "../context/PartnerOrdersContext";
 import { PartnerServicesProvider } from "../context/PartnerServicesContext";
@@ -270,6 +271,20 @@ function RootComponent() {
   useEffect(() => {
     return initTheme();
   }, []);
+
+  // Register smooth SPA navigation hook for background alerts, pushes, and Android intents
+  useEffect(() => {
+    return registerPartnerNavigationHook((toRoute) => {
+      try {
+        void router.navigate({ to: toRoute as any });
+      } catch {
+        if (typeof window !== "undefined") {
+          window.history.pushState({}, "", toRoute);
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        }
+      }
+    });
+  }, [router]);
 
   // Immediately lock onto /suspended notice page when backend returns 403 ACCOUNT_RESTRICTED
   useEffect(() => {

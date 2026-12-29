@@ -99,6 +99,10 @@ import {
   type PincodeServiceabilityResult,
 } from "@/api/core/maps-api";
 import type { BusinessCategory, BusinessRegistrationPayload } from "@/shared/types/partner";
+import {
+  areAllMerchantPermissionsGranted,
+  getMerchantPermissionSnapshot,
+} from "../lib/merchant-device-opt";
 
 /* ----------------------------- static constants ----------------------------- */
 
@@ -1865,6 +1869,15 @@ export function BusinessRegistrationScreen() {
       return;
     }
 
+    if (!areAllMerchantPermissionsGranted()) {
+      toast.error("Please allow Notification & Background Alert permissions before submitting registration.");
+      navigate({
+        to: partnerRoutes.permissions,
+        search: { next: partnerRoutes.registration },
+      });
+      return;
+    }
+
     setBusy(true);
     try {
       const cleanPan = panNumber.trim().toUpperCase();
@@ -1960,6 +1973,7 @@ export function BusinessRegistrationScreen() {
         serviceConfigs,
         agreementSigned: false,
         agreementStatus: "PENDING_SIGNATURE",
+        devicePermissions: getMerchantPermissionSnapshot(),
         ...(cleanReferral ? { referral_code: cleanReferral, referralCode: cleanReferral } : {}),
       };
 

@@ -133,8 +133,23 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
       console.log("[NativePush] Notification received in foreground:", notification);
       if (isUrgentOrder) {
         try {
-          const { playPartnerOrderAlertChime } = await import("@/lib/partner-order-alert-sound");
-          playPartnerOrderAlertChime();
+          const { startOrderAlarm } = await import("@/lib/order-alarm");
+          startOrderAlarm(
+            data["orderCode"] || data["code"] || data["orderId"] || "NEW",
+            data["amount"],
+            data["customerName"]
+          );
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("qp:partner:force_sync", {
+                detail: {
+                  orderId: data["orderId"] || "",
+                  orderCode: data["orderCode"] || data["code"] || "",
+                  redirectToOrders: true,
+                },
+              })
+            );
+          }
         } catch {}
       }
       try {
@@ -146,12 +161,27 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
     });
 
     // When user taps on notification (banner, shade, lock screen)
-    await PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
+    await PushNotifications.addListener("pushNotificationActionPerformed", async (action) => {
       console.log("[NativePush] Notification action performed:", action);
       const data = action.notification.data || {};
-      const targetUrl = data.url || (data.orderId ? `/orders` : "/");
-      if (typeof window !== "undefined" && targetUrl) {
-        window.location.href = targetUrl;
+      const orderCode = String(data.orderCode || data.code || data.orderId || "").trim();
+      const targetUrl =
+        data.url ||
+        (data.kind === "order-new" || data.type === "order.created"
+          ? `/orders?tab=new${orderCode ? `&focusOrder=${encodeURIComponent(orderCode)}` : ""}`
+          : data.orderId
+            ? `/orders?tab=new&focusOrder=${encodeURIComponent(orderCode)}`
+            : "/orders");
+      if (typeof window !== "undefined") {
+        if (action.actionId === "accept" && orderCode) {
+          const { stopOrderAlarm } = await import("@/lib/order-alarm");
+          stopOrderAlarm();
+          window.dispatchEvent(
+            new CustomEvent("qp:partner:accept_order", { detail: { code: orderCode } })
+          );
+        }
+        const { navigatePartnerSpa } = await import("@/lib/merchant-device-opt");
+        navigatePartnerSpa(targetUrl);
       }
     });
   } catch (err) {

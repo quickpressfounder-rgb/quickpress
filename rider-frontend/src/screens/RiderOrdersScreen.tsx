@@ -1626,6 +1626,7 @@ export function RiderOrdersScreen() {
   // Handle Reject
   const handleReject = async (offer: OrderOfferItem) => {
     stopOrderAlertSound();
+    stopBackgroundOrderRing();
     triggerHaptic(60);
     const targetId = offer.orderId || offer.id;
     try {

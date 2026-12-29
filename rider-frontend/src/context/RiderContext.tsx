@@ -328,6 +328,7 @@ export function RiderProvider({ children }: { children: ReactNode }) {
       stopFloatingBubble();
     } else {
       setCaptainOnlineStatus(true);
+      void syncRiderFcmTokenWithIdentity();
     }
     if (typeof window !== "undefined") {
       try {
@@ -350,6 +351,7 @@ export function RiderProvider({ children }: { children: ReactNode }) {
       stopFloatingBubble();
     } else {
       setCaptainOnlineStatus(true);
+      void syncRiderFcmTokenWithIdentity();
     }
     if (typeof window !== "undefined") {
       try {

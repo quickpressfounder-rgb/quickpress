@@ -1408,6 +1408,22 @@ class PartnerOrderRepository:
             changes={"cancelledReason": text},
         )
 
+        # Immediately stop ringing on ALL logged-in store phones/tablets/browser tabs upon decline
+        try:
+            from app.services.order_notifications import emit_order_stop_ring_all_channels
+
+            asyncio.create_task(
+                emit_order_stop_ring_all_channels(
+                    role="partner",
+                    target_ids=[partner_id],
+                    order_id=str(res.get("id") or res.get("_id") or order_id),
+                    order_code=str(res.get("code") or order_id),
+                    reason=text,
+                )
+            )
+        except Exception:
+            pass
+
         # Automatic 100% full refund to customer & live SLA escalation auto-penalty evaluation
         try:
             order_doc = await lifecycle.find_order(order_id)

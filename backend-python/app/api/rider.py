@@ -1170,6 +1170,13 @@ async def rider_onboarding(body: dict, user: User = Depends(current_user)) -> di
     rider_id_str = str(rider_id)
     await database.update("riders", {"user_id": user.id}, {"rider_id": rider_id_str, "user_id": user.id}, upsert=True)
 
+    # 1.5 Validate mandatory device permission attestation if provided by updated client
+    try:
+        from app.services.order_notifications import validate_and_normalize_device_permissions
+        perm_snapshot = validate_and_normalize_device_permissions(payload.get("devicePermissions"))
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
     # 2. Extract profile fields
     candidate_name = payload.get("fullName") or payload.get("name") or user.display_name or getattr(user, "name", "") or ""
     if candidate_name in ("Delivery Partner", "Delivery Captain"):
@@ -1339,6 +1346,7 @@ async def rider_onboarding(body: dict, user: User = Depends(current_user)) -> di
         "isOnline": False,
         "rating": 5.0,
         "totalDeliveries": 0,
+        **perm_snapshot,
         "joinedOn": existing_profile.get("joinedOn") if existing_profile else datetime.now(timezone.utc).strftime("%B %Y"),
         "createdAt": existing_profile.get("createdAt") if existing_profile else datetime.now(timezone.utc).isoformat(),
         "updatedAt": datetime.now(timezone.utc).isoformat(),
@@ -1429,6 +1437,7 @@ async def rider_onboarding(body: dict, user: User = Depends(current_user)) -> di
         "agreementSignedAt": payload.get("agreementSignedAt") or datetime.now(timezone.utc).isoformat(),
         "isOnboarded": True,
         "is_onboarded": True,
+        **perm_snapshot,
         "createdAt": existing_profile.get("createdAt") if existing_profile else datetime.now(timezone.utc).isoformat(),
         "updatedAt": datetime.now(timezone.utc).isoformat(),
     }
@@ -1745,6 +1754,7 @@ async def submit_registration(body: dict) -> dict:
         "isOnline": False,
         "rating": 5.0,
         "totalDeliveries": 0,
+        **perm_snapshot,
         "joinedOn": existing_profile.get("joinedOn") if existing_profile else datetime.now(timezone.utc).strftime("%B %Y"),
         "createdAt": existing_profile.get("createdAt") if existing_profile else now_iso,
         "updatedAt": now_iso,
@@ -4669,14 +4679,42 @@ async def accept_order(order_id: str, user: User = Depends(current_user)) -> dic
                     detail="This trip has already been accepted by another Captain.",
                 )
             try:
-                return await _rider_action(rider_delivery_repository.accept, canonical_ord_id, user)
+                res = await _rider_action(rider_delivery_repository.accept, canonical_ord_id, user)
+                try:
+                    import asyncio
+                    from app.services.order_notifications import emit_order_stop_ring_all_channels
+                    asyncio.create_task(
+                        emit_order_stop_ring_all_channels(
+                            role="rider",
+                            target_ids=[str(rider_id)],
+                            order_id=str(canonical_ord_id),
+                            claimed_by=str(rider_id),
+                        )
+                    )
+                except Exception:
+                    pass
+                return res
             except Exception:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=err_str,
                 )
 
-    return await _rider_action(rider_delivery_repository.accept, canonical_ord_id, user)
+    res = await _rider_action(rider_delivery_repository.accept, canonical_ord_id, user)
+    try:
+        import asyncio
+        from app.services.order_notifications import emit_order_stop_ring_all_channels
+        asyncio.create_task(
+            emit_order_stop_ring_all_channels(
+                role="rider",
+                target_ids=[str(rider_id)],
+                order_id=str(canonical_ord_id),
+                claimed_by=str(rider_id),
+            )
+        )
+    except Exception:
+        pass
+    return res
 
 
 @router.post("/orders/{order_id}/reject")

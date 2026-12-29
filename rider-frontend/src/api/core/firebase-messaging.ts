@@ -170,13 +170,47 @@ export async function setupForegroundMessageListener(
   try {
     const { onMessage } = await import("firebase/messaging");
 
-    const unsubscribe = onMessage(messaging, (payload) => {
+    const unsubscribe = onMessage(messaging, async (payload) => {
       const notification = payload.notification || {};
       const data = payload.data || {};
 
+      if (data["kind"] === "order-stop-ring" || data["type"] === "order.stop_ring") {
+        try {
+          const { stopOrderAlertSound } = await import("@/lib/captain-audio");
+          stopOrderAlertSound();
+        } catch {}
+        try {
+          const { stopBackgroundOrderRing } = await import("@/lib/captain-device-opt");
+          stopBackgroundOrderRing();
+        } catch {}
+        return;
+      }
+
+      const isUrgent =
+        ["new_order_offer", "order.rider_offer", "order.offer", "dispatch.offer"].includes(
+          String(data["type"] || "")
+        ) ||
+        ["order-new", "rider-offer"].includes(String(data["kind"] || "")) ||
+        String(data["ring_bell"] || "").toLowerCase() === "true";
+
+      if (isUrgent) {
+        try {
+          const { playOrderAlertSound } = await import("@/lib/captain-audio");
+          playOrderAlertSound(
+            data["orderCode"] || data["orderId"],
+            data["amount"] || data["payout"],
+            data["customerName"],
+            data["pickupAddress"]
+          );
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("qp:rider:offer_arrived", { detail: data }));
+          }
+        } catch {}
+      }
+
       const title = notification.title || data["title"] || "New Ride Assigned!";
       const body = notification.body || data["body"] || data["message"] || "A trip requires your immediate action.";
-      const clickUrl = data["url"] || (data["orderId"] ? `/orders/${data["orderId"]}` : "/orders");
+      const clickUrl = data["url"] || (data["orderId"] ? `/orders` : "/orders");
 
       toast(title, {
         description: body,
@@ -184,7 +218,11 @@ export async function setupForegroundMessageListener(
           label: "View Trip",
           onClick: () => {
             if (typeof window !== "undefined") {
-              window.location.href = clickUrl;
+              if ((window as any).__qpNavigate) {
+                (window as any).__qpNavigate(clickUrl);
+              } else {
+                window.location.href = clickUrl;
+              }
             }
           },
         },

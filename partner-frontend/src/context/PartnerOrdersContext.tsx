@@ -410,6 +410,8 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
 /* ------------------------------------------------------------------ */
 
 import { startOrderAlarm, stopOrderAlarm } from "../lib/order-alarm";
+import { isPartnerApproved } from "../lib/auth-guard";
+import { navigatePartnerSpa } from "../lib/merchant-device-opt";
 import {
   acquirePartnerWakeLock,
   releasePartnerWakeLock,
@@ -577,6 +579,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       path.includes("/registration") ||
       path.includes("/auth") ||
       path.includes("/otp") ||
+      path.includes("/permissions") ||
       path.includes("/suspended") ||
       path.includes("/registration-submitted")
     ) {
@@ -584,6 +587,25 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
     }
     return true;
   }, []);
+
+  const focusPartnerOrdersRoute = useCallback(
+    (code?: string, orderId?: string) => {
+      if (typeof window === "undefined" || !isOperationalRoute()) return;
+      const sess = readSession("partner");
+      if (!isPartnerApproved(sess)) return;
+      const focusRef = encodeURIComponent(String(code || orderId || "").trim());
+      const targetUrl = focusRef
+        ? `${partnerRoutes.orders}?tab=new&focusOrder=${focusRef}`
+        : `${partnerRoutes.orders}?tab=new`;
+      window.dispatchEvent(
+        new CustomEvent("qp:partner:open_orders_tab", { detail: { code, orderId } })
+      );
+      if (!window.location.pathname.startsWith(partnerRoutes.orders)) {
+        navigatePartnerSpa(targetUrl);
+      }
+    },
+    [isOperationalRoute],
+  );
 
   const load = useCallback(
     async (opts: { refreshing?: boolean; silent?: boolean } = {}) => {
@@ -708,6 +730,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
                 unacknowledgedNew.customerName
               );
             }
+            focusPartnerOrdersRoute(unacknowledgedNew.code, unacknowledgedNew.id);
           }
         }
       } catch (err: any) {
@@ -730,7 +753,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
         setIsLoading(false);
       }
     },
-    [isOperationalRoute],
+    [isOperationalRoute, focusPartnerOrdersRoute],
   );
 
   // Initial load & immediate sync on fresh login or route activation
@@ -815,11 +838,12 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
           if (payloadAmount > 0) managed.amount = payloadAmount;
           managed.stage = "new";
 
-          // Open clean high-focus incoming order sheet & Zomato-style continuous sound alert
+          // Open clean high-focus incoming order sheet, continuous sound alert & immediate redirect to /orders
           setIncomingOrder(managed);
           if (!isAlarmMutedRef.current) {
             startOrderAlarm(managed.code, managed.amount, managed.customerName);
           }
+          focusPartnerOrdersRoute(managed.code, managed.id);
 
           setOrders((prev) => {
             const existingIdx = prev.findIndex((o) => o.id === managed.id || o.code === managed.code);
@@ -1217,36 +1241,41 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       if (!targetCode) return;
       console.log("[PartnerOrdersContext] Received qp:partner:accept_order from system notification:", targetCode);
       stopOrderAlarm();
+      focusPartnerOrdersRoute(targetCode);
 
       const match = ordersRef.current.find((o) => o.code === targetCode || o.id === targetCode);
-      if (match) {
-        pendingNotifActionRef.current = null;
-        void acceptOrder(match.id, 20);
-      } else {
-        pendingNotifActionRef.current = { action: "accept", code: targetCode };
-        void load({ refreshing: true });
-      }
+      pendingNotifActionRef.current = null;
+      // Backend /accept resolves both canonical orderId and human orderCode directly even on cold start
+      void acceptOrder(match?.id || targetCode, 20);
     };
 
     const handleViewFromNotification = (e: any) => {
       const targetCode = String(e?.detail?.code || "").trim();
       if (!targetCode) return;
       console.log("[PartnerOrdersContext] Received qp:partner:view_order from system notification:", targetCode);
-
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("qp:partner:open_orders_tab", { detail: { code: targetCode } }));
-        if (!window.location.pathname.startsWith(partnerRoutes.orders)) {
-          window.history.pushState({}, "", partnerRoutes.orders);
-          window.dispatchEvent(new PopStateEvent("popstate"));
-        }
-      }
+      focusPartnerOrdersRoute(targetCode);
       void load({ refreshing: true });
     };
 
+    const handleForceSync = (e: any) => {
+      const detail = e?.detail || {};
+      if (detail?.redirectToOrders) {
+        focusPartnerOrdersRoute(detail?.orderCode, detail?.orderId);
+      }
+      void load({ silent: true });
+    };
+
     const handleSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === "QP_STOP_RING") {
+        stopOrderAlarm();
+        setIncomingOrder(null);
+        void load({ silent: true });
+        return;
+      }
       if (event.data?.type === "QP_ACCEPT_ORDER" && event.data?.orderId) {
         console.log("[PartnerOrdersContext] Received QP_ACCEPT_ORDER from ServiceWorker:", event.data.orderId);
         stopOrderAlarm();
+        focusPartnerOrdersRoute(event.data.orderCode, event.data.orderId);
         void acceptOrder(event.data.orderId);
       }
     };
@@ -1256,6 +1285,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener("qp:partner:accept_order", handleAcceptFromNotification);
     window.addEventListener("qp:partner:view_order", handleViewFromNotification);
+    window.addEventListener("qp:partner:force_sync", handleForceSync);
     (window as any).__qpPartnerOrdersReady = true;
 
     // Consume any pending lockscreen Accept / View action queued before React mounted (cold start)
@@ -1273,11 +1303,12 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       (window as any).__qpPartnerOrdersReady = false;
       window.removeEventListener("qp:partner:accept_order", handleAcceptFromNotification);
       window.removeEventListener("qp:partner:view_order", handleViewFromNotification);
+      window.removeEventListener("qp:partner:force_sync", handleForceSync);
       if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("message", handleSwMessage);
       }
     };
-  }, [acceptOrder]);
+  }, [acceptOrder, focusPartnerOrdersRoute, load]);
 
   const confirmHandover = useCallback(
     async (orderId: string) => {

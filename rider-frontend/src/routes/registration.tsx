@@ -2,6 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { RiderRegistrationScreen } from "../screens/RiderRegistrationScreen";
 import { readSession } from "../api/core/session-store";
 import { isRiderApproved, isRiderOnboarded, requireRiderSession } from "../lib/auth-guard";
+import { areAllCaptainPermissionsGranted } from "../lib/captain-device-opt";
 
 export const Route = createFileRoute("/registration")({
   validateSearch: (search: Record<string, unknown>): { resubmit?: boolean; edit?: boolean; ref?: string } => ({
@@ -26,6 +27,9 @@ export const Route = createFileRoute("/registration")({
   beforeLoad: ({ search }: { search: { resubmit?: boolean; edit?: boolean; ref?: string } }) => {
     requireRiderSession();
     if (typeof window === "undefined") return;
+    if (!areAllCaptainPermissionsGranted()) {
+      throw redirect({ to: "/permissions", search: { next: "/registration" } as any });
+    }
     const sess = readSession("rider") || readSession();
 
     // If already approved, DO NOT open registration form -> go to dashboard!

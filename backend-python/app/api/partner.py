@@ -3695,6 +3695,12 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
     else:
         default_comm_dec = global_std_rate
 
+    try:
+        from app.services.order_notifications import validate_and_normalize_device_permissions
+        perm_snapshot = validate_and_normalize_device_permissions(getattr(payload, "devicePermissions", None))
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
     changes = {
         "_id": store_id_str,
         "partnerId": store_id_str,
@@ -3788,6 +3794,7 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         "resubmitted": is_resubmission,
         "resubmittedAt": now_iso_str if is_resubmission else None,
         "resubmissionCount": resub_count,
+        **perm_snapshot,
         "updatedAt": now_iso_str,
     }
     if existing_profile is None:
@@ -3878,6 +3885,7 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
             "resubmitted": is_resubmission,
             "resubmittedAt": now_iso_str if is_resubmission else None,
             "resubmissionCount": resub_count,
+            **perm_snapshot,
             "createdAt": (existing_profile.get("createdAt") if existing_profile else None) or now_iso_str,
             "updatedAt": now_iso_str,
         },

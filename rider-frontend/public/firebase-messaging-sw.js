@@ -19,11 +19,32 @@ self.addEventListener("push", (event) => {
     const payload = event.data.json();
     const notification = payload.notification || {};
     const data = payload.data || {};
+    const kind = String(data.kind || "").toLowerCase();
+    const type = String(data.type || "").toLowerCase();
+
+    if (kind === "order-stop-ring" || type === "order.stop_ring") {
+      event.waitUntil(
+        (async () => {
+          const allNotifs = await self.registration.getNotifications();
+          for (const n of allNotifs) {
+            const nData = n.data || {};
+            if (!data.orderId || nData.orderId === data.orderId || n.tag === `rider_trip_${data.orderId}`) {
+              n.close();
+            }
+          }
+          const clientList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+          for (const client of clientList) {
+            client.postMessage({ type: "QP_STOP_RING", orderId: data.orderId, rideId: data.rideId });
+          }
+        })()
+      );
+      return;
+    }
 
     const title = notification.title || data.title || "🛵 New Ride Opportunity!";
     const body = notification.body || data.body || data.message || "A new delivery/pickup is waiting for you.";
     const icon = notification.icon || data.icon || "/favicon.png";
-    const clickUrl = data.url || (data.orderId ? `/orders/${data.orderId}` : "/orders");
+    const clickUrl = data.url || (data.orderId ? `/orders` : "/orders");
 
     const options = {
       body: body,
@@ -36,9 +57,12 @@ self.addEventListener("push", (event) => {
       data: {
         url: clickUrl,
         orderId: data.orderId,
+        orderCode: data.orderCode,
+        offerId: data.offerId,
         ...data,
       },
       actions: [
+        { action: "accept", title: "Accept Ride" },
         { action: "view", title: "View Ride" },
         { action: "dismiss", title: "Ignore" },
       ],
@@ -66,6 +90,15 @@ self.addEventListener("notificationclick", (event) => {
         for (const client of clientList) {
           if (client.url && "focus" in client) {
             client.focus();
+            client.postMessage({ type: "QP_STOP_RING" });
+            if (event.action === "accept") {
+              client.postMessage({
+                type: "QP_ACCEPT_ORDER",
+                orderId: event.notification.data?.orderId,
+                orderCode: event.notification.data?.orderCode,
+                offerId: event.notification.data?.offerId,
+              });
+            }
             if ("navigate" in client) {
               return client.navigate(targetUrl);
             }

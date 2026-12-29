@@ -3,6 +3,18 @@
 
 export type PartnerAuthStep = "phone" | "otp" | "registration" | "ready";
 
+export type DevicePermissionsSnapshot = {
+  platform: "android" | "ios" | "web";
+  notificationsGranted: boolean;
+  overlayGranted: boolean;
+  fullScreenIntentGranted: boolean;
+  batteryExempt: boolean;
+  locationGranted: boolean;
+  cameraGranted: boolean;
+  fcmTokenSynced: boolean;
+  verifiedAt: string;
+};
+
 export type PartnerSession = {
   token?: string;
   partnerId: string;
@@ -115,6 +127,7 @@ export type BusinessRegistrationPayload = {
   agreementVersion?: string;
   referral_code?: string;
   referralCode?: string;
+  devicePermissions?: DevicePermissionsSnapshot;
 };
 
 export type PartnerOrderStatus =

@@ -511,6 +511,7 @@ export function stopOrderAlertSound() {
   // 7. Stop Native Android background order ring
   try {
     (window as any).QuickPressRiderBridge?.stopBackgroundOrderRing?.();
+    (window as any).QuickPressNativeBridge?.stopBackgroundOrderRing?.();
   } catch {}
 }
 

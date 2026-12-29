@@ -122,6 +122,12 @@ public class RiderOrderRingService extends Service {
             }
         } catch (Exception e) {
             e.printStackTrace();
+            try {
+                NotificationManager fallbackNm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (fallbackNm != null) {
+                    fallbackNm.notify(NOTIFICATION_ID_RING, notification);
+                }
+            } catch (Exception ignored) {}
         }
 
         acquireWakeLock();

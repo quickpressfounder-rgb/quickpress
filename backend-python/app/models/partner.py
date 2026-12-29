@@ -566,6 +566,7 @@ class OnboardingPayload(BaseModel):
     agreementSignature: Optional[Dict[str, Any]] = None
     referral_code: Optional[str] = None
     referralCode: Optional[str] = None
+    devicePermissions: Optional[Dict[str, Any]] = None
 
 
 class OnboardingResponse(BaseModel):

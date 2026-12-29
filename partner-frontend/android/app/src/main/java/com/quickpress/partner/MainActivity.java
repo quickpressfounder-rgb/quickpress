@@ -364,6 +364,7 @@ public class MainActivity extends BridgeActivity {
             NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager != null) {
                 manager.cancel(NOTIFICATION_ID_URGENT_ORDER);
+                manager.cancel(PartnerOrderRingService.NOTIFICATION_ID_RING);
             }
         } catch (Exception ignored) {
         }

@@ -61,6 +61,10 @@ import { compareKycNames } from "../lib/kyc-name-matcher";
 import { Toaster } from "@/shared/ui/sonner";
 import { triggerHaptic } from "../lib/captain-audio";
 import { isRiderApproved, isRiderOnboarded } from "../lib/auth-guard";
+import {
+  areAllCaptainPermissionsGranted,
+  getCaptainPermissionSnapshot,
+} from "../lib/captain-device-opt";
 import { fetchRiderVerificationStatus } from "../api/rider/rider-verification-api";
 
 // Major Indian Banks Directory
@@ -873,9 +877,15 @@ export function RiderRegistrationScreen() {
     };
   }, [currentStep]);
 
-  // Safeguard & Prefill: Check verification status on mount - Allow resubmission/edit if rejected or ?resubmit=true
+  // Safeguard & Prefill: Check permissions gate & verification status on mount
   useEffect(() => {
     let active = true;
+    if (!areAllCaptainPermissionsGranted()) {
+      navigate({ to: "/permissions", search: { next: "/registration" } as any, replace: true });
+      return () => {
+        active = false;
+      };
+    }
     const urlParams = new URLSearchParams(window.location.search);
     const isResubmitParam = urlParams.get("resubmit") === "true" || urlParams.get("edit") === "true";
 
@@ -1743,6 +1753,11 @@ export function RiderRegistrationScreen() {
 
   // Step 6 Completion & Submission: Zomato-Style Post-Payment Agreement Flow
   const handleSubmitRegistrationAfterKit = async (order?: any) => {
+    if (!areAllCaptainPermissionsGranted()) {
+      toast.error(t("Please enable Notification and Background Alert permissions before submitting registration."));
+      navigate({ to: "/permissions", search: { next: "/registration" } as any });
+      return;
+    }
     setLoading(true);
 
     const effectiveBank =
@@ -1864,6 +1879,7 @@ export function RiderRegistrationScreen() {
         isVerified: false,
         isOnboarded: true,
         riderId: (session as any)?.account?.linkedId || (session as any)?.account?.id || (session as any)?.riderId || (session as any)?.id || "",
+        devicePermissions: getCaptainPermissionSnapshot(),
         referral_code: referralCode.trim() || undefined,
         referralCode: referralCode.trim() || undefined,
       };

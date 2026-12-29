@@ -577,20 +577,33 @@ class ZomatoDispatchEngine:
                 await sio.emit("new_order_offer", offer_doc, room=s_room)
 
             # Trigger real-time background FCM push notification to wake captain device in milliseconds
-            target_uids = [uid for uid in [r_uid, r_id] if uid]
+            target_uids = list(
+                dict.fromkeys(
+                    str(uid).strip()
+                    for uid in (r_uid, r_id, c_rider.get("riderId"), c_rider.get("_id"))
+                    if uid and str(uid).strip()
+                )
+            )
             if target_uids:
                 try:
                     from app.core.fcm import send_fcm_push
                     fcm_data = {
                         "type": "new_order_offer",
                         "offerId": offer_id,
+                        "rideId": ride_id,
                         "orderId": order_id,
                         "orderCode": str(ride.get("orderCode") or ""),
                         "amount": str(base_fare),
+                        "payout": str(base_fare),
+                        "distanceKm": str(round(dist_km, 1)),
                         "customerName": str(target_loc.get("contactName") or "Customer"),
+                        "pickupAddress": str(target_loc.get("address") or ride.get("city") or "Customer Pickup"),
+                        "dropAddress": str(drop_loc.get("address") or "QuickPress Store"),
+                        "expiresAt": str(exp_iso),
+                        "waveNumber": str(wave_num),
                         "role": "rider",
-                        "url": "/orders",
-                        "channel_id": "quickpress_urgent_dispatch",
+                        "url": f"/orders?tab=offers&offer={offer_id}",
+                        "channel_id": "quickpress_urgent_dispatch_v2",
                         "wake_screen": "true",
                         "ring_bell": "true",
                     }
@@ -632,19 +645,14 @@ class ZomatoDispatchEngine:
 
         if rider_id:
             try:
-                from app.core.fcm import send_fcm_push
+                from app.services.order_notifications import emit_order_stop_ring_all_channels
                 asyncio.create_task(
-                    send_fcm_push(
-                        str(rider_id),
-                        title="",
-                        body="",
-                        data={
-                            "rideId": str(ride_id),
-                            "role": "rider",
-                            "kind": "order-stop-ring",
-                            "type": "order.stop_ring",
-                        },
+                    emit_order_stop_ring_all_channels(
                         role="rider",
+                        target_ids=[str(rider_id)],
+                        ride_id=str(ride_id),
+                        reason="declined",
+                        fire_fcm_async=False,
                     )
                 )
             except Exception:

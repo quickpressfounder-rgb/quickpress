@@ -691,7 +691,20 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         locallyAcceptedOfferIdsRef.current.add(targetAcceptId);
         if (match?.rideId) locallyAcceptedOfferIdsRef.current.add(String(match.rideId));
         await acceptRiderOrder(targetAcceptId);
-        if (match) rememberSeenOffer(match);
+        if (match) {
+          rememberSeenOffer(match);
+          try {
+            window.dispatchEvent(new CustomEvent("qp:rider:offer_accepted", { detail: match }));
+          } catch {}
+        } else {
+          try {
+            window.dispatchEvent(
+              new CustomEvent("qp:rider:offer_accepted", {
+                detail: { orderId: targetAcceptId, id: targetAcceptId, offerId },
+              })
+            );
+          } catch {}
+        }
         activeRingingOfferRef.current = null;
         toast.success(tRef.current("Trip Offer Accepted!"));
         try {
@@ -761,6 +774,25 @@ export const GlobalOrderDispatchListener: React.FC = () => {
     window.addEventListener("qp:rider:offer_accepted", handleInlineAccepted);
     window.addEventListener("qp:rider:offer_declined", handleInlineDeclined);
 
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === "QP_STOP_RING") {
+        stopOrderAlertSound();
+        stopBackgroundOrderRing();
+        activeRingingOfferRef.current = null;
+        return;
+      }
+      if (event.data?.type === "QP_ACCEPT_ORDER") {
+        void processNativeOfferAction(
+          "accept_offer",
+          String(event.data?.orderCode || event.data?.orderId || ""),
+          String(event.data?.offerId || "")
+        );
+      }
+    };
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", handleSwMessage);
+    }
+
     const pendingNative = consumePendingOfferAction();
     if (pendingNative) {
       void processNativeOfferAction(pendingNative.action, pendingNative.code, pendingNative.offerId);
@@ -790,6 +822,9 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       window.removeEventListener("qp:rider:view_offer", handleViewOfferEvent);
       window.removeEventListener("qp:rider:offer_accepted", handleInlineAccepted);
       window.removeEventListener("qp:rider:offer_declined", handleInlineDeclined);
+      if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("message", handleSwMessage);
+      }
       unsubscribeOffers();
       unsubscribeOrders();
       clearInterval(pollInterval);

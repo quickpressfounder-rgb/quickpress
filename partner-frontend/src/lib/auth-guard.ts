@@ -3,6 +3,7 @@ import { redirect, useRouterState } from "@tanstack/react-router";
 import { readRestrictionNotice } from "../api/core/account-restriction";
 import { hasActiveSessionToken, readSession, subscribeSession } from "../api/core/session-store";
 import { partnerRoutes } from "../navigation/partner-routes";
+import { areAllMerchantPermissionsGranted } from "./merchant-device-opt";
 
 /**
  * Checks if the partner session or restriction notice is suspended or blocked.
@@ -132,12 +133,45 @@ export function requirePartnerAuth() {
   if (!sess || !sess.token) {
     throw redirect({ to: partnerRoutes.auth });
   }
+  if (!areAllMerchantPermissionsGranted()) {
+    const currentPath = `${window.location.pathname || partnerRoutes.orders}${window.location.search || ""}`;
+    throw redirect({
+      to: partnerRoutes.permissions,
+      search: { next: isPartnerOnboarded(sess) ? currentPath : partnerRoutes.registration },
+    });
+  }
   if (!isPartnerOnboarded(sess)) {
     throw redirect({ to: partnerRoutes.registration });
   }
   if (!isPartnerApproved(sess)) {
     throw redirect({ to: partnerRoutes.registrationSubmitted });
   }
+}
+
+/**
+ * Resolves the strict post-login destination for a Partner account:
+ * Auth -> Mandatory Permissions -> Registration -> Verification Wait -> Orders.
+ */
+export function resolvePartnerPostAuthTarget(sess: any, preferredApprovedPath: string = partnerRoutes.orders): {
+  to: string;
+  search?: Record<string, string>;
+} {
+  if (isPartnerSuspended(sess)) {
+    return { to: partnerRoutes.suspended };
+  }
+  if (!sess || !sess.token) {
+    return { to: partnerRoutes.auth };
+  }
+  const nextAfterPerm = !isPartnerOnboarded(sess)
+    ? partnerRoutes.registration
+    : !isPartnerApproved(sess)
+      ? partnerRoutes.registrationSubmitted
+      : preferredApprovedPath;
+
+  if (!areAllMerchantPermissionsGranted()) {
+    return { to: partnerRoutes.permissions, search: { next: nextAfterPerm } };
+  }
+  return { to: nextAfterPerm };
 }
 
 /**
@@ -181,6 +215,7 @@ export function isPartnerOperationalPath(path: string): boolean {
     path === "/auth" ||
     path.startsWith("/auth") ||
     path.startsWith("/otp") ||
+    path.startsWith("/permissions") ||
     path.startsWith("/registration") ||
     path.startsWith("/suspended")
   ) {

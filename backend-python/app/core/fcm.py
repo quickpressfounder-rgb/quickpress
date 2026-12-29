@@ -279,7 +279,7 @@ async def send_fcm_push(
         clean_data["ring_bell"] = "cancel_bell"
         clean_data["sound"] = "qp_cancel_bell"
     elif is_urgent:
-        clean_data["channel_id"] = "quickpress_urgent_dispatch"
+        clean_data["channel_id"] = clean_data.get("channel_id") or "quickpress_urgent_dispatch_v2"
         clean_data["priority"] = "high"
         clean_data["wake_screen"] = "true"
         clean_data["ring_bell"] = "true"
@@ -368,18 +368,26 @@ async def send_fcm_push(
         )
 
     webpush_link = resolve_webpush_https_link(click_url, target_role)
-    webpush_config = messaging.WebpushConfig(
-        notification=messaging.WebpushNotification(
-            title=title,
-            body=body,
-            icon=notification_icon,
-            badge="/favicon.png",
-            require_interaction=is_urgent,
-            vibrate=[500, 200, 500, 200, 1000] if is_urgent else [200, 100, 200],
-            data={"url": click_url, **clean_data},
-        ),
-        fcm_options=messaging.WebpushFCMOptions(link=webpush_link),
-    )
+    if is_stop_ring or is_session_terminated:
+        # Data/headers-only web push so service worker closes stale notifications without showing a blank toast
+        webpush_config = messaging.WebpushConfig(
+            headers={"Urgency": "high"},
+            data=clean_data,
+        )
+    else:
+        webpush_config = messaging.WebpushConfig(
+            headers={"Urgency": "high"} if is_urgent else None,
+            notification=messaging.WebpushNotification(
+                title=title,
+                body=body,
+                icon=notification_icon,
+                badge="/favicon.png",
+                require_interaction=is_urgent,
+                vibrate=[500, 200, 500, 200, 1000] if is_urgent else [200, 100, 200],
+                data={"url": click_url, **clean_data},
+            ),
+            fcm_options=messaging.WebpushFCMOptions(link=webpush_link),
+        )
 
     sent_count = 0
     # Send individually or multicast

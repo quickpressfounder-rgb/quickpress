@@ -125,6 +125,12 @@ public class PartnerOrderRingService extends Service {
             }
         } catch (Exception e) {
             e.printStackTrace();
+            try {
+                NotificationManager fallbackNm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (fallbackNm != null) {
+                    fallbackNm.notify(NOTIFICATION_ID_RING, notification);
+                }
+            } catch (Exception ignored) {}
         }
 
         acquireWakeLock();
@@ -158,6 +164,7 @@ public class PartnerOrderRingService extends Service {
         Intent viewIntent = new Intent(this, MainActivity.class);
         viewIntent.setAction("com.quickpress.partner.ACTION_VIEW_ORDER");
         viewIntent.putExtra("qp_action", "view_order");
+        viewIntent.putExtra("route", "/orders?tab=new");
         viewIntent.putExtra("order_code", orderCode);
         viewIntent.setFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK
@@ -170,6 +177,7 @@ public class PartnerOrderRingService extends Service {
         Intent acceptIntent = new Intent(this, MainActivity.class);
         acceptIntent.setAction("com.quickpress.partner.ACTION_ACCEPT_ORDER");
         acceptIntent.putExtra("qp_action", "accept_order");
+        acceptIntent.putExtra("route", "/orders?tab=new");
         acceptIntent.putExtra("order_code", orderCode);
         acceptIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent acceptPendingIntent = PendingIntent.getActivity(this, 202, acceptIntent, pendingFlags);
@@ -205,6 +213,7 @@ public class PartnerOrderRingService extends Service {
             Intent appIntent = new Intent(this, MainActivity.class);
             appIntent.setAction("com.quickpress.partner.ACTION_VIEW_ORDER");
             appIntent.putExtra("qp_action", "view_order");
+            appIntent.putExtra("route", "/orders?tab=new");
             appIntent.putExtra("order_code", orderCode);
             appIntent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK

@@ -14,6 +14,7 @@ import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
 
 import {
+  areAllCaptainPermissionsGranted,
   areNotificationsEnabled,
   canDrawOverlays,
   canUseFullScreenIntent,
@@ -21,6 +22,7 @@ import {
   isBatteryOptimizationIgnored,
   isCameraGranted,
   isLocationGranted,
+  isNativeAndroidApp,
   openAppSettings,
   openNotificationSettings,
   requestAllCaptainPermissions,
@@ -31,26 +33,41 @@ import {
   requestOverlayPermission,
   setCaptainPermissionsCompleted,
 } from "../lib/captain-device-opt";
+import { readSession } from "../api/core/session-store";
+import { isRiderApproved, isRiderOnboarded } from "../lib/auth-guard";
 import { triggerHaptic } from "../lib/captain-audio";
 import { useLanguage } from "../lib/i18n";
 
 export function CaptainPermissionsScreen() {
   const navigate = useNavigate();
   const { t } = useLanguage();
+  const isNative = typeof window !== "undefined" && isNativeAndroidApp();
 
   const [bgLocationGranted, setBgLocationGranted] = useState(false);
-  const [batteryIgnored, setBatteryIgnored] = useState(false);
-  const [overlaysAllowed, setOverlaysAllowed] = useState(false);
+  const [batteryIgnored, setBatteryIgnored] = useState(() => !isNative);
+  const [overlaysAllowed, setOverlaysAllowed] = useState(() => !isNative);
   const [notificationsAllowed, setNotificationsAllowed] = useState(false);
   const [cameraAllowed, setCameraAllowed] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
 
+  const resolveDestination = useCallback((): string => {
+    if (typeof window !== "undefined") {
+      const nextParam = new URLSearchParams(window.location.search).get("next");
+      if (nextParam && nextParam.startsWith("/") && nextParam !== "/permissions") {
+        return nextParam;
+      }
+    }
+    const sess = readSession("rider") || readSession();
+    if (!isRiderOnboarded(sess)) return "/registration";
+    if (!isRiderApproved(sess)) return "/verification";
+    return "/dashboard";
+  }, []);
+
   const refreshPermissions = useCallback(() => {
-    // 1. Native bridge / Sync checks
     const bgLoc = isBackgroundLocationGranted() || isLocationGranted();
     const battery = isBatteryOptimizationIgnored();
     const overlays = canDrawOverlays() && canUseFullScreenIntent();
-    const notifs = areNotificationsEnabled() && canUseFullScreenIntent();
+    const notifs = areNotificationsEnabled() && (!isNative || canUseFullScreenIntent());
     const cam = isCameraGranted();
 
     setBgLocationGranted(bgLoc);
@@ -59,7 +76,6 @@ export function CaptainPermissionsScreen() {
     setNotificationsAllowed(notifs);
     setCameraAllowed(cam);
 
-    // 2. Web Permissions API fallback checks (browser/PWA environment)
     if (typeof navigator !== "undefined" && navigator.permissions?.query) {
       if (!bgLoc) {
         navigator.permissions
@@ -86,7 +102,7 @@ export function CaptainPermissionsScreen() {
           .catch(() => {});
       }
     }
-  }, []);
+  }, [isNative]);
 
   // Live polling every 800ms + focus/visibility/resume listeners
   useEffect(() => {
@@ -110,40 +126,48 @@ export function CaptainPermissionsScreen() {
     };
   }, [refreshPermissions]);
 
-  const totalSteps = 5;
-  const grantedCount = [
-    batteryIgnored,
-    overlaysAllowed,
-    bgLocationGranted,
-    notificationsAllowed,
-    cameraAllowed,
-  ].filter(Boolean).length;
+  const totalSteps = isNative ? 5 : 1;
+  const grantedCount = isNative
+    ? [
+        batteryIgnored,
+        overlaysAllowed,
+        bgLocationGranted,
+        notificationsAllowed,
+        cameraAllowed,
+      ].filter(Boolean).length
+    : [notificationsAllowed].filter(Boolean).length;
 
-  const allGranted = grantedCount === totalSteps;
+  const allGranted = isNative ? grantedCount === 5 : notificationsAllowed;
   const progressPercent = Math.round((grantedCount / totalSteps) * 100);
 
   const handleGrantAll = () => {
     triggerHaptic(40);
-    requestAllCaptainPermissions();
-    requestIgnoreBatteryOptimization();
-    requestOverlayPermission();
+    if (isNative) {
+      requestAllCaptainPermissions();
+      requestIgnoreBatteryOptimization();
+      requestOverlayPermission();
+      requestBackgroundLocationPermission();
+    }
     openNotificationSettings();
-    requestBackgroundLocationPermission();
-    setTimeout(refreshPermissions, 1000);
+    setTimeout(refreshPermissions, 900);
   };
 
   const handleContinue = () => {
-    if (!allGranted) {
-      toast.info(t("Duty shuru karne ke liye sabhi 5 permissions allow karein"));
+    if (!allGranted || !areAllCaptainPermissionsGranted()) {
+      toast.info(t("Onboarding aur duty shuru karne ke liye notifications aur alert permissions allow karein"));
       return;
     }
     triggerHaptic([50, 50, 100]);
     setCaptainPermissionsCompleted();
+    import("@/api/core/firebase-messaging")
+      .then((m) => m.requestPushNotificationPermission())
+      .catch(() => {});
 
     setShowSuccessModal(true);
+    const nextDest = resolveDestination();
     setTimeout(() => {
-      navigate({ to: "/dashboard", replace: true });
-    }, 1200);
+      navigate({ to: nextDest as any, replace: true });
+    }, 900);
   };
 
   return (
@@ -159,9 +183,9 @@ export function CaptainPermissionsScreen() {
               type="button"
               onClick={() => {
                 if (allGranted) {
-                  navigate({ to: "/dashboard" });
+                  navigate({ to: resolveDestination() as any, replace: true });
                 } else {
-                  toast.info(t("Duty shuru karne ke liye sari permissions allow karein"));
+                  toast.info(t("Onboarding aur duty shuru karne ke liye permissions allow karein"));
                 }
               }}
               className="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-800 hover:bg-slate-200 active:scale-95 transition cursor-pointer"
@@ -191,15 +215,17 @@ export function CaptainPermissionsScreen() {
                 <span>{t("Allow All")}</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={openAppSettings}
-              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
-              title={t("Open Phone Settings")}
-            >
-              <Settings className="size-3.5 text-slate-600" />
-              <span>{t("Settings")}</span>
-            </button>
+            {isNative ? (
+              <button
+                type="button"
+                onClick={openAppSettings}
+                className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
+                title={t("Open Phone Settings")}
+              >
+                <Settings className="size-3.5 text-slate-600" />
+                <span>{t("Settings")}</span>
+              </button>
+            ) : null}
           </div>
         </div>
       </header>
@@ -231,6 +257,8 @@ export function CaptainPermissionsScreen() {
 
         {/* 4. Permissions List (Clean White Cards with 1-Tap Allow) */}
         <div className="space-y-2.5">
+          {isNative ? (
+            <>
           {/* Permission 1: Battery Usage */}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs flex items-center justify-between gap-3 transition-all">
             <div className="flex items-center gap-3 min-w-0">
@@ -322,6 +350,8 @@ export function CaptainPermissionsScreen() {
               )}
             </div>
           </div>
+            </>
+          ) : null}
 
           {/* Permission 3: Background Location (GPS) */}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs flex items-center justify-between gap-3 transition-all">
@@ -471,7 +501,9 @@ export function CaptainPermissionsScreen() {
           >
             {allGranted
               ? t("Finish")
-              : t("Allow all 5 permissions ({granted}/5)", { granted: grantedCount })}
+              : isNative
+                ? t("Allow all 5 permissions ({granted}/5)", { granted: grantedCount })
+                : t("Allow Notification Alerts to Continue")}
           </button>
         </div>
       </div>

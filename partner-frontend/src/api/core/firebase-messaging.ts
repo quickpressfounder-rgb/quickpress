@@ -171,21 +171,61 @@ export async function setupForegroundMessageListener(
   try {
     const { onMessage } = await import("firebase/messaging");
 
-    const unsubscribe = onMessage(messaging, (payload) => {
+    const unsubscribe = onMessage(messaging, async (payload) => {
       const notification = payload.notification || {};
       const data = payload.data || {};
 
+      if (data["kind"] === "order-stop-ring" || data["type"] === "order.stop_ring") {
+        try {
+          const { stopOrderAlarm } = await import("@/lib/order-alarm");
+          stopOrderAlarm();
+        } catch {}
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("qp:partner:force_sync", { detail: { redirectToOrders: false } }));
+        }
+        return;
+      }
+
+      const isUrgent =
+        data["kind"] === "order-new" ||
+        data["type"] === "order.created" ||
+        String(data["ring_bell"] || "").toLowerCase() === "true";
+
       const title = notification.title || data["title"] || "New Partner Order!";
       const body = notification.body || data["body"] || data["message"] || "A new order requires attention.";
-      const clickUrl = data["url"] || (data["orderId"] ? `/orders/${data["orderId"]}` : "/orders");
+      const focusCode = String(data["orderCode"] || data["orderId"] || "").trim();
+      const clickUrl =
+        data["url"] ||
+        (isUrgent
+          ? `/orders?tab=new${focusCode ? `&focusOrder=${encodeURIComponent(focusCode)}` : ""}`
+          : data["orderId"]
+            ? `/orders/${data["orderId"]}`
+            : "/orders");
+
+      if (isUrgent && typeof window !== "undefined") {
+        try {
+          const { startOrderAlarm } = await import("@/lib/order-alarm");
+          startOrderAlarm(focusCode || "NEW", data["amount"], data["customerName"]);
+          window.dispatchEvent(
+            new CustomEvent("qp:partner:force_sync", {
+              detail: {
+                orderId: data["orderId"] || "",
+                orderCode: focusCode,
+                redirectToOrders: true,
+              },
+            })
+          );
+        } catch {}
+      }
 
       toast(title, {
         description: body,
         action: {
           label: "View Order",
-          onClick: () => {
+          onClick: async () => {
             if (typeof window !== "undefined") {
-              window.location.href = clickUrl;
+              const { navigatePartnerSpa } = await import("@/lib/merchant-device-opt");
+              navigatePartnerSpa(clickUrl);
             }
           },
         },

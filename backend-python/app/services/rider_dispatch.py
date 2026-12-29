@@ -710,6 +710,17 @@ class RiderDispatchEngine:
                 raise lifecycle.OrderAuthorizationError("Order is no longer available. Another rider already accepted.")
             raise ValueError("This order cannot be claimed at its current stage.")
 
+        # Collect pending competing captains before expiring offers so all receive stop-ring
+        competing_offers = await database.find_many(
+            OFFERS_COLLECTION,
+            {"orderId": canonical_id, "riderId": {"$ne": rider_id}, "status": "pending"},
+        ) or []
+        competing_ids = [
+            str(o.get("riderId")).strip()
+            for o in competing_offers
+            if isinstance(o, dict) and o.get("riderId")
+        ]
+
         # Expire all other offers for this order
         await database.collection(OFFERS_COLLECTION).update_many(
             {"orderId": canonical_id, "riderId": {"$ne": rider_id}},
@@ -745,8 +756,21 @@ class RiderDispatchEngine:
             extra_data={"pickupOtpPending": True},
         )
 
-        from app.services.order_notifications import dispatch_order_transition_notifications
+        from app.services.order_notifications import (
+            dispatch_order_transition_notifications,
+            emit_order_stop_ring_all_channels,
+        )
         from app.core.async_queue import async_task_queue
+
+        asyncio.create_task(
+            emit_order_stop_ring_all_channels(
+                role="rider",
+                target_ids=list(dict.fromkeys([str(rider_id), *competing_ids])),
+                order_id=str(canonical_id),
+                order_code=str(updated_doc.get("code") or canonical_id),
+                claimed_by=str(rider_id),
+            )
+        )
 
         async_task_queue.enqueue(
             dispatch_order_transition_notifications,
@@ -757,6 +781,29 @@ class RiderDispatchEngine:
         )
 
         return updated_doc
+
+    async def decline_rider_offer(
+        self, order_id: str, rider_id: str, reason: str = "Declined by rider"
+    ) -> Dict[str, Any]:
+        """Decline a direct rider offer and immediately silence all active sirens on Captain devices."""
+        now = lifecycle.now_iso()
+        await database.collection(OFFERS_COLLECTION).update_many(
+            {"orderId": order_id, "riderId": rider_id, "status": "pending"},
+            {"$set": {"status": "rejected", "reason": reason, "updatedAt": now}},
+        )
+        if rider_id:
+            try:
+                from app.services.order_notifications import emit_order_stop_ring_all_channels
+                await emit_order_stop_ring_all_channels(
+                    role="rider",
+                    target_ids=[str(rider_id)],
+                    order_id=str(order_id),
+                    reason=reason,
+                    fire_fcm_async=False,
+                )
+            except Exception:
+                pass
+        return {"ok": True, "orderId": order_id, "status": "rejected"}
 
     async def verify_pickup_otp(self, order_id: str, rider_id: str, otp_code: str) -> Dict[str, Any]:
         """Rider enters Pickup OTP shared by Customer upon laundry pickup."""
