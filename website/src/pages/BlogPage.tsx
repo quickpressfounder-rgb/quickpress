@@ -316,10 +316,10 @@ export function BlogPage({
 
   if (isLoadingDetail && !readingBlog) {
     return (
-      <div className="pt-12 pb-24 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 bg-white">
+      <div className="pt-12 pb-24 w-full max-w-[1400px] mx-auto px-4 sm:px-8 lg:px-12 space-y-6 bg-white">
         <div className="h-8 w-40 rounded-xl bg-[#F4F7F9] animate-pulse" />
         <div className="h-14 w-3/4 rounded-2xl bg-[#F4F7F9] animate-pulse" />
-        <div className="h-80 w-full rounded-3xl bg-[#F4F7F9] animate-pulse" />
+        <div className="h-96 w-full rounded-3xl bg-[#F4F7F9] animate-pulse" />
       </div>
     );
   }
@@ -333,7 +333,7 @@ export function BlogPage({
 
     return (
       <div className="pt-5 sm:pt-10 pb-16 sm:pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
-        <article className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 text-left">
+        <article className="w-full max-w-[1400px] mx-auto px-4 sm:px-8 lg:px-12 space-y-8 text-left">
           {/* Top Bar */}
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center justify-between gap-3 text-xs">
             <button
@@ -395,11 +395,11 @@ export function BlogPage({
 
           {/* Cover Image */}
           {readingBlog.coverImage && (
-            <div className="rounded-3xl overflow-hidden border border-[#DDE5ED] bg-[#F9FAFC]">
+            <div className="w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-[#DDE5ED] bg-white">
               <img
                 src={readingBlog.coverImage}
                 alt={readingBlog.title}
-                className="w-full max-h-[460px] object-cover"
+                className="w-full h-auto max-h-[640px] object-cover object-center block"
               />
             </div>
           )}
@@ -563,7 +563,7 @@ export function BlogPage({
   return (
     <div className="pt-5 sm:pt-10 pb-16 sm:pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
       {/* Subtle inline back navigation */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
+      <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-8 lg:px-12 pb-4 flex items-center justify-between">
         <button
           type="button"
           onClick={() => onNavigate("home")}
@@ -578,7 +578,7 @@ export function BlogPage({
       </div>
 
       {/* ─── 1. Clean Editorial Header (No Badge, No Glow) ────────────────────── */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-10 text-center space-y-4">
+      <section className="w-full max-w-[1400px] mx-auto px-4 sm:px-8 lg:px-12 pt-4 pb-10 text-center space-y-4">
         <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
           QUICKPRESS JOURNAL
         </span>
@@ -598,7 +598,7 @@ export function BlogPage({
 
       {/* ─── 2. Featured Story Carousel (Live CMS Backed) ───────────────────── */}
       {activeSlide && (
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-12">
+        <section className="w-full max-w-[1400px] mx-auto px-4 sm:px-8 lg:px-12 pb-12">
           <div className="relative rounded-3xl overflow-hidden border border-[#DDE5ED] bg-[#F9FAFC]">
             <div className="relative h-[340px] sm:h-[440px] w-full overflow-hidden">
               {activeSlide.coverImage ? (
@@ -686,7 +686,7 @@ export function BlogPage({
       )}
 
       {/* ─── 3. Category Tabs, Search & Article Grid ─────────────────────────── */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+      <section className="w-full max-w-[1400px] mx-auto px-4 sm:px-8 lg:px-12 space-y-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#DDE5ED]">
           <div className="flex flex-wrap items-center gap-2">
             {categories.map((cat) => {

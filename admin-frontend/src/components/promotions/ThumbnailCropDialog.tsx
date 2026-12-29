@@ -155,6 +155,27 @@ export function ThumbnailCropDialog({
     reader.readAsDataURL(file);
   };
 
+  const clampCropOffset = (
+    rawX: number,
+    rawY: number,
+    nextZoom: number,
+    nextRotation: number
+  ): { x: number; y: number } => {
+    if (!loadedImg) return { x: 0, y: 0 };
+    const imgW = loadedImg.naturalWidth || 1200;
+    const imgH = loadedImg.naturalHeight || 675;
+    const rotated = nextRotation % 180 !== 0;
+    const effW = rotated ? imgH : imgW;
+    const effH = rotated ? imgW : imgH;
+    const coverScale = Math.max(previewDims.w / effW, previewDims.h / effH) * Math.max(1, nextZoom);
+    const maxX = Math.max(0, (effW * coverScale - previewDims.w) / 2);
+    const maxY = Math.max(0, (effH * coverScale - previewDims.h) / 2);
+    return {
+      x: Math.max(-maxX, Math.min(maxX, rawX)),
+      y: Math.max(-maxY, Math.min(maxY, rawY)),
+    };
+  };
+
   const handleResetTransform = () => {
     setZoom(1);
     setRotation(0);
@@ -334,10 +355,13 @@ export function ThumbnailCropDialog({
                 }}
                 onPointerMove={(e) => {
                   if (!dragStartRef.current) return;
-                  setOffset({
-                    x: dragStartRef.current.offX + (e.clientX - dragStartRef.current.x),
-                    y: dragStartRef.current.offY + (e.clientY - dragStartRef.current.y),
-                  });
+                  const next = clampCropOffset(
+                    dragStartRef.current.offX + (e.clientX - dragStartRef.current.x),
+                    dragStartRef.current.offY + (e.clientY - dragStartRef.current.y),
+                    zoom,
+                    rotation
+                  );
+                  setOffset(next);
                 }}
                 onPointerUp={() => {
                   dragStartRef.current = null;
@@ -392,7 +416,11 @@ export function ThumbnailCropDialog({
                   max={3}
                   step={0.05}
                   value={zoom}
-                  onChange={(e) => setZoom(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextZoom = Math.max(1, Number(e.target.value));
+                    setZoom(nextZoom);
+                    setOffset((prev) => clampCropOffset(prev.x, prev.y, nextZoom, rotation));
+                  }}
                   className="w-full accent-[#286cf0] cursor-pointer"
                 />
                 <ZoomIn className="size-3.5 text-[#717680]" />
@@ -406,7 +434,11 @@ export function ThumbnailCropDialog({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setRotation((prev) => (prev + 90) % 360)}
+                  onClick={() => {
+                    const nextRot = (rotation + 90) % 360;
+                    setRotation(nextRot);
+                    setOffset((prev) => clampCropOffset(prev.x, prev.y, zoom, nextRot));
+                  }}
                   className="h-8 border-[#d5d7da] bg-white text-xs text-[#171717]"
                 >
                   <RotateCw className="size-3.5 mr-1" />

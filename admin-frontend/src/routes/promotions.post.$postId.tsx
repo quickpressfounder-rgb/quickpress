@@ -807,11 +807,11 @@ function PromotionsPostStudioPage() {
                 </div>
 
                 {coverImage ? (
-                  <div className="overflow-hidden rounded-2xl border border-[#DDE5ED] bg-[#F9FAFC]">
+                  <div className="w-full overflow-hidden rounded-2xl border border-[#DDE5ED] bg-white">
                     <img
                       src={coverImage}
                       alt={title || "Cover"}
-                      className="w-full h-52 object-cover"
+                      className="w-full h-auto max-h-64 object-cover object-center block"
                     />
                   </div>
                 ) : null}
