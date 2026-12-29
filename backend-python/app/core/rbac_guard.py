@@ -387,6 +387,27 @@ def _classify_admin_request(method: str, path: str) -> Optional[Tuple[str, str]]
     return "settings" if sub.startswith("/audit") else "dashboard", base_action
 
 
+def _is_public_checkout_finance_route(method: str, low_path: str) -> bool:
+    if method == "GET" and low_path == "/api/finance-engine/rules":
+        return True
+    if method == "POST" and low_path == "/api/finance-engine/price/calculate":
+        return True
+    return False
+
+
+def _is_admin_gateway_only_route(method: str, path: str) -> bool:
+    low_path = path.lower().rstrip("/")
+    if method == "OPTIONS":
+        return False
+    if _is_public_checkout_finance_route(method, low_path):
+        return False
+    if low_path.startswith("/api/auth/admin/") or low_path.startswith("/api/auth/staff/"):
+        return True
+    if low_path.startswith("/api/emails/track"):
+        return False
+    return _classify_admin_request(method, path) is not None
+
+
 class RbacEnforcementMiddleware(BaseHTTPMiddleware):
     """Enforces action-level RBAC (Read/Edit/Payment/Delete), city scope & append-only audit logs."""
 
@@ -396,6 +417,27 @@ class RbacEnforcementMiddleware(BaseHTTPMiddleware):
 
         if method == "OPTIONS":
             return await call_next(request)
+
+        # Isolate Admin, Staff & Admin-Finance APIs behind Cloudflare Zero Trust host (ops.withquickpress.com) in production
+        if _is_admin_gateway_only_route(method, path):
+            from app.api.auth import _cf_zero_trust_config
+
+            is_prod, team_domain, aud = _cf_zero_trust_config()
+            if is_prod and team_domain and aud:
+                gateway_hdr = (request.headers.get("x-quickpress-admin-gateway") or "").strip().lower()
+                req_host = (
+                    (request.headers.get("x-forwarded-host") or request.headers.get("host") or "")
+                    .split(":")[0]
+                    .strip()
+                    .lower()
+                )
+                if gateway_hdr != "ops.withquickpress.com" and req_host != "ops.withquickpress.com":
+                    return JSONResponse(
+                        status_code=403,
+                        content={
+                            "detail": "Admin endpoints are isolated behind Cloudflare Zero Trust (ops.withquickpress.com)."
+                        },
+                    )
 
         # Immutable audit log guard — NEVER allow DELETE/PUT/PATCH on audit logs
         low_path = path.lower().rstrip("/")

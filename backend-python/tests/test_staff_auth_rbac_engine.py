@@ -470,10 +470,33 @@ async def test_cloudflare_zero_trust_jwt_jwks_precedence_and_production_lock(mon
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # 1. Valid Cloudflare Access header JWT logs in with exact city/pincode/module RBAC
+        # 0. In Cloudflare Zero Trust production mode, non-ops hosts MUST be blocked on Admin/Finance/CF-SSO APIs
+        blocked_api_sso = await client.get(
+            "/api/auth/admin/cf-sso",
+            headers={"Host": "api.withquickpress.com", "CF-Access-Jwt-Assertion": ops_cf_jwt},
+        )
+        assert blocked_api_sso.status_code == 403
+        blocked_api_admin = await client.get(
+            "/api/admin/dashboard",
+            headers={"Host": "api.withquickpress.com"},
+        )
+        assert blocked_api_admin.status_code == 403
+        blocked_api_fin = await client.get(
+            "/api/finance-v2/overview",
+            headers={"Host": "app.withquickpress.com"},
+        )
+        assert blocked_api_fin.status_code == 403
+        # Public checkout pricing/rules remain open on api.withquickpress.com
+        public_rules = await client.get(
+            "/api/finance-engine/rules",
+            headers={"Host": "api.withquickpress.com"},
+        )
+        assert public_rules.status_code == 200
+
+        # 1. Valid Cloudflare Access header JWT on ops.withquickpress.com logs in with exact RBAC
         res_ops = await client.get(
             "/api/auth/admin/cf-sso",
-            headers={"CF-Access-Jwt-Assertion": ops_cf_jwt},
+            headers={"Host": "ops.withquickpress.com", "CF-Access-Jwt-Assertion": ops_cf_jwt},
         )
         assert res_ops.status_code == 200
         ops_data = res_ops.json()
@@ -487,6 +510,7 @@ async def test_cloudflare_zero_trust_jwt_jwks_precedence_and_production_lock(mon
         res_switch = await client.get(
             "/api/auth/admin/cf-sso",
             headers={
+                "Host": "ops.withquickpress.com",
                 "Authorization": f"Bearer {ops_data['token']}",
                 "Cookie": f"CF_Authorization={sup_cf_jwt}",
             },
@@ -498,28 +522,37 @@ async def test_cloudflare_zero_trust_jwt_jwks_precedence_and_production_lock(mon
         # 3. Suspended or unenrolled staff returns 403 + verified identity header
         res_susp = await client.get(
             "/api/auth/admin/cf-sso",
-            headers={"CF-Access-Jwt-Assertion": susp_cf_jwt},
+            headers={"Host": "ops.withquickpress.com", "CF-Access-Jwt-Assertion": susp_cf_jwt},
         )
         assert res_susp.status_code == 403
         assert res_susp.headers.get("X-CF-Verified-Email") == susp_email
 
         res_unk = await client.get(
             "/api/auth/admin/cf-sso",
-            headers={"CF-Access-Jwt-Assertion": unk_cf_jwt},
+            headers={"Host": "ops.withquickpress.com", "CF-Access-Jwt-Assertion": unk_cf_jwt},
         )
         assert res_unk.status_code == 403
         assert res_unk.headers.get("X-CF-Verified-Email") == unknown_email
 
         # 4. Direct password/OTP login routes locked down in Cloudflare Zero Trust production mode
         assert (
-            await client.post("/api/auth/admin/login", json={"email": ops_email, "password": "secret"})
+            await client.post(
+                "/api/auth/admin/login",
+                headers={"Host": "ops.withquickpress.com"},
+                json={"email": ops_email, "password": "secret"},
+            )
         ).status_code == 403
         assert (
-            await client.post("/api/auth/staff/email/send-otp", json={"email": ops_email})
+            await client.post(
+                "/api/auth/staff/email/send-otp",
+                headers={"Host": "ops.withquickpress.com"},
+                json={"email": ops_email},
+            )
         ).status_code == 403
         assert (
             await client.post(
                 "/api/auth/staff/register",
+                headers={"Host": "ops.withquickpress.com"},
                 json={"name": "Test", "email": "new@withquickpress.com", "password": "Password@123"},
             )
         ).status_code == 403

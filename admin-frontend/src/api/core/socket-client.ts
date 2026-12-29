@@ -46,6 +46,12 @@ const DEDUPE_LIMIT = 500;
 const PRODUCTION_SOCKET_URL = "https://api.withquickpress.com";
 
 function socketUrl(): string {
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host === "ops.withquickpress.com") {
+      return window.location.origin;
+    }
+  }
   const custom = (
     (import.meta.env["VITE_SOCKET_URL"] as string | undefined) ||
     (import.meta.env["VITE_API_BASE_URL"] as string | undefined) ||
