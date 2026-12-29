@@ -11,8 +11,10 @@ Verifies:
 """
 
 import pytest
+from unittest.mock import AsyncMock, patch
 from httpx import ASGITransport, AsyncClient
 
+from app.core import maps as maps_core
 from app.core.security import create_access_token
 from app.db.client import database
 from app.db.repositories import users
@@ -61,42 +63,99 @@ async def test_customers():
 
 @pytest.mark.asyncio
 async def test_reverse_geocode_lat_lng():
-    """Verify GET /api/maps/reverse-geocode with lat/lng returns 200 with address."""
+    """Verify GET /api/maps/reverse-geocode with lat/lng returns 200 with Google address."""
+    maps_core._REVERSE_GEOCODE_CACHE.clear()
+    fake_google_rev = {
+        "status": "OK",
+        "results": [
+            {
+                "place_id": "ChIJ_blr_indiranagar",
+                "formatted_address": "100 Feet Rd, Indiranagar, Bengaluru, Karnataka 560038, India",
+                "geometry": {"location": {"lat": 12.9352, "lng": 77.6245}},
+                "address_components": [
+                    {"long_name": "Indiranagar", "types": ["sublocality_level_1", "sublocality"]},
+                    {"long_name": "Bengaluru", "types": ["locality"]},
+                    {"long_name": "Karnataka", "types": ["administrative_area_level_1"]},
+                    {"long_name": "560038", "types": ["postal_code"]},
+                    {"long_name": "India", "types": ["country"]},
+                ],
+            }
+        ],
+    }
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        resp = await client.get("/api/maps/reverse-geocode?lat=12.9352&lng=77.6245")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "formattedAddress" in data
-        assert data["latitude"] == pytest.approx(12.9352, abs=0.01)
-        assert data["longitude"] == pytest.approx(77.6245, abs=0.01)
-        assert len(data["formattedAddress"]) > 0
+    with patch("app.core.maps._require_key", return_value="test-google-key"), \
+         patch("app.core.maps._call", new_callable=AsyncMock, return_value=fake_google_rev):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.get("/api/maps/reverse-geocode?lat=12.9352&lng=77.6245")
+            assert resp.status_code == 200
+            data = resp.json()
+            assert "formattedAddress" in data
+            assert data["latitude"] == pytest.approx(12.9352, abs=0.01)
+            assert data["longitude"] == pytest.approx(77.6245, abs=0.01)
+            assert len(data["formattedAddress"]) > 0
 
 
 @pytest.mark.asyncio
 async def test_reverse_geocode_latitude_longitude():
     """Verify GET /api/maps/reverse-geocode with latitude/longitude query params returns 200."""
+    maps_core._REVERSE_GEOCODE_CACHE.clear()
+    fake_google_rev = {
+        "status": "OK",
+        "results": [
+            {
+                "place_id": "ChIJ_blr_indiranagar",
+                "formatted_address": "100 Feet Rd, Indiranagar, Bengaluru, Karnataka 560038, India",
+                "geometry": {"location": {"lat": 12.9352, "lng": 77.6245}},
+                "address_components": [
+                    {"long_name": "Indiranagar", "types": ["sublocality_level_1", "sublocality"]},
+                    {"long_name": "Bengaluru", "types": ["locality"]},
+                    {"long_name": "Karnataka", "types": ["administrative_area_level_1"]},
+                    {"long_name": "560038", "types": ["postal_code"]},
+                    {"long_name": "India", "types": ["country"]},
+                ],
+            }
+        ],
+    }
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        resp = await client.get("/api/maps/reverse-geocode?latitude=12.9352&longitude=77.6245")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "formattedAddress" in data
-        assert data["latitude"] == pytest.approx(12.9352, abs=0.01)
-        assert data["longitude"] == pytest.approx(77.6245, abs=0.01)
+    with patch("app.core.maps._require_key", return_value="test-google-key"), \
+         patch("app.core.maps._call", new_callable=AsyncMock, return_value=fake_google_rev):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.get("/api/maps/reverse-geocode?latitude=12.9352&longitude=77.6245")
+            assert resp.status_code == 200
+            data = resp.json()
+            assert "formattedAddress" in data
+            assert data["latitude"] == pytest.approx(12.9352, abs=0.01)
+            assert data["longitude"] == pytest.approx(77.6245, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_autocomplete_search():
-    """Verify GET /api/maps/autocomplete returns place suggestions."""
+    """Verify GET /api/maps/autocomplete returns Google Places suggestions."""
+    maps_core._AUTOCOMPLETE_CACHE.clear()
+    fake_google_places = {
+        "suggestions": [
+            {
+                "placePrediction": {
+                    "placeId": "ChIJ_blr_indiranagar_100ft",
+                    "structuredFormat": {
+                        "mainText": {"text": "Indiranagar"},
+                        "secondaryText": {"text": "Bengaluru, Karnataka, India"},
+                    },
+                    "text": {"text": "Indiranagar, Bengaluru, Karnataka, India"},
+                }
+            }
+        ]
+    }
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        resp = await client.get("/api/maps/autocomplete?q=Indiranagar")
-        assert resp.status_code == 200
-        suggestions = resp.json()
-        assert isinstance(suggestions, list)
-        assert len(suggestions) > 0
-        assert "primaryText" in suggestions[0]
+    with patch("app.core.maps._require_key", return_value="test-google-key"), \
+         patch("app.core.maps._call", new_callable=AsyncMock, return_value=fake_google_places):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.get("/api/maps/autocomplete?q=Indiranagar")
+            assert resp.status_code == 200
+            suggestions = resp.json()
+            assert isinstance(suggestions, list)
+            assert len(suggestions) > 0
+            assert suggestions[0]["primaryText"] == "Indiranagar"
 
 
 @pytest.mark.asyncio

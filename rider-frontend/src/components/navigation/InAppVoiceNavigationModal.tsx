@@ -32,12 +32,15 @@ import {
 } from "../../lib/voice-navigation-engine";
 import { riderLocationEngine } from "../../lib/rider-location-service";
 import {
-  createBlinkitMap,
   createCaptainPuckElement,
   createDestinationPinElement,
+  createGoogleHtmlMarker,
+  createQuickPressGoogleMap,
   lerpAngle,
-  type MapLibreController,
-} from "../../lib/maplibre-engine";
+  type GoogleHtmlMarkerHandle,
+  type GoogleMapController,
+} from "../../lib/google-maps-engine";
+import { googleMapsMapId, subscribeGoogleMapsAuthError } from "../../shared/lib/google-maps-loader";
 import { triggerHaptic } from "../../lib/captain-audio";
 import { useLanguage } from "../../lib/i18n";
 
@@ -85,9 +88,10 @@ export function InAppVoiceNavigationModal({
 }: InAppVoiceNavProps) {
   const { t } = useLanguage();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapCtrlRef = useRef<MapLibreController | null>(null);
-  const riderMarkerRef = useRef<any>(null);
-  const destMarkerRef = useRef<any>(null);
+  const mapCtrlRef = useRef<GoogleMapController | null>(null);
+  const riderMarkerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
+  const destMarkerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
+  const [mapError, setMapError] = useState<string | null>(null);
 
   const prevRiderPosRef = useRef<{ lat: number; lng: number } | null>(null);
   const lastRerouteAtRef = useRef<number>(0);
@@ -148,19 +152,26 @@ export function InAppVoiceNavigationModal({
 
   const updateCameraAndMarker = useCallback((pos: { lat: number; lng: number }, heading: number) => {
     if (riderMarkerRef.current) {
-      riderMarkerRef.current.setLngLat([pos.lng, pos.lat]);
-      riderMarkerRef.current.setRotation(heading);
+      riderMarkerRef.current.setPosition(pos, heading);
     }
     if (isCameraLockedRef.current && mapCtrlRef.current) {
       try {
         const directM = getDistanceKm(pos.lat, pos.lng, targetCoords.lat, targetCoords.lng) * 1000;
         const nearDest = directM <= 95;
-        mapCtrlRef.current.map.jumpTo({
-          center: [pos.lng, pos.lat],
-          bearing: heading,
-          pitch: nearDest ? 55 : 50,
-          zoom: nearDest ? 18.6 : 17.6,
-        });
+        const zoomVal = nearDest ? 18.6 : 17.6;
+        if (googleMapsMapId() && typeof mapCtrlRef.current.map.moveCamera === "function") {
+          mapCtrlRef.current.map.moveCamera({
+            center: pos,
+            zoom: zoomVal,
+            tilt: nearDest ? 55 : 50,
+            heading,
+          });
+        } else {
+          mapCtrlRef.current.map.panTo(pos);
+          if (Math.abs((mapCtrlRef.current.map.getZoom() ?? zoomVal) - zoomVal) > 0.6) {
+            mapCtrlRef.current.map.setZoom(zoomVal);
+          }
+        }
       } catch { }
     }
   }, [targetCoords.lat, targetCoords.lng]);
@@ -235,16 +246,11 @@ export function InAppVoiceNavigationModal({
       });
 
       if (fitOverview) {
-        const bounds = new (ctrl.ml as any).LngLatBounds();
-        coords.forEach(([lat, lng]) => bounds.extend([lng, lat]));
         try {
-          ctrl.map.fitBounds(bounds, {
-            padding: { top: 150, bottom: 200, left: 36, right: 36 },
-            pitch: 0,
-            bearing: 0,
-            maxZoom: 17,
-            duration: 700,
-          });
+          ctrl.fitLatLngBounds(
+            coords.map(([lat, lng]) => ({ lat, lng })),
+            88
+          );
         } catch { }
       }
     },
@@ -272,7 +278,7 @@ export function InAppVoiceNavigationModal({
       if (announceStart) {
         const startPrompt = isHi
           ? `नेविगेशन शुरू हुआ। ${targetName} की तरफ चलें। ${routeData.totalDurationMins} मिनट।`
-          : `Navigation started to ${targetName}. ${routeData.totalDurationMins} minutes via fastest route.`;
+          : `Navigation started to ${targetName}. ${routeData.totalDurationMins} minutes via Google Maps.`;
         voiceNavEngine.speak(startPrompt, true);
       }
 
@@ -303,51 +309,66 @@ export function InAppVoiceNavigationModal({
     [targetCoords, targetName, targetAddress, language, drawRouteOnMap]
   );
 
-  // Initialize MapLibre 3D Heading-Up Map (Zero Google Key / WebView errors)
+  useEffect(() => {
+    return subscribeGoogleMapsAuthError((reason) => setMapError(reason));
+  }, []);
+
+  // Initialize Official Google Maps Turn-by-Turn Viewport
   useEffect(() => {
     if (!isOpen) return;
     let isMounted = true;
     setIsCameraLocked(true);
+    setMapError(null);
     hasLoadedInitialRouteRef.current = false;
 
     async function initMap() {
       if (typeof window === "undefined" || !mapContainerRef.current) return;
 
-      const ctrl = await createBlinkitMap(mapContainerRef.current, {
-        center: currentRiderPos,
-        zoom: hasValidRiderGps ? 17.6 : 15.6,
-        pitch: hasValidRiderGps ? 50 : 0,
-        bearing: bearingRef.current,
-        layer: mapTheme === "dark" ? "night" : "roadmap",
-        onUserDrag: () => setIsCameraLocked(false),
-      });
+      try {
+        const ctrl = await createQuickPressGoogleMap(mapContainerRef.current, {
+          center: currentRiderPos,
+          zoom: hasValidRiderGps ? 17.6 : 15.6,
+          tilt: hasValidRiderGps ? 50 : 0,
+          heading: bearingRef.current,
+          layer: mapTheme === "dark" ? "night" : "roadmap",
+          onUserDrag: () => setIsCameraLocked(false),
+        });
 
-      if (!isMounted) {
-        ctrl.destroy();
-        return;
-      }
+        if (!isMounted) {
+          ctrl.destroy();
+          return;
+        }
 
-      mapCtrlRef.current = ctrl;
-      const { map, ml } = ctrl;
+        mapCtrlRef.current = ctrl;
+        const { map, gm } = ctrl;
 
-      riderMarkerRef.current = new (ml as any).Marker({
-        element: createCaptainPuckElement("nav"),
-        rotationAlignment: "map",
-      })
-        .setLngLat([currentRiderPos.lng, currentRiderPos.lat])
-        .setRotation(bearingRef.current)
-        .addTo(map);
+        riderMarkerRef.current = createGoogleHtmlMarker({
+          map,
+          gm,
+          position: currentRiderPos,
+          element: createCaptainPuckElement("nav", "scooter"),
+          anchor: "center",
+          rotation: bearingRef.current,
+          zIndex: 120,
+        });
 
-      destMarkerRef.current = new (ml as any).Marker({
-        element: createDestinationPinElement("target", targetName),
-        anchor: "bottom",
-      })
-        .setLngLat([targetCoords.lng, targetCoords.lat])
-        .addTo(map);
+        destMarkerRef.current = createGoogleHtmlMarker({
+          map,
+          gm,
+          position: targetCoords,
+          element: createDestinationPinElement("target", targetName),
+          anchor: "bottom",
+          zIndex: 100,
+        });
 
-      if (hasValidRiderGps) {
-        hasLoadedInitialRouteRef.current = true;
-        await loadStreetRoute(currentRiderPos, true);
+        if (hasValidRiderGps) {
+          hasLoadedInitialRouteRef.current = true;
+          await loadStreetRoute(currentRiderPos, true);
+        }
+      } catch (err: unknown) {
+        if (isMounted) {
+          setMapError(err instanceof Error ? err.message : "Google Maps could not initialize.");
+        }
       }
     }
 
@@ -356,9 +377,9 @@ export function InAppVoiceNavigationModal({
     return () => {
       isMounted = false;
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-      riderMarkerRef.current?.remove?.();
+      riderMarkerRef.current?.remove();
       riderMarkerRef.current = null;
-      destMarkerRef.current?.remove?.();
+      destMarkerRef.current?.remove();
       destMarkerRef.current = null;
       mapCtrlRef.current?.destroy();
       mapCtrlRef.current = null;
@@ -511,13 +532,19 @@ export function InAppVoiceNavigationModal({
   const handleRecenter = () => {
     triggerHaptic(35);
     setIsCameraLocked(true);
-    mapCtrlRef.current?.map.flyTo({
-      center: [currentRiderPos.lng, currentRiderPos.lat],
-      zoom: 17.6,
-      pitch: 50,
-      bearing: bearingRef.current,
-      duration: 650,
-    });
+    const map = mapCtrlRef.current?.map;
+    if (!map) return;
+    if (googleMapsMapId() && typeof map.moveCamera === "function") {
+      map.moveCamera({
+        center: currentRiderPos,
+        zoom: 17.6,
+        tilt: 50,
+        heading: bearingRef.current,
+      });
+    } else {
+      map.panTo(currentRiderPos);
+      map.setZoom(17.6);
+    }
   };
 
   const handleFitOverview = () => {
@@ -578,9 +605,15 @@ export function InAppVoiceNavigationModal({
 
   return (
     <div className="fixed inset-0 z-[9999] bg-[#F3F5F8] flex flex-col overflow-hidden select-none font-sans">
-      {/* 1. BLINKIT FULL-BLEED 3D MAP CANVAS WITH DEEP GREEN TURN BANNER */}
+      {/* 1. BLINKIT FULL-BLEED GOOGLE MAPS CANVAS WITH DEEP GREEN TURN BANNER */}
       <div className="flex-1 relative overflow-hidden">
-        <div ref={mapContainerRef} className="w-full h-full z-0" />
+        {mapError ? (
+          <div className="flex h-full w-full items-center justify-center bg-rose-50 px-6 text-center text-xs font-bold text-rose-700">
+            {mapError}
+          </div>
+        ) : (
+          <div ref={mapContainerRef} className="w-full h-full z-0" />
+        )}
 
         {/* BLINKIT FLOATING DEEP GREEN (#0C831F) TURN CARD */}
         <div

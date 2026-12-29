@@ -1,15 +1,16 @@
-"""Google Maps Platform integration — 100% environment driven.
+"""Google Maps Platform integration — 100% Google Maps Only & environment driven.
 
-The API key comes from GOOGLE_API_KEY (see app.config). Nothing is hardcoded
-and the key never leaves the server: every browser-facing feature (geocoding,
-reverse geocoding, autocomplete, routes, distance, ETA, delivery radius) is
-proxied through the /api/maps endpoints.
+The server API key comes from GOOGLE_MAPS_SERVER_API_KEY (or legacy GOOGLE_API_KEY).
+Every server-side map capability (geocoding, reverse geocoding, Places (New)
+autocomplete/details, Routes v2, Route Matrix v2, delivery radius) exclusively
+calls official Google Maps Platform APIs.
 
-APIs used (current, non-deprecated surfaces):
+APIs used:
   • Geocoding API              maps.googleapis.com/maps/api/geocode/json
   • Places API (New)           places.googleapis.com/v1/places:autocomplete
-  • Routes API                 routes.googleapis.com/directions/v2:computeRoutes
-  • Route Matrix (Routes API)  routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix
+  • Place Details (New)        places.googleapis.com/v1/places/{placeId}
+  • Routes API v2              routes.googleapis.com/directions/v2:computeRoutes
+  • Route Matrix API v2        routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix
 """
 
 from __future__ import annotations
@@ -23,7 +24,6 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 import anyio
-import httpx
 from fastapi import HTTPException, status
 
 from app.config import get_settings
@@ -37,6 +37,7 @@ ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 ROUTE_MATRIX_URL = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix"
 
 TIMEOUT_SECONDS = 12
+_MAX_CACHE_ENTRIES = 1000
 
 
 def maps_configured() -> bool:
@@ -119,11 +120,17 @@ def _map_geocode_result(result: Dict[str, Any]) -> Dict[str, Any]:
     route = _component(components, "route", "street_address")
     poi = _component(components, "point_of_interest", "establishment", "landmark")
 
-    # Construct rich, detailed locality (e.g., "Nagla Baini, Jail Road")
-    deep_locality = [p for p in [premise, sublocality_2, sublocality_1, neighborhood] if p]
+    # Construct rich, detailed locality without duplicate consecutive segments
+    deep_locality: List[str] = []
+    seen_parts = set()
+    for p in (premise, sublocality_2, sublocality_1, neighborhood):
+        clean_p = (p or "").strip()
+        if clean_p and clean_p.lower() not in seen_parts:
+            seen_parts.add(clean_p.lower())
+            deep_locality.append(clean_p)
     if deep_locality:
         area = ", ".join(deep_locality)
-        if route and route not in area:
+        if route and route.lower() not in seen_parts:
             area = f"{area}, {route}"
     elif route:
         area = f"{poi}, {route}" if poi else route
@@ -156,139 +163,44 @@ def _map_geocode_result(result: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-async def _fallback_reverse_geocode(latitude: float, longitude: float) -> Dict[str, Any]:
-    # 1. Try BigDataCloud reverse geocoding with deep locality extraction
-    try:
-        url = f"https://api.bigdatacloud.net/data/reverse-geocode-client?latitude={latitude}&longitude={longitude}&localityLanguage=en"
-        data = await _call(url, headers={"User-Agent": "QuickPress/1.0"})
-        # Extract deep colony / neighbourhood / landmark from localityInfo
-        locality_info = data.get("localityInfo", {}).get("informative", [])
-        deep_name = ""
-        for item in sorted(locality_info, key=lambda x: x.get("order", 0), reverse=True):
-            n = (item.get("name") or "").strip()
-            desc = (item.get("description") or "").lower()
-            if n and any(k in desc for k in ("suburb", "neighbourhood", "sector", "colony", "locality", "quarter")):
-                deep_name = n
-                break
-        area = deep_name or data.get("locality") or data.get("city") or ""
-        city = data.get("city") or data.get("principalSubdivision") or ""
-        state = data.get("principalSubdivision") or ""
-        pincode = data.get("postcode") or ""
-        country = data.get("countryName") or "India"
-        formatted_parts = [p for p in [area, city, state, pincode, country] if p]
-        formatted = ", ".join(formatted_parts) if formatted_parts else f"{latitude:.4f}, {longitude:.4f}"
-        return {
-            "formattedAddress": formatted,
-            "placeId": data.get("plusCode") or f"loc_{latitude:.4f}_{longitude:.4f}",
-            "latitude": latitude,
-            "longitude": longitude,
-            "area": area or city or "Current Location",
-            "city": city,
-            "state": state,
-            "pincode": pincode,
-            "country": country,
-        }
-    except Exception:
-        pass
+_GEOCODE_CACHE: Dict[str, Dict[str, Any]] = {}
+_REVERSE_GEOCODE_CACHE: Dict[str, Dict[str, Any]] = {}
+_AUTOCOMPLETE_CACHE: Dict[str, List[Dict[str, Any]]] = {}
 
-    # 2. Try OpenStreetMap Nominatim with landmark / colony prioritization
-    try:
-        url = f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={latitude}&lon={longitude}"
-        data = await _call(url, headers={"User-Agent": "QuickPress/1.0"})
-        addr = data.get("address", {})
-        area = (
-            addr.get("amenity")
-            or addr.get("building")
-            or addr.get("neighbourhood")
-            or addr.get("residential")
-            or addr.get("suburb")
-            or addr.get("subdistrict")
-            or addr.get("quarter")
-            or addr.get("road")
-            or addr.get("village")
-            or addr.get("city_district")
-            or ""
-        )
-        city = addr.get("city") or addr.get("town") or addr.get("county") or ""
-        state = addr.get("state") or ""
-        pincode = addr.get("postcode") or ""
-        country = addr.get("country") or "India"
-        return {
-            "formattedAddress": data.get("display_name", f"{latitude:.4f}, {longitude:.4f}"),
-            "placeId": str(data.get("place_id", f"osm_{latitude}_{longitude}")),
-            "latitude": latitude,
-            "longitude": longitude,
-            "area": area or city or "Current Location",
-            "city": city or state,
-            "state": state,
-            "pincode": pincode,
-            "country": country,
-        }
-    except Exception:
-        pass
 
-    # 3. Safe coordinate baseline
-    return {
-        "formattedAddress": f"Selected Location ({latitude:.4f}, {longitude:.4f})",
-        "placeId": f"coord_{latitude}_{longitude}",
-        "latitude": latitude,
-        "longitude": longitude,
-        "area": "Current Location",
-        "city": "Detected Area",
-        "state": "",
-        "pincode": "",
-        "country": "India",
-    }
+def _cache_put(store: Dict[str, Any], key: str, value: Any) -> None:
+    if len(store) >= _MAX_CACHE_ENTRIES:
+        oldest_key = next(iter(store), None)
+        if oldest_key is not None:
+            store.pop(oldest_key, None)
+    store[key] = value
 
 
 async def geocode(address: str) -> Dict[str, Any]:
-    key = get_settings().maps_server_key
-    if key:
-        try:
-            query = urllib.parse.urlencode({"address": address, "key": key})
-            data = await _call(f"{GEOCODE_URL}?{query}")
-            if data.get("status") == "OK" and data.get("results"):
-                return _map_geocode_result(data["results"][0])
-        except Exception:
-            pass
+    clean = (address or "").strip()
+    cache_key = clean.lower()
+    if cache_key in _GEOCODE_CACHE:
+        return dict(_GEOCODE_CACHE[cache_key])
 
-    # Fallback to Photon geocoding
-    try:
-        url = f"https://photon.komoot.io/api/?q={urllib.parse.quote(address)}&limit=1"
-        data = await _call(url, headers={"User-Agent": "QuickPress/1.0"})
-        features = data.get("features", [])
-        if features:
-            f = features[0]
-            props = f.get("properties", {})
-            coords = f.get("geometry", {}).get("coordinates", [0, 0])
-            name = props.get("name") or props.get("street") or address
-            city = props.get("city") or props.get("district") or props.get("county") or ""
-            state = props.get("state") or ""
-            pincode = props.get("postcode") or ""
-            country = props.get("country") or "India"
-            formatted = ", ".join([x for x in [name, city, state, pincode, country] if x])
-            return {
-                "formattedAddress": formatted,
-                "placeId": f"geo:{coords[1]}:{coords[0]}:{props.get('osm_id', '')}",
-                "latitude": coords[1],
-                "longitude": coords[0],
-                "area": name,
-                "city": city,
-                "state": state,
-                "pincode": pincode,
-                "country": country,
-            }
-    except Exception:
-        pass
-
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Address not found")
-
-
-_REVERSE_GEOCODE_CACHE: Dict[str, Dict[str, Any]] = {}
+    key = _require_key()
+    query = urllib.parse.urlencode({"address": clean, "region": "in", "language": "en", "key": key})
+    data = await _call(f"{GEOCODE_URL}?{query}")
+    status_str = str(data.get("status") or "")
+    results = data.get("results") or []
+    if status_str == "OK" and results:
+        mapped = _map_geocode_result(results[0])
+        _cache_put(_GEOCODE_CACHE, cache_key, mapped)
+        return dict(mapped)
+    if status_str == "ZERO_RESULTS" or not results:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Address not found on Google Maps")
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail=f"Google Geocoding failed [{status_str}]: {data.get('error_message', '')[:200]}",
+    )
 
 
 async def reverse_geocode(latitude: float, longitude: float) -> Dict[str, Any]:
-    # Fast round to 3 decimals (~100m) to serve from local memory cache in 0ms
+    # Round to ~100m bucket for 0ms repeat lookups
     cache_key = f"{round(latitude, 3)},{round(longitude, 3)}"
     if cache_key in _REVERSE_GEOCODE_CACHE:
         cached = dict(_REVERSE_GEOCODE_CACHE[cache_key])
@@ -296,22 +208,38 @@ async def reverse_geocode(latitude: float, longitude: float) -> Dict[str, Any]:
         cached["longitude"] = longitude
         return cached
 
-    key = get_settings().maps_server_key
-    if key:
-        try:
-            query = urllib.parse.urlencode({"latlng": f"{latitude},{longitude}", "key": key})
-            data = await _call(f"{GEOCODE_URL}?{query}")
-            if data.get("status") == "OK" and data.get("results"):
-                mapped = _map_geocode_result(data["results"][0])
-                mapped["latitude"] = latitude
-                mapped["longitude"] = longitude
-                _REVERSE_GEOCODE_CACHE[cache_key] = mapped
-                return mapped
-        except Exception:
-            pass
-    fallback = await _fallback_reverse_geocode(latitude, longitude)
-    _REVERSE_GEOCODE_CACHE[cache_key] = fallback
-    return fallback
+    key = _require_key()
+    query = urllib.parse.urlencode(
+        {"latlng": f"{latitude},{longitude}", "language": "en", "key": key}
+    )
+    data = await _call(f"{GEOCODE_URL}?{query}")
+    status_str = str(data.get("status") or "")
+    results = data.get("results") or []
+    if status_str == "OK" and results:
+        mapped = _map_geocode_result(results[0])
+        mapped["latitude"] = latitude
+        mapped["longitude"] = longitude
+        _cache_put(_REVERSE_GEOCODE_CACHE, cache_key, mapped)
+        return dict(mapped)
+    if status_str == "ZERO_RESULTS":
+        empty_pin = {
+            "formattedAddress": f"Pinned Location ({latitude:.4f}, {longitude:.4f})",
+            "placeId": f"pin_{latitude:.5f}_{longitude:.5f}",
+            "latitude": latitude,
+            "longitude": longitude,
+            "area": "Pinned Location",
+            "street": "",
+            "landmark": "",
+            "city": "",
+            "state": "",
+            "pincode": "",
+            "country": "India",
+        }
+        return empty_pin
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail=f"Google Reverse Geocoding failed [{status_str}]: {data.get('error_message', '')[:200]}",
+    )
 
 
 # --------------------------------------------------------------------------
@@ -325,142 +253,74 @@ async def autocomplete(
     longitude: Optional[float] = None,
     radius_meters: int = 30_000,
 ) -> List[Dict[str, Any]]:
-    key = get_settings().maps_server_key
-    if key:
-        try:
-            body: Dict[str, Any] = {"input": query}
-            if latitude is not None and longitude is not None:
-                body["locationBias"] = {
-                    "circle": {
-                        "center": {"latitude": latitude, "longitude": longitude},
-                        "radius": float(radius_meters),
-                    }
-                }
-            data = await _call(
-                PLACES_AUTOCOMPLETE_URL,
-                method="POST",
-                body=body,
-                headers={"X-Goog-Api-Key": key},
-            )
-            suggestions: List[Dict[str, Any]] = []
-            for item in data.get("suggestions", []):
-                place = item.get("placePrediction")
-                if not place:
-                    continue
-                suggestions.append(
-                    {
-                        "placeId": place.get("placeId", ""),
-                        "primaryText": place.get("structuredFormat", {}).get("mainText", {}).get("text", ""),
-                        "secondaryText": place.get("structuredFormat", {})
-                        .get("secondaryText", {})
-                        .get("text", ""),
-                        "description": place.get("text", {}).get("text", ""),
-                    }
-                )
-            if suggestions:
-                return suggestions
-        except Exception:
-            pass
+    clean = (query or "").strip()
+    cache_key = f"{clean.lower()}:{round(latitude, 2) if latitude is not None else 'none'}:{round(longitude, 2) if longitude is not None else 'none'}:{radius_meters}"
+    if cache_key in _AUTOCOMPLETE_CACHE:
+        return list(_AUTOCOMPLETE_CACHE[cache_key])
 
-    # Fallback to Photon geocoding search
-    try:
-        url = f"https://photon.komoot.io/api/?q={urllib.parse.quote(query)}&limit=8"
-        if latitude is not None and longitude is not None:
-            url += f"&lat={latitude}&lon={longitude}"
-        data = await _call(url, headers={"User-Agent": "QuickPress/1.0"})
-        suggestions = []
-        for feature in data.get("features", []):
-            props = feature.get("properties", {})
-            coords = feature.get("geometry", {}).get("coordinates", [0, 0])
-            name = props.get("name") or props.get("street") or query
-            city = props.get("city") or props.get("district") or props.get("county") or ""
-            state = props.get("state") or ""
-            pincode = props.get("postcode") or ""
-            sec = ", ".join([x for x in [city, state, pincode] if x])
-            desc = f"{name}, {sec}".strip(", ")
-            place_id = f"geo:{coords[1]}:{coords[0]}:{props.get('osm_id', '')}"
-            suggestions.append(
-                {
-                    "placeId": place_id,
-                    "primaryText": name,
-                    "secondaryText": sec,
-                    "description": desc,
-                }
-            )
-        if suggestions:
-            return suggestions
-    except Exception:
-        pass
-
-    return []
+    key = _require_key()
+    body: Dict[str, Any] = {
+        "input": clean,
+        "includedRegionCodes": ["IN"],
+        "languageCode": "en",
+    }
+    if latitude is not None and longitude is not None:
+        body["locationBias"] = {
+            "circle": {
+                "center": {"latitude": latitude, "longitude": longitude},
+                "radius": float(radius_meters),
+            }
+        }
+    data = await _call(
+        PLACES_AUTOCOMPLETE_URL,
+        method="POST",
+        body=body,
+        headers={"X-Goog-Api-Key": key},
+    )
+    suggestions: List[Dict[str, Any]] = []
+    for item in data.get("suggestions", []):
+        place = item.get("placePrediction")
+        if not place:
+            continue
+        suggestions.append(
+            {
+                "placeId": place.get("placeId", ""),
+                "primaryText": place.get("structuredFormat", {}).get("mainText", {}).get("text", ""),
+                "secondaryText": place.get("structuredFormat", {})
+                .get("secondaryText", {})
+                .get("text", ""),
+                "description": place.get("text", {}).get("text", ""),
+            }
+        )
+    _cache_put(_AUTOCOMPLETE_CACHE, cache_key, suggestions)
+    return suggestions
 
 
 async def place_details(place_id: str) -> Dict[str, Any]:
-    if place_id.startswith("geo:"):
-        parts = place_id.split(":")
-        if len(parts) >= 3:
-            try:
-                lat = float(parts[1])
-                lng = float(parts[2])
-                reversed_addr = await reverse_geocode(lat, lng)
-                return {
-                    "placeId": place_id,
-                    "name": reversed_addr.get("area") or reversed_addr.get("city") or "Selected Location",
-                    "formattedAddress": reversed_addr.get("formattedAddress", ""),
-                    "latitude": lat,
-                    "longitude": lng,
-                    "area": reversed_addr.get("area", ""),
-                    "city": reversed_addr.get("city", ""),
-                    "state": reversed_addr.get("state", ""),
-                    "pincode": reversed_addr.get("pincode", ""),
-                }
-            except Exception:
-                pass
-
-    key = get_settings().maps_server_key
-    if key:
-        try:
-            data = await _call(
-                f"{PLACES_DETAILS_URL}{urllib.parse.quote(place_id)}",
-                headers={
-                    "X-Goog-Api-Key": key,
-                    "X-Goog-FieldMask": "id,displayName,formattedAddress,location,addressComponents",
-                },
-            )
-            location = data.get("location", {})
-            components = [
-                {"long_name": c.get("longText", ""), "types": c.get("types", [])}
-                for c in data.get("addressComponents", [])
-            ]
-            return {
-                "placeId": data.get("id", place_id),
-                "name": data.get("displayName", {}).get("text", ""),
-                "formattedAddress": data.get("formattedAddress", ""),
-                "latitude": location.get("latitude", 0.0),
-                "longitude": location.get("longitude", 0.0),
-                "area": _component(components, "sublocality_level_1", "sublocality", "neighborhood", "route"),
-                "city": _component(components, "locality", "administrative_area_level_3"),
-                "state": _component(components, "administrative_area_level_1"),
-                "pincode": _component(components, "postal_code"),
-            }
-        except Exception:
-            pass
-
-    # Fallback to geocode
-    try:
-        return await geocode(place_id)
-    except Exception:
-        return {
-            "placeId": place_id,
-            "name": place_id,
-            "formattedAddress": place_id,
-            "latitude": 0.0,
-            "longitude": 0.0,
-            "area": "",
-            "city": "",
-            "state": "",
-            "pincode": "",
-        }
+    key = _require_key()
+    data = await _call(
+        f"{PLACES_DETAILS_URL}{urllib.parse.quote(place_id)}?languageCode=en",
+        headers={
+            "X-Goog-Api-Key": key,
+            "X-Goog-FieldMask": "id,displayName,formattedAddress,location,addressComponents",
+        },
+    )
+    location = data.get("location", {})
+    components = [
+        {"long_name": c.get("longText", ""), "types": c.get("types", [])}
+        for c in data.get("addressComponents", [])
+    ]
+    return {
+        "placeId": data.get("id", place_id),
+        "name": data.get("displayName", {}).get("text", ""),
+        "formattedAddress": data.get("formattedAddress", ""),
+        "latitude": location.get("latitude", 0.0),
+        "longitude": location.get("longitude", 0.0),
+        "area": _component(components, "sublocality_level_1", "sublocality", "neighborhood", "route"),
+        "city": _component(components, "locality", "administrative_area_level_3", "administrative_area_level_2"),
+        "state": _component(components, "administrative_area_level_1"),
+        "pincode": _component(components, "postal_code"),
+    }
 
 
 # --------------------------------------------------------------------------
@@ -496,138 +356,78 @@ def _extract_street_name(instruction_text: str) -> str:
     return ""
 
 
-async def _osrm_route(
-    origin: Tuple[float, float],
-    destination: Tuple[float, float],
-) -> Dict[str, Any]:
-    """Real road-to-road street routing via OpenStreetMap OSRM engine."""
-    url = (
-        f"https://router.project-osrm.org/route/v1/driving/"
-        f"{origin[1]},{origin[0]};{destination[1]},{destination[0]}"
-        f"?overview=full&geometries=polyline&steps=true"
-    )
-    async with httpx.AsyncClient(timeout=8.0) as client:
-        resp = await client.get(url)
-        if resp.status_code == 200:
-            data = resp.json()
-            if data.get("code") == "Ok" and data.get("routes"):
-                r = data["routes"][0]
-                dist_m = int(r.get("distance", 0))
-                dur_s = int(r.get("duration", 0))
-                steps: List[Dict[str, Any]] = []
-                for leg in r.get("legs", []):
-                    leg_steps = leg.get("steps", [])
-                    for idx, st in enumerate(leg_steps):
-                        maneuver = st.get("maneuver", {})
-                        m_type = maneuver.get("type", "turn")
-                        modifier = maneuver.get("modifier", "")
-                        street = str(st.get("name") or "").strip()
-                        instruction = f"{m_type} {modifier}".strip() if modifier else m_type
-                        if street:
-                            instruction += f" onto {street}"
-                        loc = maneuver.get("location") or []
-                        next_loc = (
-                            (leg_steps[idx + 1].get("maneuver", {}).get("location") or [])
-                            if idx + 1 < len(leg_steps)
-                            else []
-                        )
-                        step_item: Dict[str, Any] = {
-                            "instruction": instruction,
-                            "maneuver": f"{m_type}-{modifier}".strip("-"),
-                            "distanceMeters": int(st.get("distance", 0)),
-                            "streetName": street,
-                            "polyline": str(st.get("geometry") or ""),
-                        }
-                        if isinstance(loc, list) and len(loc) >= 2:
-                            step_item["startLat"] = float(loc[1])
-                            step_item["startLng"] = float(loc[0])
-                        if isinstance(next_loc, list) and len(next_loc) >= 2:
-                            step_item["endLat"] = float(next_loc[1])
-                            step_item["endLng"] = float(next_loc[0])
-                        steps.append(step_item)
-                return {
-                    "polyline": r.get("geometry", ""),
-                    "distanceMeters": dist_m,
-                    "distanceKm": round(dist_m / 1000, 2),
-                    "durationSeconds": dur_s,
-                    "etaMinutes": max(1, round(dur_s / 60)),
-                    "trafficDelayMinutes": 0,
-                    "steps": steps[:60],
-                }
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Route not available")
-
-
 async def compute_route(
     origin: Tuple[float, float],
     destination: Tuple[float, float],
     travel_mode: str = "TWO_WHEELER",
 ) -> Dict[str, Any]:
-    try:
-        key = _require_key()
-        body = {
-            "origin": _waypoint(*origin),
-            "destination": _waypoint(*destination),
-            "travelMode": travel_mode,
-            "polylineQuality": "HIGH_QUALITY",
-        }
-        if travel_mode in {"DRIVE", "TWO_WHEELER"}:
-            body["routingPreference"] = "TRAFFIC_AWARE"
-        data = await _call(
-            ROUTES_URL,
-            method="POST",
-            body=body,
-            headers={
-                "X-Goog-Api-Key": key,
-                "X-Goog-FieldMask": (
-                    "routes.duration,routes.staticDuration,routes.distanceMeters,"
-                    "routes.polyline.encodedPolyline,routes.legs.steps.navigationInstruction,"
-                    "routes.legs.steps.distanceMeters,routes.legs.steps.startLocation,"
-                    "routes.legs.steps.endLocation,routes.legs.steps.polyline.encodedPolyline"
-                ),
-            },
+    key = _require_key()
+    body: Dict[str, Any] = {
+        "origin": _waypoint(*origin),
+        "destination": _waypoint(*destination),
+        "travelMode": travel_mode,
+        "polylineQuality": "HIGH_QUALITY",
+        "languageCode": "en",
+        "units": "METRIC",
+    }
+    if travel_mode in {"DRIVE", "TWO_WHEELER"}:
+        body["routingPreference"] = "TRAFFIC_AWARE"
+    data = await _call(
+        ROUTES_URL,
+        method="POST",
+        body=body,
+        headers={
+            "X-Goog-Api-Key": key,
+            "X-Goog-FieldMask": (
+                "routes.duration,routes.staticDuration,routes.distanceMeters,"
+                "routes.polyline.encodedPolyline,routes.legs.steps.navigationInstruction,"
+                "routes.legs.steps.distanceMeters,routes.legs.steps.startLocation,"
+                "routes.legs.steps.endLocation,routes.legs.steps.polyline.encodedPolyline"
+            ),
+        },
+    )
+    routes = data.get("routes", [])
+    if not routes:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No Google Maps route found between these coordinates",
         )
-        routes = data.get("routes", [])
-        if not routes:
-            return await _osrm_route(origin, destination)
-        route = routes[0]
-        duration = _seconds(route.get("duration"))
-        static_duration = _seconds(route.get("staticDuration")) or duration
-        distance_meters = int(route.get("distanceMeters", 0))
-        steps: List[Dict[str, Any]] = []
-        for leg in route.get("legs", []):
-            for step in leg.get("steps", []):
-                instruction = step.get("navigationInstruction", {})
-                if not instruction:
-                    continue
-                instr_text = str(instruction.get("instructions", "") or "")
-                start_ll = (step.get("startLocation") or {}).get("latLng") or {}
-                end_ll = (step.get("endLocation") or {}).get("latLng") or {}
-                step_item: Dict[str, Any] = {
-                    "instruction": instr_text,
-                    "maneuver": instruction.get("maneuver", ""),
-                    "distanceMeters": int(step.get("distanceMeters", 0)),
-                    "streetName": _extract_street_name(instr_text),
-                    "polyline": str(((step.get("polyline") or {}).get("encodedPolyline")) or ""),
-                }
-                if start_ll.get("latitude") is not None and start_ll.get("longitude") is not None:
-                    step_item["startLat"] = float(start_ll["latitude"])
-                    step_item["startLng"] = float(start_ll["longitude"])
-                if end_ll.get("latitude") is not None and end_ll.get("longitude") is not None:
-                    step_item["endLat"] = float(end_ll["latitude"])
-                    step_item["endLng"] = float(end_ll["longitude"])
-                steps.append(step_item)
-        return {
-            "polyline": route.get("polyline", {}).get("encodedPolyline", ""),
-            "distanceMeters": distance_meters,
-            "distanceKm": round(distance_meters / 1000, 2),
-            "durationSeconds": duration,
-            "etaMinutes": max(1, round(duration / 60)),
-            "trafficDelayMinutes": max(0, round((duration - static_duration) / 60)),
-            "steps": steps[:60],
-        }
-    except Exception as e:
-        logger.warning("Google Routes API failed (%s), falling back to OSRM road-to-road route", e)
-        return await _osrm_route(origin, destination)
+    route = routes[0]
+    duration = _seconds(route.get("duration"))
+    static_duration = _seconds(route.get("staticDuration")) or duration
+    distance_meters = int(route.get("distanceMeters", 0))
+    steps: List[Dict[str, Any]] = []
+    for leg in route.get("legs", []):
+        for step in leg.get("steps", []):
+            instruction = step.get("navigationInstruction", {})
+            if not instruction:
+                continue
+            instr_text = str(instruction.get("instructions", "") or "")
+            start_ll = (step.get("startLocation") or {}).get("latLng") or {}
+            end_ll = (step.get("endLocation") or {}).get("latLng") or {}
+            step_item: Dict[str, Any] = {
+                "instruction": instr_text,
+                "maneuver": instruction.get("maneuver", ""),
+                "distanceMeters": int(step.get("distanceMeters", 0)),
+                "streetName": _extract_street_name(instr_text),
+                "polyline": str(((step.get("polyline") or {}).get("encodedPolyline")) or ""),
+            }
+            if start_ll.get("latitude") is not None and start_ll.get("longitude") is not None:
+                step_item["startLat"] = float(start_ll["latitude"])
+                step_item["startLng"] = float(start_ll["longitude"])
+            if end_ll.get("latitude") is not None and end_ll.get("longitude") is not None:
+                step_item["endLat"] = float(end_ll["latitude"])
+                step_item["endLng"] = float(end_ll["longitude"])
+            steps.append(step_item)
+    return {
+        "polyline": route.get("polyline", {}).get("encodedPolyline", ""),
+        "distanceMeters": distance_meters,
+        "distanceKm": round(distance_meters / 1000, 2),
+        "durationSeconds": duration,
+        "etaMinutes": max(1, round(duration / 60)),
+        "trafficDelayMinutes": max(0, round((duration - static_duration) / 60)),
+        "steps": steps[:60],
+    }
 
 
 async def route_matrix(

@@ -2,14 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, Moon, Sun, ZoomIn, ZoomOut } from "lucide-react";
 import { computeRoute, decodePolyline } from "@/api/core/maps-api";
 import {
-  createBlinkitMap,
+  calculateBearingDeg,
   createCaptainPuckElement,
   createDestinationPinElement,
+  createGoogleHtmlMarker,
+  createQuickPressGoogleMap,
   lerpAngle,
   snapAndSplitPolyline,
-  type MapLibreController,
-  type RiderMapLayerType,
-} from "@/lib/maplibre-engine";
+  type GoogleHtmlMarkerHandle,
+  type GoogleMapController,
+  type GoogleMapLayerType,
+} from "@/lib/google-maps-engine";
+import { subscribeGoogleMapsAuthError } from "@/shared/lib/google-maps-loader";
 
 export type MapCoordinate = {
   lat: number;
@@ -31,7 +35,6 @@ export type LiveDeliveryMapProps = {
   onOpenNavigation?: () => void;
 };
 
-// Haversine distance in Kilometres
 export function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -46,16 +49,6 @@ export function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: nu
   return Number((R * c).toFixed(1));
 }
 
-function calculateBearingDeg(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const toDeg = (r: number) => (r * 180) / Math.PI;
-  const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
-  const x =
-    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
-    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
-  return (toDeg(Math.atan2(y, x)) + 360) % 360;
-}
-
 export function LiveDeliveryMap({
   riderLocation,
   destinationLocation,
@@ -65,8 +58,12 @@ export function LiveDeliveryMap({
   showControls = true,
 }: LiveDeliveryMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const ctrlRef = useRef<MapLibreController | null>(null);
-  const markersRef = useRef<{ rider?: any; dest?: any; store?: any }>({});
+  const ctrlRef = useRef<GoogleMapController | null>(null);
+  const markersRef = useRef<{
+    rider?: GoogleHtmlMarkerHandle | undefined;
+    dest?: GoogleHtmlMarkerHandle | undefined;
+    store?: GoogleHtmlMarkerHandle | undefined;
+  }>({});
 
   const fullRouteRef = useRef<[number, number][]>([]);
   const lastSegHintRef = useRef<number>(0);
@@ -81,13 +78,13 @@ export function LiveDeliveryMap({
   const prevRawRiderRef = useRef<{ lat: number; lng: number } | null>(null);
 
   const [mapReady, setMapReady] = useState(false);
-  const [layer, setLayer] = useState<RiderMapLayerType>("roadmap");
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [layer, setLayer] = useState<GoogleMapLayerType>("roadmap");
   const [roadRemainingMeters, setRoadRemainingMeters] = useState<number | null>(null);
   const [roadEtaMins, setRoadEtaMins] = useState<number | null>(null);
 
   const defaultCenter = { lat: 27.813, lng: 78.647 };
 
-  // Smooth 60FPS scooter interpolation (Blinkit live tracking feel)
   const animateRiderMarker = useCallback(
     (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 750) => {
       const marker = markersRef.current.rider;
@@ -96,8 +93,7 @@ export function LiveDeliveryMap({
       if (!animatedRiderPosRef.current) {
         animatedRiderPosRef.current = { ...targetPos };
         animatedHeadingRef.current = targetHeading;
-        marker.setLngLat([targetPos.lng, targetPos.lat]);
-        marker.setRotation(targetHeading);
+        marker.setPosition(targetPos, targetHeading);
         return;
       }
 
@@ -115,9 +111,10 @@ export function LiveDeliveryMap({
         animatedRiderPosRef.current = { lat, lng };
         animatedHeadingRef.current = heading;
         try {
-          marker.setLngLat([lng, lat]);
-          marker.setRotation(heading);
-        } catch { }
+          marker.setPosition({ lat, lng }, heading);
+        } catch {
+          /* ignore */
+        }
         if (t < 1) {
           animFrameRef.current = requestAnimationFrame(frame);
         } else {
@@ -130,32 +127,42 @@ export function LiveDeliveryMap({
     []
   );
 
-  // Initialize MapLibre Blinkit Vector Map
+  useEffect(() => {
+    const unsub = subscribeGoogleMapsAuthError((reason) => setMapError(reason));
+    return unsub;
+  }, []);
+
   useEffect(() => {
     let mounted = true;
     if (typeof window === "undefined" || !mapContainerRef.current) return;
 
     const initialCenter = riderLocation || destinationLocation || storeLocation || defaultCenter;
-    void createBlinkitMap(mapContainerRef.current, {
+    void createQuickPressGoogleMap(mapContainerRef.current, {
       center: { lat: initialCenter.lat, lng: initialCenter.lng },
       zoom: 15.2,
-      pitch: 28,
+      tilt: 30,
       layer,
-    }).then((ctrl) => {
-      if (!mounted) {
-        ctrl.destroy();
-        return;
-      }
-      ctrlRef.current = ctrl;
-      setMapReady(true);
-    });
+    })
+      .then((ctrl) => {
+        if (!mounted) {
+          ctrl.destroy();
+          return;
+        }
+        ctrlRef.current = ctrl;
+        setMapReady(true);
+      })
+      .catch((err: unknown) => {
+        if (mounted) {
+          setMapError(err instanceof Error ? err.message : "Google Maps unavailable.");
+        }
+      });
 
     return () => {
       mounted = false;
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-      markersRef.current.rider?.remove?.();
-      markersRef.current.dest?.remove?.();
-      markersRef.current.store?.remove?.();
+      markersRef.current.rider?.remove();
+      markersRef.current.dest?.remove();
+      markersRef.current.store?.remove();
       markersRef.current = {};
       ctrlRef.current?.destroy();
       ctrlRef.current = null;
@@ -167,37 +174,36 @@ export function LiveDeliveryMap({
     ctrlRef.current?.setLayer(layer);
   }, [layer]);
 
-  // Sync Markers + Snapped Progressive Blinkit Route Ribbon
   useEffect(() => {
     const ctrl = ctrlRef.current;
     if (!mapReady || !ctrl) return;
-    const { map, ml } = ctrl;
+    const { map, gm } = ctrl;
     let cancelled = false;
 
     void (async () => {
-      const bounds = new (ml as any).LngLatBounds();
-      let pointsCount = 0;
+      const boundsPts: { lat: number; lng: number }[] = [];
 
       // 1. Destination Pin
       if (destinationLocation?.lat && destinationLocation?.lng) {
         if (!markersRef.current.dest) {
-          markersRef.current.dest = new (ml as any).Marker({
+          markersRef.current.dest = createGoogleHtmlMarker({
+            map,
+            gm,
+            position: { lat: destinationLocation.lat, lng: destinationLocation.lng },
             element: createDestinationPinElement("customer", destinationLocation.label || "Doorstep"),
             anchor: "bottom",
-          })
-            .setLngLat([destinationLocation.lng, destinationLocation.lat])
-            .addTo(map);
+            zIndex: 95,
+          });
         } else {
-          markersRef.current.dest.setLngLat([destinationLocation.lng, destinationLocation.lat]);
+          markersRef.current.dest.setPosition({ lat: destinationLocation.lat, lng: destinationLocation.lng });
         }
-        bounds.extend([destinationLocation.lng, destinationLocation.lat]);
-        pointsCount++;
+        boundsPts.push({ lat: destinationLocation.lat, lng: destinationLocation.lng });
       } else if (markersRef.current.dest) {
         markersRef.current.dest.remove();
         markersRef.current.dest = undefined;
       }
 
-      // 2. Store Hub Pin (show if distinct from destination)
+      // 2. Store Hub Pin
       const storeDistinct = Boolean(
         storeLocation?.lat &&
           storeLocation?.lng &&
@@ -211,23 +217,24 @@ export function LiveDeliveryMap({
       );
       if (storeDistinct && storeLocation) {
         if (!markersRef.current.store) {
-          markersRef.current.store = new (ml as any).Marker({
+          markersRef.current.store = createGoogleHtmlMarker({
+            map,
+            gm,
+            position: { lat: storeLocation.lat, lng: storeLocation.lng },
             element: createDestinationPinElement("store", storeLocation.label || "Store Hub"),
             anchor: "bottom",
-          })
-            .setLngLat([storeLocation.lng, storeLocation.lat])
-            .addTo(map);
+            zIndex: 90,
+          });
         } else {
-          markersRef.current.store.setLngLat([storeLocation.lng, storeLocation.lat]);
+          markersRef.current.store.setPosition({ lat: storeLocation.lat, lng: storeLocation.lng });
         }
-        bounds.extend([storeLocation.lng, storeLocation.lat]);
-        pointsCount++;
+        boundsPts.push({ lat: storeLocation.lat, lng: storeLocation.lng });
       } else if (markersRef.current.store) {
         markersRef.current.store.remove();
         markersRef.current.store = undefined;
       }
 
-      // 3. Route Polyline + Progressive Split (Origin -> Destination)
+      // 3. Google Routes v2 Polyline + Progressive Split
       const routeStart = riderLocation?.lat && riderLocation?.lng ? riderLocation : storeLocation;
       if (routeStart?.lat && routeStart?.lng && destinationLocation?.lat && destinationLocation?.lng) {
         const key = `${routeStart.lat.toFixed(3)},${routeStart.lng.toFixed(3)}->${destinationLocation.lat.toFixed(3)},${destinationLocation.lng.toFixed(3)}`;
@@ -243,50 +250,48 @@ export function LiveDeliveryMap({
         const needRefetch =
           fullRouteRef.current.length < 2 ||
           (lastRouteFetchRef.current.key !== key &&
-            (!splitCheck || splitCheck.offRouteMeters > 55) &&
-            Date.now() - lastRouteFetchRef.current.at > 8000) ||
-          Math.abs(
-            (fullRouteRef.current[fullRouteRef.current.length - 1]?.[0] ?? 0) -
-              destinationLocation.lat
-          ) > 0.0004;
+            Date.now() - lastRouteFetchRef.current.at > 15000 &&
+            (!splitCheck || splitCheck.offRouteMeters > 55));
 
         if (needRefetch) {
           lastRouteFetchRef.current = { key, at: Date.now() };
+          let fetchedCoords: [number, number][] = [];
           try {
-            const routeResult = await computeRoute(
+            const res = await computeRoute(
               { latitude: routeStart.lat, longitude: routeStart.lng },
               { latitude: destinationLocation.lat, longitude: destinationLocation.lng },
               "TWO_WHEELER"
             );
             if (cancelled) return;
-            if (routeResult?.polyline) {
-              const decoded = decodePolyline(routeResult.polyline);
-              if (decoded && decoded.length > 1) {
-                fullRouteRef.current = decoded.map((pt) => [pt.latitude, pt.longitude]);
-                lastSegHintRef.current = 0;
+            if (res?.polyline) {
+              const decoded = decodePolyline(res.polyline);
+              if (decoded.length > 1) {
+                fetchedCoords = decoded.map((pt) => [pt.latitude, pt.longitude]);
                 routeStatsRef.current = {
-                  totalKm: Math.max(0.1, routeResult.distanceKm),
-                  totalMins: Math.max(1, routeResult.etaMinutes),
+                  totalKm: Math.max(0.1, res.distanceKm),
+                  totalMins: Math.max(1, res.etaMinutes),
                 };
-                setRoadRemainingMeters(routeResult.distanceMeters || Math.round(routeResult.distanceKm * 1000));
-                setRoadEtaMins(routeResult.etaMinutes);
+                setRoadEtaMins(res.etaMinutes);
+                setRoadRemainingMeters(res.distanceMeters || Math.round(res.distanceKm * 1000));
               }
             }
           } catch {
-            if (fullRouteRef.current.length < 2) {
-              fullRouteRef.current = [
-                [routeStart.lat, routeStart.lng],
-                [destinationLocation.lat, destinationLocation.lng],
-              ];
-            }
+            /* preserve existing Google route if transient */
+          }
+          if (fetchedCoords.length >= 2) {
+            fullRouteRef.current = fetchedCoords;
+            lastSegHintRef.current = 0;
           }
         }
       }
 
-      // 4. Rider Scooter Marker (road-snapped + 60FPS glide)
+      // 4. Rider Scooter Marker
       let displayRiderPos: { lat: number; lng: number } | null = null;
       if (riderLocation?.lat && riderLocation?.lng) {
-        let heading = Number(riderLocation.heading || 0);
+        let heading =
+          typeof riderLocation.heading === "number" && Number.isFinite(riderLocation.heading)
+            ? riderLocation.heading
+            : 0;
         if (!heading && prevRawRiderRef.current) {
           const movedKm = getDistanceKm(
             prevRawRiderRef.current.lat,
@@ -327,9 +332,9 @@ export function LiveDeliveryMap({
           );
 
           const secondaryDashed =
-            phase === "pickup" && storeDistinct && storeLocation
+            phase === "pickup" && storeDistinct && storeLocation && destinationLocation
               ? ([
-                  [destinationLocation!.lat, destinationLocation!.lng],
+                  [destinationLocation.lat, destinationLocation.lng],
                   [storeLocation.lat, storeLocation.lng],
                 ] as [number, number][])
               : undefined;
@@ -351,21 +356,22 @@ export function LiveDeliveryMap({
         }
 
         if (!markersRef.current.rider) {
-          markersRef.current.rider = new (ml as any).Marker({
+          markersRef.current.rider = createGoogleHtmlMarker({
+            map,
+            gm,
+            position: displayRiderPos,
             element: createCaptainPuckElement("online", "scooter"),
-            rotationAlignment: "map",
-          })
-            .setLngLat([displayRiderPos.lng, displayRiderPos.lat])
-            .setRotation(heading)
-            .addTo(map);
+            anchor: "center",
+            rotation: heading,
+            zIndex: 120,
+          });
           animatedRiderPosRef.current = { ...displayRiderPos };
           animatedHeadingRef.current = heading;
         } else {
           animateRiderMarker(displayRiderPos, heading);
         }
 
-        bounds.extend([displayRiderPos.lng, displayRiderPos.lat]);
-        pointsCount++;
+        boundsPts.push(displayRiderPos);
       } else {
         if (markersRef.current.rider) {
           markersRef.current.rider.remove();
@@ -384,21 +390,14 @@ export function LiveDeliveryMap({
 
       const currentPhaseKey = phase || "delivery";
       const shouldFit =
-        pointsCount > 0 &&
+        boundsPts.length > 0 &&
         (lastPhaseFittedRef.current !== currentPhaseKey ||
-          (pointsCount >= 2 && fittedPointsCountRef.current < 2));
+          (boundsPts.length >= 2 && fittedPointsCountRef.current < 2));
 
       if (shouldFit) {
         lastPhaseFittedRef.current = currentPhaseKey;
-        fittedPointsCountRef.current = pointsCount;
-        if (pointsCount > 1) {
-          try {
-            map.fitBounds(bounds, { padding: 52, maxZoom: 16.2, pitch: 28, duration: 750 });
-          } catch { }
-        } else {
-          const single = displayRiderPos || destinationLocation || storeLocation || defaultCenter;
-          map.flyTo({ center: [single.lng, single.lat], zoom: 15.6, pitch: 28, duration: 600 });
-        }
+        fittedPointsCountRef.current = boundsPts.length;
+        ctrl.fitLatLngBounds(boundsPts, 52);
       }
     })();
 
@@ -423,26 +422,15 @@ export function LiveDeliveryMap({
   const handleRecenter = () => {
     const ctrl = ctrlRef.current;
     if (!ctrl) return;
-    const { map, ml } = ctrl;
-    const bounds = new (ml as any).LngLatBounds();
-    let count = 0;
-    if (riderLocation?.lat && riderLocation?.lng) {
-      bounds.extend([riderLocation.lng, riderLocation.lat]);
-      count++;
-    }
-    if (destinationLocation?.lat && destinationLocation?.lng) {
-      bounds.extend([destinationLocation.lng, destinationLocation.lat]);
-      count++;
-    }
-    if (storeLocation?.lat && storeLocation?.lng) {
-      bounds.extend([storeLocation.lng, storeLocation.lat]);
-      count++;
-    }
-    if (count > 1) {
-      map.fitBounds(bounds, { padding: 52, maxZoom: 16.2, pitch: 28, duration: 750 });
-    } else if (count === 1) {
-      const target = riderLocation || destinationLocation || storeLocation || defaultCenter;
-      map.flyTo({ center: [target.lng, target.lat], zoom: 16, pitch: 28, duration: 700 });
+    const pts: { lat: number; lng: number }[] = [];
+    if (riderLocation?.lat && riderLocation?.lng) pts.push({ lat: riderLocation.lat, lng: riderLocation.lng });
+    if (destinationLocation?.lat && destinationLocation?.lng) pts.push({ lat: destinationLocation.lat, lng: destinationLocation.lng });
+    if (storeLocation?.lat && storeLocation?.lng) pts.push({ lat: storeLocation.lat, lng: storeLocation.lng });
+    if (pts.length > 0) {
+      ctrl.fitLatLngBounds(pts, 52);
+    } else {
+      ctrl.map.panTo(defaultCenter);
+      ctrl.map.setZoom(15.5);
     }
   };
 
@@ -464,10 +452,16 @@ export function LiveDeliveryMap({
           : `${fallbackDistKm} km`
         : null;
 
+  if (mapError) {
+    return (
+      <div className={`relative flex w-full items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 px-4 text-center text-xs font-semibold text-rose-700 ${heightClassName}`}>
+        {mapError}
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={`relative w-full overflow-hidden bg-[#F6F8FA] select-none ${heightClassName}`}
-    >
+    <div className={`relative w-full overflow-hidden bg-[#F6F8FA] select-none ${heightClassName}`}>
       <div ref={mapContainerRef} className="absolute inset-0 size-full z-0" />
 
       {badgeDistanceLabel !== null ? (
@@ -503,7 +497,10 @@ export function LiveDeliveryMap({
           </button>
           <button
             type="button"
-            onClick={() => ctrlRef.current?.map.zoomIn({ duration: 220 })}
+            onClick={() => {
+              const cur = ctrlRef.current?.map.getZoom() ?? 15;
+              ctrlRef.current?.map.setZoom(Math.min(20, cur + 1));
+            }}
             className="flex size-8 items-center justify-center rounded-full border border-[#DDE5ED] bg-white/95 text-[#0C0C0C] hover:bg-white active:scale-95 transition-transform cursor-pointer"
             title="Zoom in"
             aria-label="Zoom in"
@@ -512,7 +509,10 @@ export function LiveDeliveryMap({
           </button>
           <button
             type="button"
-            onClick={() => ctrlRef.current?.map.zoomOut({ duration: 220 })}
+            onClick={() => {
+              const cur = ctrlRef.current?.map.getZoom() ?? 15;
+              ctrlRef.current?.map.setZoom(Math.max(4, cur - 1));
+            }}
             className="flex size-8 items-center justify-center rounded-full border border-[#DDE5ED] bg-white/95 text-[#0C0C0C] hover:bg-white active:scale-95 transition-transform cursor-pointer"
             title="Zoom out"
             aria-label="Zoom out"

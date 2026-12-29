@@ -1,9 +1,17 @@
 /**
- * `<GoogleMapView />` — Unified MapLibre GL live-map surface (zero Google JS key popups).
+ * `<GoogleMapView />` — Unified Google Maps JS SDK surface for Rider App.
  */
 
-import { useEffect, useRef, type ReactNode } from "react";
-import { createBlinkitMap, type MapLibreController } from "../../lib/maplibre-engine";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import {
+  createDestinationPinElement,
+  createGoogleHtmlMarker,
+  createQuickPressGoogleMap,
+  type GoogleHtmlMarkerHandle,
+  type GoogleMapController,
+} from "@/lib/google-maps-engine";
+import { subscribeGoogleMapsAuthError } from "@/shared/lib/google-maps-loader";
 
 export type MapPoint = {
   id?: string;
@@ -27,12 +35,6 @@ export type GoogleMapViewProps = {
 
 const DEFAULT_CENTER: MapPoint = { latitude: 27.813, longitude: 78.647 };
 
-const TONE_COLOR: Record<NonNullable<MapPoint["tone"]>, string> = {
-  primary: "#2563eb",
-  secondary: "#16a34a",
-  muted: "#64748b",
-};
-
 export function GoogleMapView({
   center,
   markers = [],
@@ -41,35 +43,53 @@ export function GoogleMapView({
   className = "h-64",
   interactive = true,
   onPick,
+  fallback = null,
 }: GoogleMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const ctrlRef = useRef<MapLibreController | null>(null);
-  const markersRef = useRef<any[]>([]);
+  const ctrlRef = useRef<GoogleMapController | null>(null);
+  const markerHandlesRef = useRef<GoogleHtmlMarkerHandle[]>([]);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+
+  const [ready, setReady] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeGoogleMapsAuthError((reason) => {
+      setErrorMsg(reason);
+    });
+    return unsub;
+  }, []);
 
   useEffect(() => {
     let active = true;
     if (!containerRef.current) return;
     const start = center ?? markers[0] ?? DEFAULT_CENTER;
 
-    void createBlinkitMap(containerRef.current, {
+    void createQuickPressGoogleMap(containerRef.current, {
       center: { lat: start.latitude, lng: start.longitude },
       zoom,
       interactive,
       onClickPoint: (pt) => onPickRef.current?.({ latitude: pt.lat, longitude: pt.lng }),
-    }).then((ctrl) => {
-      if (!active) {
-        ctrl.destroy();
-        return;
-      }
-      ctrlRef.current = ctrl;
-    });
+    })
+      .then((ctrl) => {
+        if (!active) {
+          ctrl.destroy();
+          return;
+        }
+        ctrlRef.current = ctrl;
+        setReady(true);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setErrorMsg(err instanceof Error ? err.message : "Google Maps could not be initialized.");
+        }
+      });
 
     return () => {
       active = false;
-      for (const m of markersRef.current) m?.remove?.();
-      markersRef.current = [];
+      for (const m of markerHandlesRef.current) m.remove();
+      markerHandlesRef.current = [];
       ctrlRef.current?.destroy();
       ctrlRef.current = null;
     };
@@ -78,54 +98,72 @@ export function GoogleMapView({
 
   useEffect(() => {
     const ctrl = ctrlRef.current;
-    if (!ctrl) return;
-    const { map, ml } = ctrl;
+    if (!ready || !ctrl) return;
+    const { map, gm } = ctrl;
 
-    for (const m of markersRef.current) m?.remove?.();
-    markersRef.current = [];
+    for (const m of markerHandlesRef.current) m.remove();
+    markerHandlesRef.current = [];
 
-    const bounds = new (ml as any).LngLatBounds();
-    let bounded = false;
+    const pointsToFit: { lat: number; lng: number }[] = [];
 
     for (const marker of markers) {
-      const el = document.createElement("div");
-      el.style.width = "16px";
-      el.style.height = "16px";
-      el.style.borderRadius = "9999px";
-      el.style.backgroundColor = TONE_COLOR[marker.tone ?? "primary"];
-      el.style.border = "2.5px solid #ffffff";
-      el.style.boxShadow = "0 2px 6px rgba(0,0,0,0.3)";
-
-      const m = new (ml as any).Marker({ element: el })
-        .setLngLat([marker.longitude, marker.latitude])
-        .addTo(map);
-      markersRef.current.push(m);
-      bounds.extend([marker.longitude, marker.latitude]);
-      bounded = true;
+      const kind = marker.tone === "secondary" ? "store" : "customer";
+      const el = createDestinationPinElement(kind, marker.label || undefined);
+      const handle = createGoogleHtmlMarker({
+        map,
+        gm,
+        position: { lat: marker.latitude, lng: marker.longitude },
+        element: el,
+        anchor: "bottom",
+        zIndex: 90,
+      });
+      markerHandlesRef.current.push(handle);
+      pointsToFit.push({ lat: marker.latitude, lng: marker.longitude });
     }
 
     if (path && path.length > 1) {
       ctrl.setRoutes({
         coords: path.map((pt) => [pt.latitude, pt.longitude] as [number, number]),
-        lineColor: TONE_COLOR.primary,
-        casingColor: "#1E3A8A",
+        lineColor: "#05AC5F",
+        casingColor: "#FFFFFF",
+        showDirectionArrows: true,
       });
       for (const pt of path) {
-        bounds.extend([pt.longitude, pt.latitude]);
-        bounded = true;
+        pointsToFit.push({ lat: pt.latitude, lng: pt.longitude });
       }
     } else {
       ctrl.clearRoutes();
     }
 
-    if (bounded) {
+    if (pointsToFit.length > 0) {
       try {
-        map.fitBounds(bounds, { padding: 48, maxZoom: 16 });
-      } catch {}
+        ctrl.fitLatLngBounds(pointsToFit, 48);
+      } catch {
+        /* ignore */
+      }
     } else if (center) {
-      map.jumpTo({ center: [center.longitude, center.latitude], zoom });
+      map.panTo({ lat: center.latitude, lng: center.longitude });
+      map.setZoom(zoom);
     }
-  }, [center, markers, path, zoom]);
+  }, [ready, center, markers, path, zoom]);
 
-  return <div ref={containerRef} className={`w-full overflow-hidden rounded-2xl ${className}`} />;
+  if (errorMsg) {
+    if (fallback) return <>{fallback}</>;
+    return (
+      <div className={`relative flex w-full items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 px-4 text-center text-xs font-semibold text-rose-700 ${className}`}>
+        {errorMsg}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`relative w-full overflow-hidden rounded-2xl bg-[#F6F8FA] ${className}`}>
+      <div ref={containerRef} className="absolute inset-0 size-full z-0" />
+      {!ready ? (
+        <div className="absolute inset-0 flex items-center justify-center bg-muted/60 animate-pulse z-10">
+          <div className="size-8 rounded-full border-2 border-[#05AC5F] border-t-transparent animate-spin" />
+        </div>
+      ) : null}
+    </div>
+  );
 }

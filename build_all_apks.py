@@ -232,7 +232,10 @@ def build_customer(apks_dir):
         import json
         with open(cust_cap_json, "r") as f:
             cfg = json.load(f)
-        cfg.pop("server", None)
+        if isinstance(cfg.get("server"), dict):
+            cfg["server"].pop("url", None)
+        else:
+            cfg["server"] = {"androidScheme": "https"}
         with open(cust_cap_json, "w") as f:
             json.dump(cfg, f, indent=2)
 
@@ -278,7 +281,10 @@ def build_partner(apks_dir):
         import json
         with open(part_cap_json, "r") as f:
             cfg = json.load(f)
-        cfg.pop("server", None)
+        if isinstance(cfg.get("server"), dict):
+            cfg["server"].pop("url", None)
+        else:
+            cfg["server"] = {"androidScheme": "https"}
         with open(part_cap_json, "w") as f:
             json.dump(cfg, f, indent=2)
 
@@ -316,7 +322,10 @@ def build_rider(apks_dir):
         import json
         with open(rdr_cap_json, "r") as f:
             cfg = json.load(f)
-        cfg.pop("server", None)
+        if isinstance(cfg.get("server"), dict):
+            cfg["server"].pop("url", None)
+        else:
+            cfg["server"] = {"androidScheme": "https"}
         with open(rdr_cap_json, "w") as f:
             json.dump(cfg, f, indent=2)
 

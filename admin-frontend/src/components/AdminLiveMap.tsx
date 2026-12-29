@@ -1,60 +1,46 @@
 /**
- * Live Fleet & Order GPS Telemetry (Phase 5 Sprint 5.4)
+ * Live Fleet & Order GPS Telemetry — 100% Google Maps Platform JS SDK
  *
- * Real-time GPS operations tracking for Kasganj:
- * - Online riders with speed, battery %, telemetry ping and vehicle plate
- * - Partner laundry store hubs with pickup readiness
+ * Real-time GPS operations tracking:
+ * - Online & on-delivery riders with custom Blinkit scooter puck, speed & vehicle plate
+ * - Partner laundry store hubs with operational badges
  * - In-transit order routes (Hub -> Rider -> Customer Drop)
- * - Interactive Leaflet street & satellite map with custom pulsing markers
+ * - Blinkit daylight Google Map style + Satellite Hybrid mode + Spiderfier disambiguation
  */
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type * as LeafletType from "leaflet";
-
-let leafletPromise: Promise<typeof LeafletType | null> | null = null;
-async function loadLeaflet(): Promise<typeof LeafletType | null> {
-  if (typeof window === "undefined") return null;
-  if (!leafletPromise) {
-    leafletPromise = (async () => {
-      try {
-        // @ts-ignore
-        await import("leaflet/dist/leaflet.css");
-        const mod = await import("leaflet");
-        return (mod.default || mod) as typeof LeafletType;
-      } catch (err) {
-        console.error("Failed to dynamically load Leaflet:", err);
-        return null;
-      }
-    })();
-  }
-  return leafletPromise;
-}
 import {
+  BatteryCharging,
   Bike,
-  Store,
-  Package,
+  ExternalLink,
+  Gauge,
+  Layers,
   MapPin,
   Navigation,
+  Package,
   Radio,
-  BatteryCharging,
-  Gauge,
   RefreshCw,
-  ExternalLink,
-  Layers,
-  Phone,
-  ShieldCheck,
-  CheckCircle2,
+  Store,
 } from "lucide-react";
 
-import { fetchLiveMap, fetchRiderLiveLocation, type LiveLocation } from "@/api/core/maps-api";
-import { fetchRiders, type AdminRider } from "@/api/riders";
-import { fetchPartners, type AdminPartner } from "@/api/partners";
+import { fetchLiveMap, fetchRiderLiveLocation } from "@/api/core/maps-api";
 import { fetchOrders, type AdminOrder } from "@/api/orders";
+import { fetchPartners } from "@/api/partners";
+import { fetchRiders } from "@/api/riders";
 import { onRealtimeEvent } from "@/api/core/socket-client";
+import {
+  createCaptainPuckElement,
+  createGoogleHtmlMarker,
+  createQuickPressGoogleMap,
+  escapeHtml,
+  type GoogleHtmlMarkerHandle,
+  type GoogleMapController,
+} from "@/lib/google-maps-engine";
+import { subscribeGoogleMapsAuthError } from "@/shared/lib/google-maps-loader";
 import { Button } from "@/shared/ui/button";
 
-// Kasganj Operational Coordinates
-const KASGANJ_CENTER: [number, number] = [27.8083, 78.6473];
+// Kasganj Default Center (re-centers automatically onto live units when present)
+const KASGANJ_CENTER = { lat: 27.8083, lng: 78.6473 };
 
 export type TelemetryUnit = {
   id: string;
@@ -74,6 +60,52 @@ export type TelemetryUnit = {
   riderId?: string;
 };
 
+function createTelemetryMarkerEl(unit: TelemetryUnit): HTMLElement {
+  const el = document.createElement("div");
+  if (unit.type === "rider") {
+    el.innerHTML = `
+      <div class="relative flex flex-col items-center cursor-pointer group">
+        <div class="relative flex items-center justify-center">
+          <div class="qp-radar-ring absolute -inset-1.5 rounded-full bg-emerald-500/35"></div>
+          <div class="size-9 rounded-full bg-[#05AC5F] border-2 border-white text-white flex items-center justify-center shadow-lg transition-transform group-hover:scale-110">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>
+          </div>
+        </div>
+        <div style="margin-top:3px;background:#09090B;color:#FFFFFF;font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:9999px;white-space:nowrap;border:1px solid rgba(255,255,255,0.2);box-shadow:0 3px 8px rgba(0,0,0,0.25);">
+          ${escapeHtml(unit.name)} · ${escapeHtml(unit.speed || "Live")}
+        </div>
+      </div>
+    `;
+    return el;
+  }
+
+  if (unit.type === "partner") {
+    el.innerHTML = `
+      <div class="relative flex flex-col items-center cursor-pointer group">
+        <div class="size-9 rounded-xl bg-indigo-700 border-2 border-white text-white flex items-center justify-center shadow-lg transition-transform group-hover:scale-110">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>
+        </div>
+        <div style="margin-top:3px;background:#1E1B4B;color:#E0E7FF;font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:9999px;white-space:nowrap;border:1px solid #4338CA;box-shadow:0 3px 8px rgba(0,0,0,0.25);">
+          ${escapeHtml(unit.name.replace("QuickPress", "QP"))}
+        </div>
+      </div>
+    `;
+    return el;
+  }
+
+  el.innerHTML = `
+    <div class="relative flex flex-col items-center cursor-pointer group">
+      <div class="size-8 rounded-full bg-amber-500 border-2 border-white text-zinc-950 flex items-center justify-center shadow-lg transition-transform group-hover:scale-110">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+      </div>
+      <div style="margin-top:3px;background:#D97706;color:#FFFFFF;font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:9999px;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,0.25);">
+        ${escapeHtml(unit.name)}
+      </div>
+    </div>
+  `;
+  return el;
+}
+
 export function AdminLiveMap({
   className = "h-[440px]",
   onSelectRider,
@@ -83,25 +115,23 @@ export function AdminLiveMap({
   onSelectRider?: (riderId: string) => void;
   onSelectOrder?: (orderId: string) => void;
 }) {
-  const [leaflet, setLeaflet] = useState<typeof LeafletType | null>(null);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapInstanceRef = useRef<LeafletType.Map | null>(null);
-  const markersLayerRef = useRef<LeafletType.LayerGroup | null>(null);
-  const routesLayerRef = useRef<LeafletType.LayerGroup | null>(null);
-
-  useEffect(() => {
-    loadLeaflet().then((mod) => {
-      if (mod) setLeaflet(mod);
-    });
-  }, []);
+  const ctrlRef = useRef<GoogleMapController | null>(null);
+  const markerHandlesRef = useRef<GoogleHtmlMarkerHandle[]>([]);
 
   const queryClient = useQueryClient();
+  const [mapReady, setMapReady] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<"all" | "rider" | "partner" | "order">("all");
   const [selectedUnit, setSelectedUnit] = useState<TelemetryUnit | null>(null);
   const [tileMode, setTileMode] = useState<"street" | "satellite">("street");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Real-time telemetry events
+  useEffect(() => {
+    const unsubAuth = subscribeGoogleMapsAuthError((reason) => setMapError(reason));
+    return unsubAuth;
+  }, []);
+
   useEffect(() => {
     const unsubRider = onRealtimeEvent("rider.status_changed", () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "maps", "live"] });
@@ -121,56 +151,46 @@ export function AdminLiveMap({
     };
   }, [queryClient]);
 
-  // 1. Fetch live telemetry fixes from backend (Socket.IO streams realtime moves)
   const liveMap = useQuery({
     queryKey: ["admin", "maps", "live"],
     queryFn: fetchLiveMap,
     refetchInterval: 20000,
   });
 
-  // 2. Fetch fleet riders
   const ridersQuery = useQuery({
     queryKey: ["admin", "riders"],
     queryFn: fetchRiders,
     refetchInterval: 30000,
   });
 
-  // 3. Fetch partner stores
   const partnersQuery = useQuery({
     queryKey: ["admin", "partners"],
     queryFn: () => fetchPartners(1, 50),
     refetchInterval: 60000,
   });
 
-  // 4. Fetch orders in progress
   const ordersQuery = useQuery({
     queryKey: ["admin", "orders"],
     queryFn: fetchOrders,
     refetchInterval: 30000,
   });
 
-  // Merge real telemetry data from live collections
   const telemetryUnits: TelemetryUnit[] = useMemo(() => {
     const units: TelemetryUnit[] = [];
 
-    // A) Process Riders with actual live GPS coordinates
     const allRiders = ridersQuery.data || [];
     const liveFixes = liveMap.data?.riders || [];
 
     allRiders.forEach((r) => {
-      // Find matching live fix
       const fix = liveFixes.find(
         (f) => f.id === r.id || f.label.toLowerCase() === r.name.toLowerCase(),
       );
-
       const lat = fix?.latitude ?? (r as any).latitude ?? (r as any).lat;
       const lng = fix?.longitude ?? (r as any).longitude ?? (r as any).lng;
-
-      // Only plot if authentic GPS telemetry fix exists
       if (typeof lat !== "number" || typeof lng !== "number") return;
 
       const speedVal = fix?.speedKmph ?? (fix as { speed?: number } | undefined)?.speed;
-      const riderUnit: TelemetryUnit = {
+      units.push({
         id: r.id,
         type: "rider",
         name: r.name,
@@ -180,23 +200,19 @@ export function AdminLiveMap({
         phone: r.phone,
         vehicle: r.vehicle || "Motorbike",
         plate: r.plate && r.plate !== "—" ? r.plate : "PENDING-KYC",
-        speed: speedVal ? `${speedVal} km/h` : (r.live === "On delivery" ? "In Motion" : "0 km/h (Standby)"),
+        speed: speedVal ? `${speedVal} km/h` : r.live === "On delivery" ? "In Motion" : "0 km/h (Standby)",
         battery: (fix as any)?.battery,
         address: [r.zone, r.city].filter(Boolean).join(", "),
         lastUpdated: fix?.updatedAt ? new Date(fix.updatedAt).toLocaleTimeString() : "Live",
         riderId: r.id,
         orderId: (r as any).currentOrderId,
-      };
-      units.push(riderUnit);
+      });
     });
 
-    // B) Process Partner Store Hubs with real database locations
     const partners = partnersQuery.data || [];
     partners.forEach((p) => {
       const lat = (p as any).location?.latitude ?? (p as any).latitude ?? (p as any).lat;
       const lng = (p as any).location?.longitude ?? (p as any).longitude ?? (p as any).lng;
-
-      // Only plot if store has genuine geocoded coordinates
       if (typeof lat !== "number" || typeof lng !== "number") return;
 
       units.push({
@@ -205,14 +221,13 @@ export function AdminLiveMap({
         name: p.businessName || p.ownerName,
         lat,
         lng,
-        status: String(p.status).toLowerCase() === "active" ? "Operational · Accepting Orders" : (p.status || "Store Hub"),
+        status: String(p.status).toLowerCase() === "active" ? "Operational · Accepting Orders" : p.status || "Store Hub",
         phone: p.phone,
         address: [p.address, p.zone, p.city].filter(Boolean).join(", "),
         lastUpdated: "Active Hub",
       });
     });
 
-    // C) Process Active Orders in Transit with real destination coordinates
     const orders: AdminOrder[] = Array.isArray(ordersQuery.data) ? ordersQuery.data : [];
     const activeInTransit = orders.filter((o: AdminOrder) =>
       ["picked up", "processing", "out for delivery", "delivery assigned"].includes(o.status?.toLowerCase() || ""),
@@ -221,7 +236,6 @@ export function AdminLiveMap({
     activeInTransit.forEach((o: AdminOrder) => {
       const lat = (o as any).address?.latitude ?? (o as any).deliveryAddress?.latitude ?? (o as any).latitude;
       const lng = (o as any).address?.longitude ?? (o as any).deliveryAddress?.longitude ?? (o as any).longitude;
-
       if (typeof lat !== "number" || typeof lng !== "number") return;
 
       units.push({
@@ -241,176 +255,94 @@ export function AdminLiveMap({
     return units;
   }, [ridersQuery.data, liveMap.data, partnersQuery.data, ordersQuery.data]);
 
-  // Counts for HUD
   const ridersCount = telemetryUnits.filter((u) => u.type === "rider").length;
   const hubsCount = telemetryUnits.filter((u) => u.type === "partner").length;
   const ordersCount = telemetryUnits.filter((u) => u.type === "order").length;
 
-  // Filtered units
   const displayedUnits = useMemo(() => {
     if (filterType === "all") return telemetryUnits;
     return telemetryUnits.filter((u) => u.type === filterType);
   }, [telemetryUnits, filterType]);
 
-  // Initialize Leaflet Map
+  // Initialize Google Map
   useEffect(() => {
-    if (!leaflet || !mapContainerRef.current) return;
-    const L = leaflet;
+    let active = true;
+    if (typeof window === "undefined" || !mapContainerRef.current) return;
 
-    // Avoid duplicate initialization
-    if (!mapInstanceRef.current) {
-      const map = L.map(mapContainerRef.current, {
-        center: KASGANJ_CENTER,
-        zoom: 14,
-        zoomControl: true,
-        attributionControl: false,
+    void createQuickPressGoogleMap(mapContainerRef.current, {
+      center: KASGANJ_CENTER,
+      zoom: 14,
+      layer: tileMode === "satellite" ? "satellite" : "roadmap",
+      zoomControl: true,
+    })
+      .then((ctrl) => {
+        if (!active) {
+          ctrl.destroy();
+          return;
+        }
+        ctrlRef.current = ctrl;
+        setMapReady(true);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setMapError(err instanceof Error ? err.message : "Google Maps unavailable.");
+        }
       });
 
-      // OpenStreetMap Standard Tile Layer (Free, no API key required)
-      L.tileLayer(
-        tileMode === "satellite"
-          ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-          : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        {
-          maxZoom: 19,
-          subdomains: "abc",
-        },
-      ).addTo(map);
-
-      // Layer groups for markers and routing polylines
-      const markersLayer = L.layerGroup().addTo(map);
-      const routesLayer = L.layerGroup().addTo(map);
-
-      markersLayerRef.current = markersLayer;
-      routesLayerRef.current = routesLayer;
-      mapInstanceRef.current = map;
-
-      // Invalidate size once rendered
-      setTimeout(() => {
-        map.invalidateSize();
-      }, 250);
-    }
-
     return () => {
-      // Cleanup map on unmount
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-      }
+      active = false;
+      markerHandlesRef.current.forEach((h) => h.remove());
+      markerHandlesRef.current = [];
+      ctrlRef.current?.destroy();
+      ctrlRef.current = null;
     };
-  }, [leaflet]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Update Tile Layer if tileMode changes
   useEffect(() => {
-    if (!leaflet) return;
-    const L = leaflet;
-    const map = mapInstanceRef.current;
-    if (!map) return;
+    ctrlRef.current?.setLayer(tileMode === "satellite" ? "satellite" : "roadmap");
+  }, [tileMode]);
 
-    map.eachLayer((layer) => {
-      if (layer instanceof L.TileLayer) {
-        map.removeLayer(layer);
-      }
-    });
-
-    const tileUrl =
-      tileMode === "satellite"
-        ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-        : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-
-    L.tileLayer(tileUrl, { maxZoom: 19, subdomains: "abc" }).addTo(map);
-  }, [leaflet, tileMode]);
-
-  // Update Markers and Routes
+  // Update markers & active delivery corridor on Google Map
   useEffect(() => {
-    if (!leaflet) return;
-    const L = leaflet;
-    const map = mapInstanceRef.current;
-    const markersLayer = markersLayerRef.current;
-    const routesLayer = routesLayerRef.current;
-    if (!map || !markersLayer || !routesLayer) return;
+    const ctrl = ctrlRef.current;
+    if (!mapReady || !ctrl) return;
+    const { map, gm } = ctrl;
 
-    markersLayer.clearLayers();
-    routesLayer.clearLayers();
+    markerHandlesRef.current.forEach((h) => h.remove());
+    markerHandlesRef.current = [];
 
-    // 1. Render Markers with Spiderfier Coordinate Disambiguation (Item 42)
     const coordOccurrences = new Map<string, number>();
 
     displayedUnits.forEach((unit) => {
-      // Spatial grid bucket (~20m) to detect overlapping pins
       const coordKey = `${unit.lat.toFixed(4)}_${unit.lng.toFixed(4)}`;
       const indexAtCoord = coordOccurrences.get(coordKey) || 0;
       coordOccurrences.set(coordKey, indexAtCoord + 1);
 
-      // Spiderfier: apply radial fan-out offset if multiple units share identical coordinates
       let renderLat = unit.lat;
       let renderLng = unit.lng;
       if (indexAtCoord > 0) {
-        const angle = indexAtCoord * (Math.PI / 3); // 60 deg spiral step
+        const angle = indexAtCoord * (Math.PI / 3);
         const radius = 0.00028 * Math.ceil(indexAtCoord / 6);
         renderLat += radius * Math.cos(angle);
         renderLng += radius * 1.2 * Math.sin(angle);
       }
 
-      let iconHtml = "";
-
-      if (unit.type === "rider") {
-        iconHtml = `
-          <div class="relative flex items-center justify-center cursor-pointer group">
-            <div class="absolute -inset-2 bg-emerald-500/20 rounded-full animate-ping"></div>
-            <div class="size-9 rounded-full bg-emerald-600 border-2 border-white text-white flex items-center justify-center shadow-lg transform transition-transform group-hover:scale-110">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>
-            </div>
-            <div class="absolute -bottom-6 bg-zinc-900/90 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-md whitespace-nowrap border border-zinc-700">
-              ${unit.name} · ${unit.speed || "Live"}
-            </div>
-          </div>
-        `;
-      } else if (unit.type === "partner") {
-        iconHtml = `
-          <div class="relative flex items-center justify-center cursor-pointer group">
-            <div class="size-9 rounded-xl bg-indigo-700 border-2 border-white text-white flex items-center justify-center shadow-lg transform transition-transform group-hover:scale-110">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>
-            </div>
-            <div class="absolute -bottom-6 bg-indigo-950 text-indigo-100 text-[9px] font-black px-2 py-0.5 rounded-full shadow-md whitespace-nowrap border border-indigo-700">
-              ${unit.name.replace("QuickPress", "QP")}
-            </div>
-          </div>
-        `;
-      } else {
-        // Order drop point
-        iconHtml = `
-          <div class="relative flex items-center justify-center cursor-pointer group">
-            <div class="absolute -inset-1.5 bg-amber-500/30 rounded-full animate-pulse"></div>
-            <div class="size-8 rounded-full bg-amber-500 border-2 border-white text-zinc-950 flex items-center justify-center shadow-lg transform transition-transform group-hover:scale-110">
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-            </div>
-            <div class="absolute -bottom-6 bg-amber-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full shadow-md whitespace-nowrap">
-              ${unit.name}
-            </div>
-          </div>
-        `;
-      }
-
-      const customIcon = L.divIcon({
-        className: "custom-telemetry-icon",
-        html: iconHtml,
-        iconSize: [36, 36],
-        iconAnchor: [18, 18],
+      const handle = createGoogleHtmlMarker({
+        map,
+        gm,
+        position: { lat: renderLat, lng: renderLng },
+        element: createTelemetryMarkerEl(unit),
+        anchor: "center",
+        zIndex: unit.type === "rider" ? 120 : unit.type === "order" ? 105 : 95,
+        onClick: () => {
+          setSelectedUnit(unit);
+          map.panTo({ lat: renderLat, lng: renderLng });
+        },
       });
-
-      const marker = L.marker([renderLat, renderLng], { icon: customIcon });
-
-      // Click to inspect
-      marker.on("click", () => {
-        setSelectedUnit(unit);
-        map.panTo([renderLat, renderLng], { animate: true, duration: 0.5 });
-      });
-
-      marker.addTo(markersLayer);
+      markerHandlesRef.current.push(handle);
     });
 
-    // 2. Render Live Delivery Transit Route (Store -> In-transit Rider -> Customer Drop)
     const riderUnit = displayedUnits.find(
       (u) => u.type === "rider" && u.status.includes("Delivery"),
     );
@@ -418,29 +350,36 @@ export function AdminLiveMap({
     const hubUnit = displayedUnits.find((u) => u.type === "partner");
 
     if (riderUnit && orderUnit && hubUnit) {
-      const routePoints: [number, number][] = [
-        [hubUnit.lat, hubUnit.lng],
-        [riderUnit.lat, riderUnit.lng],
-        [orderUnit.lat, orderUnit.lng],
-      ];
-
-      L.polyline(routePoints, {
-        color: "#059669",
-        weight: 3.5,
-        opacity: 0.85,
-        dashArray: "6, 8",
-      }).addTo(routesLayer);
+      ctrl.setRoutes({
+        coords: [
+          [hubUnit.lat, hubUnit.lng],
+          [riderUnit.lat, riderUnit.lng],
+          [orderUnit.lat, orderUnit.lng],
+        ],
+        lineColor: "#05AC5F",
+        casingColor: "#FFFFFF",
+        showDirectionArrows: true,
+      });
+    } else {
+      ctrl.clearRoutes();
     }
-  }, [displayedUnits]);
+  }, [mapReady, displayedUnits]);
 
-  // Center on Kasganj bounds
   const handleRecenter = () => {
-    if (!mapInstanceRef.current) return;
-    mapInstanceRef.current.setView(KASGANJ_CENTER, 14, { animate: true });
+    const ctrl = ctrlRef.current;
+    if (!ctrl) return;
+    if (displayedUnits.length > 0) {
+      ctrl.fitLatLngBounds(
+        displayedUnits.map((u) => ({ lat: u.lat, lng: u.lng })),
+        56
+      );
+    } else {
+      ctrl.map.panTo(KASGANJ_CENTER);
+      ctrl.map.setZoom(14);
+    }
     setSelectedUnit(null);
   };
 
-  // Refresh live fixes
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
     await Promise.all([
@@ -455,7 +394,6 @@ export function AdminLiveMap({
     <div className="space-y-3">
       {/* 1. TELEMETRY HUD & CONTROL BAR */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/90 bg-white p-3.5 text-zinc-950 shadow-2xs">
-        {/* Left Status Badge */}
         <div className="flex items-center gap-2.5">
           <span className="relative flex size-3">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
@@ -464,19 +402,18 @@ export function AdminLiveMap({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs font-black tracking-wider uppercase text-emerald-700">
-                LIVE GPS TELEMETRY
+                GOOGLE MAPS FLEET TELEMETRY
               </span>
               <span className="rounded-md bg-emerald-50 px-1.5 py-0.2 text-[10px] font-bold text-emerald-800 border border-emerald-200">
                 ALL INDIA FLEET GRID
               </span>
             </div>
             <p className="text-[11px] text-zinc-500">
-              Satellite Sync · 15s Latency · High Precision Fleet Telemetry
+              Google Maps Platform · Socket Sync · High Precision Telemetry
             </p>
           </div>
         </div>
 
-        {/* Live Counters */}
         <div className="flex items-center gap-2 text-xs">
           <div className="flex items-center gap-1.5 rounded-xl bg-zinc-50 px-2.5 py-1.5 border border-zinc-200">
             <Bike className="size-3.5 text-emerald-600" />
@@ -497,9 +434,7 @@ export function AdminLiveMap({
           </div>
         </div>
 
-        {/* Map Actions */}
         <div className="flex items-center gap-2">
-          {/* Map Layer Mode */}
           <Button
             size="sm"
             variant="outline"
@@ -510,18 +445,16 @@ export function AdminLiveMap({
             {tileMode === "street" ? "Satellite" : "Street"}
           </Button>
 
-          {/* Recenter */}
           <Button
             size="sm"
             variant="outline"
             className="h-8 rounded-xl border-zinc-200 bg-white text-xs font-bold text-zinc-800 hover:bg-zinc-50 shadow-2xs"
             onClick={handleRecenter}
           >
-            <Navigation className="size-3.5 mr-1 text-emerald-400" />
+            <Navigation className="size-3.5 mr-1 text-emerald-600" />
             Center
           </Button>
 
-          {/* Refresh Pings */}
           <Button
             size="sm"
             variant="outline"
@@ -536,8 +469,8 @@ export function AdminLiveMap({
       </div>
 
       {/* 2. FILTER PILLS BAR */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             onClick={() => setFilterType("all")}
             className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
@@ -585,17 +518,22 @@ export function AdminLiveMap({
 
         <span className="text-[11px] font-semibold text-zinc-500 flex items-center gap-1">
           <Radio className="size-3 text-emerald-500 animate-pulse" />
-          Click any unit pin on the map to inspect live telemetry
+          Click any unit pin on Google Maps to inspect live telemetry
         </span>
       </div>
 
-      {/* 3. INTERACTIVE MAP CONTAINER */}
-      <div className="relative overflow-hidden rounded-2xl border border-zinc-200 shadow-inner bg-zinc-100">
-        <div ref={mapContainerRef} className={`w-full ${className} z-0`} />
+      {/* 3. INTERACTIVE GOOGLE MAP CONTAINER */}
+      <div className="relative overflow-hidden rounded-2xl border border-zinc-200 shadow-inner bg-[#F6F8FA]">
+        {mapError ? (
+          <div className={`flex w-full items-center justify-center bg-rose-50 px-4 text-center text-xs font-semibold text-rose-700 ${className}`}>
+            {mapError}
+          </div>
+        ) : (
+          <div ref={mapContainerRef} className={`w-full ${className} z-0`} />
+        )}
 
-        {/* Selected Unit Live Inspector Overlay Card */}
         {selectedUnit && (
-          <div className="absolute bottom-4 left-4 z-1000 max-w-sm rounded-2xl border border-zinc-200/90 bg-white/95 p-4 shadow-xl backdrop-blur-md">
+          <div className="absolute bottom-4 left-4 z-50 max-w-sm rounded-2xl border border-zinc-200/90 bg-white/95 p-4 shadow-xl backdrop-blur-md">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div
@@ -639,7 +577,6 @@ export function AdminLiveMap({
               </button>
             </div>
 
-            {/* Live Telemetry Attributes */}
             <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-zinc-50 p-2.5 text-xs">
               <div>
                 <p className="text-[10px] font-bold uppercase text-zinc-400">GPS Coordinates</p>
@@ -678,7 +615,6 @@ export function AdminLiveMap({
               )}
             </div>
 
-            {/* Address */}
             {selectedUnit.address && (
               <p className="mt-2 text-[11px] text-zinc-500 flex items-center gap-1">
                 <MapPin className="size-3 text-rose-500 shrink-0" />
@@ -686,7 +622,6 @@ export function AdminLiveMap({
               </p>
             )}
 
-            {/* Action CTA */}
             {selectedUnit.type === "rider" && onSelectRider && selectedUnit.riderId && (
               <Button
                 size="sm"
@@ -715,17 +650,14 @@ export function AdminLiveMap({
   );
 }
 
-/** Single-rider live fix, used inside the rider detail drawer. */
+/** Single-rider live Google Maps fix, used inside the Rider 360° drawer. */
 export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
-  const [leaflet, setLeaflet] = useState<typeof LeafletType | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<LeafletType.Map | null>(null);
-
-  useEffect(() => {
-    loadLeaflet().then((mod) => {
-      if (mod) setLeaflet(mod);
-    });
-  }, []);
+  const ctrlRef = useRef<GoogleMapController | null>(null);
+  const markerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
+  const circleRef = useRef<any>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
 
   const fixQuery = useQuery({
     queryKey: ["admin", "maps", "live", riderId],
@@ -739,89 +671,113 @@ export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
     refetchInterval: 10000,
   });
 
-  // Calculate coordinates
   const point = useMemo(() => {
     if (fixQuery.data) return fixQuery.data;
     const fromMap = liveMapQuery.data?.riders.find((r) => r.id === riderId);
     if (fromMap) return fromMap;
-
-    // Fallback Kasganj location
-    return {
-      id: riderId,
-      kind: "rider" as const,
-      label: "Rider",
-      latitude: 27.8252635,
-      longitude: 78.6419113,
-      updatedAt: new Date().toISOString(),
-    };
+    return null;
   }, [fixQuery.data, liveMapQuery.data, riderId]);
 
   useEffect(() => {
-    if (!leaflet || !containerRef.current || !point) return;
-    const L = leaflet;
+    const unsub = subscribeGoogleMapsAuthError((reason) => setMapError(reason));
+    return unsub;
+  }, []);
 
-    if (!mapRef.current) {
-      const map = L.map(containerRef.current, {
-        center: [point.latitude, point.longitude],
-        zoom: 15,
-        zoomControl: false,
-        attributionControl: false,
+  useEffect(() => {
+    let active = true;
+    if (typeof window === "undefined" || !containerRef.current) return;
+
+    const initialPos = point
+      ? { lat: point.latitude, lng: point.longitude }
+      : KASGANJ_CENTER;
+
+    void createQuickPressGoogleMap(containerRef.current, {
+      center: initialPos,
+      zoom: 15.5,
+      layer: "roadmap",
+    })
+      .then((ctrl) => {
+        if (!active) {
+          ctrl.destroy();
+          return;
+        }
+        ctrlRef.current = ctrl;
+        setMapReady(true);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setMapError(err instanceof Error ? err.message : "Google Maps unavailable.");
+        }
       });
-
-      L.tileLayer(
-        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        {
-          maxZoom: 19,
-          subdomains: "abc",
-        },
-      ).addTo(map);
-
-      // Add accuracy circle
-      L.circle([point.latitude, point.longitude], {
-        radius: 40,
-        color: "#10b981",
-        fillColor: "#10b981",
-        fillOpacity: 0.15,
-      }).addTo(map);
-
-      // Custom pulsing rider marker
-      const customIcon = L.divIcon({
-        className: "rider-live-icon",
-        html: `
-          <div class="relative flex items-center justify-center">
-            <div class="absolute -inset-2 bg-emerald-500/30 rounded-full animate-ping"></div>
-            <div class="size-8 rounded-full bg-emerald-600 border-2 border-white text-white flex items-center justify-center shadow-md">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>
-            </div>
-          </div>
-        `,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
-      });
-
-      L.marker([point.latitude, point.longitude], { icon: customIcon }).addTo(map);
-
-      mapRef.current = map;
-      setTimeout(() => map.invalidateSize(), 200);
-    } else {
-      mapRef.current.setView([point.latitude, point.longitude], 15);
-    }
 
     return () => {
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
+      active = false;
+      markerRef.current?.remove();
+      markerRef.current = null;
+      circleRef.current?.setMap(null);
+      circleRef.current = null;
+      ctrlRef.current?.destroy();
+      ctrlRef.current = null;
     };
-  }, [leaflet, point]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const ctrl = ctrlRef.current;
+    if (!mapReady || !ctrl || !point) return;
+    const { map, gm } = ctrl;
+    const pos = { lat: point.latitude, lng: point.longitude };
+
+    if (!markerRef.current) {
+      markerRef.current = createGoogleHtmlMarker({
+        map,
+        gm,
+        position: pos,
+        element: createCaptainPuckElement("online", "scooter"),
+        anchor: "center",
+        rotation: point.heading ?? 0,
+        zIndex: 120,
+      });
+    } else {
+      markerRef.current.setPosition(pos, point.heading ?? undefined);
+    }
+
+    if (!circleRef.current) {
+      circleRef.current = new gm.maps.Circle({
+        map,
+        center: pos,
+        radius: 40,
+        strokeColor: "#05AC5F",
+        strokeOpacity: 0.7,
+        strokeWeight: 1.5,
+        fillColor: "#05AC5F",
+        fillOpacity: 0.14,
+      });
+    } else {
+      circleRef.current.setCenter(pos);
+    }
+
+    map.panTo(pos);
+  }, [mapReady, point]);
+
+  const speedLabel =
+    typeof point?.speedKmph === "number"
+      ? `${Math.round(point.speedKmph)} km/h`
+      : "Live GPS";
 
   return (
     <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100 shadow-inner">
-        <div ref={containerRef} className="h-60 w-full" />
-        <div className="absolute top-2 right-2 z-1000 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-emerald-800 shadow-xs backdrop-blur-xs flex items-center gap-1 border border-emerald-200">
+      <div className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-[#F6F8FA] shadow-inner">
+        {mapError ? (
+          <div className="flex h-60 w-full items-center justify-center bg-rose-50 px-4 text-center text-xs font-semibold text-rose-700">
+            {mapError}
+          </div>
+        ) : (
+          <div ref={containerRef} className="h-60 w-full" />
+        )}
+        <div className="absolute top-2 right-2 z-20 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-emerald-800 shadow-xs flex items-center gap-1 border border-emerald-200">
           <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-          Live GPS Active
+          {point ? "Google Maps Live GPS" : "Awaiting GPS Fix"}
         </div>
       </div>
 
@@ -829,16 +785,18 @@ export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
         <div className="rounded-xl border border-zinc-100 bg-zinc-50 p-2">
           <p className="text-[10px] font-bold uppercase text-zinc-400">Coordinates</p>
           <p className="font-mono font-bold text-zinc-800">
-            {point.latitude.toFixed(4)}, {point.longitude.toFixed(4)}
+            {point ? `${point.latitude.toFixed(4)}, ${point.longitude.toFixed(4)}` : "—"}
           </p>
         </div>
         <div className="rounded-xl border border-zinc-100 bg-zinc-50 p-2">
           <p className="text-[10px] font-bold uppercase text-zinc-400">Velocity</p>
-          <p className="font-bold text-emerald-700">24 km/h</p>
+          <p className="font-bold text-emerald-700">{speedLabel}</p>
         </div>
         <div className="rounded-xl border border-zinc-100 bg-zinc-50 p-2">
-          <p className="text-[10px] font-bold uppercase text-zinc-400">Hub Distance</p>
-          <p className="font-bold text-sky-700">1.8 km to Main</p>
+          <p className="text-[10px] font-bold uppercase text-zinc-400">Heading</p>
+          <p className="font-bold text-sky-700">
+            {typeof point?.heading === "number" ? `${Math.round(point.heading)}°` : "—"}
+          </p>
         </div>
       </div>
     </div>

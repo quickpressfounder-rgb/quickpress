@@ -31,64 +31,20 @@ export function readLocation(): SavedLocation | null {
 }
 
 /**
- * Reverse geocode coordinates into a readable area/city.
- *
- * Primary source is the backend Google Maps proxy (`/api/maps/reverse-geocode`,
- * server key). OpenStreetMap stays as a last-resort fallback so GPS keeps
- * working when Maps is unavailable.
+ * Reverse geocode coordinates into a readable area/city via Google Maps proxy.
  */
 export async function reverseGeocode(
   latitude: number,
   longitude: number,
 ): Promise<SavedLocation> {
-  const fallback: SavedLocation = {
-    area: "Current Location",
-    city: "Detected via GPS",
-    state: "",
+  const result = await reverseGeocodeCoords(latitude, longitude);
+  return {
+    area: result.area || result.formattedAddress || "Current Location",
+    city: result.city || "Detected via GPS",
+    state: result.state ?? "",
     latitude,
     longitude,
   };
-
-  try {
-    const result = await reverseGeocodeCoords(latitude, longitude);
-    if (result.area || result.city) {
-      return {
-        area: result.area || result.formattedAddress || fallback.area,
-        city: result.city || fallback.city,
-        state: result.state ?? "",
-        latitude,
-        longitude,
-      };
-    }
-  } catch {
-    /* fall through to OpenStreetMap */
-  }
-
-  try {
-    const response = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`,
-      { headers: { Accept: "application/json" } },
-    );
-    if (!response.ok) return fallback;
-    const json = (await response.json()) as {
-      address?: Record<string, string>;
-      display_name?: string;
-    };
-    const a = json.address ?? {};
-    const area =
-      a["neighbourhood"] ??
-      a["suburb"] ??
-      a["village"] ??
-      a["town"] ??
-      a["city_district"] ??
-      a["road"] ??
-      a["city"] ??
-      fallback.area;
-    const city = a["city"] ?? a["town"] ?? a["state_district"] ?? a["county"] ?? fallback.city;
-    return { area, city, state: a["state"] ?? "", latitude, longitude };
-  } catch {
-    return fallback;
-  }
 }
 
 

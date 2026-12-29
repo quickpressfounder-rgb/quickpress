@@ -176,5 +176,7 @@ class LiveMapResponse(BaseModel):
 
 class MapsStatus(BaseModel):
     configured: bool
+    provider: str = "google"
+    mapIdConfigured: bool = False
     defaultRadiusKm: float
     features: List[str]

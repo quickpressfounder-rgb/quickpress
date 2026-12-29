@@ -235,7 +235,7 @@ function CrmCommandCenterPage() {
         <PageHeaderBar
           eyebrow="CUSTOMER, CX & TERRITORY COMMAND"
           title="Enterprise CRM & Geo Intelligence"
-          description="Global scoped filters, 8 tappable KPI drilldowns, live leaflet territory radar, and synchronized 360° profiles."
+          description="Global scoped filters, 8 tappable KPI drilldowns, live Google Maps territory radar, and synchronized 360° profiles."
           actions={
             <>
               <button

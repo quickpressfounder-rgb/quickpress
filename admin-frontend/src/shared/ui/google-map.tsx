@@ -1,16 +1,20 @@
 /**
- * `<GoogleMapView />` — the single live-map surface shared by the customer,
- * partner, rider and admin apps.
+ * `<GoogleMapView />` — Unified Google Maps JS SDK surface for Admin Console.
  *
- * When `VITE_GOOGLE_MAPS_API_KEY` is configured the real Google map renders
- * with markers, an optional route polyline and an optional service-radius
- * circle. Without a key it renders `fallback` so every existing UI keeps its
- * designed placeholder instead of breaking.
+ * Uses `createQuickPressGoogleMap` (`styles[]` Blinkit daylight theme or optional
+ * Cloud Vector Map ID), custom HTML markers, Google Polylines, and service radius Circles.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { isGoogleMapsConfigured, loadGoogleMaps } from "../lib/google-maps-loader";
+import {
+  createDestinationPinElement,
+  createGoogleHtmlMarker,
+  createQuickPressGoogleMap,
+  type GoogleHtmlMarkerHandle,
+  type GoogleMapController,
+} from "@/lib/google-maps-engine";
+import { subscribeGoogleMapsAuthError } from "@/shared/lib/google-maps-loader";
 
 export type MapPoint = {
   id?: string;
@@ -23,166 +27,201 @@ export type MapPoint = {
 export type GoogleMapViewProps = {
   center?: MapPoint | undefined;
   markers?: MapPoint[] | undefined;
-  /** Decoded route path — draws a polyline and fits the map to it. */
   path?: { latitude: number; longitude: number }[] | undefined;
-  /** Service radius in kilometres, drawn around `center`. */
   radiusKm?: number | undefined;
   zoom?: number | undefined;
   className?: string | undefined;
   interactive?: boolean | undefined;
-  /** Fires when the user taps the map (address picker / shop location). */
   onPick?: ((point: { latitude: number; longitude: number }) => void) | undefined;
+  onCenterChange?: ((point: { latitude: number; longitude: number }) => void) | undefined;
+  onDragStateChange?: ((isDragging: boolean) => void) | undefined;
   fallback?: ReactNode | undefined;
 };
 
-const DEFAULT_CENTER: MapPoint = { latitude: 12.9352, longitude: 77.6245 };
-
-const TONE_COLOR: Record<NonNullable<MapPoint["tone"]>, string> = {
-  primary: "#2563eb",
-  secondary: "#16a34a",
-  muted: "#64748b",
-};
+const DEFAULT_CENTER: MapPoint = { latitude: 27.813, longitude: 78.647 };
 
 export function GoogleMapView({
   center,
   markers = [],
   path,
   radiusKm,
-  zoom = 14,
+  zoom = 15,
   className = "h-64",
   interactive = true,
   onPick,
+  onCenterChange,
+  onDragStateChange,
   fallback = null,
 }: GoogleMapViewProps) {
   const container = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<any>(null);
-  const overlaysRef = useRef<any[]>([]);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(!isGoogleMapsConfigured());
+  const ctrlRef = useRef<GoogleMapController | null>(null);
+  const markerHandlesRef = useRef<GoogleHtmlMarkerHandle[]>([]);
+  const radiusCircleRef = useRef<any>(null);
+  const callbacksRef = useRef({ onPick, onCenterChange, onDragStateChange });
+  callbacksRef.current = { onPick, onCenterChange, onDragStateChange };
 
-  // Load the SDK and create the map once.
+  const [ready, setReady] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeGoogleMapsAuthError((reason) => {
+      setErrorMsg(reason);
+    });
+    return unsub;
+  }, []);
+
   useEffect(() => {
     let active = true;
-    if (!isGoogleMapsConfigured()) return;
+    if (typeof window === "undefined" || !container.current) return;
 
-    void loadGoogleMaps().then((ok) => {
-      if (!active) return;
-      if (!ok) {
-        setFailed(true);
-        return;
-      }
-      const google = (window as any).google;
-      if (!container.current || !google?.maps?.Map) {
-        setFailed(true);
-        return;
-      }
-      const start = center ?? markers[0] ?? DEFAULT_CENTER;
-      mapRef.current = new google.maps.Map(container.current, {
-        center: { lat: start.latitude, lng: start.longitude },
-        zoom,
-        disableDefaultUI: !interactive,
-        gestureHandling: interactive ? "greedy" : "none",
-        clickableIcons: false,
-        streetViewControl: false,
-        mapTypeControl: false,
-        fullscreenControl: false,
+    const start = center ?? markers[0] ?? DEFAULT_CENTER;
+    void createQuickPressGoogleMap(container.current, {
+      center: { lat: start.latitude, lng: start.longitude },
+      zoom,
+      layer: "roadmap",
+      interactive,
+      onClickPoint: (pt) => callbacksRef.current.onPick?.({ latitude: pt.lat, longitude: pt.lng }),
+      onDragStateChange: (d) => callbacksRef.current.onDragStateChange?.(d),
+      onCenterChange: (pt) => callbacksRef.current.onCenterChange?.({ latitude: pt.lat, longitude: pt.lng }),
+    })
+      .then((ctrl) => {
+        if (!active) {
+          ctrl.destroy();
+          return;
+        }
+        ctrlRef.current = ctrl;
+        setReady(true);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setErrorMsg(err instanceof Error ? err.message : "Google Maps could not be initialized.");
+        }
       });
-      setReady(true);
-    });
 
     return () => {
       active = false;
+      markerHandlesRef.current.forEach((m) => m.remove());
+      markerHandlesRef.current = [];
+      radiusCircleRef.current?.setMap(null);
+      radiusCircleRef.current = null;
+      ctrlRef.current?.destroy();
+      ctrlRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep the click handler in sync.
   useEffect(() => {
-    if (!ready || !mapRef.current) return;
-    const google = (window as any).google;
-    const listener = mapRef.current.addListener("click", (event: any) => {
-      if (!onPick || !event?.latLng) return;
-      onPick({ latitude: event.latLng.lat(), longitude: event.latLng.lng() });
-    });
-    return () => google?.maps?.event?.removeListener?.(listener);
-  }, [ready, onPick]);
+    const ctrl = ctrlRef.current;
+    if (!ready || !ctrl || !center) return;
+    const cur = ctrl.map.getCenter();
+    const curZoom = ctrl.map.getZoom();
+    const latDiff = cur ? Math.abs(cur.lat() - center.latitude) : 1;
+    const lngDiff = cur ? Math.abs(cur.lng() - center.longitude) : 1;
+    const zoomDiff = Math.abs((curZoom ?? zoom) - zoom);
+    if (latDiff > 0.0001 || lngDiff > 0.0001) {
+      ctrl.map.panTo({ lat: center.latitude, lng: center.longitude });
+    }
+    if (zoomDiff > 0.4) {
+      ctrl.map.setZoom(zoom);
+    }
+  }, [ready, center?.latitude, center?.longitude, zoom]);
 
-  // Redraw markers, polyline and radius whenever inputs change.
   useEffect(() => {
-    if (!ready || !mapRef.current) return;
-    const google = (window as any).google;
-    const map = mapRef.current;
+    const ctrl = ctrlRef.current;
+    if (!ready || !ctrl) return;
+    const { map, gm } = ctrl;
 
-    for (const overlay of overlaysRef.current) overlay.setMap?.(null);
-    overlaysRef.current = [];
+    markerHandlesRef.current.forEach((m) => m.remove());
+    markerHandlesRef.current = [];
 
-    const bounds = new google.maps.LatLngBounds();
+    const bounds = new gm.maps.LatLngBounds();
     let bounded = false;
 
     for (const marker of markers) {
-      const position = { lat: marker.latitude, lng: marker.longitude };
-      const pin = new google.maps.Marker({
+      const kind = marker.tone === "secondary" ? "store" : "customer";
+      const el = createDestinationPinElement(kind, marker.label || undefined);
+      const handle = createGoogleHtmlMarker({
         map,
-        position,
-        title: marker.label ?? "",
-        icon: {
-          path: google.maps.SymbolPath.CIRCLE,
-          scale: 8,
-          fillColor: TONE_COLOR[marker.tone ?? "primary"],
-          fillOpacity: 1,
-          strokeColor: "#ffffff",
-          strokeWeight: 2,
-        },
+        gm,
+        position: { lat: marker.latitude, lng: marker.longitude },
+        element: el,
+        anchor: "bottom",
+        zIndex: 90,
       });
-      overlaysRef.current.push(pin);
-      bounds.extend(position);
+      markerHandlesRef.current.push(handle);
+      bounds.extend({ lat: marker.latitude, lng: marker.longitude });
       bounded = true;
     }
 
     if (path && path.length > 1) {
-      const line = new google.maps.Polyline({
-        map,
-        path: path.map((point) => ({ lat: point.latitude, lng: point.longitude })),
-        strokeColor: TONE_COLOR.primary,
-        strokeOpacity: 0.9,
-        strokeWeight: 5,
+      ctrl.setRoutes({
+        coords: path.map((p) => [p.latitude, p.longitude]),
+        lineColor: "#05AC5F",
+        casingColor: "#FFFFFF",
+        showDirectionArrows: true,
       });
-      overlaysRef.current.push(line);
-      for (const point of path) {
-        bounds.extend({ lat: point.latitude, lng: point.longitude });
+      for (const p of path) {
+        bounds.extend({ lat: p.latitude, lng: p.longitude });
         bounded = true;
       }
+    } else {
+      ctrl.clearRoutes();
     }
 
     const focus = center ?? markers[0];
     if (radiusKm && radiusKm > 0 && focus) {
-      const circle = new google.maps.Circle({
-        map,
-        center: { lat: focus.latitude, lng: focus.longitude },
-        radius: radiusKm * 1000,
-        strokeColor: TONE_COLOR.secondary,
-        strokeOpacity: 0.7,
-        strokeWeight: 2,
-        fillColor: TONE_COLOR.secondary,
-        fillOpacity: 0.12,
-      });
-      overlaysRef.current.push(circle);
-      bounds.union(circle.getBounds());
-      bounded = true;
+      if (!radiusCircleRef.current) {
+        radiusCircleRef.current = new gm.maps.Circle({
+          map,
+          center: { lat: focus.latitude, lng: focus.longitude },
+          radius: radiusKm * 1000,
+          strokeColor: "#05AC5F",
+          strokeOpacity: 0.75,
+          strokeWeight: 2,
+          fillColor: "#05AC5F",
+          fillOpacity: 0.1,
+          zIndex: 5,
+        });
+      } else {
+        radiusCircleRef.current.setCenter({ lat: focus.latitude, lng: focus.longitude });
+        radiusCircleRef.current.setRadius(radiusKm * 1000);
+      }
+      const cBounds = radiusCircleRef.current.getBounds();
+      if (cBounds) {
+        bounds.union(cBounds);
+        bounded = true;
+      }
+    } else if (radiusCircleRef.current) {
+      radiusCircleRef.current.setMap(null);
+      radiusCircleRef.current = null;
     }
 
-    if (center) map.setCenter({ lat: center.latitude, lng: center.longitude });
     if (bounded && (markers.length > 1 || (path?.length ?? 0) > 1 || radiusKm)) {
-      map.fitBounds(bounds, 48);
+      try {
+        map.fitBounds(bounds, 48);
+      } catch {
+        /* ignore */
+      }
     }
   }, [ready, markers, path, radiusKm, center]);
 
-  if (failed) return <>{fallback}</>;
+  if (errorMsg) {
+    if (fallback) return <>{fallback}</>;
+    return (
+      <div className={`relative flex w-full items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 px-4 text-center text-xs font-semibold text-rose-700 ${className}`}>
+        {errorMsg}
+      </div>
+    );
+  }
 
   return (
-    <div className={`relative w-full overflow-hidden rounded-3xl bg-muted ${className}`}>
-      <div ref={container} className="absolute inset-0 size-full" />
-      {!ready ? <div className="absolute inset-0 animate-pulse bg-muted" /> : null}
+    <div className={`relative w-full overflow-hidden rounded-2xl bg-[#F6F8FA] ${className}`}>
+      <div ref={container} className="absolute inset-0 size-full z-0" />
+      {!ready ? (
+        <div className="absolute inset-0 flex items-center justify-center bg-muted/60 animate-pulse z-10">
+          <div className="size-8 rounded-full border-2 border-[#05AC5F] border-t-transparent animate-spin" />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,19 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, Moon, Sun, ZoomIn, ZoomOut } from "lucide-react";
 import { computeRoute, decodePolyline } from "@/api/core/maps-api";
 import {
-  createBlinkitMap,
+  calculateBearingDeg,
   createCaptainPuckElement,
   createDestinationPinElement,
-  type MapLibreController,
-  type RiderMapLayerType,
-} from "@/lib/maplibre-engine";
+  createGoogleHtmlMarker,
+  createQuickPressGoogleMap,
+  lerpAngle,
+  snapAndSplitPolyline,
+  type GoogleHtmlMarkerHandle,
+  type GoogleMapController,
+  type GoogleMapLayerType,
+} from "@/lib/google-maps-engine";
+import { subscribeGoogleMapsAuthError } from "@/shared/lib/google-maps-loader";
 
 export type MapCoordinate = {
   lat: number;
   lng: number;
   label?: string;
   sublabel?: string;
+  heading?: number;
 };
 
 export type LiveDeliveryMapProps = {
@@ -50,18 +57,70 @@ export function LiveDeliveryMap({
   showControls = true,
 }: LiveDeliveryMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const ctrlRef = useRef<MapLibreController | null>(null);
-  const markersRef = useRef<{ rider?: any; dest?: any; store?: any }>({});
+  const ctrlRef = useRef<GoogleMapController | null>(null);
+  const markersRef = useRef<{
+    rider?: GoogleHtmlMarkerHandle | undefined;
+    dest?: GoogleHtmlMarkerHandle | undefined;
+    store?: GoogleHtmlMarkerHandle | undefined;
+  }>({});
+  const fullRouteRef = useRef<[number, number][]>([]);
+  const lastSegHintRef = useRef<number>(0);
   const lastRouteKeyRef = useRef("");
   const fittedPointsCountRef = useRef<number>(0);
   const lastPhaseFittedRef = useRef<string | null>(null);
+  const animatedPosRef = useRef<{ lat: number; lng: number } | null>(null);
+  const animatedHeadingRef = useRef<number>(0);
+  const prevRawRiderRef = useRef<{ lat: number; lng: number } | null>(null);
+  const animFrameRef = useRef<number | null>(null);
 
   const [mapReady, setMapReady] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   const [etaMins, setEtaMins] = useState<number | null>(null);
-  const [layer, setLayer] = useState<RiderMapLayerType>("roadmap");
+  const [layer, setLayer] = useState<GoogleMapLayerType>("roadmap");
 
   const defaultCenter = { lat: 27.813, lng: 78.647 };
+
+  const animateRiderMarker = useCallback(
+    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 700) => {
+      const marker = markersRef.current.rider;
+      if (!marker) return;
+      if (!animatedPosRef.current) {
+        animatedPosRef.current = { ...targetPos };
+        animatedHeadingRef.current = targetHeading;
+        marker.setPosition(targetPos, targetHeading);
+        return;
+      }
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      const startPos = { ...animatedPosRef.current };
+      const startHeading = animatedHeadingRef.current;
+      const startTime = performance.now();
+
+      const frame = (now: number) => {
+        const t = Math.min(1, (now - startTime) / durationMs);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const lat = startPos.lat + (targetPos.lat - startPos.lat) * ease;
+        const lng = startPos.lng + (targetPos.lng - startPos.lng) * ease;
+        const heading = lerpAngle(startHeading, targetHeading, ease);
+        animatedPosRef.current = { lat, lng };
+        animatedHeadingRef.current = heading;
+        try {
+          marker.setPosition({ lat, lng }, heading);
+        } catch {
+          /* ignore */
+        }
+        if (t < 1) animFrameRef.current = requestAnimationFrame(frame);
+        else animFrameRef.current = null;
+      };
+      animFrameRef.current = requestAnimationFrame(frame);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const unsub = subscribeGoogleMapsAuthError((reason) => setMapError(reason));
+    return unsub;
+  }, []);
 
   useEffect(() => {
     const fromLoc = riderLocation || storeLocation;
@@ -81,25 +140,32 @@ export function LiveDeliveryMap({
     if (typeof window === "undefined" || !mapContainerRef.current) return;
 
     const initialCenter = storeLocation || riderLocation || destinationLocation || defaultCenter;
-    void createBlinkitMap(mapContainerRef.current, {
+    void createQuickPressGoogleMap(mapContainerRef.current, {
       center: { lat: initialCenter.lat, lng: initialCenter.lng },
       zoom: 15,
-      pitch: 24,
+      tilt: 24,
       layer,
-    }).then((ctrl) => {
-      if (!mounted) {
-        ctrl.destroy();
-        return;
-      }
-      ctrlRef.current = ctrl;
-      setMapReady(true);
-    });
+    })
+      .then((ctrl) => {
+        if (!mounted) {
+          ctrl.destroy();
+          return;
+        }
+        ctrlRef.current = ctrl;
+        setMapReady(true);
+      })
+      .catch((err: unknown) => {
+        if (mounted) {
+          setMapError(err instanceof Error ? err.message : "Google Maps unavailable.");
+        }
+      });
 
     return () => {
       mounted = false;
-      markersRef.current.rider?.remove?.();
-      markersRef.current.dest?.remove?.();
-      markersRef.current.store?.remove?.();
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      markersRef.current.rider?.remove();
+      markersRef.current.dest?.remove();
+      markersRef.current.store?.remove();
       markersRef.current = {};
       ctrlRef.current?.destroy();
       ctrlRef.current = null;
@@ -114,55 +180,48 @@ export function LiveDeliveryMap({
   useEffect(() => {
     const ctrl = ctrlRef.current;
     if (!mapReady || !ctrl) return;
-    const { map, ml } = ctrl;
+    const { map, gm } = ctrl;
     let cancelled = false;
 
     void (async () => {
-      const bounds = new (ml as any).LngLatBounds();
-      let pointsCount = 0;
-
-      if (riderLocation?.lat && riderLocation?.lng) {
-        if (!markersRef.current.rider) {
-          markersRef.current.rider = new (ml as any).Marker({
-            element: createCaptainPuckElement(),
-          })
-            .setLngLat([riderLocation.lng, riderLocation.lat])
-            .addTo(map);
-        } else {
-          markersRef.current.rider.setLngLat([riderLocation.lng, riderLocation.lat]);
-        }
-        bounds.extend([riderLocation.lng, riderLocation.lat]);
-        pointsCount++;
-      }
+      const boundsPts: { lat: number; lng: number }[] = [];
 
       if (storeLocation?.lat && storeLocation?.lng) {
         if (!markersRef.current.store) {
-          markersRef.current.store = new (ml as any).Marker({
+          markersRef.current.store = createGoogleHtmlMarker({
+            map,
+            gm,
+            position: { lat: storeLocation.lat, lng: storeLocation.lng },
             element: createDestinationPinElement("store", storeLocation.label || "Store Hub"),
             anchor: "bottom",
-          })
-            .setLngLat([storeLocation.lng, storeLocation.lat])
-            .addTo(map);
+            zIndex: 90,
+          });
         } else {
-          markersRef.current.store.setLngLat([storeLocation.lng, storeLocation.lat]);
+          markersRef.current.store.setPosition({ lat: storeLocation.lat, lng: storeLocation.lng });
         }
-        bounds.extend([storeLocation.lng, storeLocation.lat]);
-        pointsCount++;
+        boundsPts.push({ lat: storeLocation.lat, lng: storeLocation.lng });
+      } else if (markersRef.current.store) {
+        markersRef.current.store.remove();
+        markersRef.current.store = undefined;
       }
 
       if (destinationLocation?.lat && destinationLocation?.lng) {
         if (!markersRef.current.dest) {
-          markersRef.current.dest = new (ml as any).Marker({
+          markersRef.current.dest = createGoogleHtmlMarker({
+            map,
+            gm,
+            position: { lat: destinationLocation.lat, lng: destinationLocation.lng },
             element: createDestinationPinElement("customer", destinationLocation.label || "Customer"),
             anchor: "bottom",
-          })
-            .setLngLat([destinationLocation.lng, destinationLocation.lat])
-            .addTo(map);
+            zIndex: 95,
+          });
         } else {
-          markersRef.current.dest.setLngLat([destinationLocation.lng, destinationLocation.lat]);
+          markersRef.current.dest.setPosition({ lat: destinationLocation.lat, lng: destinationLocation.lng });
         }
-        bounds.extend([destinationLocation.lng, destinationLocation.lat]);
-        pointsCount++;
+        boundsPts.push({ lat: destinationLocation.lat, lng: destinationLocation.lng });
+      } else if (markersRef.current.dest) {
+        markersRef.current.dest.remove();
+        markersRef.current.dest = undefined;
       }
 
       const p1 = riderLocation || storeLocation;
@@ -171,10 +230,6 @@ export function LiveDeliveryMap({
         const key = `${p1.lat.toFixed(3)},${p1.lng.toFixed(3)}->${p2.lat.toFixed(3)},${p2.lng.toFixed(3)}`;
         if (lastRouteKeyRef.current !== key) {
           lastRouteKeyRef.current = key;
-          let coords: [number, number][] = [
-            [p1.lat, p1.lng],
-            [p2.lat, p2.lng],
-          ];
           try {
             const res = await computeRoute(
               { latitude: p1.lat, longitude: p1.lng },
@@ -185,14 +240,86 @@ export function LiveDeliveryMap({
             if (res?.polyline) {
               const decoded = decodePolyline(res.polyline);
               if (decoded.length > 1) {
-                coords = decoded.map((pt) => [pt.latitude, pt.longitude]);
+                fullRouteRef.current = decoded.map((pt) => [pt.latitude, pt.longitude]);
+                lastSegHintRef.current = 0;
                 setDistanceKm(Number(res.distanceKm.toFixed(1)));
                 setEtaMins(res.etaMinutes);
               }
             }
-          } catch { }
+          } catch {
+            /* preserve existing Google route on transient failure */
+          }
+        }
+      }
+
+      if (riderLocation?.lat && riderLocation?.lng) {
+        let heading =
+          typeof riderLocation.heading === "number" && Number.isFinite(riderLocation.heading)
+            ? riderLocation.heading
+            : 0;
+        if (!heading && prevRawRiderRef.current) {
+          const moved = getDistanceKm(
+            prevRawRiderRef.current.lat,
+            prevRawRiderRef.current.lng,
+            riderLocation.lat,
+            riderLocation.lng
+          );
+          if (moved >= 0.004) {
+            heading = calculateBearingDeg(
+              prevRawRiderRef.current.lat,
+              prevRawRiderRef.current.lng,
+              riderLocation.lat,
+              riderLocation.lng
+            );
+          } else {
+            heading = animatedHeadingRef.current;
+          }
+        }
+        prevRawRiderRef.current = { lat: riderLocation.lat, lng: riderLocation.lng };
+
+        let displayPos = { lat: riderLocation.lat, lng: riderLocation.lng };
+        if (fullRouteRef.current.length >= 2) {
+          const split = snapAndSplitPolyline(
+            { lat: riderLocation.lat, lng: riderLocation.lng },
+            fullRouteRef.current,
+            lastSegHintRef.current
+          );
+          lastSegHintRef.current = split.segmentIndex;
+          if (split.offRouteMeters <= 35) displayPos = split.snapped;
           ctrl.setRoutes({
-            coords,
+            coords: split.remainingCoords.length >= 2 ? split.remainingCoords : fullRouteRef.current,
+            completedCoords: split.completedCoords,
+            lineColor: phase === "delivery" ? "#2563EB" : "#05AC5F",
+            casingColor: "#FFFFFF",
+            showDirectionArrows: true,
+          });
+        }
+
+        if (!markersRef.current.rider) {
+          markersRef.current.rider = createGoogleHtmlMarker({
+            map,
+            gm,
+            position: displayPos,
+            element: createCaptainPuckElement("online", "scooter"),
+            anchor: "center",
+            rotation: heading,
+            zIndex: 120,
+          });
+          animatedPosRef.current = { ...displayPos };
+          animatedHeadingRef.current = heading;
+        } else {
+          animateRiderMarker(displayPos, heading);
+        }
+        boundsPts.push(displayPos);
+      } else {
+        if (markersRef.current.rider) {
+          markersRef.current.rider.remove();
+          markersRef.current.rider = undefined;
+          animatedPosRef.current = null;
+        }
+        if (fullRouteRef.current.length >= 2) {
+          ctrl.setRoutes({
+            coords: fullRouteRef.current,
             lineColor: "#05AC5F",
             casingColor: "#FFFFFF",
             showDirectionArrows: true,
@@ -202,33 +329,35 @@ export function LiveDeliveryMap({
 
       const currentPhase = phase || "pickup";
       const shouldFit =
-        pointsCount > 0 &&
+        boundsPts.length > 0 &&
         (lastPhaseFittedRef.current !== currentPhase ||
-          (pointsCount >= 2 && fittedPointsCountRef.current < 2));
+          (boundsPts.length >= 2 && fittedPointsCountRef.current < 2));
 
       if (shouldFit) {
         lastPhaseFittedRef.current = currentPhase;
-        fittedPointsCountRef.current = pointsCount;
-        if (pointsCount > 1) {
-          try {
-            map.fitBounds(bounds, { padding: 44, maxZoom: 16, duration: 700 });
-          } catch { }
-        } else {
-          const single = storeLocation || riderLocation || destinationLocation || defaultCenter;
-          map.flyTo({ center: [single.lng, single.lat], zoom: 15.5, duration: 600 });
-        }
+        fittedPointsCountRef.current = boundsPts.length;
+        ctrl.fitLatLngBounds(boundsPts, 48);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [mapReady, riderLocation, destinationLocation, storeLocation, phase]);
+  }, [mapReady, riderLocation, destinationLocation, storeLocation, phase, animateRiderMarker]);
 
   const handleRecenter = () => {
     const focus = storeLocation || riderLocation || destinationLocation || defaultCenter;
-    ctrlRef.current?.map.flyTo({ center: [focus.lng, focus.lat], zoom: 16, pitch: 24, duration: 750 });
+    ctrlRef.current?.map.panTo({ lat: focus.lat, lng: focus.lng });
+    ctrlRef.current?.map.setZoom(16);
   };
+
+  if (mapError) {
+    return (
+      <div className={`relative flex w-full items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 px-4 text-center text-xs font-semibold text-rose-700 ${heightClassName}`}>
+        {mapError}
+      </div>
+    );
+  }
 
   return (
     <div className={`relative w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#F6F8FA] shadow-sm select-none ${heightClassName}`}>
@@ -275,7 +404,10 @@ export function LiveDeliveryMap({
           </button>
           <button
             type="button"
-            onClick={() => ctrlRef.current?.map.zoomIn({ duration: 220 })}
+            onClick={() => {
+              const cur = ctrlRef.current?.map.getZoom() ?? 15;
+              ctrlRef.current?.map.setZoom(Math.min(20, cur + 1));
+            }}
             className="flex size-8 items-center justify-center rounded-xl bg-white/95 backdrop-blur-md text-slate-700 shadow-md border border-slate-200 hover:bg-slate-50 active:scale-95 transition-transform cursor-pointer"
             title="Zoom in"
           >
@@ -283,7 +415,10 @@ export function LiveDeliveryMap({
           </button>
           <button
             type="button"
-            onClick={() => ctrlRef.current?.map.zoomOut({ duration: 220 })}
+            onClick={() => {
+              const cur = ctrlRef.current?.map.getZoom() ?? 15;
+              ctrlRef.current?.map.setZoom(Math.max(4, cur - 1));
+            }}
             className="flex size-8 items-center justify-center rounded-xl bg-white/95 backdrop-blur-md text-slate-700 shadow-md border border-slate-200 hover:bg-slate-50 active:scale-95 transition-transform cursor-pointer"
             title="Zoom out"
           >

@@ -4,6 +4,9 @@ const config: CapacitorConfig = {
   appId: "com.quickpress.rider",
   appName: "QuickPress Rider",
   webDir: ".output/public",
+  server: {
+    androidScheme: "https",
+  },
   android: {
     allowMixedContent: false,
     backgroundColor: "#ffffff",

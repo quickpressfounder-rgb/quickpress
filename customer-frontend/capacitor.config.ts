@@ -4,6 +4,9 @@ const config: CapacitorConfig = {
   appId: "com.quickpress.customer",
   appName: "QuickPress",
   webDir: ".output/public",
+  server: {
+    androidScheme: "https",
+  },
   android: {
     allowMixedContent: false,
   },

@@ -103,7 +103,7 @@ export async function reverseGeocode(
     }
   }
 
-  // Tier 1: Backend Google Maps / Nominatim proxy (generous 3500ms timeout for accurate detail)
+  // Tier 1: Backend Google Maps proxy (`/api/maps/reverse-geocode`)
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
@@ -142,95 +142,52 @@ export async function reverseGeocode(
       return resolved;
     }
   } catch (err) {
-    console.debug("[Location] Fast reverse geocode proxy bypassed, falling back:", err);
+    console.debug("[Location] Reverse geocode proxy skipped, trying Google Maps JS Geocoder:", err);
   }
 
-  // Tier 2: Client-side OpenStreetMap / BigDataCloud reverse geocode fallback with deep colony parsing
+  // Tier 2: Official Google Maps JS SDK Geocoder fallback (still 100% Google Maps)
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
-
-    // 2a. OpenStreetMap Nominatim with deep locality breakdown
-    const osmRes = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`,
-      { signal: controller.signal, headers: { "Accept-Language": "en" } },
-    ).catch(() => null);
-
-    if (osmRes && osmRes.ok) {
-      clearTimeout(timeoutId);
-      const data = await osmRes.json();
-      const addr = data.address || {};
-      const deepColony =
-        addr.amenity ||
-        addr.building ||
-        addr.neighbourhood ||
-        addr.residential ||
-        addr.suburb ||
-        addr.subdistrict ||
-        addr.quarter ||
-        addr.road ||
-        addr.village ||
-        "";
-      const city = addr.city || addr.town || addr.county || addr.state_district || "";
-      const state = addr.state || "";
-      const pincode = addr.postcode || "";
-      const area = deepColony || city || "Current Location";
-      const formatted = data.display_name || [area, city, state, pincode].filter(Boolean).join(", ");
-      const resolved: SavedLocation = {
-        area,
-        city: city || state,
-        state,
-        street: addr.road || deepColony || "",
-        pincode,
-        formattedAddress: formatted,
-        latitude,
-        longitude,
-      };
-      GEOCODE_CACHE.set(cacheKey, resolved);
-      return resolved;
-    }
-
-    // 2b. BigDataCloud with informative locality inspection
-    const res = await fetch(
-      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`,
-      { signal: controller.signal },
-    ).catch(() => null);
-    clearTimeout(timeoutId);
-    if (res && res.ok) {
-      const data = await res.json();
-      const localityInfo = Array.isArray(data.localityInfo?.informative) ? data.localityInfo.informative : [];
-      let deepName = "";
-      for (const item of [...localityInfo].reverse()) {
-        const n = String(item?.name || "").trim();
-        const desc = String(item?.description || "").toLowerCase();
-        if (n && (desc.includes("suburb") || desc.includes("neighbourhood") || desc.includes("colony") || desc.includes("sector") || desc.includes("locality"))) {
-          deepName = n;
-          break;
+    const gmaps = (window as unknown as { google?: { maps?: any } }).google?.maps;
+    if (gmaps?.Geocoder) {
+      const geocoder = new gmaps.Geocoder();
+      const gRes = await geocoder.geocode({ location: { lat: latitude, lng: longitude } });
+      const top = gRes?.results?.[0];
+      if (top) {
+        let area = "";
+        let city = "";
+        let state = "";
+        let pincode = "";
+        let street = "";
+        for (const comp of top.address_components || []) {
+          const types: string[] = comp.types || [];
+          if (!area && (types.includes("sublocality_level_1") || types.includes("sublocality") || types.includes("neighborhood"))) {
+            area = comp.long_name;
+          }
+          if (!street && types.includes("route")) street = comp.long_name;
+          if (!city && (types.includes("locality") || types.includes("administrative_area_level_3"))) city = comp.long_name;
+          if (!state && types.includes("administrative_area_level_1")) state = comp.long_name;
+          if (!pincode && types.includes("postal_code")) pincode = comp.long_name;
         }
+        const resolved: SavedLocation = {
+          area: area || street || city || "Current Location",
+          city: city || state,
+          state,
+          street,
+          pincode,
+          formattedAddress: top.formatted_address || "",
+          latitude,
+          longitude,
+        };
+        GEOCODE_CACHE.set(cacheKey, resolved);
+        return resolved;
       }
-      const area = deepName || data.locality || data.city || "Current Location";
-      const city = data.city || data.principalSubdivision || "";
-      const state = data.principalSubdivision || "";
-      const pincode = data.postcode || "";
-      const formatted = [area, city, state, pincode].filter(Boolean).join(", ");
-      const resolved: SavedLocation = {
-        area,
-        city: city || state,
-        state,
-        pincode,
-        formattedAddress: formatted,
-        latitude,
-        longitude,
-      };
-      GEOCODE_CACHE.set(cacheKey, resolved);
-      return resolved;
     }
   } catch {
-    /* fallback to coordinate-based position */
+    /* fallback to coordinates only */
   }
 
   const coordFallback: SavedLocation = {
-    area: "Current Location",
+    area: "Selected Pin Location",
     city: "",
     state: "",
     formattedAddress: `Selected Location (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
@@ -421,63 +378,10 @@ export async function getCurrentDeviceLocation(
 }
 
 /**
- * Fast client-side IP-based location detection:
- * Used as a fallback when device GPS is denied or unavailable,
- * detecting the user's real state & city via their internet connection (IP geolocation),
- * without ever showing a wrong city from another state!
+ * Non-Google IP geolocation fallback disabled in strict Google Maps mode.
+ * Prompts the user explicitly to enable GPS or search/pin via Google Places.
  */
 export async function detectIpLocation(): Promise<SavedLocation | null> {
-  // 1. Primary: BigDataCloud client reverse geocoding
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
-    const res = await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en", {
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-    if (res.ok) {
-      const data = await res.json();
-      const city = (data.city || data.locality || data.principalSubdivision || "").trim();
-      const state = (data.principalSubdivision || "").trim();
-      const area = (data.locality || city || state || "").trim();
-      const lat = typeof data.latitude === "number" ? data.latitude : parseFloat(data.latitude) || undefined;
-      const lng = typeof data.longitude === "number" ? data.longitude : parseFloat(data.longitude) || undefined;
-      if (city || state || (lat && lng)) {
-        return {
-          area: area || city,
-          city,
-          state,
-          latitude: lat,
-          longitude: lng,
-        };
-      }
-    }
-  } catch {}
-
-  // 2. High-speed secondary fallback: ipapi.co
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
-    const res = await fetch("https://ipapi.co/json/", { signal: controller.signal });
-    clearTimeout(timeoutId);
-    if (res.ok) {
-      const data = await res.json();
-      const city = (data.city || "").trim();
-      const state = (data.region || "").trim();
-      const lat = typeof data.latitude === "number" ? data.latitude : parseFloat(data.latitude) || undefined;
-      const lng = typeof data.longitude === "number" ? data.longitude : parseFloat(data.longitude) || undefined;
-      if (city || state || (lat && lng)) {
-        return {
-          area: city || state,
-          city,
-          state,
-          latitude: lat,
-          longitude: lng,
-        };
-      }
-    }
-  } catch {}
-
   return null;
 }
 

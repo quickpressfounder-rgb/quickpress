@@ -91,11 +91,14 @@ import {
   type NavigationTrackerState,
 } from "../../lib/voice-navigation-engine";
 import {
-  createBlinkitMap,
   createCaptainPuckElement,
   createDestinationPinElement,
-  type MapLibreController,
-} from "../../lib/maplibre-engine";
+  createGoogleHtmlMarker,
+  createQuickPressGoogleMap,
+  type GoogleHtmlMarkerHandle,
+  type GoogleMapController,
+} from "../../lib/google-maps-engine";
+import { googleMapsMapId, subscribeGoogleMapsAuthError } from "../../shared/lib/google-maps-loader";
 import { RiderCancelTripModal } from "../orders/RiderCancelTripModal";
 import { RiderUnableToDeliverModal } from "../orders/RiderUnableToDeliverModal";
 import { RiderHandoverWaitingCard } from "../orders/RiderHandoverWaitingCard";
@@ -361,8 +364,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       : Number(safeOrder.fare ?? (safeOrder as any).estimatedEarning ?? (safeOrder as any).delivery_fee ?? 0) || 0;
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapCtrlRef = useRef<MapLibreController | null>(null);
+  const mapCtrlRef = useRef<GoogleMapController | null>(null);
   const [hudMapReady, setHudMapReady] = useState(false);
+  const [hudMapError, setHudMapError] = useState<string | null>(null);
   const activeRouteCoordsRef = useRef<[number, number][]>([]);
   const hudNavStepsRef = useRef<NavigationStep[]>([]);
   const hudNavTrackerRef = useRef<NavigationTrackerState>(createNavigationTrackerState());
@@ -610,9 +614,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [nextTurnDistanceM, setNextTurnDistanceM] = useState<number>(order.distanceMeters || 250);
   const [nextTurnInstruction, setNextTurnInstruction] = useState<string>("");
   const prevCaptainPosRef = useRef<{ lat: number; lng: number } | null>(null);
-  const captainMarkerRef = useRef<any>(null);
-  const customerMarkerRef = useRef<any>(null);
-  const storeMarkerRef = useRef<any>(null);
+  const captainMarkerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
+  const customerMarkerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
+  const storeMarkerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
 
   const [chatMessages, setChatMessages] = useState<Array<{ sender: "rider" | "customer"; text: string; time: string }>>([]);
   const [inputMsg, setInputMsg] = useState("");
@@ -1800,7 +1804,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
   };
 
-  // Initialize Unified 3D MapLibre GL HUD Map (zero WebView Google Maps JS key errors)
+  useEffect(() => {
+    return subscribeGoogleMapsAuthError((reason) => setHudMapError(reason));
+  }, []);
+
+  // Initialize Official Google Maps HUD Surface
   useEffect(() => {
     if (isMapDismissed || stage === "store_processing" || stage === "completed") return;
     let isMounted = true;
@@ -1809,29 +1817,35 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     const startCenter =
       validGeo(captainCoords) || validGeo(customerCoords) || validGeo(storeCoords) || { lat: 27.813, lng: 78.647 };
 
-    void createBlinkitMap(mapContainerRef.current, {
+    void createQuickPressGoogleMap(mapContainerRef.current, {
       center: { lat: startCenter.lat, lng: startCenter.lng },
       zoom: 17,
-      pitch: navCameraModeRef.current === "overview" ? 0 : 44,
-      bearing: navCameraModeRef.current === "overview" ? 0 : captainBearingRef.current,
+      tilt: navCameraModeRef.current === "overview" ? 0 : 44,
+      heading: navCameraModeRef.current === "overview" ? 0 : captainBearingRef.current,
       layer: navMapStyle,
       onUserDrag: () => setNavCameraMode("overview"),
-    }).then((ctrl) => {
-      if (!isMounted) {
-        ctrl.destroy();
-        return;
-      }
-      mapCtrlRef.current = ctrl;
-      setHudMapReady(true);
-    });
+    })
+      .then((ctrl) => {
+        if (!isMounted) {
+          ctrl.destroy();
+          return;
+        }
+        mapCtrlRef.current = ctrl;
+        setHudMapReady(true);
+      })
+      .catch((err: unknown) => {
+        if (isMounted) {
+          setHudMapError(err instanceof Error ? err.message : "Google Maps unavailable.");
+        }
+      });
 
     return () => {
       isMounted = false;
-      captainMarkerRef.current?.remove?.();
+      captainMarkerRef.current?.remove();
       captainMarkerRef.current = null;
-      customerMarkerRef.current?.remove?.();
+      customerMarkerRef.current?.remove();
       customerMarkerRef.current = null;
-      storeMarkerRef.current?.remove?.();
+      storeMarkerRef.current?.remove();
       storeMarkerRef.current = null;
       mapCtrlRef.current?.destroy();
       mapCtrlRef.current = null;
@@ -1845,14 +1859,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     mapCtrlRef.current?.setLayer(navMapStyle);
   }, [navMapStyle]);
 
-  // Update MapLibre 3D Layers (Real 3-Party Pins + Dual-Layer Blinkit Route + Camera Fit)
+  // Update Google Maps Layers (Real 3-Party Pins + Dual-Layer Blinkit Route + Camera Fit)
   const updateMapLayers = async (
     currentStage: TripStage,
     leg: "pickup_to_store" | "store_to_customer"
   ) => {
     const ctrl = mapCtrlRef.current;
     if (!ctrl) return;
-    const { map, ml } = ctrl;
+    const { map, gm } = ctrl;
 
     try {
       const dest =
@@ -1868,34 +1882,37 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       const realCaptain = validGeo(captainCoords);
       const startPoint = realCaptain || dest;
 
-      // 1. Directional Captain Navigation Arrow Puck
+      // 1. Directional Captain Blinkit Scooter Puck
       if (!captainMarkerRef.current) {
-        captainMarkerRef.current = new (ml as any).Marker({
-          element: createCaptainPuckElement("nav"),
-          rotationAlignment: "map",
-        })
-          .setLngLat([startPoint.lng, startPoint.lat])
-          .setRotation(captainBearingRef.current)
-          .addTo(map);
+        captainMarkerRef.current = createGoogleHtmlMarker({
+          map,
+          gm,
+          position: startPoint,
+          element: createCaptainPuckElement("nav", "scooter"),
+          anchor: "center",
+          rotation: captainBearingRef.current,
+          zIndex: 120,
+        });
       } else {
-        captainMarkerRef.current.setLngLat([startPoint.lng, startPoint.lat]);
-        captainMarkerRef.current.setRotation(captainBearingRef.current);
+        captainMarkerRef.current.setPosition(startPoint, captainBearingRef.current);
       }
 
       // 2. Customer Real Pin
       if (validGeo(customerCoords)) {
         if (!customerMarkerRef.current) {
-          customerMarkerRef.current = new (ml as any).Marker({
+          customerMarkerRef.current = createGoogleHtmlMarker({
+            map,
+            gm,
+            position: customerCoords,
             element: createDestinationPinElement("customer"),
             anchor: "bottom",
-          })
-            .setLngLat([customerCoords.lng, customerCoords.lat])
-            .addTo(map);
+            zIndex: 95,
+          });
         } else {
-          customerMarkerRef.current.setLngLat([customerCoords.lng, customerCoords.lat]);
+          customerMarkerRef.current.setPosition(customerCoords);
         }
-        const el = customerMarkerRef.current.getElement?.();
-        if (el) el.style.opacity = isStoreDrop && navCameraModeRef.current !== "overview" ? "0.65" : "1";
+        const el = customerMarkerRef.current.getElement();
+        el.style.opacity = isStoreDrop && navCameraModeRef.current !== "overview" ? "0.65" : "1";
       } else if (customerMarkerRef.current) {
         customerMarkerRef.current.remove();
         customerMarkerRef.current = null;
@@ -1904,22 +1921,22 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       // 3. Partner Store Real Pin
       if (validGeo(storeCoords)) {
         if (!storeMarkerRef.current) {
-          storeMarkerRef.current = new (ml as any).Marker({
+          storeMarkerRef.current = createGoogleHtmlMarker({
+            map,
+            gm,
+            position: storeCoords,
             element: createDestinationPinElement("store"),
             anchor: "bottom",
-          })
-            .setLngLat([storeCoords.lng, storeCoords.lat])
-            .addTo(map);
+            zIndex: 90,
+          });
         } else {
-          storeMarkerRef.current.setLngLat([storeCoords.lng, storeCoords.lat]);
+          storeMarkerRef.current.setPosition(storeCoords);
         }
-        const el = storeMarkerRef.current.getElement?.();
-        if (el) {
-          el.style.opacity =
-            isStoreDrop || navCameraModeRef.current === "overview" || currentStage === "ready_pickup_store"
-              ? "1"
-              : "0.7";
-        }
+        const el = storeMarkerRef.current.getElement();
+        el.style.opacity =
+          isStoreDrop || navCameraModeRef.current === "overview" || currentStage === "ready_pickup_store"
+            ? "1"
+            : "0.7";
       } else if (storeMarkerRef.current) {
         storeMarkerRef.current.remove();
         storeMarkerRef.current = null;
@@ -1932,16 +1949,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         setDistanceMeters(Math.round(directDistM));
       }
 
-      // 4. Real Street-Following Route Polyline & Turn Telemetry
+      // 4. Real Google Routes v2 Street Polyline & Turn Telemetry
       if (validGeo(dest) && (Math.abs(startPoint.lat - dest.lat) > 0.0001 || Math.abs(startPoint.lng - dest.lng) > 0.0001)) {
         const routeData = await fetchStreetRoute(startPoint, dest, activeDestTitle);
-        const points: [number, number][] =
-          routeData.coordinates.length >= 2
-            ? routeData.coordinates
-            : [
-              [startPoint.lat, startPoint.lng],
-              [dest.lat, dest.lng],
-            ];
+        const points: [number, number][] = routeData.coordinates;
         activeRouteCoordsRef.current = points;
         hudNavStepsRef.current = routeData.steps || [];
         hudNavTrackerRef.current = createNavigationTrackerState();
@@ -1977,54 +1988,58 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           validGeo(customerCoords) &&
           validGeo(storeCoords);
 
-        ctrl.setRoutes({
-          coords: initialProgress.remainingCoords.length >= 2 ? initialProgress.remainingCoords : points,
-          completedCoords: initialProgress.completedCoords,
-          lineColor: isStoreDrop ? "#2563EB" : "#05AC5F",
-          casingColor: "#FFFFFF",
-          turnHighlight: initialProgress.turnHighlight,
-          showDirectionArrows: true,
-          secondaryDashedCoords: showDashedPreview
-            ? [
-              [customerCoords.lat, customerCoords.lng],
-              [storeCoords.lat, storeCoords.lng],
-            ]
-            : undefined,
-        });
-
-        if (navCameraModeRef.current === "overview") {
-          const bounds = new (ml as any).LngLatBounds();
-          points.forEach(([lat, lng]) => bounds.extend([lng, lat]));
-          if (validGeo(storeCoords)) bounds.extend([storeCoords.lng, storeCoords.lat]);
-          if (validGeo(customerCoords)) bounds.extend([customerCoords.lng, customerCoords.lat]);
-          map.fitBounds(bounds, {
-            padding: { top: 88, bottom: 56, left: 40, right: 56 },
-            pitch: 0,
-            bearing: 0,
-            maxZoom: 16.5,
-            duration: 650,
-          });
-        } else if (realCaptain) {
-          const nearM = getDistanceKm(realCaptain.lat, realCaptain.lng, dest.lat, dest.lng) * 1000;
-          map.easeTo({
-            center: [realCaptain.lng, realCaptain.lat],
-            zoom: nearM <= 150 ? 18 : 17.2,
-            pitch: 44,
-            bearing: captainBearingRef.current,
-            duration: 600,
+        if (points.length >= 2) {
+          ctrl.setRoutes({
+            coords: initialProgress.remainingCoords.length >= 2 ? initialProgress.remainingCoords : points,
+            completedCoords: initialProgress.completedCoords,
+            lineColor: isStoreDrop ? "#2563EB" : "#05AC5F",
+            casingColor: "#FFFFFF",
+            turnHighlight: initialProgress.turnHighlight,
+            showDirectionArrows: true,
+            secondaryDashedCoords: showDashedPreview
+              ? [
+                  [customerCoords.lat, customerCoords.lng],
+                  [storeCoords.lat, storeCoords.lng],
+                ]
+              : undefined,
           });
         } else {
-          const bounds = new (ml as any).LngLatBounds();
-          points.forEach(([lat, lng]) => bounds.extend([lng, lat]));
-          map.fitBounds(bounds, { padding: { top: 88, bottom: 56, left: 40, right: 56 }, maxZoom: 16.5 });
+          ctrl.clearRoutes();
+        }
+
+        if (navCameraModeRef.current === "overview") {
+          const overviewPts: { lat: number; lng: number }[] = points.map(([lat, lng]) => ({ lat, lng }));
+          if (validGeo(storeCoords)) overviewPts.push(storeCoords);
+          if (validGeo(customerCoords)) overviewPts.push(customerCoords);
+          if (realCaptain) overviewPts.push(realCaptain);
+          ctrl.fitLatLngBounds(overviewPts, 68);
+        } else if (realCaptain) {
+          const nearM = getDistanceKm(realCaptain.lat, realCaptain.lng, dest.lat, dest.lng) * 1000;
+          const zoomVal = nearM <= 150 ? 18 : 17.2;
+          if (googleMapsMapId() && typeof map.moveCamera === "function") {
+            map.moveCamera({
+              center: realCaptain,
+              zoom: zoomVal,
+              tilt: 44,
+              heading: captainBearingRef.current,
+            });
+          } else {
+            map.panTo(realCaptain);
+            map.setZoom(zoomVal);
+          }
+        } else if (points.length >= 2) {
+          ctrl.fitLatLngBounds(
+            points.map(([lat, lng]) => ({ lat, lng })),
+            64
+          );
         }
       }
     } catch (e) {
-      console.warn("Error updating MapLibre layers:", e);
+      console.warn("Error updating Google Maps layers:", e);
     }
   };
 
-  // Real-Time Captain Heading, Smooth 3D Camera Follow, and Automatic >45m Off-Route Rerouting
+  // Real-Time Captain Heading, Smooth Camera Follow, and Automatic >45m Off-Route Rerouting
   useEffect(() => {
     const validCap = validGeo(captainCoords);
     if (!validCap) return;
@@ -2106,8 +2121,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     }
 
     if (captainMarkerRef.current) {
-      captainMarkerRef.current.setLngLat([markerPos.lng, markerPos.lat]);
-      captainMarkerRef.current.setRotation(captainBearingRef.current);
+      captainMarkerRef.current.setPosition(markerPos, captainBearingRef.current);
     }
     if (navCameraMode === "follow" && mapCtrlRef.current) {
       const nowCamTs = Date.now();
@@ -2125,13 +2139,17 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           lng: markerPos.lng,
           bearing: captainBearingRef.current,
         };
-        mapCtrlRef.current.map.easeTo({
-          center: [markerPos.lng, markerPos.lat],
-          zoom: directDistM !== null && directDistM <= 150 ? 18 : 17.2,
-          pitch: 44,
-          bearing: captainBearingRef.current,
-          duration: 420,
-        });
+        const zoomVal = directDistM !== null && directDistM <= 150 ? 18 : 17.2;
+        if (googleMapsMapId() && typeof mapCtrlRef.current.map.moveCamera === "function") {
+          mapCtrlRef.current.map.moveCamera({
+            center: markerPos,
+            zoom: zoomVal,
+            tilt: 44,
+            heading: captainBearingRef.current,
+          });
+        } else {
+          mapCtrlRef.current.map.panTo(markerPos);
+        }
       }
     }
 
@@ -2166,19 +2184,23 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     livePartnerCoords?.lng,
   ]);
 
-  // Recenter GPS on Captain Location & Resume 3D Follow-Me Lock
+  // Recenter GPS on Captain Location & Resume Follow-Me Lock
   const handleRecenter = () => {
     triggerHaptic(40);
     setNavCameraMode("follow");
     const target = validGeo(captainCoords) || validGeo(activeDestCoords);
     if (!target || !mapCtrlRef.current) return;
-    mapCtrlRef.current.map.flyTo({
-      center: [target.lng, target.lat],
-      zoom: 17.2,
-      pitch: 44,
-      bearing: captainBearingRef.current,
-      duration: 750,
-    });
+    if (googleMapsMapId() && typeof mapCtrlRef.current.map.moveCamera === "function") {
+      mapCtrlRef.current.map.moveCamera({
+        center: target,
+        zoom: 17.2,
+        tilt: 44,
+        heading: captainBearingRef.current,
+      });
+    } else {
+      mapCtrlRef.current.map.panTo(target);
+      mapCtrlRef.current.map.setZoom(17.2);
+    }
   };
 
   // Launch Rapido-Style In-App Turn-by-Turn Voice Navigation (100% In-App, respects Close Map preference)
@@ -2271,11 +2293,38 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     return () => window.removeEventListener("qp:native-nav-arrived", onNativeArrived);
   }, []);
 
-  // In-App Blinkit-Style 3D Turn-by-Turn GPS Navigation Mode (Option 1: MapLibre 3D + Voice TTS)
+  // Launch Native 60FPS Google Maps Android Activity on APK, or Google Maps JS Modal on Web
   const handleStartInAppNavigation = () => {
     stopOrderAlertSound();
     unlockAudioContext();
     triggerHaptic();
+
+    const bridge = (window as any).QuickPressNativeBridge || (window as any).QuickPressRiderBridge;
+    const phaseLabel =
+      currentLeg === "pickup_to_store"
+        ? stage === "in_trip"
+          ? "To Partner Store"
+          : "To Customer Pickup"
+        : stage === "ready_pickup_store" || (stage === "arrived_pickup" && isStorePickupForDelivery)
+          ? "To Partner Store"
+          : "To Customer Delivery";
+
+    if (bridge?.openNativeBlinkitNavigation && validGeo(activeDestCoords)) {
+      const origin = validGeo(captainCoords) || activeDestCoords;
+      bridge.openNativeBlinkitNavigation(
+        origin.lat,
+        origin.lng,
+        activeDestCoords.lat,
+        activeDestCoords.lng,
+        activeDestTitle,
+        activeDestAddress,
+        activeDestPhone || "",
+        order.orderCode || order.orderId || "",
+        phaseLabel
+      );
+      return;
+    }
+
     setIsInAppNavActive(true);
     setShowVoiceNavModal(true);
     toast.info(t("In-App GPS Navigation active to {dest}", { dest: activeDestTitle }));
@@ -3100,7 +3149,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           style={{ transform: "translateZ(0)", WebkitBackfaceVisibility: "hidden" }}
         >
           <div className="relative w-full h-full overflow-hidden" style={{ isolation: "isolate" }}>
-            <div ref={mapContainerRef} className="w-full h-full z-0" style={{ touchAction: "none" }} />
+            {hudMapError ? (
+              <div className="flex h-full w-full items-center justify-center bg-rose-50 px-4 text-center text-xs font-bold text-rose-700">
+                {hudMapError}
+              </div>
+            ) : (
+              <div ref={mapContainerRef} className="w-full h-full z-0" style={{ touchAction: "none" }} />
+            )}
 
             {/* Blinkit-Style Floating Top Turn-by-Turn Navigation Header Over Free Map */}
             <div

@@ -1,15 +1,14 @@
 /**
- * QuickPress Zero-Confusion In-App Turn-by-Turn Voice Navigation Engine
+ * QuickPress In-App Turn-by-Turn Voice Navigation Engine (100% Google Routes v2)
  *
- * - Exact backend step coordinates (`startLat`/`startLng`) matched monotonically onto route topology
+ * - Exact Google Routes API v2 step coordinates (`startLat`/`startLng`) matched monotonically onto route topology
  * - Route-snapped progress & cumulative road distance tracking (never jumps back to passed turns)
  * - 3-stage milestone voice prompts (Prepare 250m -> Approaching 100m -> Execute Now 40m) with street names
  * - Speed-filtered smoothed bearing (prevents wild spinning at red lights / slow turns)
- * - Multi-layer street routing: Backend Google Routes Proxy -> Public OSRM -> Orthogonal fallback
  */
 
 import { computeRoute, decodePolyline } from "../api/core/maps-api";
-import { lerpAngle, snapAndSplitPolyline } from "./maplibre-engine";
+import { lerpAngle, snapAndSplitPolyline } from "./google-maps-engine";
 
 export type ManeuverType =
   | "depart"
@@ -45,7 +44,7 @@ export interface RouteNavigationResult {
   totalDistanceMeters: number;
   totalDurationMins: number;
   trafficDelayMinutes?: number;
-  source: "google" | "osrm" | "synthesized";
+  source: "google" | "unavailable";
 }
 
 export type NavigationTrackerState = {
@@ -534,7 +533,7 @@ export async function fetchStreetRoute(
   const straightDistKm = getDistanceKm(origin.lat, origin.lng, destination.lat, destination.lng);
   const straightDistM = Math.round(straightDistKm * 1000);
 
-  // 1. Backend Google Routes Proxy (now returns exact turn startLat/startLng & streetName)
+  // Strictly Google Routes API v2 via backend `/api/maps/route` (no OSM/OSRM/synthetic grid fallbacks)
   try {
     const googleRes = await computeRoute(
       { latitude: origin.lat, longitude: origin.lng },
@@ -585,69 +584,17 @@ export async function fetchStreetRoute(
       }
     }
   } catch {
-    // Fallback cleanly to OSRM
+    // Surface unavailable state gracefully below without non-Google calls
   }
 
-  // 2. Public OSRM Street Routing
-  try {
-    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson&steps=true`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4500);
-
-    const osrmRes = await fetch(osrmUrl, { signal: controller.signal });
-    clearTimeout(timeoutId);
-
-    if (osrmRes.ok) {
-      const data = await osrmRes.json();
-      if (data.code === "Ok" && data.routes && data.routes.length > 0) {
-        const r = data.routes[0];
-        const rawCoords: [number, number][] = r.geometry.coordinates;
-        const coords: [number, number][] = rawCoords.map(([lng, lat]) => [lat, lng]);
-
-        const steps: NavigationStep[] = [];
-        const leg = r.legs?.[0];
-        if (leg && leg.steps) {
-          leg.steps.forEach((st: any, idx: number) => {
-            const mType = parseOsrmManeuver(st.maneuver?.type, st.maneuver?.modifier);
-            const street = String(st.name || "").trim();
-            const stepLoc = st.maneuver?.location;
-            const fallbackCoord = coords[0] ?? [origin.lat, origin.lng];
-            steps.push({
-              id: `osrm_step_${idx}`,
-              maneuver: mType,
-              instructionEn: buildEnglishStep(mType, street || "road", Math.round(st.distance)),
-              instructionHi: buildHindiStep(mType, street || "road", Math.round(st.distance)),
-              distanceMeters: Math.round(st.distance),
-              streetName: street || undefined,
-              coordinate: stepLoc ? { lat: stepLoc[1], lng: stepLoc[0] } : { lat: fallbackCoord[0], lng: fallbackCoord[1] },
-            });
-          });
-        }
-
-        const baseSteps = steps.length > 0 ? steps : generateFallbackSteps(origin, destination, targetName, coords);
-        return {
-          coordinates: coords,
-          steps: attachRouteTopology(coords, baseSteps),
-          totalDistanceKm: Number((r.distance / 1000).toFixed(2)),
-          totalDistanceMeters: Math.round(r.distance),
-          totalDurationMins: Math.max(1, Math.round(r.duration / 60)),
-          source: "osrm",
-        };
-      }
-    }
-  } catch { }
-
-  // 3. Offline Fallback Grid
-  const synthCoords = synthesizeStreetGeometry(origin, destination);
-  const synthSteps = attachRouteTopology(synthCoords, generateFallbackSteps(origin, destination, targetName, synthCoords));
-
   return {
-    coordinates: synthCoords,
-    steps: synthSteps,
-    totalDistanceKm: Number((straightDistKm * 1.25).toFixed(2)),
-    totalDistanceMeters: Math.round(straightDistM * 1.25),
-    totalDurationMins: Math.max(2, Math.round(((straightDistKm * 1.25) / 22) * 60)),
-    source: "synthesized",
+    coordinates: [],
+    steps: [],
+    totalDistanceKm: Number(straightDistKm.toFixed(2)),
+    totalDistanceMeters: straightDistM,
+    totalDurationMins: Math.max(1, Math.round((straightDistKm / 24) * 60)),
+    trafficDelayMinutes: 0,
+    source: "unavailable",
   };
 }
 
@@ -660,22 +607,6 @@ function extractStreetFromInstruction(instruction: string = ""): string {
     }
   }
   return "";
-}
-
-function synthesizeStreetGeometry(
-  start: { lat: number; lng: number },
-  end: { lat: number; lng: number }
-): [number, number][] {
-  const points: [number, number][] = [[start.lat, start.lng]];
-  const dLat = end.lat - start.lat;
-  const dLng = end.lng - start.lng;
-  points.push([start.lat + dLat * 0.28, start.lng + dLng * 0.05]);
-  points.push([start.lat + dLat * 0.35, start.lng + dLng * 0.42]);
-  points.push([start.lat + dLat * 0.68, start.lng + dLng * 0.48]);
-  points.push([start.lat + dLat * 0.72, start.lng + dLng * 0.82]);
-  points.push([start.lat + dLat * 0.92, start.lng + dLng * 0.94]);
-  points.push([end.lat, end.lng]);
-  return points;
 }
 
 function generateFallbackSteps(
@@ -729,56 +660,6 @@ function parseManeuver(raw: string = ""): ManeuverType {
   if (m.includes("arrive")) return "arrived";
   if (m.includes("depart")) return "depart";
   return "straight";
-}
-
-function parseOsrmManeuver(type: string = "", modifier: string = ""): ManeuverType {
-  const t = (type || "").toLowerCase();
-  const m = (modifier || "").toLowerCase();
-  if (t === "arrive") return "arrived";
-  if (t === "depart") return "depart";
-  if (t === "roundabout" || t === "rotary") return "roundabout";
-  if (m.includes("u-turn") || m.includes("uturn")) return "u-turn";
-  if (m.includes("left")) return m.includes("slight") ? "slight-left" : "turn-left";
-  if (m.includes("right")) return m.includes("slight") ? "slight-right" : "turn-right";
-  return "straight";
-}
-
-function buildEnglishStep(mType: ManeuverType, street: string, dist: number): string {
-  switch (mType) {
-    case "turn-left":
-      return `Turn left onto ${street}`;
-    case "turn-right":
-      return `Turn right onto ${street}`;
-    case "slight-left":
-      return `Keep left onto ${street}`;
-    case "slight-right":
-      return `Keep right onto ${street}`;
-    case "roundabout":
-      return `Enter roundabout and exit onto ${street}`;
-    case "arrived":
-      return `Arrive at ${street}`;
-    default:
-      return `Continue on ${street} (${dist} m)`;
-  }
-}
-
-function buildHindiStep(mType: ManeuverType, street: string, dist: number): string {
-  switch (mType) {
-    case "turn-left":
-      return `${street} पर बाएँ मुड़ें`;
-    case "turn-right":
-      return `${street} पर दाएँ मुड़ें`;
-    case "slight-left":
-      return `${street} पर हल्का बाएँ रहें`;
-    case "slight-right":
-      return `${street} पर हल्का दाएँ रहें`;
-    case "roundabout":
-      return `गोल चक्कर से ${street} पर निकलें`;
-    case "arrived":
-      return `${street} पर पहुँच गए हैं`;
-    default:
-      return `${street} पर ${dist} मीटर सीधे चलें`;
-  }
 }
 
 function translateInstructionToHindi(en: string, mType: ManeuverType, streetName?: string): string {

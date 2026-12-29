@@ -401,7 +401,6 @@ export function MapPicker({
           {...(point ? { center: point } : {})}
           zoom={zoomLevel}
           interactive={true}
-          preferLeaflet={true}
           onPick={(next) => setPoint(next)}
           onCenterChange={handleCenterChange}
           onDragStateChange={(dragging) => setIsDragging(dragging)}

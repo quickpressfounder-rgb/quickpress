@@ -49,8 +49,10 @@ async def maps_status() -> MapsStatus:
     settings = get_settings()
     return MapsStatus(
         configured=maps.maps_configured(),
+        provider="google",
+        mapIdConfigured=bool(settings.google_maps_map_id.strip()),
         defaultRadiusKm=settings.delivery_radius_km,
-        features=["geocode", "reverse-geocode", "autocomplete", "route", "matrix", "live-tracking"],
+        features=["geocode", "reverse-geocode", "autocomplete", "place-details", "route", "matrix", "live-tracking"],
     )
 
 

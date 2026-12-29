@@ -90,6 +90,8 @@ class Settings(BaseSettings):
     google_api_key: str = ""
     # Browser/render key — exposed to the frontends as VITE_GOOGLE_MAPS_API_KEY.
     google_maps_api_key: str = ""
+    # Optional Google Cloud Vector Map ID for 3D tilt/heading Advanced Markers.
+    google_maps_map_id: str = ""
     # Default serviceable radius used by /api/maps/delivery-area.
     delivery_radius_km: float = 8.0
 

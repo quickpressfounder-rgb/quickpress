@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { reverseGeocodeCoords } from "@/api/core/maps-api";
 import { reportUnableToDeliver } from "@/api/rider/rider-orders-api";
 import { triggerHaptic } from "@/lib/captain-audio";
 import { useLanguage } from "@/lib/i18n";
@@ -96,12 +97,11 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
           const lng = pos.coords.longitude;
           setLatLng({ lat, lng });
           setAddressPreview(`Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`);
-          // Try reverse geocoding via OpenStreetMap nominatim
-          fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
-            .then((r) => r.json())
-            .then((d) => {
-              if (d && d.display_name) {
-                setAddressPreview(d.display_name);
+          // Resolve exact handover street address strictly via Google Maps proxy
+          void reverseGeocodeCoords(lat, lng)
+            .then((res) => {
+              if (res?.formattedAddress) {
+                setAddressPreview(res.formattedAddress);
               }
             })
             .catch(() => {

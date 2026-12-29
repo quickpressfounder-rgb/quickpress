@@ -158,14 +158,14 @@ export function MapPicker({
 
     reverseTimeoutRef.current = setTimeout(async () => {
       try {
-        // Multi-tier address resolution: Server -> Client Google Maps -> OSM Nominatim
+        // Google Maps reverse resolution: FastAPI proxy -> client-side Google JS Geocoder
         let res: GeocodeResult | null = null;
         try {
           res = await reverseGeocodeCoords(point.latitude, point.longitude);
         } catch {}
 
         if (!res || !res.formattedAddress || res.formattedAddress.startsWith("Shop Location (")) {
-          // Client-side Google Maps Geocoder
+          // Official Google Maps JS SDK Geocoder fallback
           try {
             const gmaps = (window as any).google?.maps;
             if (gmaps && gmaps.Geocoder) {
@@ -198,33 +198,6 @@ export function MapPicker({
                   country: "India",
                 };
               }
-            }
-          } catch {}
-        }
-
-        if (!res || !res.formattedAddress || res.formattedAddress.startsWith("Shop Location (")) {
-          // Fallback to OSM reverse geocoding
-          try {
-            const osmRes = await fetch(
-              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${point.latitude}&lon=${point.longitude}&zoom=18&addressdetails=1`,
-              { headers: { "Accept-Language": "en" } }
-            );
-            if (osmRes.ok) {
-              const data = await osmRes.json();
-              const addr = data.address || {};
-              const area = addr.suburb || addr.neighbourhood || addr.road || addr.commercial || addr.village || "";
-              const city = addr.city || addr.town || addr.district || addr.county || "";
-              res = {
-                formattedAddress: data.display_name || "Selected Shop Location",
-                placeId: `osm_${data.place_id || Date.now()}`,
-                latitude: point.latitude,
-                longitude: point.longitude,
-                area: area || city || "Selected Area",
-                city: city || "",
-                state: addr.state || "",
-                pincode: addr.postcode || "",
-                country: addr.country || "India",
-              };
             }
           } catch {}
         }
@@ -405,32 +378,7 @@ export function MapPicker({
         setDetails(geo);
         return;
       }
-      // Direct OSM geocode fallback
-      const osmRes = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery.trim())}&limit=1`
-      );
-      if (osmRes.ok) {
-        const list = await osmRes.json();
-        if (list && list.length > 0) {
-          const item = list[0];
-          const lat = parseFloat(item.lat);
-          const lng = parseFloat(item.lon);
-          skipNextReverseRef.current = true;
-          setPoint({ latitude: lat, longitude: lng });
-          setZoomLevel(17);
-          setDetails({
-            formattedAddress: item.display_name,
-            placeId: `osm_${item.place_id}`,
-            latitude: lat,
-            longitude: lng,
-            area: searchQuery.split(",")[0]?.trim() || "",
-            city: "",
-            state: "",
-            pincode: "",
-            country: "India",
-          });
-        }
-      }
+      setError("Couldn't find this address on Google Maps. Drag pin to set shop location.");
     } catch {
       setError("Couldn't find this address. You can drag the pin directly on map.");
     } finally {
@@ -615,9 +563,9 @@ export function MapPicker({
           center={point ?? DEFAULT_COORDS}
           zoom={zoomLevel}
           interactive={true}
-          preferLeaflet={true}
           onPick={(next) => setPoint(next)}
           onCenterChange={handleCenterChange}
+          onDragStateChange={setIsDragging}
           fallback={
             <div className="flex size-full flex-col items-center justify-center gap-3 bg-muted/40 px-6 text-center">
               <div className="flex size-14 items-center justify-center rounded-3xl bg-emerald-600/10 text-emerald-600">
