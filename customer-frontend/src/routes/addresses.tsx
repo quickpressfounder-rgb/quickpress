@@ -27,6 +27,7 @@ import {
   checkPincodeServiceability,
   type PincodeServiceabilityResult,
 } from "@/api/core/maps-api";
+import { errorMessageOf } from "@/api/core/errors";
 import {
   createAddress,
   deleteAddress,
@@ -203,9 +204,7 @@ function AddressesScreen() {
       await load();
     } catch (error) {
       toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : "Couldn't save this address. Please try again.",
+        errorMessageOf(error, "Couldn't save this address. Please try again."),
       );
     } finally {
       setSaving(false);

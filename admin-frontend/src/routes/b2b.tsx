@@ -68,21 +68,29 @@ export const Route = createFileRoute("/b2b")({
   head: () =>
     adminHead("B2B Enterprise Operations", "Commercial laundry contracts, cargo orders and GST invoices."),
   component: B2BEnterprisePage,
-  errorComponent: ({ error }) => (
-    <AdminShell title="B2B Enterprise">
-      <div className="p-6 text-center text-[#b42318] bg-[#fef3f2] rounded-lg border border-[#fecdca] m-6">
-        <h3 className="text-sm font-semibold">B2B Enterprise Load Error</h3>
-        <p className="text-xs mt-1">{String((error as Error)?.message || error)}</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="mt-3 inline-flex h-8 items-center rounded-md bg-[#eb4137] px-3 text-xs font-medium text-white cursor-pointer"
-        >
-          Reload
-        </button>
-      </div>
-    </AdminShell>
-  ),
+  errorComponent: ({ error }) => {
+    console.error("[QuickPress Admin B2B Error]", error);
+    return (
+      <AdminShell title="B2B Enterprise">
+        <div className="mx-auto my-12 max-w-md rounded-2xl border border-[#DDE5ED] bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-sm font-extrabold text-[#048A4C]">
+            QP
+          </div>
+          <h3 className="text-base font-bold text-[#0C0C0C]">Unable to load B2B Operations</h3>
+          <p className="mt-1.5 text-sm text-[#4A5568]">
+            A temporary issue interrupted loading this section. Reload to continue safely.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 inline-flex h-10 items-center rounded-xl bg-[#05AC5F] px-5 text-xs font-semibold text-white hover:bg-[#048A4C] cursor-pointer"
+          >
+            Reload View
+          </button>
+        </div>
+      </AdminShell>
+    );
+  },
 });
 
 function formatCurrency(val: number): string {

@@ -73,19 +73,31 @@ if (typeof window !== "undefined") {
 }
 
 
+function isCustomerChunkError(msg: string): boolean {
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes("failed to fetch dynamically imported module") ||
+    lower.includes("error loading dynamically imported module") ||
+    lower.includes("loading chunk") ||
+    lower.includes("importing a module script failed")
+  );
+}
+
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+    <div className="flex min-h-screen items-center justify-center bg-[#F9FAFC] px-4">
+      <div className="w-full max-w-md rounded-2xl border border-[#DDE5ED] bg-white p-8 text-center shadow-sm">
+        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-base font-extrabold text-[#048A4C]">
+          QP
+        </div>
+        <h1 className="text-xl font-bold text-[#0C0C0C]">We couldn't find this page</h1>
+        <p className="mt-2 text-sm text-[#4A5568]">
+          The page you're looking for doesn't exist or may have moved. Your account and orders are completely safe.
         </p>
-        <div className="mt-6">
+        <div className="mt-6 flex flex-wrap justify-center gap-2.5">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-xl bg-[#05AC5F] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#048A4C]"
           >
             Go home
           </Link>
@@ -96,39 +108,58 @@ function NotFoundComponent() {
 }
 
 function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
-  console.error(error);
   const router = useRouter();
   useEffect(() => {
     const errObj = error instanceof Error ? error : new Error(String(error));
+    console.error("[QuickPress Customer ErrorBoundary]", errObj);
     reportLovableError(errObj, { boundary: "tanstack_root_error_component" });
+
+    if (typeof window !== "undefined" && isCustomerChunkError(errObj.message)) {
+      const now = Date.now();
+      const last = Number(sessionStorage.getItem("__qp_cust_reload_ts") || "0");
+      if (now - last > 15000) {
+        sessionStorage.setItem("__qp_cust_reload_ts", String(now));
+        window.location.reload();
+      }
+    }
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
+    <div className="flex min-h-screen items-center justify-center bg-[#F9FAFC] px-4">
+      <div className="w-full max-w-md rounded-2xl border border-[#DDE5ED] bg-white p-8 text-center shadow-sm">
+        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-base font-extrabold text-[#048A4C]">
+          QP
+        </div>
+        <h1 className="text-xl font-bold tracking-tight text-[#0C0C0C]">
+          This screen took a quick pause
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+        <p className="mt-2 text-sm text-[#4A5568]">
+          Something temporary got in the way. Your orders, cart, and wallet balance are safe — try again or return home.
         </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <div className="mt-6 flex flex-wrap justify-center gap-2.5">
           <button
+            type="button"
             onClick={() => {
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-xl bg-[#05AC5F] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#048A4C] cursor-pointer"
           >
             Try again
           </button>
           <a
             href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            className="inline-flex items-center justify-center rounded-xl border border-[#DDE5ED] bg-white px-5 py-2.5 text-sm font-semibold text-[#0C0C0C] transition-colors hover:bg-[#F9FAFC]"
           >
             Go home
           </a>
         </div>
+        <p className="mt-5 border-t border-[#EDF2F7] pt-4 text-xs text-[#64748B]">
+          Need help? Reach us at{" "}
+          <a href="mailto:official.quickpress@gmail.com" className="font-semibold text-[#048A4C]">
+            official.quickpress@gmail.com
+          </a>
+        </p>
       </div>
     </div>
   );

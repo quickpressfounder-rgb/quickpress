@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { apiGetJson } from "../api/core/transport";
+import { errorMessageOf } from "../api/core/errors";
 import { useLanguage } from "../lib/i18n";
 
 export interface PublicLegalDoc {
@@ -82,8 +83,10 @@ function PartnerLegalDocScreen() {
       })
       .catch((err) => {
         setError(
-          err.message ||
-            t("Failed to load legal document", "Failed to load legal document")
+          errorMessageOf(
+            err,
+            t("Failed to load legal document", "Failed to load legal document"),
+          ),
         );
       })
       .finally(() => setLoading(false));

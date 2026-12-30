@@ -17,19 +17,21 @@ import { ZeroTrustAccessScreen } from "@/components/auth/ZeroTrustAccessScreen";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+    <div className="flex min-h-screen items-center justify-center bg-[#F9FAFC] px-4">
+      <div className="w-full max-w-md rounded-2xl border border-[#DDE5ED] bg-white p-8 text-center shadow-sm">
+        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-base font-extrabold text-[#048A4C]">
+          QP
+        </div>
+        <h1 className="text-xl font-bold text-[#0C0C0C]">We couldn't find this page</h1>
+        <p className="mt-2 text-sm text-[#4A5568]">
+          The requested console section doesn't exist or may have moved.
         </p>
         <div className="mt-6">
           <Link
-            to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            to="/dashboard"
+            className="inline-flex items-center justify-center rounded-xl bg-[#05AC5F] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#048A4C]"
           >
-            Go home
+            Go to Dashboard
           </Link>
         </div>
       </div>
@@ -162,7 +164,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         <p className="mt-2 text-xs text-zinc-600 break-words">
           {chunkErr
             ? "A newer version of the console was deployed. Click below to load the latest console."
-            : errorMessageProp || "An unexpected view error occurred. Retry or reload the console."}
+            : "An unexpected issue occurred while loading this view. Retry or reload the console."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {!chunkErr && (

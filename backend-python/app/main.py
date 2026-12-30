@@ -390,6 +390,7 @@ def create_app() -> FastAPI:
     import re
     from fastapi.responses import JSONResponse
     from fastapi.exceptions import RequestValidationError
+    from starlette.exceptions import HTTPException as StarletteHTTPException
 
     ALLOWED_ORIGIN_REGEX = re.compile(
         r"^(capacitor://localhost|ionic://localhost|https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(:[0-9]+)?|https://(?:www\.|app\.|ops\.|api\.)?withquickpress\.com|https://(?:www\.)?quickpress\.online)$"
@@ -407,30 +408,55 @@ def create_app() -> FastAPI:
             return origin_header
         return None
 
-    @app.exception_handler(Exception)
-    async def global_exception_handler(request, exc):
-        logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, exc)
-        response = JSONResponse(
-            status_code=500,
-            content={"detail": "Internal Server Error"},
-        )
+    def _attach_safe_cors(response: JSONResponse, request) -> JSONResponse:
         safe_origin = _resolve_safe_origin(request.headers.get("origin"))
         if safe_origin:
             response.headers["Access-Control-Allow-Origin"] = safe_origin
             response.headers["Access-Control-Allow-Credentials"] = "true"
         return response
 
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(request, exc: StarletteHTTPException):
+        detail = exc.detail
+        if exc.status_code >= 500:
+            logger.error("HTTP %s on %s %s: %s", exc.status_code, request.method, request.url.path, detail)
+            if is_prod:
+                detail = "QuickPress is having a moment. Please try again in a few seconds."
+        response = JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": detail},
+            headers=getattr(exc, "headers", None),
+        )
+        return _attach_safe_cors(response, request)
+
+    @app.exception_handler(Exception)
+    async def global_exception_handler(request, exc):
+        logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, exc)
+        response = JSONResponse(
+            status_code=500,
+            content={"detail": "Something went wrong on our end. Please try again in a moment."},
+        )
+        return _attach_safe_cors(response, request)
+
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(request, exc):
+        safe_detail = (
+            [
+                {
+                    "loc": err.get("loc"),
+                    "msg": err.get("msg"),
+                    "type": err.get("type"),
+                }
+                for err in exc.errors()
+            ]
+            if is_prod
+            else exc.errors()
+        )
         response = JSONResponse(
             status_code=422,
-            content={"detail": exc.errors()},
+            content={"detail": safe_detail},
         )
-        safe_origin = _resolve_safe_origin(request.headers.get("origin"))
-        if safe_origin:
-            response.headers["Access-Control-Allow-Origin"] = safe_origin
-            response.headers["Access-Control-Allow-Credentials"] = "true"
-        return response
+        return _attach_safe_cors(response, request)
 
     return app
 

@@ -28,7 +28,7 @@ import {
   MembershipSkeleton,
 } from "@/components/membership/MembershipSkeletons";
 import { NotificationBellAction, ScreenTopBar } from "@/components/rewards/ScreenTopBar";
-import { isApiError } from "@/api/core/errors";
+import { errorMessageOf, isApiError } from "@/api/core/errors";
 import { isOnline, onNetworkChange } from "@/api/customer/api/network";
 import {
   cancelMembership,
@@ -1634,7 +1634,7 @@ function MembershipScreen() {
                                         mimeType: "application/pdf",
                                       })
                                         .then(() => toast.success("Subscription GST Invoice downloaded"))
-                                        .catch((err) => toast.error(err instanceof Error ? err.message : "Could not download invoice"));
+                                        .catch((err) => toast.error(errorMessageOf(err, "Could not download invoice")));
                                     }}
                                     className="mt-1 block text-[10px] font-bold text-[#0C831F] hover:underline cursor-pointer"
                                   >

@@ -24,6 +24,7 @@ import {
   CAPTAIN_SUPPORT_EMAIL_OFFICIAL,
 } from "../api/rider/rider-support-api";
 import { apiGetJson } from "../api/core/transport";
+import { errorMessageOf } from "../api/core/errors";
 import { triggerHaptic } from "../lib/captain-audio";
 import { useLanguage } from "../lib/i18n";
 
@@ -80,7 +81,7 @@ function CaptainLegalDocScreen() {
         }
       })
       .catch((err) => {
-        setError(err.message || t("Failed to load legal document"));
+        setError(errorMessageOf(err, t("Failed to load legal document")));
       })
       .finally(() => setLoading(false));
   }, [docSlug, t]);

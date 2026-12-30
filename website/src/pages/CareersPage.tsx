@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { PageType, ModalType } from "@/types";
 import { apiUrl } from "@/utils/api";
+import { sanitizeWebsiteError } from "@/utils/error-sanitizer";
 import { applyHeadSeo } from "@/utils/seo";
 import { FormConsentCheckbox } from "@/components/FormConsentCheckbox";
 
@@ -268,9 +269,10 @@ export function CareersPage({
       setApplicationSuccess(true);
     } catch (err) {
       setFormError(
-        err instanceof Error
-          ? err.message
-          : "Network error submitting application. Please check your connection and try again."
+        sanitizeWebsiteError(
+          err,
+          "Unable to submit application right now. Please check your connection and try again."
+        )
       );
     } finally {
       setIsSubmitting(false);

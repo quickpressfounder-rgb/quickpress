@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { PageType, ModalType } from "@/types";
 import { apiUrl } from "@/utils/api";
+import { sanitizeWebsiteError } from "@/utils/error-sanitizer";
 import { FormConsentCheckbox } from "@/components/FormConsentCheckbox";
 import { trackEvent } from "@/utils/analytics";
 import {
@@ -205,9 +206,10 @@ export function ContactPage({
       });
     } catch (err) {
       setFormError(
-        err instanceof Error
-          ? err.message
-          : "Network error submitting inquiry. Please check your connection and retry."
+        sanitizeWebsiteError(
+          err,
+          "Unable to submit inquiry right now. Please check your connection and retry."
+        )
       );
     } finally {
       setIsSubmitting(false);

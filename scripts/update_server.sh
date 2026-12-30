@@ -113,8 +113,14 @@ if command -v docker &> /dev/null; then
     fi
 fi
 
-# 6. Update & Reload Nginx
-echo "🌐 Syncing, testing & reloading Nginx..."
+# 6. Sync Branded Friendly Error Pages & Reload Nginx
+echo "🌐 Syncing Friendly Error Pages & reloading Nginx..."
+if [ -d "$REPO_ROOT/scripts/error-pages" ]; then
+    sudo mkdir -p /var/www/quickpress/errors
+    sudo cp -r "$REPO_ROOT/scripts/error-pages/"* /var/www/quickpress/errors/
+    sudo chown -R www-data:www-data /var/www/quickpress/errors
+    sudo chmod -R 644 /var/www/quickpress/errors/*
+fi
 if [ -f "$REPO_ROOT/scripts/quickpress_nginx.conf" ]; then
     sudo cp "$REPO_ROOT/scripts/quickpress_nginx.conf" /etc/nginx/sites-available/quickpress.conf
     sudo ln -sf /etc/nginx/sites-available/quickpress.conf /etc/nginx/sites-enabled/quickpress.conf 2>/dev/null || true

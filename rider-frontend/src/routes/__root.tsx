@@ -29,17 +29,19 @@ configureSessionRole("rider");
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-6xl font-black text-slate-900">404</h1>
-        <h2 className="mt-2 text-lg font-bold text-slate-700">Page not found</h2>
-        <p className="mt-1 text-xs text-slate-500">
-          The screen you are looking for does not exist.
+    <div className="flex min-h-screen items-center justify-center bg-[#F9FAFC] px-4">
+      <div className="w-full max-w-md rounded-2xl border border-[#DDE5ED] bg-white p-8 text-center shadow-sm">
+        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-base font-extrabold text-[#048A4C]">
+          QP
+        </div>
+        <h1 className="text-xl font-bold text-[#0C0C0C]">We couldn't find this screen</h1>
+        <p className="mt-2 text-sm text-[#4A5568]">
+          The screen you are looking for doesn't exist. Your trips and earnings remain safe.
         </p>
         <div className="mt-6">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-xl bg-amber-400 px-4 py-2 text-xs font-black text-slate-950 shadow-sm transition-all hover:bg-amber-500 active:scale-95"
+            className="inline-flex items-center justify-center rounded-xl bg-[#05AC5F] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#048A4C] active:scale-95"
           >
             Go to Start
           </Link>
@@ -72,16 +74,15 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-white px-4 py-8 select-none text-slate-900">
-      <div className="w-full max-w-md text-center">
-        {/* Warning Icon Badge */}
-        <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-500 border border-amber-200 shadow-sm mb-4">
-          <AlertTriangle className="size-7 stroke-[2.2]" />
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F9FAFC] px-4 py-8 select-none text-[#0C0C0C]">
+      <div className="w-full max-w-md rounded-2xl border border-[#DDE5ED] bg-white p-7 text-center shadow-sm">
+        <div className="mx-auto flex size-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-[#048A4C] mb-4">
+          <AlertTriangle className="size-6 stroke-[2]" />
         </div>
 
-        <h1 className="text-xl font-black text-slate-900">Something went wrong</h1>
-        <p className="mt-1.5 text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-          A temporary issue occurred while loading this screen. Please tap try again or return to the home screen.
+        <h1 className="text-xl font-bold text-[#0C0C0C]">This screen took a quick pause</h1>
+        <p className="mt-2 text-sm text-[#4A5568] leading-relaxed">
+          A temporary issue occurred while loading this screen. Your trips and earnings are safe — tap Try again or return home.
         </p>
 
         {/* Action Buttons */}
@@ -90,14 +91,14 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
             <button
               type="button"
               onClick={handleTryAgain}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 shadow-sm transition-all hover:bg-amber-500 active:scale-95 cursor-pointer"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#05AC5F] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#048A4C] active:scale-95 cursor-pointer"
             >
-              <RotateCcw className="size-3.5 stroke-[2.5]" />
+              <RotateCcw className="size-3.5 stroke-[2.2]" />
               <span>Try again</span>
             </button>
             <Link
               to="/"
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDE5ED] bg-white px-4 py-2.5 text-sm font-semibold text-[#0C0C0C] transition-all hover:bg-[#F9FAFC] active:scale-95"
             >
               <Home className="size-3.5 stroke-[2]" />
               <span>Go home</span>
@@ -107,7 +108,7 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
           <button
             type="button"
             onClick={handleFullReset}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 active:scale-95 transition-all cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-4 py-2 text-xs font-semibold text-[#0C0C0C] hover:bg-[#EDF2F7] active:scale-95 transition-all cursor-pointer"
           >
             <RefreshCw className="size-3.5 stroke-[2]" />
             <span>Reset Cache & Re-login</span>

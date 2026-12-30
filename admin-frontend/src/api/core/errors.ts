@@ -42,17 +42,57 @@ export class ApiError extends Error {
       case "not-found":
         return "We couldn't find that anymore.";
       case "validation":
-        return this.message || "Please check the details and try again.";
+        return sanitizeUserErrorMessage(
+          this.message,
+          "Please check the details and try again.",
+        );
       case "conflict":
-        return this.message || "That action is no longer possible.";
+        return sanitizeUserErrorMessage(
+          this.message,
+          "That action is no longer possible.",
+        );
       case "http":
-        return this.status && this.status >= 500
-          ? "QuickPress is having a moment. Please try again."
-          : "We couldn't load this right now.";
+        if (this.status && this.status >= 500) {
+          return "QuickPress is having a moment. Please try again.";
+        }
+        return sanitizeUserErrorMessage(
+          this.message,
+          "We couldn't load this right now.",
+        );
       default:
         return "Something went wrong. Please try again.";
     }
   }
+}
+
+const TECHNICAL_ERROR_PATTERNS: RegExp[] = [
+  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError)\b/i,
+  /cannot read propert|cannot set propert|is not a function|is not defined|undefined is not|null is not an object/i,
+  /failed to fetch|networkerror|load failed|fetch failed|net::err_|err_internet_disconnected|econn|enotfound|etimedout|ehostunreach/i,
+  /unexpected token|returned invalid json|failed with 5\d\d|failed with 404/i,
+  /request_denied|permission_denied|console\.cloud\.google|googleapis|postgresql|psycopg|mongodb|supabase|redis|nginx|traceback|pydantic|starlette|fastapi|uvicorn|internal server error/i,
+  /\.(?:tsx?|jsx?|mjs|py)(?::\d+)?/i,
+];
+
+/** Replace internal/technical messages with calm operator-safe copy. */
+export function sanitizeUserErrorMessage(
+  raw: string | null | undefined,
+  fallback = "Something went wrong. Please try again.",
+): string {
+  const cleaned = String(raw || "").trim();
+  if (!cleaned) return fallback;
+  if (cleaned.length > 220 || cleaned.includes("\n") || cleaned.includes("{") || cleaned.includes("}")) {
+    return fallback;
+  }
+  for (const pattern of TECHNICAL_ERROR_PATTERNS) {
+    if (pattern.test(cleaned)) {
+      if (/fetch|network|timeout|offline|econn|enotfound|err_/i.test(cleaned)) {
+        return "Connection issue. Please check your internet and try again.";
+      }
+      return fallback;
+    }
+  }
+  return cleaned;
 }
 
 export function isApiError(value: unknown): value is ApiError {
@@ -60,8 +100,10 @@ export function isApiError(value: unknown): value is ApiError {
 }
 
 /** Best-effort user copy for any thrown value. */
-export function errorMessageOf(value: unknown): string {
+export function errorMessageOf(value: unknown, fallback = "Something went wrong. Please try again."): string {
   if (value instanceof ApiError) return value.userMessage;
-  if (value instanceof Error && value.message) return value.message;
-  return "Something went wrong. Please try again.";
+  if (value instanceof Error && value.message) {
+    return sanitizeUserErrorMessage(value.message, fallback);
+  }
+  return fallback;
 }

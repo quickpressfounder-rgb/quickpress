@@ -24,19 +24,31 @@ import { useBackNavigation } from "../hooks/useBackNavigation";
 
 configureSessionRole("partner");
 
+function isPartnerChunkError(msg: string): boolean {
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes("failed to fetch dynamically imported module") ||
+    lower.includes("error loading dynamically imported module") ||
+    lower.includes("loading chunk") ||
+    lower.includes("importing a module script failed")
+  );
+}
+
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+    <div className="flex min-h-screen items-center justify-center bg-[#F9FAFC] px-4">
+      <div className="w-full max-w-md rounded-2xl border border-[#DDE5ED] bg-white p-8 text-center shadow-sm">
+        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-base font-extrabold text-[#048A4C]">
+          QP
+        </div>
+        <h1 className="text-xl font-bold text-[#0C0C0C]">We couldn't find this screen</h1>
+        <p className="mt-2 text-sm text-[#4A5568]">
+          The screen you requested doesn't exist or has moved. Your store orders and settlements are safe.
         </p>
         <div className="mt-6">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-xl bg-[#05AC5F] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#048A4C]"
           >
             Go home
           </Link>
@@ -47,11 +59,19 @@ function NotFoundComponent() {
 }
 
 function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
-  console.error(error);
+  console.error("[QuickPress Partner RouteError]", error);
   const errObj = error instanceof Error ? error : new Error(String(error));
   const router = useRouter();
   useEffect(() => {
     reportLovableError(errObj, { boundary: "tanstack_root_error_component" });
+    if (typeof window !== "undefined" && isPartnerChunkError(errObj.message)) {
+      const now = Date.now();
+      const last = Number(sessionStorage.getItem("__qp_part_reload_ts") || "0");
+      if (now - last > 15000) {
+        sessionStorage.setItem("__qp_part_reload_ts", String(now));
+        window.location.reload();
+      }
+    }
   }, [errObj]);
 
   const handleTryAgain = () => {
@@ -73,36 +93,35 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
+    <div className="flex min-h-screen items-center justify-center bg-[#F9FAFC] px-4">
+      <div className="w-full max-w-md rounded-2xl border border-[#DDE5ED] bg-white p-8 text-center shadow-sm">
+        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-base font-extrabold text-[#048A4C]">
+          QP
+        </div>
+        <h1 className="text-xl font-bold tracking-tight text-[#0C0C0C]">
+          Store console took a quick pause
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+        <p className="mt-2 text-sm text-[#4A5568]">
+          A temporary issue interrupted loading this view. Your store orders, wallet, and payouts are completely safe.
         </p>
-        {errObj.message ? (
-          <p className="mt-2 text-xs font-mono text-rose-600 bg-rose-50 p-2 rounded-lg border border-rose-100 max-h-24 overflow-auto text-left">
-            {errObj.message}
-          </p>
-        ) : null}
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <div className="mt-6 flex flex-wrap justify-center gap-2.5">
           <button
+            type="button"
             onClick={handleTryAgain}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+            className="inline-flex items-center justify-center rounded-xl bg-[#05AC5F] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#048A4C] cursor-pointer"
           >
             Try again
           </button>
           <a
             href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            className="inline-flex items-center justify-center rounded-xl border border-[#DDE5ED] bg-white px-5 py-2.5 text-sm font-semibold text-[#0C0C0C] transition-colors hover:bg-[#F9FAFC]"
           >
             Go home
           </a>
           <button
             type="button"
             onClick={handleResetSession}
-            className="w-full mt-2 inline-flex items-center justify-center rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+            className="mt-1 inline-flex w-full items-center justify-center rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] px-4 py-2.5 text-xs font-semibold text-[#0C0C0C] hover:bg-[#EDF2F7] transition-colors cursor-pointer"
           >
             Reset Session & Re-login
           </button>

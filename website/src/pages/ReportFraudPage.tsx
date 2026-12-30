@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { PageType, ModalType } from "@/types";
 import { apiUrl } from "@/utils/api";
+import { sanitizeWebsiteError } from "@/utils/error-sanitizer";
 import { FormConsentCheckbox } from "@/components/FormConsentCheckbox";
 import {
   SupportChannels,
@@ -181,9 +182,10 @@ export function ReportFraudPage({
       setSubmittedTicket(data?.ticketId || data?.id || "SUBMITTED");
     } catch (err) {
       setFormError(
-        err instanceof Error
-          ? err.message
-          : "Network error submitting fraud report. Please retry or email official.quickpress@gmail.com."
+        sanitizeWebsiteError(
+          err,
+          "Unable to submit fraud report right now. Please retry or email official.quickpress@gmail.com."
+        )
       );
     } finally {
       setIsSubmitting(false);

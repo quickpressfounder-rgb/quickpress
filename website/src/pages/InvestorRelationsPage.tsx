@@ -11,6 +11,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { apiUrl } from "@/utils/api";
+import { sanitizeWebsiteError } from "@/utils/error-sanitizer";
 import { PageType, ModalType } from "@/types";
 import { FormConsentCheckbox } from "@/components/FormConsentCheckbox";
 import {
@@ -142,9 +143,10 @@ export function InvestorRelationsPage({
       setSubmittedTicket(data?.inquiryId || data?.id || "SUBMITTED");
     } catch (err) {
       setFormError(
-        err instanceof Error
-          ? err.message
-          : "Network error submitting request. Please retry in a moment."
+        sanitizeWebsiteError(
+          err,
+          "Unable to submit request right now. Please retry in a moment."
+        )
       );
     } finally {
       setIsSubmitting(false);

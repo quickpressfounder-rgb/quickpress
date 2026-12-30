@@ -36,6 +36,7 @@ import { BlogPage } from "@/pages/BlogPage";
 import { CareersPage } from "@/pages/CareersPage";
 import { InvestorRelationsPage } from "@/pages/InvestorRelationsPage";
 import { ReportFraudPage } from "@/pages/ReportFraudPage";
+import { NotFoundPage } from "@/pages/NotFoundPage";
 
 interface ToastState {
   show: boolean;
@@ -194,6 +195,14 @@ export default function App() {
         return;
       }
 
+      if (target === "faqs" || target === "faq") {
+        setCurrentPage("home");
+        setTimeout(() => {
+          document.getElementById("faqs")?.scrollIntoView({ behavior: "smooth" });
+        }, 120);
+        return;
+      }
+
       const validPages: PageType[] = [
         "home",
         "about",
@@ -209,8 +218,12 @@ export default function App() {
         "investor-relations",
         "report-fraud",
       ];
-      if (validPages.includes(target as PageType)) {
+      if (!target) {
+        setCurrentPage("home");
+      } else if (validPages.includes(target as PageType)) {
         setCurrentPage(target as PageType);
+      } else if (path && !validPages.includes(path as PageType)) {
+        setCurrentPage("not-found");
       }
     };
 
@@ -595,6 +608,13 @@ export default function App() {
 
           {currentPage === "report-fraud" && (
             <ReportFraudPage
+              onNavigate={navigateTo}
+              onOpenModal={handleOpenModal}
+            />
+          )}
+
+          {currentPage === "not-found" && (
+            <NotFoundPage
               onNavigate={navigateTo}
               onOpenModal={handleOpenModal}
             />

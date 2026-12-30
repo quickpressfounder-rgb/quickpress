@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { apiUrl } from "@/utils/api";
+import { sanitizeWebsiteError } from "@/utils/error-sanitizer";
 import { IconClose, IconMapPin } from "./Icons";
 import { FormConsentCheckbox } from "./FormConsentCheckbox";
 
@@ -64,7 +65,7 @@ export function AreaUnavailableModal({
       onShowToast(`You are on the priority waitlist for ${cityName || "your city"}.`);
     } catch (err) {
       setSubmitError(
-        err instanceof Error ? err.message : "Network error joining waitlist. Please try again."
+        sanitizeWebsiteError(err, "Unable to join waitlist right now. Please try again.")
       );
     } finally {
       setIsSubmitting(false);

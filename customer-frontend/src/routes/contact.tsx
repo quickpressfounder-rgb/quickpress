@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from "react";
 import { BottomSelect } from "@/components/common/MobileSelectSheet";
 
+import { errorMessageOf } from "@/api/core/errors";
 import { submitPublicContact, fetchCompanyProfile, type ContactFormPayload, type CompanyLegalProfile } from "@/api/customer/public-api";
 
 export const Route = createFileRoute("/contact")({
@@ -58,7 +59,7 @@ function ContactScreen() {
       setSuccess(true);
       setForm({ name: "", email: "", phone: "", subject: "Order Inquiry", message: "" });
     } catch (err: any) {
-      setError(err.message || "Failed to submit inquiry. Please try again.");
+      setError(errorMessageOf(err, "Failed to submit inquiry. Please try again."));
     } finally {
       setSubmitting(false);
     }

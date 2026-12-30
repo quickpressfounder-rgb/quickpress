@@ -11,7 +11,8 @@ export type PageType =
   | "blog"
   | "careers"
   | "investor-relations"
-  | "report-fraud";
+  | "report-fraud"
+  | "not-found";
 
 export interface B2BPartnerLead {
   id?: string;

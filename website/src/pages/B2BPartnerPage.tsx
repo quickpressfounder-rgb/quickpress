@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { apiUrl } from "@/utils/api";
+import { sanitizeWebsiteError } from "@/utils/error-sanitizer";
 import { trackEvent } from "@/utils/analytics";
 import { PageType, ModalType, B2BPartnerLead } from "@/types";
 import { FormConsentCheckbox } from "@/components/FormConsentCheckbox";
@@ -222,10 +223,10 @@ export function B2BPartnerPage({
       window.scrollTo({ top: 120, behavior: "smooth" });
     } catch (err) {
       setFormErrors({
-        submit:
-          err instanceof Error
-            ? err.message
-            : "Network error submitting B2B application. Please retry in a moment.",
+        submit: sanitizeWebsiteError(
+          err,
+          "Unable to submit B2B application right now. Please retry in a moment."
+        ),
       });
     } finally {
       setIsSubmitting(false);

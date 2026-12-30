@@ -34,7 +34,12 @@ async def submit_order_review(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        import logging
+        logging.getLogger(__name__).exception("Failed to submit order review: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to submit review right now. Please try again.",
+        ) from exc
 
 
 @router.get("/orders/{order_id}/review")

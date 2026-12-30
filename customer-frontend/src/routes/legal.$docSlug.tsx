@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { errorMessageOf } from "@/api/core/errors";
 import { fetchPublicLegalDoc, type PublicLegalDoc } from "@/api/customer/public-api";
 
 export const Route = createFileRoute("/legal/$docSlug")({
@@ -57,7 +58,7 @@ function LegalDocScreen() {
     setError(null);
     fetchPublicLegalDoc(docSlug)
       .then(setDoc)
-      .catch((err) => setError(err.message || "Failed to load document"))
+      .catch((err) => setError(errorMessageOf(err, "Failed to load document")))
       .finally(() => setLoading(false));
   }, [docSlug]);
 

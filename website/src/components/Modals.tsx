@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Store, Bike, Check, Copy, CheckCircle2, AlertCircle } from "lucide-react";
 import { apiUrl } from "@/utils/api";
+import { sanitizeWebsiteError } from "@/utils/error-sanitizer";
 import { trackEvent } from "@/utils/analytics";
 import { ServiceInfo, JobPosition } from "@/types";
 import { IconClose, IconCheck, IconApple, IconGooglePlay } from "./Icons";
@@ -472,9 +473,7 @@ export function PartnerModal({
       );
     } catch (err) {
       setFormError(
-        err instanceof Error
-          ? err.message
-          : "Network error submitting request. Please retry in a moment."
+        sanitizeWebsiteError(err, "Unable to submit request right now. Please retry in a moment.")
       );
     } finally {
       setIsSubmitting(false);
@@ -1046,7 +1045,7 @@ export function ContactModal({
       }
     } catch (err) {
       setSubmitError(
-        err instanceof Error ? err.message : "Network error submitting inquiry. Please try again."
+        sanitizeWebsiteError(err, "Unable to submit inquiry right now. Please try again.")
       );
     }
   };
@@ -1405,7 +1404,7 @@ export function JobApplyModal({
       onShowToast(`Application submitted for ${job.title}!`);
     } catch (err) {
       setSubmitError(
-        err instanceof Error ? err.message : "Network error submitting application. Please try again."
+        sanitizeWebsiteError(err, "Unable to submit application right now. Please try again.")
       );
     }
   };
