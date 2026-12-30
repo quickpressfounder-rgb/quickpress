@@ -68,9 +68,9 @@ export function getDefaultLocation(): SavedLocation | null {
  * Checks in-memory cache and sessionStorage first (<1ms) to eliminate redundant
  * network requests for the same or proximate coordinates (~110m bucket).
  *
- * Primary source is the backend Google Maps proxy (`/api/maps/reverse-geocode`,
- * server key). If backend proxy or Maps is unavailable or slow, falls back to
- * client-side lookup or coordinate fallback so the UI NEVER stalls.
+ * Primary source is the backend Ola Maps proxy (`/api/maps/reverse-geocode`,
+ * server OAuth2 credentials). If backend proxy or Maps is unavailable or slow,
+ * falls back cleanly to coordinates so the UI NEVER stalls.
  */
 const GEOCODE_CACHE = new Map<string, SavedLocation>();
 
@@ -103,7 +103,7 @@ export async function reverseGeocode(
     }
   }
 
-  // Tier 1: Backend Google Maps proxy (`/api/maps/reverse-geocode`)
+  // Tier 1: Backend Ola Maps proxy (`/api/maps/reverse-geocode`)
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
@@ -142,48 +142,7 @@ export async function reverseGeocode(
       return resolved;
     }
   } catch (err) {
-    console.debug("[Location] Reverse geocode proxy skipped, trying Google Maps JS Geocoder:", err);
-  }
-
-  // Tier 2: Official Google Maps JS SDK Geocoder fallback (still 100% Google Maps)
-  try {
-    const gmaps = (window as unknown as { google?: { maps?: any } }).google?.maps;
-    if (gmaps?.Geocoder) {
-      const geocoder = new gmaps.Geocoder();
-      const gRes = await geocoder.geocode({ location: { lat: latitude, lng: longitude } });
-      const top = gRes?.results?.[0];
-      if (top) {
-        let area = "";
-        let city = "";
-        let state = "";
-        let pincode = "";
-        let street = "";
-        for (const comp of top.address_components || []) {
-          const types: string[] = comp.types || [];
-          if (!area && (types.includes("sublocality_level_1") || types.includes("sublocality") || types.includes("neighborhood"))) {
-            area = comp.long_name;
-          }
-          if (!street && types.includes("route")) street = comp.long_name;
-          if (!city && (types.includes("locality") || types.includes("administrative_area_level_3"))) city = comp.long_name;
-          if (!state && types.includes("administrative_area_level_1")) state = comp.long_name;
-          if (!pincode && types.includes("postal_code")) pincode = comp.long_name;
-        }
-        const resolved: SavedLocation = {
-          area: area || street || city || "Current Location",
-          city: city || state,
-          state,
-          street,
-          pincode,
-          formattedAddress: top.formatted_address || "",
-          latitude,
-          longitude,
-        };
-        GEOCODE_CACHE.set(cacheKey, resolved);
-        return resolved;
-      }
-    }
-  } catch {
-    /* fallback to coordinates only */
+    console.debug("[Location] Reverse geocode proxy unavailable, falling back to pin coordinates:", err);
   }
 
   const coordFallback: SavedLocation = {
@@ -378,8 +337,8 @@ export async function getCurrentDeviceLocation(
 }
 
 /**
- * Non-Google IP geolocation fallback disabled in strict Google Maps mode.
- * Prompts the user explicitly to enable GPS or search/pin via Google Places.
+ * Non-Ola IP geolocation fallback disabled in strict Ola Maps mode.
+ * Prompts the user explicitly to enable GPS or search/pin via Ola Places.
  */
 export async function detectIpLocation(): Promise<SavedLocation | null> {
   return null;

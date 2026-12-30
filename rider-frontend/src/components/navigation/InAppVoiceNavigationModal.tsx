@@ -34,13 +34,13 @@ import { riderLocationEngine } from "../../lib/rider-location-service";
 import {
   createCaptainPuckElement,
   createDestinationPinElement,
-  createGoogleHtmlMarker,
-  createQuickPressGoogleMap,
+  createOlaHtmlMarker,
+  createQuickPressOlaMap,
   lerpAngle,
-  type GoogleHtmlMarkerHandle,
-  type GoogleMapController,
-} from "../../lib/google-maps-engine";
-import { googleMapsMapId, subscribeGoogleMapsAuthError } from "../../shared/lib/google-maps-loader";
+  type OlaHtmlMarkerHandle,
+  type OlaMapController,
+} from "../../lib/ola-maps-engine";
+import { subscribeOlaMapsError } from "../../shared/lib/ola-maps-loader";
 import { triggerHaptic } from "../../lib/captain-audio";
 import { useLanguage } from "../../lib/i18n";
 
@@ -88,9 +88,9 @@ export function InAppVoiceNavigationModal({
 }: InAppVoiceNavProps) {
   const { t } = useLanguage();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapCtrlRef = useRef<GoogleMapController | null>(null);
-  const riderMarkerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
-  const destMarkerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
+  const mapCtrlRef = useRef<OlaMapController | null>(null);
+  const riderMarkerRef = useRef<OlaHtmlMarkerHandle | null>(null);
+  const destMarkerRef = useRef<OlaHtmlMarkerHandle | null>(null);
   const [mapError, setMapError] = useState<string | null>(null);
 
   const prevRiderPosRef = useRef<{ lat: number; lng: number } | null>(null);
@@ -159,19 +159,12 @@ export function InAppVoiceNavigationModal({
         const directM = getDistanceKm(pos.lat, pos.lng, targetCoords.lat, targetCoords.lng) * 1000;
         const nearDest = directM <= 95;
         const zoomVal = nearDest ? 18.6 : 17.6;
-        if (googleMapsMapId() && typeof mapCtrlRef.current.map.moveCamera === "function") {
-          mapCtrlRef.current.map.moveCamera({
-            center: pos,
-            zoom: zoomVal,
-            tilt: nearDest ? 55 : 50,
-            heading,
-          });
-        } else {
-          mapCtrlRef.current.map.panTo(pos);
-          if (Math.abs((mapCtrlRef.current.map.getZoom() ?? zoomVal) - zoomVal) > 0.6) {
-            mapCtrlRef.current.map.setZoom(zoomVal);
-          }
-        }
+        mapCtrlRef.current.moveCamera({
+          center: pos,
+          zoom: zoomVal,
+          tilt: nearDest ? 55 : 50,
+          heading,
+        });
       } catch { }
     }
   }, [targetCoords.lat, targetCoords.lng]);
@@ -278,7 +271,7 @@ export function InAppVoiceNavigationModal({
       if (announceStart) {
         const startPrompt = isHi
           ? `नेविगेशन शुरू हुआ। ${targetName} की तरफ चलें। ${routeData.totalDurationMins} मिनट।`
-          : `Navigation started to ${targetName}. ${routeData.totalDurationMins} minutes via Google Maps.`;
+          : `Navigation started to ${targetName}. ${routeData.totalDurationMins} minutes via Ola Maps.`;
         voiceNavEngine.speak(startPrompt, true);
       }
 
@@ -310,10 +303,10 @@ export function InAppVoiceNavigationModal({
   );
 
   useEffect(() => {
-    return subscribeGoogleMapsAuthError((reason) => setMapError(reason));
+    return subscribeOlaMapsError((reason) => setMapError(reason));
   }, []);
 
-  // Initialize Official Google Maps Turn-by-Turn Viewport
+  // Initialize Ola Maps Turn-by-Turn Viewport
   useEffect(() => {
     if (!isOpen) return;
     let isMounted = true;
@@ -325,7 +318,7 @@ export function InAppVoiceNavigationModal({
       if (typeof window === "undefined" || !mapContainerRef.current) return;
 
       try {
-        const ctrl = await createQuickPressGoogleMap(mapContainerRef.current, {
+        const ctrl = await createQuickPressOlaMap(mapContainerRef.current, {
           center: currentRiderPos,
           zoom: hasValidRiderGps ? 17.6 : 15.6,
           tilt: hasValidRiderGps ? 50 : 0,
@@ -340,11 +333,11 @@ export function InAppVoiceNavigationModal({
         }
 
         mapCtrlRef.current = ctrl;
-        const { map, gm } = ctrl;
+        const { map, maplibregl } = ctrl;
 
-        riderMarkerRef.current = createGoogleHtmlMarker({
+        riderMarkerRef.current = createOlaHtmlMarker({
           map,
-          gm,
+          maplibregl,
           position: currentRiderPos,
           element: createCaptainPuckElement("nav", "scooter"),
           anchor: "center",
@@ -352,9 +345,9 @@ export function InAppVoiceNavigationModal({
           zIndex: 120,
         });
 
-        destMarkerRef.current = createGoogleHtmlMarker({
+        destMarkerRef.current = createOlaHtmlMarker({
           map,
-          gm,
+          maplibregl,
           position: targetCoords,
           element: createDestinationPinElement("target", targetName),
           anchor: "bottom",
@@ -367,7 +360,7 @@ export function InAppVoiceNavigationModal({
         }
       } catch (err: unknown) {
         if (isMounted) {
-          setMapError(err instanceof Error ? err.message : "Google Maps could not initialize.");
+          setMapError(err instanceof Error ? err.message : "Ola Maps could not initialize.");
         }
       }
     }
@@ -532,19 +525,14 @@ export function InAppVoiceNavigationModal({
   const handleRecenter = () => {
     triggerHaptic(35);
     setIsCameraLocked(true);
-    const map = mapCtrlRef.current?.map;
-    if (!map) return;
-    if (googleMapsMapId() && typeof map.moveCamera === "function") {
-      map.moveCamera({
-        center: currentRiderPos,
-        zoom: 17.6,
-        tilt: 50,
-        heading: bearingRef.current,
-      });
-    } else {
-      map.panTo(currentRiderPos);
-      map.setZoom(17.6);
-    }
+    const ctrl = mapCtrlRef.current;
+    if (!ctrl) return;
+    ctrl.moveCamera({
+      center: currentRiderPos,
+      zoom: 17.6,
+      tilt: 50,
+      heading: bearingRef.current,
+    });
   };
 
   const handleFitOverview = () => {
@@ -567,14 +555,11 @@ export function InAppVoiceNavigationModal({
     voiceNavEngine.setLanguage(nextLang);
   };
 
-  const handleOpenExternalGoogleMaps = () => {
+  const handleOpenExternalGeoMap = () => {
     triggerHaptic(35);
-    const origin = `${currentRiderPos.lat},${currentRiderPos.lng}`;
     const dest = `${targetCoords.lat},${targetCoords.lng}`;
-    window.open(
-      `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}&travelmode=two_wheeler`,
-      "_blank"
-    );
+    const q = encodeURIComponent(targetName || dest);
+    window.open(`geo:${dest}?q=${dest}(${q})`, "_blank");
   };
 
   const renderManeuverIcon = (
@@ -864,10 +849,10 @@ export function InAppVoiceNavigationModal({
           )}
           <button
             type="button"
-            onClick={handleOpenExternalGoogleMaps}
+            onClick={handleOpenExternalGeoMap}
             className="text-[11px] font-bold text-zinc-400 hover:text-zinc-600 flex items-center justify-center gap-1 cursor-pointer"
           >
-            <span>{t("Open in Google Maps")}</span>
+            <span>{t("Open in External Map App")}</span>
             <ExternalLink className="size-3" />
           </button>
         </div>

@@ -97,7 +97,7 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
           const lng = pos.coords.longitude;
           setLatLng({ lat, lng });
           setAddressPreview(`Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`);
-          // Resolve exact handover street address strictly via Google Maps proxy
+          // Resolve exact handover street address strictly via Ola Maps proxy
           void reverseGeocodeCoords(lat, lng)
             .then((res) => {
               if (res?.formattedAddress) {

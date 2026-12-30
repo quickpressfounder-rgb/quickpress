@@ -99,36 +99,33 @@ async def test_compute_route_preserves_exact_turn_coordinates_and_street_names()
     from app.core import maps as maps_core
     from app.models.maps import RouteResult
 
-    fake_google_resp = {
+    fake_ola_resp = {
+        "status": "SUCCESS",
         "routes": [
             {
-                "duration": "300s",
-                "staticDuration": "240s",
-                "distanceMeters": 1450,
-                "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"},
+                "overview_polyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
                 "legs": [
                     {
+                        "distance": 1450,
+                        "duration": 300,
                         "steps": [
                             {
-                                "navigationInstruction": {
-                                    "instructions": "Turn right onto Station Road",
-                                    "maneuver": "TURN_RIGHT",
-                                },
-                                "distanceMeters": 620,
-                                "startLocation": {"latLng": {"latitude": 27.8123, "longitude": 78.6411}},
-                                "endLocation": {"latLng": {"latitude": 27.8155, "longitude": 78.6458}},
-                                "polyline": {"encodedPolyline": "abc"},
+                                "instructions": "Turn right onto Station Road",
+                                "maneuver": "turn-right",
+                                "distance": 620,
+                                "duration": 95,
+                                "start_location": {"lat": 27.8123, "lng": 78.6411},
+                                "end_location": {"lat": 27.8155, "lng": 78.6458},
+                                "polyline": "abc",
                             }
-                        ]
+                        ],
                     }
                 ],
             }
-        ]
+        ],
     }
 
-    with patch("app.core.maps._require_key", return_value="test-key"), patch(
-        "app.core.maps._call", new_callable=AsyncMock, return_value=fake_google_resp
-    ):
+    with patch("app.core.ola_maps._request_json", new_callable=AsyncMock, return_value=fake_ola_resp):
         res = await maps_core.compute_route((27.810, 78.640), (27.820, 78.650), "TWO_WHEELER")
         parsed = RouteResult(**res)
 
@@ -139,5 +136,5 @@ async def test_compute_route_preserves_exact_turn_coordinates_and_street_names()
     assert st.endLat == pytest.approx(27.8155)
     assert st.endLng == pytest.approx(78.6458)
     assert st.streetName == "Station Road"
-    assert parsed.trafficDelayMinutes == 1
+    assert parsed.etaMinutes == 5
 

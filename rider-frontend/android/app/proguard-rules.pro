@@ -78,3 +78,15 @@
 -keep class com.google.android.play.core.integrity.** {*;}
 -keep class com.quickpress.rider.SecurePrefsHelper { *; }
 -keep class com.quickpress.rider.AppIntegrityHelper { *; }
+
+# MapLibre Native Android SDK (JNI & GeoJSON callbacks)
+-keep class org.maplibre.android.** { *; }
+-keep class org.maplibre.geojson.** { *; }
+-keep interface org.maplibre.android.maps.MapLibreMap$On* { *; }
+-keep interface org.maplibre.android.maps.MapView$On* { *; }
+-keepclassmembers class org.maplibre.android.** {
+    native <methods>;
+    <fields>;
+}
+-dontwarn org.maplibre.android.**
+-dontwarn com.mapbox.**

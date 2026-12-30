@@ -1644,21 +1644,16 @@ export function RiderOrdersScreen() {
     setOffers((prev) => prev.filter((o) => o.id !== offer.id));
   };
 
-  // Open Google Maps Road Turn-by-Turn Navigation for Offer
-  const handleOpenGoogleMaps = (offer: OrderOfferItem) => {
+  // Open Native Turn-by-Turn Navigation for Offer
+  const handleOpenOfferNavigation = (offer: OrderOfferItem) => {
     triggerHaptic(40);
     const target = offer.pickupCoords || offer.customerCoords || offer.partnerCoords;
     if (target && target.lat && target.lng) {
-      window.open(
-        `https://www.google.com/maps/dir/?api=1&destination=${target.lat},${target.lng}&travelmode=two_wheeler`,
-        "_blank"
-      );
+      const q = encodeURIComponent(offer.pickupTitle || offer.pickupAddress || "Pickup");
+      window.open(`geo:${target.lat},${target.lng}?q=${target.lat},${target.lng}(${q})`, "_blank");
     } else {
       const dest = encodeURIComponent(offer.pickupAddress || offer.pickupTitle || "Kasganj");
-      window.open(
-        `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=two_wheeler`,
-        "_blank"
-      );
+      window.open(`geo:0,0?q=${dest}`, "_blank");
     }
   };
 
@@ -2110,7 +2105,7 @@ export function RiderOrdersScreen() {
                         )}
                         <button
                           type="button"
-                          onClick={() => handleOpenGoogleMaps(offer)}
+                          onClick={() => handleOpenOfferNavigation(offer)}
                           className="size-8 rounded-full bg-[#E8F0FE] text-blue-700 hover:bg-blue-100 flex items-center justify-center active:scale-95 transition cursor-pointer"
                           title={t("Navigate")}
                           aria-label={t("Navigate")}

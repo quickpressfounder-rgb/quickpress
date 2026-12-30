@@ -230,11 +230,11 @@ export function Order360View({
     }
   };
 
-  const customerMapLink =
+  const customerMapCoords =
     data?.customerCoords?.lat != null && data?.customerCoords?.lng != null
-      ? `https://www.google.com/maps/search/?api=1&query=${data.customerCoords.lat},${data.customerCoords.lng}`
+      ? `${data.customerCoords.lat.toFixed(6)}, ${data.customerCoords.lng.toFixed(6)}`
       : partnerInfo.lat != null && partnerInfo.lng != null
-      ? `https://www.google.com/maps/search/?api=1&query=${partnerInfo.lat},${partnerInfo.lng}`
+      ? `${partnerInfo.lat.toFixed(6)}, ${partnerInfo.lng.toFixed(6)}`
       : "";
 
   return (
@@ -957,15 +957,14 @@ export function Order360View({
                 >
                   <Phone className="size-3.5 text-primary" /> Call Customer
                 </a>
-                {customerMapLink && (
-                  <a
-                    href={customerMapLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center justify-center gap-1 h-8 px-3 rounded-xl border border-border bg-card font-bold text-primary hover:bg-accent"
+                {customerMapCoords && (
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(customerMapCoords, "Customer GPS coordinates")}
+                    className="inline-flex items-center justify-center gap-1 h-8 px-3 rounded-xl border border-border bg-card font-bold text-primary hover:bg-accent cursor-pointer"
                   >
-                    <MapPin className="size-3.5" /> Maps
-                  </a>
+                    <MapPin className="size-3.5" /> GPS
+                  </button>
                 )}
                 <button
                   type="button"

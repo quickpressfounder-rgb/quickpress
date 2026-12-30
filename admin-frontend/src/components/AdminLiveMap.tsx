@@ -1,11 +1,11 @@
 /**
- * Live Fleet & Order GPS Telemetry — 100% Google Maps Platform JS SDK
+ * Live Fleet & Order GPS Telemetry — 100% Ola Maps Vector Engine
  *
  * Real-time GPS operations tracking:
  * - Online & on-delivery riders with custom Blinkit scooter puck, speed & vehicle plate
  * - Partner laundry store hubs with operational badges
  * - In-transit order routes (Hub -> Rider -> Customer Drop)
- * - Blinkit daylight Google Map style + Satellite Hybrid mode + Spiderfier disambiguation
+ * - Blinkit daylight Ola Map style + Dark theme + Spiderfier disambiguation
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,13 +30,13 @@ import { fetchRiders } from "@/api/riders";
 import { onRealtimeEvent } from "@/api/core/socket-client";
 import {
   createCaptainPuckElement,
-  createGoogleHtmlMarker,
-  createQuickPressGoogleMap,
+  createOlaHtmlMarker,
+  createQuickPressOlaMap,
   escapeHtml,
-  type GoogleHtmlMarkerHandle,
-  type GoogleMapController,
-} from "@/lib/google-maps-engine";
-import { subscribeGoogleMapsAuthError } from "@/shared/lib/google-maps-loader";
+  type OlaHtmlMarkerHandle,
+  type OlaMapController,
+} from "@/lib/ola-maps-engine";
+import { subscribeOlaMapsError } from "@/shared/lib/ola-maps-loader";
 import { Button } from "@/shared/ui/button";
 
 // Kasganj Default Center (re-centers automatically onto live units when present)
@@ -116,8 +116,8 @@ export function AdminLiveMap({
   onSelectOrder?: (orderId: string) => void;
 }) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const ctrlRef = useRef<GoogleMapController | null>(null);
-  const markerHandlesRef = useRef<GoogleHtmlMarkerHandle[]>([]);
+  const ctrlRef = useRef<OlaMapController | null>(null);
+  const markerHandlesRef = useRef<OlaHtmlMarkerHandle[]>([]);
 
   const queryClient = useQueryClient();
   const [mapReady, setMapReady] = useState(false);
@@ -128,7 +128,7 @@ export function AdminLiveMap({
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
-    const unsubAuth = subscribeGoogleMapsAuthError((reason) => setMapError(reason));
+    const unsubAuth = subscribeOlaMapsError((reason) => setMapError(reason));
     return unsubAuth;
   }, []);
 
@@ -264,15 +264,15 @@ export function AdminLiveMap({
     return telemetryUnits.filter((u) => u.type === filterType);
   }, [telemetryUnits, filterType]);
 
-  // Initialize Google Map
+  // Initialize Ola Map
   useEffect(() => {
     let active = true;
     if (typeof window === "undefined" || !mapContainerRef.current) return;
 
-    void createQuickPressGoogleMap(mapContainerRef.current, {
+    void createQuickPressOlaMap(mapContainerRef.current, {
       center: KASGANJ_CENTER,
       zoom: 14,
-      layer: tileMode === "satellite" ? "satellite" : "roadmap",
+      layer: tileMode === "satellite" ? "night" : "roadmap",
       zoomControl: true,
     })
       .then((ctrl) => {
@@ -285,7 +285,7 @@ export function AdminLiveMap({
       })
       .catch((err: unknown) => {
         if (active) {
-          setMapError(err instanceof Error ? err.message : "Google Maps unavailable.");
+          setMapError(err instanceof Error ? err.message : "Ola Maps unavailable.");
         }
       });
 
@@ -300,14 +300,14 @@ export function AdminLiveMap({
   }, []);
 
   useEffect(() => {
-    ctrlRef.current?.setLayer(tileMode === "satellite" ? "satellite" : "roadmap");
+    ctrlRef.current?.setLayer(tileMode === "satellite" ? "night" : "roadmap");
   }, [tileMode]);
 
-  // Update markers & active delivery corridor on Google Map
+  // Update markers & active delivery corridor on Ola Map
   useEffect(() => {
     const ctrl = ctrlRef.current;
     if (!mapReady || !ctrl) return;
-    const { map, gm } = ctrl;
+    const { map, maplibregl } = ctrl;
 
     markerHandlesRef.current.forEach((h) => h.remove());
     markerHandlesRef.current = [];
@@ -328,16 +328,16 @@ export function AdminLiveMap({
         renderLng += radius * 1.2 * Math.sin(angle);
       }
 
-      const handle = createGoogleHtmlMarker({
+      const handle = createOlaHtmlMarker({
         map,
-        gm,
+        maplibregl,
         position: { lat: renderLat, lng: renderLng },
         element: createTelemetryMarkerEl(unit),
         anchor: "center",
         zIndex: unit.type === "rider" ? 120 : unit.type === "order" ? 105 : 95,
         onClick: () => {
           setSelectedUnit(unit);
-          map.panTo({ lat: renderLat, lng: renderLng });
+          ctrl.panTo({ lat: renderLat, lng: renderLng });
         },
       });
       markerHandlesRef.current.push(handle);
@@ -374,8 +374,8 @@ export function AdminLiveMap({
         56
       );
     } else {
-      ctrl.map.panTo(KASGANJ_CENTER);
-      ctrl.map.setZoom(14);
+      ctrl.panTo(KASGANJ_CENTER);
+      ctrl.setZoom(14);
     }
     setSelectedUnit(null);
   };
@@ -402,14 +402,14 @@ export function AdminLiveMap({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs font-black tracking-wider uppercase text-emerald-700">
-                GOOGLE MAPS FLEET TELEMETRY
+                OLA MAPS FLEET TELEMETRY
               </span>
               <span className="rounded-md bg-emerald-50 px-1.5 py-0.2 text-[10px] font-bold text-emerald-800 border border-emerald-200">
                 ALL INDIA FLEET GRID
               </span>
             </div>
             <p className="text-[11px] text-zinc-500">
-              Google Maps Platform · Socket Sync · High Precision Telemetry
+              Ola Maps Platform · Socket Sync · High Precision Telemetry
             </p>
           </div>
         </div>
@@ -442,7 +442,7 @@ export function AdminLiveMap({
             onClick={() => setTileMode((m) => (m === "street" ? "satellite" : "street"))}
           >
             <Layers className="size-3.5 mr-1 text-sky-600" />
-            {tileMode === "street" ? "Satellite" : "Street"}
+            {tileMode === "street" ? "Night" : "Street"}
           </Button>
 
           <Button
@@ -518,11 +518,11 @@ export function AdminLiveMap({
 
         <span className="text-[11px] font-semibold text-zinc-500 flex items-center gap-1">
           <Radio className="size-3 text-emerald-500 animate-pulse" />
-          Click any unit pin on Google Maps to inspect live telemetry
+          Click any unit pin on Ola Maps to inspect live telemetry
         </span>
       </div>
 
-      {/* 3. INTERACTIVE GOOGLE MAP CONTAINER */}
+      {/* 3. INTERACTIVE OLA MAP CONTAINER */}
       <div className="relative overflow-hidden rounded-2xl border border-zinc-200 shadow-inner bg-[#F6F8FA]">
         {mapError ? (
           <div className={`flex w-full items-center justify-center bg-rose-50 px-4 text-center text-xs font-semibold text-rose-700 ${className}`}>
@@ -650,12 +650,11 @@ export function AdminLiveMap({
   );
 }
 
-/** Single-rider live Google Maps fix, used inside the Rider 360° drawer. */
+/** Single-rider live Ola Maps fix, used inside the Rider 360° drawer. */
 export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const ctrlRef = useRef<GoogleMapController | null>(null);
-  const markerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
-  const circleRef = useRef<any>(null);
+  const ctrlRef = useRef<OlaMapController | null>(null);
+  const markerRef = useRef<OlaHtmlMarkerHandle | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
 
@@ -679,7 +678,7 @@ export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
   }, [fixQuery.data, liveMapQuery.data, riderId]);
 
   useEffect(() => {
-    const unsub = subscribeGoogleMapsAuthError((reason) => setMapError(reason));
+    const unsub = subscribeOlaMapsError((reason) => setMapError(reason));
     return unsub;
   }, []);
 
@@ -691,7 +690,7 @@ export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
       ? { lat: point.latitude, lng: point.longitude }
       : KASGANJ_CENTER;
 
-    void createQuickPressGoogleMap(containerRef.current, {
+    void createQuickPressOlaMap(containerRef.current, {
       center: initialPos,
       zoom: 15.5,
       layer: "roadmap",
@@ -706,7 +705,7 @@ export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
       })
       .catch((err: unknown) => {
         if (active) {
-          setMapError(err instanceof Error ? err.message : "Google Maps unavailable.");
+          setMapError(err instanceof Error ? err.message : "Ola Maps unavailable.");
         }
       });
 
@@ -714,8 +713,6 @@ export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
       active = false;
       markerRef.current?.remove();
       markerRef.current = null;
-      circleRef.current?.setMap(null);
-      circleRef.current = null;
       ctrlRef.current?.destroy();
       ctrlRef.current = null;
     };
@@ -725,13 +722,13 @@ export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
   useEffect(() => {
     const ctrl = ctrlRef.current;
     if (!mapReady || !ctrl || !point) return;
-    const { map, gm } = ctrl;
+    const { map, maplibregl } = ctrl;
     const pos = { lat: point.latitude, lng: point.longitude };
 
     if (!markerRef.current) {
-      markerRef.current = createGoogleHtmlMarker({
+      markerRef.current = createOlaHtmlMarker({
         map,
-        gm,
+        maplibregl,
         position: pos,
         element: createCaptainPuckElement("online", "scooter"),
         anchor: "center",
@@ -742,22 +739,13 @@ export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
       markerRef.current.setPosition(pos, point.heading ?? undefined);
     }
 
-    if (!circleRef.current) {
-      circleRef.current = new gm.maps.Circle({
-        map,
-        center: pos,
-        radius: 40,
-        strokeColor: "#05AC5F",
-        strokeOpacity: 0.7,
-        strokeWeight: 1.5,
-        fillColor: "#05AC5F",
-        fillOpacity: 0.14,
-      });
-    } else {
-      circleRef.current.setCenter(pos);
-    }
+    ctrl.setCircle(pos, 40, {
+      strokeColor: "#05AC5F",
+      fillColor: "#05AC5F",
+      fillOpacity: 0.14,
+    });
 
-    map.panTo(pos);
+    ctrl.panTo(pos);
   }, [mapReady, point]);
 
   const speedLabel =
@@ -777,7 +765,7 @@ export function AdminRiderLiveLocation({ riderId }: { riderId: string }) {
         )}
         <div className="absolute top-2 right-2 z-20 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-emerald-800 shadow-xs flex items-center gap-1 border border-emerald-200">
           <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-          {point ? "Google Maps Live GPS" : "Awaiting GPS Fix"}
+          {point ? "Ola Maps Live GPS" : "Awaiting GPS Fix"}
         </div>
       </div>
 

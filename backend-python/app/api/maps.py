@@ -10,10 +10,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from app.config import get_settings
-from app.core import maps
+from app.core import maps, ola_maps
 from app.core.deps import current_user
 from app.db.client import database
 from app.models.maps import (
@@ -49,10 +49,50 @@ async def maps_status() -> MapsStatus:
     settings = get_settings()
     return MapsStatus(
         configured=maps.maps_configured(),
-        provider="google",
-        mapIdConfigured=bool(settings.google_maps_map_id.strip()),
+        provider="ola",
+        mapIdConfigured=True,
         defaultRadiusKm=settings.delivery_radius_km,
-        features=["geocode", "reverse-geocode", "autocomplete", "place-details", "route", "matrix", "live-tracking"],
+        features=["geocode", "reverse-geocode", "autocomplete", "place-details", "route", "matrix", "live-tracking", "vector-tiles"],
+    )
+
+
+def _resolve_public_api_base(request: Request) -> str:
+    settings = get_settings()
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip().lower()
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip().lower()
+    host_only = host.split(":")[0]
+    if (
+        host_only in {"localhost", "127.0.0.1", "quickpress.online", "www.quickpress.online"}
+        or host_only.endswith(".withquickpress.com")
+        or host_only == "withquickpress.com"
+    ):
+        scheme = "https" if host_only not in {"localhost", "127.0.0.1"} else (proto if proto in {"http", "https"} else "http")
+        return f"{scheme}://{host}"
+    return (settings.public_api_base_url or "https://api.withquickpress.com").rstrip("/")
+
+
+@router.get("/ola/style.json")
+async def ola_blinkit_style(
+    request: Request,
+    theme: str = Query("day", pattern="^(day|night|blinkit)$"),
+) -> Response:
+    resolved_theme = "night" if theme == "night" else "day"
+    style = await ola_maps.get_blinkit_style_json(resolved_theme, _resolve_public_api_base(request))
+    import json
+    return Response(
+        content=json.dumps(style),
+        media_type="application/json",
+        headers={"Cache-Control": "public, max-age=1800"},
+    )
+
+
+@router.get("/ola/v1/{asset_path:path}")
+async def ola_vector_asset_proxy(request: Request, asset_path: str) -> Response:
+    raw, ctype = await ola_maps.fetch_vector_asset(asset_path, _resolve_public_api_base(request))
+    return Response(
+        content=raw,
+        media_type=ctype,
+        headers={"Cache-Control": "public, max-age=86400"},
     )
 
 

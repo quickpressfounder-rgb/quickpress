@@ -1,7 +1,7 @@
 package com.quickpress.rider;
 
-import android.animation.ValueAnimator;
 import android.Manifest;
+import android.animation.ValueAnimator;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -13,17 +13,16 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.view.animation.DecelerateInterpolator;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
@@ -32,22 +31,6 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import com.google.android.gms.maps.CameraUpdateFactory;
-import com.google.android.gms.maps.GoogleMap;
-import com.google.android.gms.maps.OnMapReadyCallback;
-import com.google.android.gms.maps.SupportMapFragment;
-import com.google.android.gms.maps.model.BitmapDescriptor;
-import com.google.android.gms.maps.model.BitmapDescriptorFactory;
-import com.google.android.gms.maps.model.CameraPosition;
-import com.google.android.gms.maps.model.JointType;
-import com.google.android.gms.maps.model.LatLng;
-import com.google.android.gms.maps.model.LatLngBounds;
-import com.google.android.gms.maps.model.MapStyleOptions;
-import com.google.android.gms.maps.model.Marker;
-import com.google.android.gms.maps.model.MarkerOptions;
-import com.google.android.gms.maps.model.Polyline;
-import com.google.android.gms.maps.model.PolylineOptions;
-import com.google.android.gms.maps.model.RoundCap;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -63,28 +46,56 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.maplibre.android.MapLibre;
+import org.maplibre.android.camera.CameraPosition;
+import org.maplibre.android.camera.CameraUpdateFactory;
+import org.maplibre.android.geometry.LatLng;
+import org.maplibre.android.maps.MapLibreMap;
+import org.maplibre.android.maps.MapView;
+import org.maplibre.android.maps.Style;
+import org.maplibre.android.style.expressions.Expression;
+import org.maplibre.android.style.layers.LineLayer;
+import org.maplibre.android.style.layers.Property;
+import org.maplibre.android.style.layers.PropertyFactory;
+import org.maplibre.android.style.layers.SymbolLayer;
+import org.maplibre.android.style.sources.GeoJsonSource;
+import org.maplibre.geojson.Feature;
+import org.maplibre.geojson.FeatureCollection;
+import org.maplibre.geojson.LineString;
+import org.maplibre.geojson.Point;
 
 /**
- * Blinkit-Style 60FPS Native Android Turn-by-Turn Navigation Activity.
- * - Full-bleed Google Maps Android SDK with Blinkit custom MapStyle, 3D tilt (48 deg) + Heading-Up camera
- * - Custom top-down QuickPress Emerald Scooter puck with smooth ValueAnimator interpolation
- * - Deep Green (#0C831F) turn banner + "Then" secondary pill
- * - Native Android TextToSpeech (Hindi/English)
- * - Strictly Google Routes v2 via /api/maps/route with automatic off-route (>40m) recalculation
- * - White bottom ETA sheet with "Reached Location" return to QuickPress OTP screen
+ * Native 60FPS Blinkit-style Rider Turn-by-Turn Navigation Activity powered 100% by Ola Maps + MapLibre Native SDK.
+ * Loads Blinkit vector styling directly from QuickPress's cached Ola backend gateway (`/api/maps/ola/style.json`),
+ * fetches 2-wheeler road directions via `/api/maps/route`, and preserves all GPS, voice TTS, and arrival broadcasts.
  */
-public class BlinkitNavigationActivity extends AppCompatActivity implements OnMapReadyCallback, LocationListener {
+public class BlinkitNavigationActivity extends AppCompatActivity implements LocationListener {
 
-    public static final String ACTION_NATIVE_NAV_RESULT = "com.quickpress.rider.NATIVE_NAV_RESULT";
+    public static final String ACTION_NATIVE_NAV_RESULT = "com.quickpress.rider.ACTION_NATIVE_NAV_RESULT";
     public static final String EXTRA_ARRIVED = "arrived";
     public static final String EXTRA_ORDER_NUMBER = "orderNumber";
 
-    private GoogleMap gMap;
-    private Marker captainMarker;
-    private Marker destMarker;
-    private Polyline routeCompletedPolyline;
-    private Polyline routeCasingPolyline;
-    private Polyline routeMainPolyline;
+    private static final String SRC_ROUTE_COMPLETED = "qp-route-completed-src";
+    private static final String SRC_ROUTE_ACTIVE = "qp-route-active-src";
+    private static final String SRC_DEST = "qp-dest-src";
+    private static final String SRC_CAPTAIN = "qp-captain-src";
+
+    private static final String LAYER_ROUTE_COMPLETED = "qp-route-completed-layer";
+    private static final String LAYER_ROUTE_CASING = "qp-route-casing-layer";
+    private static final String LAYER_ROUTE_ACTIVE = "qp-route-active-layer";
+    private static final String LAYER_DEST = "qp-dest-layer";
+    private static final String LAYER_CAPTAIN = "qp-captain-layer";
+
+    private static final String IMG_CAPTAIN_PUCK = "qp-captain-puck";
+    private static final String IMG_DEST_PIN = "qp-dest-pin";
+
+    private MapView navMapView;
+    private MapLibreMap mapLibreMap;
+    private Style loadedStyle;
+    private GeoJsonSource routeCompletedSource;
+    private GeoJsonSource routeActiveSource;
+    private GeoJsonSource destSource;
+    private GeoJsonSource captainSource;
     private ValueAnimator markerAnimator;
 
     private TextView turnArrowBadge;
@@ -99,28 +110,28 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
     private TextView etaMetaText;
     private TextView stopTitleText;
     private TextView stopAddrText;
-    private TextView callTargetBtn;
+    private View callTargetBtn;
 
     private double currentLat;
     private double currentLng;
     private double destLat;
     private double destLng;
     private float currentBearing = 0f;
-    private String targetName = "Destination";
+    private String targetName = "Customer";
     private String targetAddress = "";
     private String targetPhone = "";
     private String orderNumber = "";
-    private String phaseLabel = "Trip";
+    private String phaseLabel = "Delivery";
     private String apiBaseUrl = "https://api.withquickpress.com";
 
+    private boolean isCameraLocked = true;
     private boolean isMuted = false;
     private boolean isHindi = true;
-    private boolean isCameraLocked = true;
     private long lastRerouteAtMs = 0L;
     private long lastSpokenAtMs = 0L;
     private String lastSpokenText = "";
 
-    private final List<LatLng> activePolylinePoints = new ArrayList<>();
+    private final List<GeoPoint> activePolylinePoints = new ArrayList<>();
     private final List<NavStep> navSteps = new ArrayList<>();
     private int routeEtaMinutes = 4;
     private double routeDistanceKm = 1.2;
@@ -131,13 +142,23 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
     private BroadcastReceiver serviceLocationReceiver;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
+    private static class GeoPoint {
+        final double lat;
+        final double lng;
+
+        GeoPoint(double lat, double lng) {
+            this.lat = lat;
+            this.lng = lng;
+        }
+    }
+
     private static class NavStep {
         final String instruction;
         final String maneuver;
         final int distanceMeters;
-        LatLng point;
+        final GeoPoint point;
 
-        NavStep(String instruction, String maneuver, int distanceMeters, LatLng point) {
+        NavStep(String instruction, String maneuver, int distanceMeters, GeoPoint point) {
             this.instruction = instruction;
             this.maneuver = maneuver;
             this.distanceMeters = distanceMeters;
@@ -148,6 +169,7 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        MapLibre.getInstance(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_blinkit_navigation);
 
@@ -243,10 +265,11 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         });
 
         initTts();
-        SupportMapFragment mapFragment = (SupportMapFragment) getSupportFragmentManager().findFragmentById(R.id.navMapFragment);
-        if (mapFragment != null) {
-            mapFragment.getMapAsync(this);
-        }
+
+        navMapView = findViewById(R.id.navMapView);
+        navMapView.onCreate(savedInstanceState);
+        navMapView.getMapAsync(this::onMapLibreReady);
+
         startLocationListeners();
     }
 
@@ -274,47 +297,106 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         } catch (Exception ignored) {}
     }
 
-    @Override
-    public void onMapReady(@NonNull GoogleMap googleMap) {
-        this.gMap = googleMap;
-        try {
-            googleMap.setMapStyle(MapStyleOptions.loadRawResourceStyle(this, R.raw.map_style_blinkit));
-        } catch (Exception ignored) {}
-        googleMap.setTrafficEnabled(true);
-        googleMap.getUiSettings().setCompassEnabled(false);
-        googleMap.getUiSettings().setMyLocationButtonEnabled(false);
-        googleMap.getUiSettings().setMapToolbarEnabled(false);
+    private void onMapLibreReady(@NonNull MapLibreMap map) {
+        this.mapLibreMap = map;
+        map.getUiSettings().setCompassEnabled(false);
+        map.getUiSettings().setAttributionEnabled(false);
+        map.getUiSettings().setLogoEnabled(false);
 
-        googleMap.setOnCameraMoveStartedListener(reason -> {
-            if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) {
+        map.addOnCameraMoveStartedListener(reason -> {
+            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                 isCameraLocked = false;
             }
         });
 
-        LatLng captainPos = new LatLng(currentLat, currentLng);
-        LatLng destPos = new LatLng(destLat, destLng);
-
-        captainMarker = googleMap.addMarker(new MarkerOptions()
-            .position(captainPos)
-            .anchor(0.5f, 0.5f)
-            .flat(true)
-            .rotation(currentBearing)
-            .zIndex(100f)
-            .icon(createPuckBitmap()));
-
-        destMarker = googleMap.addMarker(new MarkerOptions()
-            .position(destPos)
-            .anchor(0.5f, 1.0f)
-            .title(targetName)
-            .zIndex(90f)
-            .icon(createDestinationPinBitmap()));
+        String cleanBase = apiBaseUrl.endsWith("/")
+            ? apiBaseUrl.substring(0, apiBaseUrl.length() - 1)
+            : apiBaseUrl;
+        String styleUrl = cleanBase + "/api/maps/ola/style.json?theme=day";
 
         animateCameraHeadingUp(false);
+
+        map.setStyle(new Style.Builder().fromUri(styleUrl), style -> {
+            this.loadedStyle = style;
+            style.addImage(IMG_CAPTAIN_PUCK, createPuckBitmap());
+            style.addImage(IMG_DEST_PIN, createDestinationPinBitmap());
+
+            routeCompletedSource = new GeoJsonSource(SRC_ROUTE_COMPLETED, FeatureCollection.fromFeatures(new Feature[0]));
+            routeActiveSource = new GeoJsonSource(SRC_ROUTE_ACTIVE, FeatureCollection.fromFeatures(new Feature[0]));
+            destSource = new GeoJsonSource(
+                SRC_DEST,
+                Feature.fromGeometry(Point.fromLngLat(destLng, destLat))
+            );
+            Feature captainFeat = Feature.fromGeometry(Point.fromLngLat(currentLng, currentLat));
+            captainFeat.addNumberProperty("bearing", currentBearing);
+            captainSource = new GeoJsonSource(SRC_CAPTAIN, captainFeat);
+
+            style.addSource(routeCompletedSource);
+            style.addSource(routeActiveSource);
+            style.addSource(destSource);
+            style.addSource(captainSource);
+
+            LineLayer completedLayer = new LineLayer(LAYER_ROUTE_COMPLETED, SRC_ROUTE_COMPLETED)
+                .withProperties(
+                    PropertyFactory.lineColor(Color.parseColor("#CBD5E1")),
+                    PropertyFactory.lineWidth(6f),
+                    PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
+                );
+            LineLayer casingLayer = new LineLayer(LAYER_ROUTE_CASING, SRC_ROUTE_ACTIVE)
+                .withProperties(
+                    PropertyFactory.lineColor(Color.WHITE),
+                    PropertyFactory.lineWidth(10.5f),
+                    PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
+                );
+            LineLayer activeLayer = new LineLayer(LAYER_ROUTE_ACTIVE, SRC_ROUTE_ACTIVE)
+                .withProperties(
+                    PropertyFactory.lineColor(Color.parseColor("#05AC5F")),
+                    PropertyFactory.lineWidth(6.5f),
+                    PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
+                );
+            SymbolLayer destLayer = new SymbolLayer(LAYER_DEST, SRC_DEST)
+                .withProperties(
+                    PropertyFactory.iconImage(IMG_DEST_PIN),
+                    PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true)
+                );
+            SymbolLayer captainLayer = new SymbolLayer(LAYER_CAPTAIN, SRC_CAPTAIN)
+                .withProperties(
+                    PropertyFactory.iconImage(IMG_CAPTAIN_PUCK),
+                    PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER),
+                    PropertyFactory.iconRotate(Expression.get("bearing")),
+                    PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true)
+                );
+
+            style.addLayer(completedLayer);
+            style.addLayer(casingLayer);
+            style.addLayer(activeLayer);
+            style.addLayer(destLayer);
+            style.addLayer(captainLayer);
+
+            if (activePolylinePoints.size() >= 2) {
+                updateProgressivePolylineSplit();
+            }
+        });
+
         fetchRouteAsync(currentLat, currentLng, true);
     }
 
+    private void updateCaptainFeature(double lat, double lng, float bearingDeg) {
+        if (loadedStyle == null || captainSource == null) return;
+        Feature f = Feature.fromGeometry(Point.fromLngLat(lng, lat));
+        f.addNumberProperty("bearing", bearingDeg);
+        captainSource.setGeoJson(f);
+    }
+
     /** Crisp top-down Blinkit-style QuickPress Scooter puck facing North (0 deg) */
-    private BitmapDescriptor createPuckBitmap() {
+    private Bitmap createPuckBitmap() {
         int size = 128;
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
@@ -334,7 +416,6 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         strokePaint.setColor(Color.parseColor("#05AC5F"));
         canvas.drawCircle(c, c, 44f, strokePaint);
 
-        // Headlight cone pointing North
         Paint lightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         lightPaint.setColor(Color.parseColor("#E6FEF08A"));
         Path beam = new Path();
@@ -344,24 +425,20 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         beam.close();
         canvas.drawPath(beam, lightPaint);
 
-        // Front tyre
         Paint tyrePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         tyrePaint.setColor(Color.parseColor("#0F172A"));
         canvas.drawRoundRect(new RectF(c - 6f, c - 36f, c + 6f, c - 18f), 4f, 4f, tyrePaint);
 
-        // Scooter front shield
         Paint shieldPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         shieldPaint.setColor(Color.parseColor("#05AC5F"));
         canvas.drawRoundRect(new RectF(c - 16f, c - 20f, c + 16f, c + 2f), 10f, 10f, shieldPaint);
 
-        // Handlebar
         Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         handlePaint.setColor(Color.parseColor("#0C0C0C"));
         handlePaint.setStrokeWidth(6f);
         handlePaint.setStrokeCap(Paint.Cap.ROUND);
         canvas.drawLine(c - 22f, c - 14f, c + 22f, c - 14f, handlePaint);
 
-        // Captain Helmet
         Paint helmetPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         helmetPaint.setColor(Color.parseColor("#0C0C0C"));
         canvas.drawCircle(c, c - 4f, 12f, helmetPaint);
@@ -371,7 +448,6 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         helmetRim.setColor(Color.WHITE);
         canvas.drawCircle(c, c - 4f, 12f, helmetRim);
 
-        // Emerald Delivery Box on rear rack
         Paint boxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         boxPaint.setColor(Color.parseColor("#048A4C"));
         canvas.drawRoundRect(new RectF(c - 16f, c + 8f, c + 16f, c + 30f), 6f, 6f, boxPaint);
@@ -381,10 +457,10 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         boxBorder.setColor(Color.WHITE);
         canvas.drawRoundRect(new RectF(c - 16f, c + 8f, c + 16f, c + 30f), 6f, 6f, boxBorder);
 
-        return BitmapDescriptorFactory.fromBitmap(bmp);
+        return bmp;
     }
 
-    private BitmapDescriptor createDestinationPinBitmap() {
+    private Bitmap createDestinationPinBitmap() {
         int w = 96;
         int h = 112;
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -414,21 +490,21 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         core.setColor(Color.parseColor("#05AC5F"));
         canvas.drawCircle(cx, 40f, 7f, core);
 
-        return BitmapDescriptorFactory.fromBitmap(bmp);
+        return bmp;
     }
 
     private void animateCameraHeadingUp(boolean smooth) {
-        if (gMap == null) return;
+        if (mapLibreMap == null) return;
         CameraPosition camPos = new CameraPosition.Builder()
             .target(new LatLng(currentLat, currentLng))
-            .zoom(17.5f)
-            .tilt(48f)
+            .zoom(17.5)
+            .tilt(48.0)
             .bearing(currentBearing)
             .build();
         if (smooth) {
-            gMap.animateCamera(CameraUpdateFactory.newCameraPosition(camPos), 650, null);
+            mapLibreMap.animateCamera(CameraUpdateFactory.newCameraPosition(camPos), 650);
         } else {
-            gMap.moveCamera(CameraUpdateFactory.newCameraPosition(camPos));
+            mapLibreMap.moveCamera(CameraUpdateFactory.newCameraPosition(camPos));
         }
     }
 
@@ -501,7 +577,7 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         int kmh = speedMps >= 0f ? Math.round(speedMps * 3.6f) : 0;
         speedNumText.setText(String.valueOf(kmh));
 
-        if (captainMarker != null) {
+        if (captainSource != null) {
             if (markerAnimator != null) markerAnimator.cancel();
             final float bearingDiff = (((currentBearing - oldBearing) % 360f) + 540f) % 360f - 180f;
             markerAnimator = ValueAnimator.ofFloat(0f, 1f);
@@ -512,8 +588,7 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
                 double interpLat = oldLat + (newLat - oldLat) * t;
                 double interpLng = oldLng + (newLng - oldLng) * t;
                 float interpBrg = (oldBearing + bearingDiff * t + 360f) % 360f;
-                captainMarker.setPosition(new LatLng(interpLat, interpLng));
-                captainMarker.setRotation(interpBrg);
+                updateCaptainFeature(interpLat, interpLng, interpBrg);
             });
             markerAnimator.start();
         }
@@ -542,7 +617,7 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
 
     private void fetchRouteAsync(double originLat, double originLng, boolean initial) {
         executor.execute(() -> {
-            List<LatLng> pts = new ArrayList<>();
+            List<GeoPoint> pts = new ArrayList<>();
             List<NavStep> parsedSteps = new ArrayList<>();
             int eta = 1;
             double distKm = haversineMeters(originLat, originLng, destLat, destLng) / 1000.0;
@@ -595,8 +670,8 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
                 conn.disconnect();
             } catch (Exception ignored) {}
 
-            // Strictly Google Routes v2 via /api/maps/route (zero OSM/OSRM fallback)
-            final List<LatLng> finalPts = pts;
+            // Strictly Ola Maps Routes v1 via /api/maps/route (two-wheeler mode)
+            final List<GeoPoint> finalPts = pts;
             final List<NavStep> finalSteps = parsedSteps;
             final int finalEta = Math.max(1, (int) Math.round(pts.size() >= 2 ? eta : (distKm / 24.0) * 60.0));
             final double finalDistKm = Math.max(0.05, distKm);
@@ -610,7 +685,7 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
                     routeEtaMinutes = finalEta;
                     routeDistanceKm = finalDistKm;
                     rerouteBadgeText.setVisibility(View.GONE);
-                    drawPolylineOnMap(finalPts);
+                    updateProgressivePolylineSplit();
                 } else {
                     rerouteBadgeText.setText("ROUTE SYNC RETRY");
                     rerouteBadgeText.setVisibility(View.VISIBLE);
@@ -626,43 +701,21 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         });
     }
 
-    private void drawPolylineOnMap(List<LatLng> pts) {
-        if (gMap == null || pts.size() < 2) return;
-        if (routeCompletedPolyline != null) routeCompletedPolyline.remove();
-        if (routeCasingPolyline != null) routeCasingPolyline.remove();
-        if (routeMainPolyline != null) routeMainPolyline.remove();
-
-        routeCompletedPolyline = gMap.addPolyline(new PolylineOptions()
-            .width(12f)
-            .color(Color.parseColor("#CBD5E1"))
-            .jointType(JointType.ROUND)
-            .startCap(new RoundCap())
-            .endCap(new RoundCap())
-            .zIndex(9f));
-
-        routeCasingPolyline = gMap.addPolyline(new PolylineOptions()
-            .addAll(pts)
-            .width(22f)
-            .color(Color.WHITE)
-            .jointType(JointType.ROUND)
-            .startCap(new RoundCap())
-            .endCap(new RoundCap())
-            .zIndex(10f));
-
-        routeMainPolyline = gMap.addPolyline(new PolylineOptions()
-            .addAll(pts)
-            .width(14f)
-            .color(Color.parseColor("#05AC5F"))
-            .jointType(JointType.ROUND)
-            .startCap(new RoundCap())
-            .endCap(new RoundCap())
-            .zIndex(11f));
-
-        updateProgressivePolylineSplit();
+    private void setLineSource(GeoJsonSource source, List<GeoPoint> pts) {
+        if (source == null || loadedStyle == null) return;
+        if (pts == null || pts.size() < 2) {
+            source.setGeoJson(FeatureCollection.fromFeatures(new Feature[0]));
+            return;
+        }
+        List<Point> geoPts = new ArrayList<>(pts.size());
+        for (GeoPoint p : pts) {
+            geoPts.add(Point.fromLngLat(p.lng, p.lat));
+        }
+        source.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(geoPts)));
     }
 
     private void updateProgressivePolylineSplit() {
-        if (gMap == null || activePolylinePoints.size() < 2 || routeMainPolyline == null || routeCasingPolyline == null) {
+        if (loadedStyle == null || activePolylinePoints.size() < 2 || routeActiveSource == null) {
             return;
         }
         double cosLat = Math.cos(Math.toRadians(currentLat));
@@ -670,15 +723,15 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         double py = currentLat * 110540.0;
         int bestSeg = 0;
         double bestDist = Double.MAX_VALUE;
-        LatLng bestSnap = activePolylinePoints.get(0);
+        GeoPoint bestSnap = activePolylinePoints.get(0);
 
         for (int i = 0; i < activePolylinePoints.size() - 1; i++) {
-            LatLng a = activePolylinePoints.get(i);
-            LatLng b = activePolylinePoints.get(i + 1);
-            double ax = a.longitude * 111320.0 * cosLat;
-            double ay = a.latitude * 110540.0;
-            double bx = b.longitude * 111320.0 * cosLat;
-            double by = b.latitude * 110540.0;
+            GeoPoint a = activePolylinePoints.get(i);
+            GeoPoint b = activePolylinePoints.get(i + 1);
+            double ax = a.lng * 111320.0 * cosLat;
+            double ay = a.lat * 110540.0;
+            double bx = b.lng * 111320.0 * cosLat;
+            double by = b.lat * 110540.0;
             double dx = bx - ax;
             double dy = by - ay;
             double lenSq = dx * dx + dy * dy;
@@ -687,27 +740,25 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
             if (dist < bestDist) {
                 bestDist = dist;
                 bestSeg = i;
-                bestSnap = new LatLng(
-                    a.latitude + (b.latitude - a.latitude) * t,
-                    a.longitude + (b.longitude - a.longitude) * t
+                bestSnap = new GeoPoint(
+                    a.lat + (b.lat - a.lat) * t,
+                    a.lng + (b.lng - a.lng) * t
                 );
             }
         }
 
         if (bestDist <= 40.0) {
-            List<LatLng> completed = new ArrayList<>(activePolylinePoints.subList(0, bestSeg + 1));
+            List<GeoPoint> completed = new ArrayList<>(activePolylinePoints.subList(0, bestSeg + 1));
             completed.add(bestSnap);
-            List<LatLng> remaining = new ArrayList<>();
+            List<GeoPoint> remaining = new ArrayList<>();
             remaining.add(bestSnap);
             remaining.addAll(activePolylinePoints.subList(bestSeg + 1, activePolylinePoints.size()));
 
-            if (routeCompletedPolyline != null && completed.size() >= 2) {
-                routeCompletedPolyline.setPoints(completed);
-            }
-            if (remaining.size() >= 2) {
-                routeCasingPolyline.setPoints(remaining);
-                routeMainPolyline.setPoints(remaining);
-            }
+            setLineSource(routeCompletedSource, completed.size() >= 2 ? completed : null);
+            setLineSource(routeActiveSource, remaining.size() >= 2 ? remaining : activePolylinePoints);
+        } else {
+            setLineSource(routeCompletedSource, null);
+            setLineSource(routeActiveSource, activePolylinePoints);
         }
     }
 
@@ -738,7 +789,7 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         double minStepDist = Double.MAX_VALUE;
         for (int idx = 0; idx < navSteps.size(); idx++) {
             NavStep s = navSteps.get(idx);
-            double d = haversineMeters(currentLat, currentLng, s.point.latitude, s.point.longitude);
+            double d = haversineMeters(currentLat, currentLng, s.point.lat, s.point.lng);
             if (d > 18.0 && d < minStepDist) {
                 minStepDist = d;
                 nextStep = s;
@@ -794,18 +845,18 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         return (float) ((Math.toDegrees(Math.atan2(y, x)) + 360.0) % 360.0);
     }
 
-    private static double minDistToPolylineMeters(double lat, double lng, List<LatLng> poly) {
+    private static double minDistToPolylineMeters(double lat, double lng, List<GeoPoint> poly) {
         double cosLat = Math.cos(Math.toRadians(lat));
         double px = lng * 111320.0 * cosLat;
         double py = lat * 110540.0;
         double minDist = Double.MAX_VALUE;
         for (int i = 0; i < poly.size() - 1; i++) {
-            LatLng a = poly.get(i);
-            LatLng b = poly.get(i + 1);
-            double ax = a.longitude * 111320.0 * cosLat;
-            double ay = a.latitude * 110540.0;
-            double bx = b.longitude * 111320.0 * cosLat;
-            double by = b.latitude * 110540.0;
+            GeoPoint a = poly.get(i);
+            GeoPoint b = poly.get(i + 1);
+            double ax = a.lng * 111320.0 * cosLat;
+            double ay = a.lat * 110540.0;
+            double bx = b.lng * 111320.0 * cosLat;
+            double by = b.lat * 110540.0;
             double dx = bx - ax;
             double dy = by - ay;
             double lenSq = dx * dx + dy * dy;
@@ -816,8 +867,8 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
         return minDist;
     }
 
-    private static List<LatLng> decodePolyline(String encoded) {
-        List<LatLng> poly = new ArrayList<>();
+    private static List<GeoPoint> decodePolyline(String encoded) {
+        List<GeoPoint> poly = new ArrayList<>();
         int index = 0;
         int len = encoded.length();
         int lat = 0;
@@ -842,13 +893,49 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
             } while (b >= 0x20 && index < len);
             lng += ((result & 1) != 0 ? ~(result >> 1) : (result >> 1));
 
-            poly.add(new LatLng(lat / 1E5, lng / 1E5));
+            poly.add(new GeoPoint(lat / 1E5, lng / 1E5));
         }
         return poly;
     }
 
     private static String safeStr(String s, String def) {
         return (s != null && !s.trim().isEmpty()) ? s : def;
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (navMapView != null) navMapView.onStart();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (navMapView != null) navMapView.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (navMapView != null) navMapView.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (navMapView != null) navMapView.onStop();
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (navMapView != null) navMapView.onSaveInstanceState(outState);
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        if (navMapView != null) navMapView.onLowMemory();
     }
 
     @Override
@@ -874,8 +961,10 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements OnMa
                 tts.shutdown();
             } catch (Exception ignored) {}
         }
+        if (navMapView != null) {
+            navMapView.onDestroy();
+        }
         executor.shutdownNow();
         super.onDestroy();
     }
 }
-

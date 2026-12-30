@@ -5,10 +5,9 @@
     android:layout_height="match_parent"
     android:background="#F3F5F8">
 
-    <!-- FULL-BLEED 60FPS NATIVE GOOGLE MAP -->
-    <fragment
-        android:id="@+id/navMapFragment"
-        android:name="com.google.android.gms.maps.SupportMapFragment"
+    <!-- FULL-BLEED 60FPS NATIVE OLA VECTOR MAP (MAPLIBRE GL) -->
+    <org.maplibre.android.maps.MapView
+        android:id="@+id/navMapView"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 

@@ -1,8 +1,8 @@
 /**
- * `<MapPicker />` — Google Maps Delivery Address Picker.
+ * `<MapPicker />` — Ola Maps Delivery Address Picker.
  *
  * Modern Blinkit / Zepto style location selection modal:
- *   • Google Roadmap tiles with movable center marker & click-to-pin
+ *   • Ola Vector Roadmap tiles with movable center marker & click-to-pin
  *   • Interactive lifting pin animation while dragging
  *   • Real-time Places autocomplete search (area, street, locality, pincode)
  *   • Browser GPS "Use Current Location" button with permission handling
@@ -28,7 +28,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { GoogleMapView } from "@/shared/ui/google-map";
+import { OlaMapView } from "@/shared/ui/ola-map";
 import {
   autocompletePlaces,
   fetchPlaceDetails,
@@ -396,7 +396,7 @@ export function MapPicker({
 
       {/* 3. Map Viewport */}
       <div className="relative flex-1 overflow-hidden">
-        <GoogleMapView
+        <OlaMapView
           className="size-full h-full"
           {...(point ? { center: point } : {})}
           zoom={zoomLevel}
@@ -437,8 +437,8 @@ export function MapPicker({
             {/* Ground Target Dot & Shadow */}
             <div
               className={`rounded-full transition-all duration-200 ${isDragging
-                  ? "size-2.5 bg-black/20 blur-[2px] mt-2 scale-75"
-                  : "size-3 bg-black/40 blur-[1px] mt-0.5 scale-100"
+                ? "size-2.5 bg-black/20 blur-[2px] mt-2 scale-75"
+                : "size-3 bg-black/40 blur-[1px] mt-0.5 scale-100"
                 }`}
             />
           </div>

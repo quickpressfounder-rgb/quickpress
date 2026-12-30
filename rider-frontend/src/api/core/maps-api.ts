@@ -1,13 +1,12 @@
 /**
- * Google Maps data layer (Phase 5 Sprint 5.4).
+ * Ola Maps data layer (100% Ola Maps Platform via FastAPI gateway).
  *
  * Every map feature in the four frontends talks to the FastAPI maps proxy
  * through this module — geocoding, autocomplete, routes, distance matrix,
  * delivery-area checks and live rider/partner tracking.
  *
- * The browser never calls Google's server APIs directly: the backend holds
- * GOOGLE_MAPS_SERVER_API_KEY. Only map *rendering* uses the browser key
- * (VITE_GOOGLE_MAPS_API_KEY, see `@shared/lib/google-maps-loader`).
+ * No Ola API keys or client secrets are bundled in browser/APK clients:
+ * vector styles and tiles load through `/api/maps/ola/style.json`.
  */
 
 import { apiGetJson, apiPostJson } from "./transport";

@@ -1,8 +1,8 @@
 /**
- * `<MapPicker />` — Google Maps Shop Location Picker for Partner Onboarding.
+ * `<MapPicker />` — Ola Maps Shop Location Picker for Partner Onboarding.
  *
  * Real-time map picker with:
- *   • Google Roadmap tiles with movable center marker & click-to-pin
+ *   • Ola Vector Roadmap tiles with movable center marker & click-to-pin
  *   • Interactive lifting pin animation while dragging
  *   • Real-time Places autocomplete search (area, street, locality, landmark, pincode)
  *   • Browser GPS "Current Location" button with permission handling
@@ -28,7 +28,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { GoogleMapView } from "@/shared/ui/google-map";
+import { OlaMapView } from "@/shared/ui/ola-map";
 import {
   autocompletePlaces,
   fetchPlaceDetails,
@@ -158,56 +158,18 @@ export function MapPicker({
 
     reverseTimeoutRef.current = setTimeout(async () => {
       try {
-        // Google Maps reverse resolution: FastAPI proxy -> client-side Google JS Geocoder
+        // Ola Maps reverse resolution via FastAPI gateway
         let res: GeocodeResult | null = null;
         try {
           res = await reverseGeocodeCoords(point.latitude, point.longitude);
         } catch {}
-
-        if (!res || !res.formattedAddress || res.formattedAddress.startsWith("Shop Location (")) {
-          // Official Google Maps JS SDK Geocoder fallback
-          try {
-            const gmaps = (window as any).google?.maps;
-            if (gmaps && gmaps.Geocoder) {
-              const geocoder = new gmaps.Geocoder();
-              const gRes = await geocoder.geocode({ location: { lat: point.latitude, lng: point.longitude } });
-              if (gRes && gRes.results && gRes.results.length > 0) {
-                const top = gRes.results[0];
-                let area = "";
-                let city = "";
-                let state = "";
-                let pincode = "";
-                for (const comp of top.address_components || []) {
-                  const types = comp.types || [];
-                  if (types.includes("sublocality") || types.includes("sublocality_level_1") || types.includes("neighborhood")) {
-                    area = comp.long_name;
-                  }
-                  if (types.includes("locality")) city = comp.long_name;
-                  if (types.includes("administrative_area_level_1")) state = comp.long_name;
-                  if (types.includes("postal_code")) pincode = comp.long_name;
-                }
-                res = {
-                  formattedAddress: top.formatted_address || "Selected Shop Location",
-                  placeId: top.place_id || `pin_${point.latitude}_${point.longitude}`,
-                  latitude: point.latitude,
-                  longitude: point.longitude,
-                  area: area || city || "Selected Area",
-                  city: city || "",
-                  state: state || "",
-                  pincode: pincode || "",
-                  country: "India",
-                };
-              }
-            }
-          } catch {}
-        }
 
         if (alive && res) {
           setDetails(res);
           lastResolvedPointRef.current = { latitude: point.latitude, longitude: point.longitude };
         } else if (alive) {
           setDetails({
-            formattedAddress: searchQuery || "Selected Shop Location (Google Maps Pinned)",
+            formattedAddress: searchQuery || "Selected Shop Location (Ola Maps Pinned)",
             placeId: `pin_${point.latitude}_${point.longitude}`,
             latitude: point.latitude,
             longitude: point.longitude,
@@ -378,7 +340,7 @@ export function MapPicker({
         setDetails(geo);
         return;
       }
-      setError("Couldn't find this address on Google Maps. Drag pin to set shop location.");
+      setError("Couldn't find this address on Ola Maps. Drag pin to set shop location.");
     } catch {
       setError("Couldn't find this address. You can drag the pin directly on map.");
     } finally {
@@ -403,7 +365,7 @@ export function MapPicker({
         : null) ||
       (searchQuery && searchQuery.trim().length > 3 ? searchQuery.trim() : null) ||
       [details?.area, details?.city, details?.state, details?.pincode].filter(Boolean).join(", ") ||
-      "Selected Shop Location (Google Maps Pinned)";
+      "Selected Shop Location (Ola Maps Pinned)";
 
     let resolvedCity = details?.city || "";
     if (!resolvedCity && searchQuery) {
@@ -459,7 +421,7 @@ export function MapPicker({
                 {title}
               </h2>
               <span className="flex items-center gap-1 rounded-full bg-emerald-600/10 px-2 py-0.5 text-[9px] font-black text-emerald-600">
-                <Check className="size-2.5 stroke-[3]" /> Google Maps
+                <Check className="size-2.5 stroke-[3]" /> Ola Maps
               </span>
             </div>
             <p className="text-[11px] font-medium text-muted-foreground">
@@ -558,7 +520,7 @@ export function MapPicker({
 
       {/* 3. Map Viewport */}
       <div className="relative flex-1 overflow-hidden">
-        <GoogleMapView
+        <OlaMapView
           className="size-full h-full"
           center={point ?? DEFAULT_COORDS}
           zoom={zoomLevel}

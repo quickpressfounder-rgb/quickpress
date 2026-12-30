@@ -9,7 +9,7 @@ import {
   Sparkles,
   Wallet,
 } from "lucide-react";
-import { LiveDeliveryMap, type GoogleMapLayerType } from "./LiveDeliveryMap";
+import { LiveDeliveryMap, type OlaMapLayerType } from "./LiveDeliveryMap";
 import { fetchRiderHistory } from "../../api/rider/rider-orders-api";
 import { CaptainTripDetailView } from "../history/CaptainTripDetailView";
 import type { RiderHistoryEntry } from "../../shared/types/rider";
@@ -70,7 +70,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
 }) => {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const [mapLayer, setMapLayer] = useState<GoogleMapLayerType>("roadmap");
+  const [mapLayer, setMapLayer] = useState<OlaMapLayerType>("roadmap");
   const [isDrawerExpanded, setIsDrawerExpanded] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const resolvedPhoto = resolveRiderPhotoUrl(

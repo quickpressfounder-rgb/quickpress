@@ -581,16 +581,19 @@ export function SupportTicketChatWorkspace({ ticketId }: { ticketId: string }) {
                             ) : null}
 
                             {msg.location ? (
-                              <a
-                                href={`https://www.google.com/maps?q=${msg.location.lat},${msg.location.lng}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="mt-2 inline-flex items-center gap-1 rounded-md border border-[#d5d7da] bg-white px-2 py-1 text-[11px] font-medium text-[#286cf0] hover:underline"
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const coords = `${msg.location!.lat.toFixed(5)}, ${msg.location!.lng.toFixed(5)}`;
+                                  void navigator.clipboard?.writeText(coords);
+                                  toast.success(`GPS coordinates copied (${coords})`);
+                                }}
+                                className="mt-2 inline-flex items-center gap-1 rounded-md border border-[#d5d7da] bg-white px-2 py-1 text-[11px] font-medium text-[#286cf0] hover:underline cursor-pointer"
                               >
                                 <MapPin className="size-3" />
                                 {msg.location.address ||
-                                  `View GPS (${msg.location.lat.toFixed(4)}, ${msg.location.lng.toFixed(4)})`}
-                              </a>
+                                  `GPS (${msg.location.lat.toFixed(4)}, ${msg.location.lng.toFixed(4)})`}
+                              </button>
                             ) : null}
                           </div>
                         </div>

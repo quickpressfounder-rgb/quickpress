@@ -95,16 +95,11 @@ export function SmartRouteBatchModal({
 
   const handleOpenNavigation = (lat: number, lng: number, address: string) => {
     if (lat && lng) {
-      window.open(
-        `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=two_wheeler`,
-        "_blank"
-      );
+      const q = encodeURIComponent(address || `${lat},${lng}`);
+      window.open(`geo:${lat},${lng}?q=${lat},${lng}(${q})`, "_blank");
     } else {
       const q = encodeURIComponent(address || "Kasganj");
-      window.open(
-        `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=two_wheeler`,
-        "_blank"
-      );
+      window.open(`geo:0,0?q=${q}`, "_blank");
     }
   };
 

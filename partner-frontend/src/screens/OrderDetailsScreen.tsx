@@ -27,7 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Toaster } from "@/shared/ui/sonner";
-import { GoogleMapView } from "@/shared/ui/google-map";
+import { OlaMapView } from "@/shared/ui/ola-map";
 import {
   assignOwnFleetRider,
   fetchPartnerOrder,
@@ -1515,7 +1515,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
 
                   {hasRiderCoords ? (
                     <div className="h-44 w-full">
-                      <GoogleMapView
+                      <OlaMapView
                         className="h-full w-full"
                         interactive={true}
                         zoom={14}
@@ -1638,7 +1638,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
 
             {hasRiderCoords ? (
               <div className="h-56 w-full overflow-hidden rounded-xl border border-zinc-200">
-                <GoogleMapView
+                <OlaMapView
                   className="h-full w-full"
                   interactive={true}
                   zoom={15}

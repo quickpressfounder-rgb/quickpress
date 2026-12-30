@@ -319,7 +319,7 @@ export function CaptainPermissionsScreen() {
                   {t("Display Over Other Apps")}
                 </h3>
                 <p className="text-xs text-slate-500 font-medium leading-snug mt-0.5">
-                  {t("Google Maps ke upar floating alert aur order popup ke liye")}
+                  {t("Map ke upar floating alert aur order popup ke liye")}
                 </p>
               </div>
             </div>

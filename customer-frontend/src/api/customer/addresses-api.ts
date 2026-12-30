@@ -109,7 +109,7 @@ export function validateAddress(draft: AddressDraft): AddressErrors {
 /**
  * Current-location fill for the address form.
  *
- * REAL device GPS + the existing Google Maps reverse-geocode proxy. It only
+ * REAL device GPS + the existing Ola Maps reverse-geocode proxy. It only
  * returns form values — it never writes the address book and never changes the
  * customer's default address.
  */

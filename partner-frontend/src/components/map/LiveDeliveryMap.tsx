@@ -5,15 +5,15 @@ import {
   calculateBearingDeg,
   createCaptainPuckElement,
   createDestinationPinElement,
-  createGoogleHtmlMarker,
-  createQuickPressGoogleMap,
+  createOlaHtmlMarker,
+  createQuickPressOlaMap,
   lerpAngle,
   snapAndSplitPolyline,
-  type GoogleHtmlMarkerHandle,
-  type GoogleMapController,
-  type GoogleMapLayerType,
-} from "@/lib/google-maps-engine";
-import { subscribeGoogleMapsAuthError } from "@/shared/lib/google-maps-loader";
+  type OlaHtmlMarkerHandle,
+  type OlaMapController,
+  type OlaMapLayerType,
+} from "@/lib/ola-maps-engine";
+import { subscribeOlaMapsError } from "@/shared/lib/ola-maps-loader";
 
 export type MapCoordinate = {
   lat: number;
@@ -41,9 +41,9 @@ export function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: nu
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
+    Math.cos((lat2 * Math.PI) / 180) *
+    Math.sin(dLon / 2) *
+    Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Number((R * c).toFixed(1));
 }
@@ -57,11 +57,11 @@ export function LiveDeliveryMap({
   showControls = true,
 }: LiveDeliveryMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const ctrlRef = useRef<GoogleMapController | null>(null);
+  const ctrlRef = useRef<OlaMapController | null>(null);
   const markersRef = useRef<{
-    rider?: GoogleHtmlMarkerHandle | undefined;
-    dest?: GoogleHtmlMarkerHandle | undefined;
-    store?: GoogleHtmlMarkerHandle | undefined;
+    rider?: OlaHtmlMarkerHandle | undefined;
+    dest?: OlaHtmlMarkerHandle | undefined;
+    store?: OlaHtmlMarkerHandle | undefined;
   }>({});
   const fullRouteRef = useRef<[number, number][]>([]);
   const lastSegHintRef = useRef<number>(0);
@@ -77,7 +77,7 @@ export function LiveDeliveryMap({
   const [mapError, setMapError] = useState<string | null>(null);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   const [etaMins, setEtaMins] = useState<number | null>(null);
-  const [layer, setLayer] = useState<GoogleMapLayerType>("roadmap");
+  const [layer, setLayer] = useState<OlaMapLayerType>("roadmap");
 
   const defaultCenter = { lat: 27.813, lng: 78.647 };
 
@@ -118,7 +118,7 @@ export function LiveDeliveryMap({
   );
 
   useEffect(() => {
-    const unsub = subscribeGoogleMapsAuthError((reason) => setMapError(reason));
+    const unsub = subscribeOlaMapsError((reason) => setMapError(reason));
     return unsub;
   }, []);
 
@@ -140,7 +140,7 @@ export function LiveDeliveryMap({
     if (typeof window === "undefined" || !mapContainerRef.current) return;
 
     const initialCenter = storeLocation || riderLocation || destinationLocation || defaultCenter;
-    void createQuickPressGoogleMap(mapContainerRef.current, {
+    void createQuickPressOlaMap(mapContainerRef.current, {
       center: { lat: initialCenter.lat, lng: initialCenter.lng },
       zoom: 15,
       tilt: 24,
@@ -156,7 +156,7 @@ export function LiveDeliveryMap({
       })
       .catch((err: unknown) => {
         if (mounted) {
-          setMapError(err instanceof Error ? err.message : "Google Maps unavailable.");
+          setMapError(err instanceof Error ? err.message : "Ola Maps unavailable.");
         }
       });
 
@@ -180,7 +180,7 @@ export function LiveDeliveryMap({
   useEffect(() => {
     const ctrl = ctrlRef.current;
     if (!mapReady || !ctrl) return;
-    const { map, gm } = ctrl;
+    const { map, maplibregl } = ctrl;
     let cancelled = false;
 
     void (async () => {
@@ -188,9 +188,9 @@ export function LiveDeliveryMap({
 
       if (storeLocation?.lat && storeLocation?.lng) {
         if (!markersRef.current.store) {
-          markersRef.current.store = createGoogleHtmlMarker({
+          markersRef.current.store = createOlaHtmlMarker({
             map,
-            gm,
+            maplibregl,
             position: { lat: storeLocation.lat, lng: storeLocation.lng },
             element: createDestinationPinElement("store", storeLocation.label || "Store Hub"),
             anchor: "bottom",
@@ -207,9 +207,9 @@ export function LiveDeliveryMap({
 
       if (destinationLocation?.lat && destinationLocation?.lng) {
         if (!markersRef.current.dest) {
-          markersRef.current.dest = createGoogleHtmlMarker({
+          markersRef.current.dest = createOlaHtmlMarker({
             map,
-            gm,
+            maplibregl,
             position: { lat: destinationLocation.lat, lng: destinationLocation.lng },
             element: createDestinationPinElement("customer", destinationLocation.label || "Customer"),
             anchor: "bottom",
@@ -247,7 +247,7 @@ export function LiveDeliveryMap({
               }
             }
           } catch {
-            /* preserve existing Google route on transient failure */
+            /* preserve existing Ola route on transient failure */
           }
         }
       }
@@ -296,9 +296,9 @@ export function LiveDeliveryMap({
         }
 
         if (!markersRef.current.rider) {
-          markersRef.current.rider = createGoogleHtmlMarker({
+          markersRef.current.rider = createOlaHtmlMarker({
             map,
-            gm,
+            maplibregl,
             position: displayPos,
             element: createCaptainPuckElement("online", "scooter"),
             anchor: "center",
@@ -347,8 +347,8 @@ export function LiveDeliveryMap({
 
   const handleRecenter = () => {
     const focus = storeLocation || riderLocation || destinationLocation || defaultCenter;
-    ctrlRef.current?.map.panTo({ lat: focus.lat, lng: focus.lng });
-    ctrlRef.current?.map.setZoom(16);
+    ctrlRef.current?.panTo({ lat: focus.lat, lng: focus.lng });
+    ctrlRef.current?.setZoom(16);
   };
 
   if (mapError) {
@@ -405,8 +405,8 @@ export function LiveDeliveryMap({
           <button
             type="button"
             onClick={() => {
-              const cur = ctrlRef.current?.map.getZoom() ?? 15;
-              ctrlRef.current?.map.setZoom(Math.min(20, cur + 1));
+              const cur = ctrlRef.current?.getZoom() ?? 15;
+              ctrlRef.current?.setZoom(Math.min(20, cur + 1));
             }}
             className="flex size-8 items-center justify-center rounded-xl bg-white/95 backdrop-blur-md text-slate-700 shadow-md border border-slate-200 hover:bg-slate-50 active:scale-95 transition-transform cursor-pointer"
             title="Zoom in"
@@ -416,8 +416,8 @@ export function LiveDeliveryMap({
           <button
             type="button"
             onClick={() => {
-              const cur = ctrlRef.current?.map.getZoom() ?? 15;
-              ctrlRef.current?.map.setZoom(Math.max(4, cur - 1));
+              const cur = ctrlRef.current?.getZoom() ?? 15;
+              ctrlRef.current?.setZoom(Math.max(4, cur - 1));
             }}
             className="flex size-8 items-center justify-center rounded-xl bg-white/95 backdrop-blur-md text-slate-700 shadow-md border border-slate-200 hover:bg-slate-50 active:scale-95 transition-transform cursor-pointer"
             title="Zoom out"

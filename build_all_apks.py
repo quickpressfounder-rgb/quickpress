@@ -56,12 +56,6 @@ def resolve_razorpay_key_id():
 def get_extended_env():
     env = os.environ.copy()
     env.setdefault("VITE_RAZORPAY_KEY_ID", resolve_razorpay_key_id())
-    maps_key = read_env_secret(
-        "VITE_GOOGLE_MAPS_API_KEY",
-        ["rider-frontend/.env.production", "customer-frontend/.env.production", ".env"],
-    )
-    if maps_key:
-        env.setdefault("VITE_GOOGLE_MAPS_API_KEY", maps_key)
     node_bins = [
         "/Users/himanshupal/.nvm/versions/node/v22.23.4/bin",
         "/Users/himanshupal/.nvm/versions/node/v22.23.2/bin",

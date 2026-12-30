@@ -31,7 +31,7 @@ export function readLocation(): SavedLocation | null {
 }
 
 /**
- * Reverse geocode coordinates into a readable area/city via Google Maps proxy.
+ * Reverse geocode coordinates into a readable area/city via Ola Maps proxy.
  */
 export async function reverseGeocode(
   latitude: number,

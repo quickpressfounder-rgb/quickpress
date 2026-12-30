@@ -93,12 +93,12 @@ import {
 import {
   createCaptainPuckElement,
   createDestinationPinElement,
-  createGoogleHtmlMarker,
-  createQuickPressGoogleMap,
-  type GoogleHtmlMarkerHandle,
-  type GoogleMapController,
-} from "../../lib/google-maps-engine";
-import { googleMapsMapId, subscribeGoogleMapsAuthError } from "../../shared/lib/google-maps-loader";
+  createOlaHtmlMarker,
+  createQuickPressOlaMap,
+  type OlaHtmlMarkerHandle,
+  type OlaMapController,
+} from "../../lib/ola-maps-engine";
+import { subscribeOlaMapsError } from "../../shared/lib/ola-maps-loader";
 import { RiderCancelTripModal } from "../orders/RiderCancelTripModal";
 import { RiderUnableToDeliverModal } from "../orders/RiderUnableToDeliverModal";
 import { RiderHandoverWaitingCard } from "../orders/RiderHandoverWaitingCard";
@@ -364,7 +364,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       : Number(safeOrder.fare ?? (safeOrder as any).estimatedEarning ?? (safeOrder as any).delivery_fee ?? 0) || 0;
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapCtrlRef = useRef<GoogleMapController | null>(null);
+  const mapCtrlRef = useRef<OlaMapController | null>(null);
   const [hudMapReady, setHudMapReady] = useState(false);
   const [hudMapError, setHudMapError] = useState<string | null>(null);
   const activeRouteCoordsRef = useRef<[number, number][]>([]);
@@ -614,9 +614,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [nextTurnDistanceM, setNextTurnDistanceM] = useState<number>(order.distanceMeters || 250);
   const [nextTurnInstruction, setNextTurnInstruction] = useState<string>("");
   const prevCaptainPosRef = useRef<{ lat: number; lng: number } | null>(null);
-  const captainMarkerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
-  const customerMarkerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
-  const storeMarkerRef = useRef<GoogleHtmlMarkerHandle | null>(null);
+  const captainMarkerRef = useRef<OlaHtmlMarkerHandle | null>(null);
+  const customerMarkerRef = useRef<OlaHtmlMarkerHandle | null>(null);
+  const storeMarkerRef = useRef<OlaHtmlMarkerHandle | null>(null);
 
   const [chatMessages, setChatMessages] = useState<Array<{ sender: "rider" | "customer"; text: string; time: string }>>([]);
   const [inputMsg, setInputMsg] = useState("");
@@ -1367,7 +1367,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           setIsInAppNavActive(true);
           setStartTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
           setTimeout(() => {
-            launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName || t("Customer"));
+            launchTurnByTurnOlaMaps(customerCoords, captainCoords, order.customerName || t("Customer"));
           }, 600);
         }
       } catch { }
@@ -1483,7 +1483,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             setShowDedicatedOtpScreen(true);
           } else if (!data?.adminOverride) {
             setTimeout(() => {
-              launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName || t("Customer"));
+              launchTurnByTurnOlaMaps(customerCoords, captainCoords, order.customerName || t("Customer"));
             }, 600);
           }
         }
@@ -1619,7 +1619,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       } catch { }
 
       setTimeout(() => {
-        launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName);
+        launchTurnByTurnOlaMaps(customerCoords, captainCoords, order.customerName);
       }, 600);
     } catch (err: any) {
       toast.error(err?.message || t("Invalid Dispatch Code. Ask Partner Store and try again."));
@@ -1672,7 +1672,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       } catch { }
 
       setTimeout(() => {
-        launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName);
+        launchTurnByTurnOlaMaps(customerCoords, captainCoords, order.customerName);
       }, 600);
     } catch (err: any) {
       toast.error(err?.message || t("Could not start delivery right now. Please try again."));
@@ -1805,10 +1805,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   };
 
   useEffect(() => {
-    return subscribeGoogleMapsAuthError((reason) => setHudMapError(reason));
+    return subscribeOlaMapsError((reason) => setHudMapError(reason));
   }, []);
 
-  // Initialize Official Google Maps HUD Surface
+  // Initialize Ola Maps HUD Surface
   useEffect(() => {
     if (isMapDismissed || stage === "store_processing" || stage === "completed") return;
     let isMounted = true;
@@ -1817,7 +1817,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     const startCenter =
       validGeo(captainCoords) || validGeo(customerCoords) || validGeo(storeCoords) || { lat: 27.813, lng: 78.647 };
 
-    void createQuickPressGoogleMap(mapContainerRef.current, {
+    void createQuickPressOlaMap(mapContainerRef.current, {
       center: { lat: startCenter.lat, lng: startCenter.lng },
       zoom: 17,
       tilt: navCameraModeRef.current === "overview" ? 0 : 44,
@@ -1835,7 +1835,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       })
       .catch((err: unknown) => {
         if (isMounted) {
-          setHudMapError(err instanceof Error ? err.message : "Google Maps unavailable.");
+          setHudMapError(err instanceof Error ? err.message : "Ola Maps unavailable.");
         }
       });
 
@@ -1859,14 +1859,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     mapCtrlRef.current?.setLayer(navMapStyle);
   }, [navMapStyle]);
 
-  // Update Google Maps Layers (Real 3-Party Pins + Dual-Layer Blinkit Route + Camera Fit)
+  // Update Ola Maps Layers (Real 3-Party Pins + Dual-Layer Blinkit Route + Camera Fit)
   const updateMapLayers = async (
     currentStage: TripStage,
     leg: "pickup_to_store" | "store_to_customer"
   ) => {
     const ctrl = mapCtrlRef.current;
     if (!ctrl) return;
-    const { map, gm } = ctrl;
+    const { map, maplibregl } = ctrl;
 
     try {
       const dest =
@@ -1884,9 +1884,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
       // 1. Directional Captain Blinkit Scooter Puck
       if (!captainMarkerRef.current) {
-        captainMarkerRef.current = createGoogleHtmlMarker({
+        captainMarkerRef.current = createOlaHtmlMarker({
           map,
-          gm,
+          maplibregl,
           position: startPoint,
           element: createCaptainPuckElement("nav", "scooter"),
           anchor: "center",
@@ -1900,9 +1900,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       // 2. Customer Real Pin
       if (validGeo(customerCoords)) {
         if (!customerMarkerRef.current) {
-          customerMarkerRef.current = createGoogleHtmlMarker({
+          customerMarkerRef.current = createOlaHtmlMarker({
             map,
-            gm,
+            maplibregl,
             position: customerCoords,
             element: createDestinationPinElement("customer"),
             anchor: "bottom",
@@ -1921,9 +1921,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       // 3. Partner Store Real Pin
       if (validGeo(storeCoords)) {
         if (!storeMarkerRef.current) {
-          storeMarkerRef.current = createGoogleHtmlMarker({
+          storeMarkerRef.current = createOlaHtmlMarker({
             map,
-            gm,
+            maplibregl,
             position: storeCoords,
             element: createDestinationPinElement("store"),
             anchor: "bottom",
@@ -1949,7 +1949,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         setDistanceMeters(Math.round(directDistM));
       }
 
-      // 4. Real Google Routes v2 Street Polyline & Turn Telemetry
+      // 4. Real Ola Routes 2-Wheeler Street Polyline & Turn Telemetry
       if (validGeo(dest) && (Math.abs(startPoint.lat - dest.lat) > 0.0001 || Math.abs(startPoint.lng - dest.lng) > 0.0001)) {
         const routeData = await fetchStreetRoute(startPoint, dest, activeDestTitle);
         const points: [number, number][] = routeData.coordinates;
@@ -2016,17 +2016,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         } else if (realCaptain) {
           const nearM = getDistanceKm(realCaptain.lat, realCaptain.lng, dest.lat, dest.lng) * 1000;
           const zoomVal = nearM <= 150 ? 18 : 17.2;
-          if (googleMapsMapId() && typeof map.moveCamera === "function") {
-            map.moveCamera({
-              center: realCaptain,
-              zoom: zoomVal,
-              tilt: 44,
-              heading: captainBearingRef.current,
-            });
-          } else {
-            map.panTo(realCaptain);
-            map.setZoom(zoomVal);
-          }
+          ctrl.moveCamera({
+            center: realCaptain,
+            zoom: zoomVal,
+            tilt: 44,
+            heading: captainBearingRef.current,
+          });
         } else if (points.length >= 2) {
           ctrl.fitLatLngBounds(
             points.map(([lat, lng]) => ({ lat, lng })),
@@ -2035,7 +2030,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         }
       }
     } catch (e) {
-      console.warn("Error updating Google Maps layers:", e);
+      console.warn("Error updating Ola Maps layers:", e);
     }
   };
 
@@ -2140,16 +2135,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           bearing: captainBearingRef.current,
         };
         const zoomVal = directDistM !== null && directDistM <= 150 ? 18 : 17.2;
-        if (googleMapsMapId() && typeof mapCtrlRef.current.map.moveCamera === "function") {
-          mapCtrlRef.current.map.moveCamera({
-            center: markerPos,
-            zoom: zoomVal,
-            tilt: 44,
-            heading: captainBearingRef.current,
-          });
-        } else {
-          mapCtrlRef.current.map.panTo(markerPos);
-        }
+        mapCtrlRef.current.moveCamera({
+          center: markerPos,
+          zoom: zoomVal,
+          tilt: 44,
+          heading: captainBearingRef.current,
+        });
       }
     }
 
@@ -2190,48 +2181,42 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     setNavCameraMode("follow");
     const target = validGeo(captainCoords) || validGeo(activeDestCoords);
     if (!target || !mapCtrlRef.current) return;
-    if (googleMapsMapId() && typeof mapCtrlRef.current.map.moveCamera === "function") {
-      mapCtrlRef.current.map.moveCamera({
-        center: target,
-        zoom: 17.2,
-        tilt: 44,
-        heading: captainBearingRef.current,
-      });
-    } else {
-      mapCtrlRef.current.map.panTo(target);
-      mapCtrlRef.current.map.setZoom(17.2);
-    }
+    mapCtrlRef.current.moveCamera({
+      center: target,
+      zoom: 17.2,
+      tilt: 44,
+      heading: captainBearingRef.current,
+    });
   };
 
   // Launch Rapido-Style In-App Turn-by-Turn Voice Navigation (100% In-App, respects Close Map preference)
-  const launchTurnByTurnGoogleMaps = (
+  const launchTurnByTurnOlaMaps = (
     dest: { lat: number; lng: number },
     origin?: { lat: number; lng: number },
     destName?: string
   ) => {
     triggerHaptic(40);
     if (isMapDismissedRef.current) return;
-    // Rapido-style In-App Turn-by-Turn Navigation directly inside QuickPress (No external Google Maps redirect)
+    // Rapido-style In-App Turn-by-Turn Navigation directly inside QuickPress
     handleStartInAppNavigation();
   };
 
-  // Explicit External Google Maps launcher (Optional fallback if Captain requests external app)
-  const launchExternalGoogleMapsApp = (
+  // Optional External Device Geo App launcher (neutral geo: URI scheme, zero Google links)
+  const launchExternalGeoApp = (
     dest: { lat: number; lng: number },
-    origin?: { lat: number; lng: number },
+    _origin?: { lat: number; lng: number },
     destName?: string
   ) => {
     triggerHaptic(40);
     const destCoords = `${dest.lat},${dest.lng}`;
-    const originParam = origin?.lat && origin?.lng ? `&origin=${origin.lat},${origin.lng}` : "";
-    const universalUrl = `https://www.google.com/maps/dir/?api=1${originParam}&destination=${destCoords}&travelmode=two_wheeler&dir_action=navigate`;
+    const label = encodeURIComponent(destName || destCoords);
+    const geoUrl = `geo:${destCoords}?q=${destCoords}(${label})`;
     const isAndroid = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent || "");
-    const androidIntentUrl = `google.navigation:q=${destCoords}&mode=d`;
 
     if (isAndroid) {
       try {
         const link = document.createElement("a");
-        link.href = androidIntentUrl;
+        link.href = geoUrl;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         document.body.appendChild(link);
@@ -2242,15 +2227,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           }
         }, 500);
       } catch {
-        window.open(universalUrl, "_blank", "noopener,noreferrer");
+        window.open(geoUrl, "_blank", "noopener,noreferrer");
       }
     } else {
-      window.open(universalUrl, "_blank", "noopener,noreferrer");
+      window.open(geoUrl, "_blank", "noopener,noreferrer");
     }
   };
 
-  // Open Direct in External Google Maps App (Convenience Shortcut)
-  const handleOpenExternalGoogleMaps = () => {
+  // Open Direct in External Geo App (Convenience Shortcut)
+  const handleOpenExternalGeoApp = () => {
     const dest =
       currentLeg === "pickup_to_store"
         ? stage === "in_trip"
@@ -2258,7 +2243,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           : customerCoords
         : customerCoords;
     stopOrderAlertSound();
-    launchExternalGoogleMapsApp(dest, captainCoords, activeDestTitle);
+    launchExternalGeoApp(dest, captainCoords, activeDestTitle);
   };
 
   const handleNavigationArrived = useCallback(() => {
@@ -2293,7 +2278,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     return () => window.removeEventListener("qp:native-nav-arrived", onNativeArrived);
   }, []);
 
-  // Launch Native 60FPS Google Maps Android Activity on APK, or Google Maps JS Modal on Web
+  // Launch Native 60FPS Ola Maps (MapLibre) Android Activity on APK, or Ola Maps Web Modal on Browser
   const handleStartInAppNavigation = () => {
     stopOrderAlertSound();
     unlockAudioContext();
@@ -2495,9 +2480,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         localStorage.setItem("qp_active_delivery_order", JSON.stringify(parsed));
       } catch { }
 
-      // Real Google Maps Turn-by-Turn Navigation Intent (keeping overlay HUD screen active)
+      // Real Ola Maps Turn-by-Turn Navigation Intent (keeping overlay HUD screen active)
       setTimeout(() => {
-        launchTurnByTurnGoogleMaps(storeCoords, captainCoords, partnerStoreName);
+        launchTurnByTurnOlaMaps(storeCoords, captainCoords, partnerStoreName);
       }, 600);
     } finally {
       isActionLockedRef.current = false;
@@ -3292,7 +3277,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   type="button"
                   onClick={() => {
                     triggerHaptic(20);
-                    launchTurnByTurnGoogleMaps(activeDestCoords, captainCoords, activeDestTitle);
+                    launchTurnByTurnOlaMaps(activeDestCoords, captainCoords, activeDestTitle);
                   }}
                   className="flex items-center gap-1.5 px-4 h-9 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-bold text-xs rounded-full shadow-md active:scale-95 transition-all cursor-pointer whitespace-nowrap"
                 >
@@ -3598,7 +3583,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                               new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                             );
                             setTimeout(() => {
-                              launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName);
+                              launchTurnByTurnOlaMaps(customerCoords, captainCoords, order.customerName);
                             }, 600);
                           } else {
                             toast.error(
@@ -5095,7 +5080,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 type="button"
                 onClick={() => {
                   setShowQuickPressMapsModal(false);
-                  launchExternalGoogleMapsApp(activeDestCoords, captainCoords, activeDestTitle);
+                  launchExternalGeoApp(activeDestCoords, captainCoords, activeDestTitle);
                 }}
                 className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >

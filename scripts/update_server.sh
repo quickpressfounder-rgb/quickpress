@@ -115,6 +115,8 @@ fi
 
 # 6. Sync Branded Friendly Error Pages & Reload Nginx
 echo "🌐 Syncing Friendly Error Pages & reloading Nginx..."
+sudo mkdir -p /var/cache/nginx/ola_tiles
+sudo chown -R www-data:www-data /var/cache/nginx/ola_tiles 2>/dev/null || true
 if [ -d "$REPO_ROOT/scripts/error-pages" ]; then
     sudo mkdir -p /var/www/quickpress/errors
     sudo cp -r "$REPO_ROOT/scripts/error-pages/"* /var/www/quickpress/errors/

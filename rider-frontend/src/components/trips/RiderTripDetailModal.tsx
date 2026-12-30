@@ -149,9 +149,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
   const handleOpenMaps = (addr: string) => {
     triggerHaptic(25);
     const destination = encodeURIComponent(addr);
-    // Universal Google Maps navigation URL with directions mode
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=two-wheeler`;
-    window.open(url, "_blank");
+    window.open(`geo:0,0?q=${destination}`, "_blank");
   };
 
   const handleCall = (phone?: string) => {
@@ -803,7 +801,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
             className="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all cursor-pointer"
           >
             <Navigation className="size-4" />
-            <span>{t("Start Google Maps Navigation")}</span>
+            <span>{t("Start Turn-by-Turn Navigation")}</span>
           </button>
         </footer>
 

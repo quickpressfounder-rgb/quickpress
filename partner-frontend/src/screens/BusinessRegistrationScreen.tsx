@@ -3101,13 +3101,13 @@ export function BusinessRegistrationScreen() {
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-xs font-black text-neutral-900">Store Location (Google Maps)</p>
+                      <p className="text-xs font-black text-neutral-900">Store Location (Ola Maps)</p>
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-600/10 text-emerald-700">
-                        <Check className="size-2.5 stroke-[3]" /> Pin Set on Google Maps
+                        <Check className="size-2.5 stroke-[3]" /> Pin Set on Ola Maps
                       </span>
                     </div>
                     <p className="text-xs font-bold text-neutral-800 mt-0.5 line-clamp-2">
-                      {shopAddress || "Location picked accurately on Google Maps"}
+                      {shopAddress || "Location picked accurately on Ola Maps"}
                     </p>
                     <p className="text-[10px] text-emerald-700 font-semibold mt-0.5 flex items-center gap-1">
                       <Check className="size-3 text-emerald-600" />

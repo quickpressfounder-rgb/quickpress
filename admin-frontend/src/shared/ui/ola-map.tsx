@@ -1,19 +1,17 @@
 /**
- * `<GoogleMapView />` — Unified Google Maps JS SDK surface for Partner App.
- *
- * Strictly official Google Maps JavaScript SDK (zero Leaflet, zero unofficial tiles).
+ * `<OlaMapView />` — Unified MapLibre + Ola Maps surface for Admin Console.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   createDestinationPinElement,
-  createGoogleHtmlMarker,
-  createQuickPressGoogleMap,
-  type GoogleHtmlMarkerHandle,
-  type GoogleMapController,
-} from "@/lib/google-maps-engine";
-import { subscribeGoogleMapsAuthError } from "@/shared/lib/google-maps-loader";
+  createOlaHtmlMarker,
+  createQuickPressOlaMap,
+  type OlaHtmlMarkerHandle,
+  type OlaMapController,
+} from "@/lib/ola-maps-engine";
+import { subscribeOlaMapsError } from "@/shared/lib/ola-maps-loader";
 
 export type MapPoint = {
   id?: string;
@@ -23,7 +21,7 @@ export type MapPoint = {
   tone?: "primary" | "secondary" | "muted";
 };
 
-export type GoogleMapViewProps = {
+export type OlaMapViewProps = {
   center?: MapPoint | undefined;
   markers?: MapPoint[] | undefined;
   path?: { latitude: number; longitude: number }[] | undefined;
@@ -39,7 +37,7 @@ export type GoogleMapViewProps = {
 
 const DEFAULT_CENTER: MapPoint = { latitude: 27.813, longitude: 78.647 };
 
-export function GoogleMapView({
+export function OlaMapView({
   center,
   markers = [],
   path,
@@ -51,11 +49,10 @@ export function GoogleMapView({
   onCenterChange,
   onDragStateChange,
   fallback = null,
-}: GoogleMapViewProps) {
+}: OlaMapViewProps) {
   const container = useRef<HTMLDivElement | null>(null);
-  const ctrlRef = useRef<GoogleMapController | null>(null);
-  const markerHandlesRef = useRef<GoogleHtmlMarkerHandle[]>([]);
-  const radiusCircleRef = useRef<any>(null);
+  const ctrlRef = useRef<OlaMapController | null>(null);
+  const markerHandlesRef = useRef<OlaHtmlMarkerHandle[]>([]);
   const callbacksRef = useRef({ onPick, onCenterChange, onDragStateChange });
   callbacksRef.current = { onPick, onCenterChange, onDragStateChange };
 
@@ -63,10 +60,9 @@ export function GoogleMapView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsub = subscribeGoogleMapsAuthError((reason) => {
+    return subscribeOlaMapsError((reason) => {
       setErrorMsg(reason);
     });
-    return unsub;
   }, []);
 
   useEffect(() => {
@@ -74,7 +70,7 @@ export function GoogleMapView({
     if (typeof window === "undefined" || !container.current) return;
 
     const start = center ?? markers[0] ?? DEFAULT_CENTER;
-    void createQuickPressGoogleMap(container.current, {
+    void createQuickPressOlaMap(container.current, {
       center: { lat: start.latitude, lng: start.longitude },
       zoom,
       layer: "roadmap",
@@ -91,9 +87,9 @@ export function GoogleMapView({
         ctrlRef.current = ctrl;
         setReady(true);
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         if (active) {
-          setErrorMsg(err instanceof Error ? err.message : "Google Maps could not be initialized.");
+          setErrorMsg("Unable to load map right now. Please try again.");
         }
       });
 
@@ -101,8 +97,6 @@ export function GoogleMapView({
       active = false;
       markerHandlesRef.current.forEach((m) => m.remove());
       markerHandlesRef.current = [];
-      radiusCircleRef.current?.setMap(null);
-      radiusCircleRef.current = null;
       ctrlRef.current?.destroy();
       ctrlRef.current = null;
     };
@@ -112,44 +106,39 @@ export function GoogleMapView({
   useEffect(() => {
     const ctrl = ctrlRef.current;
     if (!ready || !ctrl || !center) return;
-    const cur = ctrl.map.getCenter();
-    const curZoom = ctrl.map.getZoom();
-    const latDiff = cur ? Math.abs(cur.lat() - center.latitude) : 1;
-    const lngDiff = cur ? Math.abs(cur.lng() - center.longitude) : 1;
-    const zoomDiff = Math.abs((curZoom ?? zoom) - zoom);
+    const cur = ctrl.getCenter();
+    const curZoom = ctrl.getZoom();
+    const latDiff = cur ? Math.abs(cur.lat - center.latitude) : 1;
+    const lngDiff = cur ? Math.abs(cur.lng - center.longitude) : 1;
+    const zoomDiff = Math.abs(curZoom - zoom);
     if (latDiff > 0.0001 || lngDiff > 0.0001) {
-      ctrl.map.panTo({ lat: center.latitude, lng: center.longitude });
+      ctrl.panTo({ lat: center.latitude, lng: center.longitude });
     }
     if (zoomDiff > 0.4) {
-      ctrl.map.setZoom(zoom);
+      ctrl.setZoom(zoom);
     }
   }, [ready, center?.latitude, center?.longitude, zoom]);
 
   useEffect(() => {
     const ctrl = ctrlRef.current;
     if (!ready || !ctrl) return;
-    const { map, gm } = ctrl;
+    const { map, maplibregl } = ctrl;
 
     markerHandlesRef.current.forEach((m) => m.remove());
     markerHandlesRef.current = [];
 
-    const bounds = new gm.maps.LatLngBounds();
-    let bounded = false;
-
     for (const marker of markers) {
       const kind = marker.tone === "secondary" ? "store" : "customer";
       const el = createDestinationPinElement(kind, marker.label || undefined);
-      const handle = createGoogleHtmlMarker({
+      const handle = createOlaHtmlMarker({
         map,
-        gm,
+        maplibregl,
         position: { lat: marker.latitude, lng: marker.longitude },
         element: el,
         anchor: "bottom",
         zIndex: 90,
       });
       markerHandlesRef.current.push(handle);
-      bounds.extend({ lat: marker.latitude, lng: marker.longitude });
-      bounded = true;
     }
 
     if (path && path.length > 1) {
@@ -159,62 +148,29 @@ export function GoogleMapView({
         casingColor: "#FFFFFF",
         showDirectionArrows: true,
       });
-      for (const p of path) {
-        bounds.extend({ lat: p.latitude, lng: p.longitude });
-        bounded = true;
-      }
     } else {
       ctrl.clearRoutes();
     }
 
     const focus = center ?? markers[0];
     if (radiusKm && radiusKm > 0 && focus) {
-      if (!radiusCircleRef.current) {
-        radiusCircleRef.current = new gm.maps.Circle({
-          map,
-          center: { lat: focus.latitude, lng: focus.longitude },
-          radius: radiusKm * 1000,
-          strokeColor: "#05AC5F",
-          strokeOpacity: 0.75,
-          strokeWeight: 2,
-          fillColor: "#05AC5F",
-          fillOpacity: 0.1,
-          zIndex: 5,
-        });
-      } else {
-        radiusCircleRef.current.setCenter({ lat: focus.latitude, lng: focus.longitude });
-        radiusCircleRef.current.setRadius(radiusKm * 1000);
-      }
-      const cBounds = radiusCircleRef.current.getBounds();
-      if (cBounds) {
-        bounds.union(cBounds);
-        bounded = true;
-      }
-    } else if (radiusCircleRef.current) {
-      radiusCircleRef.current.setMap(null);
-      radiusCircleRef.current = null;
-    }
-
-    if (bounded && (markers.length > 1 || (path?.length ?? 0) > 1 || radiusKm)) {
-      try {
-        map.fitBounds(bounds, 48);
-      } catch {
-        /* ignore */
-      }
+      ctrl.setCircle({ lat: focus.latitude, lng: focus.longitude }, radiusKm * 1000);
+    } else {
+      ctrl.setCircle(null, 0);
     }
   }, [ready, markers, path, radiusKm, center]);
 
   if (errorMsg) {
     if (fallback) return <>{fallback}</>;
     return (
-      <div className={`relative flex w-full items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 px-4 text-center text-xs font-semibold text-rose-700 ${className}`}>
+      <div className={`relative flex w-full items-center justify-center rounded-2xl border border-[#DDE5ED] bg-[#F9FAFC] px-4 text-center text-xs font-semibold text-[#4A5568] ${className}`}>
         {errorMsg}
       </div>
     );
   }
 
   return (
-    <div className={`relative w-full overflow-hidden rounded-2xl bg-[#F6F8FA] ${className}`}>
+    <div className={`relative w-full overflow-hidden bg-[#F6F8FA] ${className}`}>
       <div ref={container} className="absolute inset-0 size-full z-0" />
       {!ready ? (
         <div className="absolute inset-0 flex items-center justify-center bg-muted/60 animate-pulse z-10">
@@ -224,3 +180,4 @@ export function GoogleMapView({
     </div>
   );
 }
+

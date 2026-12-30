@@ -63,14 +63,13 @@ async def test_customers():
 
 @pytest.mark.asyncio
 async def test_reverse_geocode_lat_lng():
-    """Verify GET /api/maps/reverse-geocode with lat/lng returns 200 with Google address."""
+    """Verify GET /api/maps/reverse-geocode with lat/lng returns 200 with Ola Maps address."""
     maps_core._REVERSE_GEOCODE_CACHE.clear()
-    fake_google_rev = {
-        "status": "OK",
+    fake_ola_rev = {
         "results": [
             {
-                "place_id": "ChIJ_blr_indiranagar",
-                "formatted_address": "100 Feet Rd, Indiranagar, Bengaluru, Karnataka 560038, India",
+                "place_id": "ola_blr_indiranagar",
+                "formatted_address": "100 Feet Rd, Indiranagar, Bengaluru, Karnataka, 560038, India",
                 "geometry": {"location": {"lat": 12.9352, "lng": 77.6245}},
                 "address_components": [
                     {"long_name": "Indiranagar", "types": ["sublocality_level_1", "sublocality"]},
@@ -83,8 +82,7 @@ async def test_reverse_geocode_lat_lng():
         ],
     }
     transport = ASGITransport(app=app)
-    with patch("app.core.maps._require_key", return_value="test-google-key"), \
-         patch("app.core.maps._call", new_callable=AsyncMock, return_value=fake_google_rev):
+    with patch("app.core.ola_maps._request_json", new_callable=AsyncMock, return_value=fake_ola_rev):
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             resp = await client.get("/api/maps/reverse-geocode?lat=12.9352&lng=77.6245")
             assert resp.status_code == 200
@@ -99,12 +97,11 @@ async def test_reverse_geocode_lat_lng():
 async def test_reverse_geocode_latitude_longitude():
     """Verify GET /api/maps/reverse-geocode with latitude/longitude query params returns 200."""
     maps_core._REVERSE_GEOCODE_CACHE.clear()
-    fake_google_rev = {
-        "status": "OK",
+    fake_ola_rev = {
         "results": [
             {
-                "place_id": "ChIJ_blr_indiranagar",
-                "formatted_address": "100 Feet Rd, Indiranagar, Bengaluru, Karnataka 560038, India",
+                "place_id": "ola_blr_indiranagar",
+                "formatted_address": "100 Feet Rd, Indiranagar, Bengaluru, Karnataka, 560038, India",
                 "geometry": {"location": {"lat": 12.9352, "lng": 77.6245}},
                 "address_components": [
                     {"long_name": "Indiranagar", "types": ["sublocality_level_1", "sublocality"]},
@@ -117,8 +114,7 @@ async def test_reverse_geocode_latitude_longitude():
         ],
     }
     transport = ASGITransport(app=app)
-    with patch("app.core.maps._require_key", return_value="test-google-key"), \
-         patch("app.core.maps._call", new_callable=AsyncMock, return_value=fake_google_rev):
+    with patch("app.core.ola_maps._request_json", new_callable=AsyncMock, return_value=fake_ola_rev):
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             resp = await client.get("/api/maps/reverse-geocode?latitude=12.9352&longitude=77.6245")
             assert resp.status_code == 200
@@ -130,25 +126,22 @@ async def test_reverse_geocode_latitude_longitude():
 
 @pytest.mark.asyncio
 async def test_autocomplete_search():
-    """Verify GET /api/maps/autocomplete returns Google Places suggestions."""
+    """Verify GET /api/maps/autocomplete returns Ola Places suggestions."""
     maps_core._AUTOCOMPLETE_CACHE.clear()
-    fake_google_places = {
-        "suggestions": [
+    fake_ola_places = {
+        "predictions": [
             {
-                "placePrediction": {
-                    "placeId": "ChIJ_blr_indiranagar_100ft",
-                    "structuredFormat": {
-                        "mainText": {"text": "Indiranagar"},
-                        "secondaryText": {"text": "Bengaluru, Karnataka, India"},
-                    },
-                    "text": {"text": "Indiranagar, Bengaluru, Karnataka, India"},
-                }
+                "place_id": "ola-platform:blr_indiranagar",
+                "structured_formatting": {
+                    "main_text": "Indiranagar",
+                    "secondary_text": "Bengaluru, Karnataka, India",
+                },
+                "description": "Indiranagar, Bengaluru, Karnataka, India",
             }
         ]
     }
     transport = ASGITransport(app=app)
-    with patch("app.core.maps._require_key", return_value="test-google-key"), \
-         patch("app.core.maps._call", new_callable=AsyncMock, return_value=fake_google_places):
+    with patch("app.core.ola_maps._request_json", new_callable=AsyncMock, return_value=fake_ola_places):
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             resp = await client.get("/api/maps/autocomplete?q=Indiranagar")
             assert resp.status_code == 200

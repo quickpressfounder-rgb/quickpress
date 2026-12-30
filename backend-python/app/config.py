@@ -83,15 +83,12 @@ class Settings(BaseSettings):
 
 
 
-    # --- Google Maps Platform --------------------------------------------
-    # Server-side key (Geocoding, Places, Routes, Distance Matrix). NEVER sent
-    # to the browser. `google_api_key` stays as a legacy fallback.
-    google_maps_server_api_key: str = ""
-    google_api_key: str = ""
-    # Browser/render key — exposed to the frontends as VITE_GOOGLE_MAPS_API_KEY.
-    google_maps_api_key: str = ""
-    # Optional Google Cloud Vector Map ID for 3D tilt/heading Advanced Markers.
-    google_maps_map_id: str = ""
+    # --- Ola Maps Platform (100% Sole Maps Provider) ---------------------
+    # Server-side OAuth2 credentials & API key live on EC2 .env only.
+    ola_maps_client_id: str = ""
+    ola_maps_client_secret: str = ""
+    ola_maps_api_key: str = ""
+    public_api_base_url: str = "https://api.withquickpress.com"
     # Default serviceable radius used by /api/maps/delivery-area.
     delivery_radius_km: float = 8.0
 
@@ -200,13 +197,15 @@ class Settings(BaseSettings):
         )
 
     @property
-    def maps_server_key(self) -> str:
-        """Server-side Maps key, preferring the dedicated server key."""
-        return self.google_maps_server_api_key.strip() or self.google_api_key.strip()
+    def ola_maps_configured(self) -> bool:
+        return bool(
+            (self.ola_maps_client_id.strip() and self.ola_maps_client_secret.strip())
+            or self.ola_maps_api_key.strip()
+        )
 
     @property
-    def google_maps_configured(self) -> bool:
-        return bool(self.maps_server_key)
+    def active_maps_provider(self) -> str:
+        return "ola"
 
     @property
     def razorpay_configured(self) -> bool:

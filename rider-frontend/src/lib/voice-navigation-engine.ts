@@ -8,7 +8,7 @@
  */
 
 import { computeRoute, decodePolyline } from "../api/core/maps-api";
-import { lerpAngle, snapAndSplitPolyline } from "./google-maps-engine";
+import { lerpAngle, snapAndSplitPolyline } from "./ola-maps-engine";
 
 export type ManeuverType =
   | "depart"
@@ -44,7 +44,7 @@ export interface RouteNavigationResult {
   totalDistanceMeters: number;
   totalDurationMins: number;
   trafficDelayMinutes?: number;
-  source: "google" | "unavailable";
+  source: "ola" | "unavailable";
 }
 
 export type NavigationTrackerState = {
@@ -533,19 +533,19 @@ export async function fetchStreetRoute(
   const straightDistKm = getDistanceKm(origin.lat, origin.lng, destination.lat, destination.lng);
   const straightDistM = Math.round(straightDistKm * 1000);
 
-  // Strictly Google Routes API v2 via backend `/api/maps/route` (no OSM/OSRM/synthetic grid fallbacks)
+  // Strictly Ola Maps Routes v1 via backend `/api/maps/route` (no OSM/OSRM/synthetic grid fallbacks)
   try {
-    const googleRes = await computeRoute(
+    const olaRes = await computeRoute(
       { latitude: origin.lat, longitude: origin.lng },
       { latitude: destination.lat, longitude: destination.lng },
       "TWO_WHEELER"
     );
 
-    if (googleRes && googleRes.polyline) {
-      const decoded = decodePolyline(googleRes.polyline);
+    if (olaRes && olaRes.polyline) {
+      const decoded = decodePolyline(olaRes.polyline);
       if (decoded && decoded.length > 2) {
         const coords: [number, number][] = decoded.map((p) => [p.latitude, p.longitude]);
-        const stepsRaw: NavigationStep[] = (googleRes.steps || []).map((st, idx) => {
+        const stepsRaw: NavigationStep[] = (olaRes.steps || []).map((st, idx) => {
           const maneuver = parseManeuver(st.maneuver);
           const hasExactCoord =
             typeof st.startLat === "number" &&
@@ -553,13 +553,13 @@ export async function fetchStreetRoute(
             Number.isFinite(st.startLat) &&
             Number.isFinite(st.startLng);
           const fallbackPt =
-            coords[Math.min(coords.length - 1, Math.round((idx / Math.max(1, googleRes.steps.length)) * coords.length))] ?? [
+            coords[Math.min(coords.length - 1, Math.round((idx / Math.max(1, olaRes.steps.length)) * coords.length))] ?? [
               origin.lat,
               origin.lng,
             ];
           const streetName = st.streetName || extractStreetFromInstruction(st.instruction);
           return {
-            id: `google_step_${idx}`,
+            id: `ola_step_${idx}`,
             maneuver,
             instructionEn: st.instruction || "Proceed along route",
             instructionHi: translateInstructionToHindi(st.instruction || "", maneuver, streetName),
@@ -575,16 +575,16 @@ export async function fetchStreetRoute(
         return {
           coordinates: coords,
           steps: attachRouteTopology(coords, baseSteps),
-          totalDistanceKm: googleRes.distanceKm || straightDistKm,
-          totalDistanceMeters: googleRes.distanceMeters || straightDistM,
-          totalDurationMins: googleRes.etaMinutes || Math.max(1, Math.round((straightDistKm / 24) * 60)),
-          trafficDelayMinutes: googleRes.trafficDelayMinutes || 0,
-          source: "google",
+          totalDistanceKm: olaRes.distanceKm || straightDistKm,
+          totalDistanceMeters: olaRes.distanceMeters || straightDistM,
+          totalDurationMins: olaRes.etaMinutes || Math.max(1, Math.round((straightDistKm / 24) * 60)),
+          trafficDelayMinutes: olaRes.trafficDelayMinutes || 0,
+          source: "ola",
         };
       }
     }
   } catch {
-    // Surface unavailable state gracefully below without non-Google calls
+    // Surface unavailable state gracefully below without non-Ola fallbacks
   }
 
   return {
