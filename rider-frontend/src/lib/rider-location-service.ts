@@ -191,14 +191,14 @@ class RiderLocationEngine {
         { enableHighAccuracy: true, timeout: 8000 }
       );
 
-      // 2. Active single watcher
+      // 2. Active single watcher (fresh 1.5s max age for smooth live navigation)
       this.watchId = navigator.geolocation.watchPosition(
         (pos) => this.handleRawPosition(pos),
         (err) => this.handleError(err),
         {
           enableHighAccuracy: true,
-          maximumAge: 5000,
-          timeout: 15000,
+          maximumAge: 1500,
+          timeout: 12000,
         }
       );
     } catch {
@@ -226,8 +226,9 @@ class RiderLocationEngine {
       ? haversineMeters(this.currentData.lat, this.currentData.lng, latitude, longitude)
       : 999;
 
-    // Suppress tiny jitter if stationary (< 2.5 meters)
-    if (distanceMoved < 2.5 && (speed === null || speed < 0.5) && this.currentData.isTracking) {
+    // Suppress tiny jitter if stationary (tighter 1.2m threshold while in active trip)
+    const minJitterM = this.activeOrderId ? 1.2 : 2.5;
+    if (distanceMoved < minJitterM && (speed === null || speed < 0.4) && this.currentData.isTracking) {
       return;
     }
 
@@ -255,8 +256,9 @@ class RiderLocationEngine {
       }),
     };
 
-    // 1. Rate-limit UI re-render notifications (max once every 1000ms or on significant move)
-    if (now - this.lastUiNotifyTime >= 1000 || distanceMoved > 10) {
+    // 1. Feed UI subscribers at ~2Hz during active navigation so 60FPS interpolation stays locked
+    const uiIntervalMs = this.activeOrderId || (speed !== null && speed >= 1.5) ? 450 : 1000;
+    if (now - this.lastUiNotifyTime >= uiIntervalMs || distanceMoved > 6) {
       this.lastUiNotifyTime = now;
       this.scheduleUiNotify();
     }

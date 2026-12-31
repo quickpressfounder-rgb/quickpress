@@ -22,7 +22,7 @@ import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.view.View;
 import android.view.WindowManager;
-import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 import android.widget.Button;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
@@ -114,9 +114,15 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements Loca
 
     private double currentLat;
     private double currentLng;
+    private double visualLat;
+    private double visualLng;
     private double destLat;
     private double destLng;
     private float currentBearing = 0f;
+    private float visualBearing = 0f;
+    private int currentSpeedKmh = 0;
+    private double lastRouteSplitLat = 0.0;
+    private double lastRouteSplitLng = 0.0;
     private String targetName = "Customer";
     private String targetAddress = "";
     private String targetPhone = "";
@@ -176,6 +182,8 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements Loca
         Intent i = getIntent();
         currentLat = i.getDoubleExtra("originLat", 27.8120);
         currentLng = i.getDoubleExtra("originLng", 78.6480);
+        visualLat = currentLat;
+        visualLng = currentLng;
         destLat = i.getDoubleExtra("destLat", 27.8160);
         destLng = i.getDoubleExtra("destLng", 78.6520);
         targetName = safeStr(i.getStringExtra("targetName"), "Destination");
@@ -493,19 +501,39 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements Loca
         return bmp;
     }
 
-    private void animateCameraHeadingUp(boolean smooth) {
+    private double computeTargetNavZoom() {
+        double remM = haversineMeters(visualLat, visualLng, destLat, destLng);
+        if (remM <= 110.0) return 18.2;
+        if (currentSpeedKmh > 35) return 17.0;
+        return 17.5;
+    }
+
+    private void syncCameraInstant(double lat, double lng, float bearingDeg) {
         if (mapLibreMap == null) return;
         CameraPosition camPos = new CameraPosition.Builder()
-            .target(new LatLng(currentLat, currentLng))
-            .zoom(17.5)
+            .target(new LatLng(lat, lng))
+            .zoom(computeTargetNavZoom())
             .tilt(48.0)
-            .bearing(currentBearing)
+            .bearing(bearingDeg)
+            .padding(0.0, 260.0, 0.0, 440.0)
             .build();
-        if (smooth) {
-            mapLibreMap.animateCamera(CameraUpdateFactory.newCameraPosition(camPos), 650);
-        } else {
-            mapLibreMap.moveCamera(CameraUpdateFactory.newCameraPosition(camPos));
+        mapLibreMap.moveCamera(CameraUpdateFactory.newCameraPosition(camPos));
+    }
+
+    private void animateCameraHeadingUp(boolean smooth) {
+        if (mapLibreMap == null) return;
+        if (!smooth) {
+            syncCameraInstant(visualLat, visualLng, visualBearing);
+            return;
         }
+        CameraPosition camPos = new CameraPosition.Builder()
+            .target(new LatLng(visualLat, visualLng))
+            .zoom(computeTargetNavZoom())
+            .tilt(48.0)
+            .bearing(visualBearing)
+            .padding(0.0, 260.0, 0.0, 440.0)
+            .build();
+        mapLibreMap.animateCamera(CameraUpdateFactory.newCameraPosition(camPos), 450);
     }
 
     private void startLocationListeners() {
@@ -516,10 +544,10 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements Loca
             if (hasFine || hasCoarse) {
                 try {
                     if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                        locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 2f, this, Looper.getMainLooper());
+                        locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, this, Looper.getMainLooper());
                     }
                     if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                        locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 4000L, 4f, this, Looper.getMainLooper());
+                        locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1500L, 2f, this, Looper.getMainLooper());
                     }
                 } catch (Throwable ignored) {}
             }
@@ -558,46 +586,178 @@ public class BlinkitNavigationActivity extends AppCompatActivity implements Loca
         );
     }
 
-    private void onNewCoordinates(double newLat, double newLng, float speedMps, float gpsBearing) {
-        double oldLat = currentLat;
-        double oldLng = currentLng;
-        float oldBearing = currentBearing;
+    private static float lerpAngle(float fromDeg, float toDeg, float t) {
+        float diff = (((toDeg - fromDeg) % 360f) + 540f) % 360f - 180f;
+        return (fromDeg + diff * t + 360f) % 360f;
+    }
 
-        double movedM = haversineMeters(currentLat, currentLng, newLat, newLng);
-        if (movedM >= 3.0) {
-            if (gpsBearing >= 0f) {
-                currentBearing = gpsBearing;
-            } else {
-                currentBearing = computeBearing(currentLat, currentLng, newLat, newLng);
+    private static class SnapProjection {
+        final GeoPoint point;
+        final int segIdx;
+        final double distMeters;
+
+        SnapProjection(GeoPoint point, int segIdx, double distMeters) {
+            this.point = point;
+            this.segIdx = segIdx;
+            this.distMeters = distMeters;
+        }
+    }
+
+    private SnapProjection snapPointToPolyline(double lat, double lng) {
+        if (activePolylinePoints.size() < 2) {
+            return new SnapProjection(new GeoPoint(lat, lng), 0, 9999.0);
+        }
+        double cosLat = Math.cos(Math.toRadians(lat));
+        double px = lng * 111320.0 * cosLat;
+        double py = lat * 110540.0;
+        int bestSeg = 0;
+        double bestDist = Double.MAX_VALUE;
+        GeoPoint bestSnap = activePolylinePoints.get(0);
+
+        for (int i = 0; i < activePolylinePoints.size() - 1; i++) {
+            GeoPoint a = activePolylinePoints.get(i);
+            GeoPoint b = activePolylinePoints.get(i + 1);
+            double ax = a.lng * 111320.0 * cosLat;
+            double ay = a.lat * 110540.0;
+            double bx = b.lng * 111320.0 * cosLat;
+            double by = b.lat * 110540.0;
+            double dx = bx - ax;
+            double dy = by - ay;
+            double lenSq = dx * dx + dy * dy;
+            double t = lenSq == 0.0 ? 0.0 : Math.max(0.0, Math.min(1.0, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+            double dist = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestSeg = i;
+                bestSnap = new GeoPoint(
+                    a.lat + (b.lat - a.lat) * t,
+                    a.lng + (b.lng - a.lng) * t
+                );
             }
+        }
+        return new SnapProjection(bestSnap, bestSeg, bestDist);
+    }
+
+    private List<GeoPoint> buildCurveWalk(GeoPoint fromPt, GeoPoint toPt) {
+        List<GeoPoint> walk = new ArrayList<>();
+        walk.add(fromPt);
+        if (activePolylinePoints.size() >= 2) {
+            SnapProjection a = snapPointToPolyline(fromPt.lat, fromPt.lng);
+            SnapProjection b = snapPointToPolyline(toPt.lat, toPt.lng);
+            if (a.distMeters <= 38.0 && b.distMeters <= 38.0 && b.segIdx > a.segIdx) {
+                for (int i = a.segIdx + 1; i <= b.segIdx; i++) {
+                    GeoPoint v = activePolylinePoints.get(i);
+                    GeoPoint prev = walk.get(walk.size() - 1);
+                    if (haversineMeters(prev.lat, prev.lng, v.lat, v.lng) > 1.0) {
+                        walk.add(v);
+                    }
+                }
+            }
+        }
+        GeoPoint last = walk.get(walk.size() - 1);
+        if (haversineMeters(last.lat, last.lng, toPt.lat, toPt.lng) > 0.25) {
+            walk.add(toPt);
+        }
+        return walk;
+    }
+
+    private void onNewCoordinates(double newLat, double newLng, float speedMps, float gpsBearing) {
+        double rawMovedM = haversineMeters(currentLat, currentLng, newLat, newLng);
+        if (rawMovedM < 1.2 && speedMps < 0.4f) {
+            return;
+        }
+
+        int kmh = speedMps >= 0f ? Math.round(speedMps * 3.6f) : 0;
+        currentSpeedKmh = kmh;
+        speedNumText.setText(String.valueOf(kmh));
+
+        if (kmh >= 2 || rawMovedM >= 2.5) {
+            float candidateBearing = gpsBearing >= 0f
+                ? gpsBearing
+                : computeBearing(currentLat, currentLng, newLat, newLng);
+            currentBearing = lerpAngle(currentBearing, candidateBearing, 0.38f);
         }
         currentLat = newLat;
         currentLng = newLng;
 
-        int kmh = speedMps >= 0f ? Math.round(speedMps * 3.6f) : 0;
-        speedNumText.setText(String.valueOf(kmh));
+        SnapProjection snap = snapPointToPolyline(newLat, newLng);
+        GeoPoint targetPt = (snap.distMeters <= 32.0) ? snap.point : new GeoPoint(newLat, newLng);
+        final float goalBearing = currentBearing;
+
+        final double startLat = visualLat != 0.0 ? visualLat : currentLat;
+        final double startLng = visualLng != 0.0 ? visualLng : currentLng;
+        final float startBearing = visualBearing;
+        final List<GeoPoint> walk = buildCurveWalk(new GeoPoint(startLat, startLng), targetPt);
+        final int wCount = walk.size();
+        final double[] cumDist = new double[wCount];
+        double totalDist = 0.0;
+        for (int idx = 1; idx < wCount; idx++) {
+            GeoPoint p0 = walk.get(idx - 1);
+            GeoPoint p1 = walk.get(idx);
+            totalDist += haversineMeters(p0.lat, p0.lng, p1.lat, p1.lng);
+            cumDist[idx] = totalDist;
+        }
+        final double finalTotalDist = totalDist;
 
         if (captainSource != null) {
             if (markerAnimator != null) markerAnimator.cancel();
-            final float bearingDiff = (((currentBearing - oldBearing) % 360f) + 540f) % 360f - 180f;
             markerAnimator = ValueAnimator.ofFloat(0f, 1f);
-            markerAnimator.setDuration(620L);
-            markerAnimator.setInterpolator(new DecelerateInterpolator());
+            markerAnimator.setDuration(880L);
+            markerAnimator.setInterpolator(new LinearInterpolator());
             markerAnimator.addUpdateListener(anim -> {
-                float t = (float) anim.getAnimatedValue();
-                double interpLat = oldLat + (newLat - oldLat) * t;
-                double interpLng = oldLng + (newLng - oldLng) * t;
-                float interpBrg = (oldBearing + bearingDiff * t + 360f) % 360f;
+                float rawT = (float) anim.getAnimatedValue();
+                float ease = (float) ((1.0 - Math.cos(Math.PI * rawT)) * 0.5);
+
+                double interpLat = targetPt.lat;
+                double interpLng = targetPt.lng;
+                float segBearing = goalBearing;
+
+                if (wCount >= 2 && finalTotalDist > 0.05) {
+                    double targetDist = finalTotalDist * ease;
+                    for (int k = 0; k < wCount - 1; k++) {
+                        double d0 = cumDist[k];
+                        double d1 = cumDist[k + 1];
+                        if (targetDist <= d1 || k == wCount - 2) {
+                            GeoPoint a = walk.get(k);
+                            GeoPoint b = walk.get(k + 1);
+                            double span = d1 - d0;
+                            double localT = span > 0.01 ? Math.max(0.0, Math.min(1.0, (targetDist - d0) / span)) : 0.0;
+                            interpLat = a.lat + (b.lat - a.lat) * localT;
+                            interpLng = a.lng + (b.lng - a.lng) * localT;
+                            if (wCount > 2) {
+                                float tangent = computeBearing(a.lat, a.lng, b.lat, b.lng);
+                                segBearing = lerpAngle(goalBearing, tangent, 0.5f);
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                float interpBrg = lerpAngle(startBearing, segBearing, ease);
+                visualLat = interpLat;
+                visualLng = interpLng;
+                visualBearing = interpBrg;
                 updateCaptainFeature(interpLat, interpLng, interpBrg);
+
+                // Synchronized zero-conflict 60FPS Choreographer camera lockstep
+                if (isCameraLocked) {
+                    syncCameraInstant(interpLat, interpLng, interpBrg);
+                }
             });
             markerAnimator.start();
-        }
-        if (isCameraLocked) {
-            animateCameraHeadingUp(true);
+        } else if (isCameraLocked) {
+            visualLat = targetPt.lat;
+            visualLng = targetPt.lng;
+            visualBearing = goalBearing;
+            syncCameraInstant(visualLat, visualLng, visualBearing);
         }
 
         evaluateNavigationState();
-        updateProgressivePolylineSplit();
+        if (haversineMeters(lastRouteSplitLat, lastRouteSplitLng, currentLat, currentLng) >= 2.0) {
+            lastRouteSplitLat = currentLat;
+            lastRouteSplitLng = currentLng;
+            updateProgressivePolylineSplit();
+        }
         checkOffRouteReroute();
     }
 

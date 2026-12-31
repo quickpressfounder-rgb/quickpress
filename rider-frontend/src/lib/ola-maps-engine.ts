@@ -48,6 +48,19 @@ export type OlaHtmlMarkerHandle = {
   remove: () => void;
 };
 
+export type OlaCameraPadding = {
+  top?: number | undefined;
+  bottom?: number | undefined;
+  left?: number | undefined;
+  right?: number | undefined;
+};
+
+export type OlaInterpolationWalk = {
+  points: [number, number][];
+  cumDistances: number[];
+  totalMeters: number;
+};
+
 export type OlaMapController = {
   map: any;
   maplibregl: any;
@@ -55,11 +68,20 @@ export type OlaMapController = {
   setZoom: (zoom: number) => void;
   getZoom: () => number;
   getCenter: () => { lat: number; lng: number } | null;
+  jumpCamera: (opts: {
+    center: { lat: number; lng: number };
+    zoom?: number | undefined;
+    tilt?: number | undefined;
+    heading?: number | undefined;
+    padding?: OlaCameraPadding | undefined;
+  }) => void;
   moveCamera: (opts: {
     center: { lat: number; lng: number };
     zoom?: number | undefined;
     tilt?: number | undefined;
     heading?: number | undefined;
+    durationMs?: number | undefined;
+    padding?: OlaCameraPadding | undefined;
   }) => void;
   setLayer: (layer: OlaMapLayerType) => void;
   setRoutes: (opts: RouteLineOptions | null) => void;
@@ -261,6 +283,108 @@ export function snapAndSplitPolyline(
   };
 }
 
+/**
+ * Precomputes an O(1)-samplable curve walk along `routeCoords` between two
+ * GPS coordinates so 60FPS `requestAnimationFrame` interpolation hugs road
+ * corners and curves smoothly instead of cutting straight across buildings.
+ */
+export function buildInterpolationWalk(
+  fromPos: { lat: number; lng: number },
+  toPos: { lat: number; lng: number },
+  routeCoords?: [number, number][] | null
+): OlaInterpolationWalk {
+  const linearFallback = (): OlaInterpolationWalk => {
+    const d = haversineMeters(fromPos.lat, fromPos.lng, toPos.lat, toPos.lng);
+    return {
+      points: [
+        [fromPos.lat, fromPos.lng],
+        [toPos.lat, toPos.lng],
+      ],
+      cumDistances: [0, d],
+      totalMeters: d,
+    };
+  };
+
+  if (!routeCoords || routeCoords.length < 2) {
+    return linearFallback();
+  }
+
+  const snapA = snapAndSplitPolyline(fromPos, routeCoords, 0);
+  if (snapA.offRouteMeters > 40) return linearFallback();
+
+  const snapB = snapAndSplitPolyline(toPos, routeCoords, snapA.segmentIndex);
+  if (snapB.offRouteMeters > 40 || snapB.segmentIndex < snapA.segmentIndex) {
+    return linearFallback();
+  }
+
+  const pts: [number, number][] = [[fromPos.lat, fromPos.lng]];
+  if (snapB.segmentIndex > snapA.segmentIndex) {
+    for (let i = snapA.segmentIndex + 1; i <= snapB.segmentIndex; i++) {
+      const v = routeCoords[i];
+      if (!v) continue;
+      const last = pts[pts.length - 1]!;
+      if (haversineMeters(last[0], last[1], v[0], v[1]) > 0.8) {
+        pts.push([v[0], v[1]]);
+      }
+    }
+  }
+  const last = pts[pts.length - 1]!;
+  if (haversineMeters(last[0], last[1], toPos.lat, toPos.lng) > 0.2) {
+    pts.push([toPos.lat, toPos.lng]);
+  }
+  if (pts.length < 2) return linearFallback();
+
+  const cumDistances: number[] = [0];
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    total += haversineMeters(a[0], a[1], b[0], b[1]);
+    cumDistances.push(total);
+  }
+  return { points: pts, cumDistances, totalMeters: total };
+}
+
+export function sampleInterpolationWalk(
+  walk: OlaInterpolationWalk,
+  t: number
+): { lat: number; lng: number; tangentBearing?: number } {
+  const clamped = Math.max(0, Math.min(1, t));
+  const pts = walk.points;
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  if (!first || !last) return { lat: 0, lng: 0 };
+  if (pts.length < 2 || walk.totalMeters < 0.05) {
+    return { lat: last[0], lng: last[1] };
+  }
+  if (clamped >= 1) {
+    const prev = pts[pts.length - 2]!;
+    return {
+      lat: last[0],
+      lng: last[1],
+      tangentBearing: calculateBearingDeg(prev[0], prev[1], last[0], last[1]),
+    };
+  }
+
+  const targetDist = walk.totalMeters * clamped;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d0 = walk.cumDistances[i] ?? 0;
+    const d1 = walk.cumDistances[i + 1] ?? d0;
+    if (targetDist <= d1 || i === pts.length - 2) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const span = d1 - d0;
+      const segT = span > 0.01 ? Math.max(0, Math.min(1, (targetDist - d0) / span)) : 0;
+      return {
+        lat: a[0] + (b[0] - a[0]) * segT,
+        lng: a[1] + (b[1] - a[1]) * segT,
+        tangentBearing: calculateBearingDeg(a[0], a[1], b[0], b[1]),
+      };
+    }
+  }
+  return { lat: last[0], lng: last[1] };
+}
+
 export function createCaptainPuckElement(
   variant: "nav" | "online" = "nav",
   styleMode: "arrow" | "scooter" = "scooter"
@@ -371,9 +495,10 @@ export function createOlaHtmlMarker(opts: {
     });
   }
 
+  const rotatableTarget = element.querySelector<HTMLElement>(".qp-rotatable") ?? element;
+  rotatableTarget.style.willChange = "transform";
   const applyRotation = (deg: number) => {
-    const target = element.querySelector<HTMLElement>(".qp-rotatable") ?? element;
-    target.style.transform = `rotate(${Math.round(deg)}deg)`;
+    rotatableTarget.style.transform = `rotate(${deg.toFixed(2)}deg) translateZ(0)`;
   };
 
   if (typeof opts.rotation === "number" && Number.isFinite(opts.rotation)) {
@@ -526,6 +651,7 @@ export async function createQuickPressOlaMap(
     bearing: opts.heading ?? 0,
     interactive: opts.interactive !== false,
     attributionControl: false,
+    fadeDuration: 0,
     dragRotate: opts.interactive !== false,
     pitchWithRotate: opts.interactive !== false,
   });
@@ -538,6 +664,11 @@ export async function createQuickPressOlaMap(
   }
 
   let currentRouteOpts: RouteLineOptions | null = null;
+  let lastStyledSecondary: string | null = null;
+  let lastStyledCompleted: string | null = null;
+  let lastStyledActive: string | null = null;
+  let lastStyledCasing: string | null = null;
+  let lastStyledArrows: boolean | null = null;
   let currentCircleState: {
     center: { lat: number; lng: number } | null;
     radiusMeters: number;
@@ -593,6 +724,7 @@ export async function createQuickPressOlaMap(
           }
         : emptyFeatureCollection();
 
+    const secColor = r?.secondaryColor || "#94A3B8";
     upsertGeoJsonSource("qp-route-secondary", secondaryData);
     if (!map.getLayer("qp-route-secondary-line")) {
       map.addLayer({
@@ -601,16 +733,19 @@ export async function createQuickPressOlaMap(
         source: "qp-route-secondary",
         layout: { "line-join": "round", "line-cap": "round" },
         paint: {
-          "line-color": r?.secondaryColor || "#94A3B8",
+          "line-color": secColor,
           "line-width": 3.5,
           "line-dasharray": [2, 2],
           "line-opacity": 0.85,
         },
       });
-    } else if (r?.secondaryColor) {
-      map.setPaintProperty("qp-route-secondary-line", "line-color", r.secondaryColor);
+      lastStyledSecondary = secColor;
+    } else if (lastStyledSecondary !== secColor) {
+      map.setPaintProperty("qp-route-secondary-line", "line-color", secColor);
+      lastStyledSecondary = secColor;
     }
 
+    const compColor = r?.completedColor || "#CBD5E1";
     upsertGeoJsonSource("qp-route-completed", completedData);
     if (!map.getLayer("qp-route-completed-line")) {
       map.addLayer({
@@ -619,13 +754,15 @@ export async function createQuickPressOlaMap(
         source: "qp-route-completed",
         layout: { "line-join": "round", "line-cap": "round" },
         paint: {
-          "line-color": r?.completedColor || "#CBD5E1",
+          "line-color": compColor,
           "line-width": 5,
           "line-opacity": 0.9,
         },
       });
-    } else if (r?.completedColor) {
-      map.setPaintProperty("qp-route-completed-line", "line-color", r.completedColor);
+      lastStyledCompleted = compColor;
+    } else if (lastStyledCompleted !== compColor) {
+      map.setPaintProperty("qp-route-completed-line", "line-color", compColor);
+      lastStyledCompleted = compColor;
     }
 
     upsertGeoJsonSource("qp-route-active", activeData);
@@ -644,8 +781,10 @@ export async function createQuickPressOlaMap(
           "line-opacity": 0.96,
         },
       });
-    } else {
+      lastStyledCasing = casingColor;
+    } else if (lastStyledCasing !== casingColor) {
       map.setPaintProperty("qp-route-casing-line", "line-color", casingColor);
+      lastStyledCasing = casingColor;
     }
 
     if (!map.getLayer("qp-route-active-line")) {
@@ -660,8 +799,10 @@ export async function createQuickPressOlaMap(
           "line-opacity": 0.98,
         },
       });
-    } else {
+      lastStyledActive = activeColor;
+    } else if (lastStyledActive !== activeColor) {
       map.setPaintProperty("qp-route-active-line", "line-color", activeColor);
+      lastStyledActive = activeColor;
     }
 
     ensureArrowImage();
@@ -682,12 +823,14 @@ export async function createQuickPressOlaMap(
           visibility: showArrows ? "visible" : "none",
         },
       });
-    } else if (map.getLayer("qp-route-arrows")) {
+      lastStyledArrows = showArrows;
+    } else if (map.getLayer("qp-route-arrows") && lastStyledArrows !== showArrows) {
       map.setLayoutProperty(
         "qp-route-arrows",
         "visibility",
         showArrows ? "visible" : "none"
       );
+      lastStyledArrows = showArrows;
     }
 
     upsertGeoJsonSource("qp-route-turn-ring", turnData);
@@ -746,6 +889,11 @@ export async function createQuickPressOlaMap(
   };
 
   map.on("style.load", () => {
+    lastStyledSecondary = null;
+    lastStyledCompleted = null;
+    lastStyledActive = null;
+    lastStyledCasing = null;
+    lastStyledArrows = null;
     ensureArrowImage();
     syncRouteSources();
     syncCircleSource();
@@ -834,15 +982,28 @@ export async function createQuickPressOlaMap(
       const c = typeof map.getCenter === "function" ? map.getCenter() : null;
       return c ? { lat: Number(c.lat), lng: Number(c.lng) } : null;
     },
-    moveCamera(camOpts) {
+    jumpCamera(camOpts) {
       if (destroyed) return;
       const next: Record<string, unknown> = {
         center: [camOpts.center.lng, camOpts.center.lat],
-        duration: 400,
       };
       if (typeof camOpts.zoom === "number") next["zoom"] = camOpts.zoom;
       if (typeof camOpts.tilt === "number") next["pitch"] = camOpts.tilt;
       if (typeof camOpts.heading === "number") next["bearing"] = camOpts.heading;
+      if (camOpts.padding) next["padding"] = camOpts.padding;
+      map.jumpTo(next);
+    },
+    moveCamera(camOpts) {
+      if (destroyed) return;
+      const next: Record<string, unknown> = {
+        center: [camOpts.center.lng, camOpts.center.lat],
+        duration: camOpts.durationMs ?? 500,
+        easing: (k: number) => 1 - Math.pow(1 - k, 3),
+      };
+      if (typeof camOpts.zoom === "number") next["zoom"] = camOpts.zoom;
+      if (typeof camOpts.tilt === "number") next["pitch"] = camOpts.tilt;
+      if (typeof camOpts.heading === "number") next["bearing"] = camOpts.heading;
+      if (camOpts.padding) next["padding"] = camOpts.padding;
       map.easeTo(next);
     },
     setLayer(layer: OlaMapLayerType) {

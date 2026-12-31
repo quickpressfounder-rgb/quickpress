@@ -91,10 +91,13 @@ import {
   type NavigationTrackerState,
 } from "../../lib/voice-navigation-engine";
 import {
+  buildInterpolationWalk,
   createCaptainPuckElement,
   createDestinationPinElement,
   createOlaHtmlMarker,
   createQuickPressOlaMap,
+  lerpAngle,
+  sampleInterpolationWalk,
   type OlaHtmlMarkerHandle,
   type OlaMapController,
 } from "../../lib/ola-maps-engine";
@@ -617,6 +620,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const captainMarkerRef = useRef<OlaHtmlMarkerHandle | null>(null);
   const customerMarkerRef = useRef<OlaHtmlMarkerHandle | null>(null);
   const storeMarkerRef = useRef<OlaHtmlMarkerHandle | null>(null);
+  const hudAnimatedPosRef = useRef<{ lat: number; lng: number } | null>(null);
+  const hudAnimatedHeadingRef = useRef<number>(0);
+  const hudAnimFrameRef = useRef<number | null>(null);
 
   const [chatMessages, setChatMessages] = useState<Array<{ sender: "rider" | "customer"; text: string; time: string }>>([]);
   const [inputMsg, setInputMsg] = useState("");
@@ -1841,8 +1847,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
     return () => {
       isMounted = false;
+      if (hudAnimFrameRef.current) {
+        cancelAnimationFrame(hudAnimFrameRef.current);
+        hudAnimFrameRef.current = null;
+      }
       captainMarkerRef.current?.remove();
       captainMarkerRef.current = null;
+      hudAnimatedPosRef.current = null;
       customerMarkerRef.current?.remove();
       customerMarkerRef.current = null;
       storeMarkerRef.current?.remove();
@@ -2116,31 +2127,52 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     }
 
     if (captainMarkerRef.current) {
-      captainMarkerRef.current.setPosition(markerPos, captainBearingRef.current);
-    }
-    if (navCameraMode === "follow" && mapCtrlRef.current) {
-      const nowCamTs = Date.now();
-      const prevCam = lastGpsCameraPosRef.current;
-      const movedM = prevCam
-        ? getDistanceKm(prevCam.lat, prevCam.lng, markerPos.lat, markerPos.lng) * 1000
-        : 999;
-      const bearingDelta = prevCam
-        ? Math.abs(((captainBearingRef.current - prevCam.bearing + 540) % 360) - 180)
-        : 180;
-      if (nowCamTs - lastGpsCameraAtRef.current >= 900 && (movedM >= 4 || bearingDelta >= 8)) {
-        lastGpsCameraAtRef.current = nowCamTs;
-        lastGpsCameraPosRef.current = {
-          lat: markerPos.lat,
-          lng: markerPos.lng,
-          bearing: captainBearingRef.current,
-        };
+      if (!hudAnimatedPosRef.current) {
+        hudAnimatedPosRef.current = { ...markerPos };
+        hudAnimatedHeadingRef.current = captainBearingRef.current;
+        captainMarkerRef.current.setPosition(markerPos, captainBearingRef.current);
+      } else {
+        if (hudAnimFrameRef.current) cancelAnimationFrame(hudAnimFrameRef.current);
+        const startPos = { ...hudAnimatedPosRef.current };
+        const startHeading = hudAnimatedHeadingRef.current;
+        const targetHeading = captainBearingRef.current;
+        const walk = buildInterpolationWalk(startPos, markerPos, activeRouteCoordsRef.current);
         const zoomVal = directDistM !== null && directDistM <= 150 ? 18 : 17.2;
-        mapCtrlRef.current.moveCamera({
-          center: markerPos,
-          zoom: zoomVal,
-          tilt: 44,
-          heading: captainBearingRef.current,
-        });
+        const startTime = performance.now();
+        const durationMs = 850;
+
+        const stepHudFrame = (now: number) => {
+          const progress = Math.min(1, (now - startTime) / durationMs);
+          const ease = -(Math.cos(Math.PI * progress) - 1) / 2;
+          const sampled = sampleInterpolationWalk(walk, ease);
+          const goalBrg =
+            walk.points.length > 2 && typeof sampled.tangentBearing === "number"
+              ? lerpAngle(targetHeading, sampled.tangentBearing, 0.5)
+              : targetHeading;
+          const heading = lerpAngle(startHeading, goalBrg, ease);
+          const pos = { lat: sampled.lat, lng: sampled.lng };
+
+          hudAnimatedPosRef.current = pos;
+          hudAnimatedHeadingRef.current = heading;
+          captainMarkerRef.current?.setPosition(pos, heading);
+
+          if (navCameraModeRef.current === "follow" && mapCtrlRef.current) {
+            mapCtrlRef.current.jumpCamera({
+              center: pos,
+              zoom: zoomVal,
+              tilt: 44,
+              heading,
+              padding: { top: 70, bottom: 110, left: 0, right: 0 },
+            });
+          }
+
+          if (progress < 1) {
+            hudAnimFrameRef.current = requestAnimationFrame(stepHudFrame);
+          } else {
+            hudAnimFrameRef.current = null;
+          }
+        };
+        hudAnimFrameRef.current = requestAnimationFrame(stepHudFrame);
       }
     }
 
@@ -2179,13 +2211,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const handleRecenter = () => {
     triggerHaptic(40);
     setNavCameraMode("follow");
-    const target = validGeo(captainCoords) || validGeo(activeDestCoords);
+    const target = hudAnimatedPosRef.current || validGeo(captainCoords) || validGeo(activeDestCoords);
     if (!target || !mapCtrlRef.current) return;
     mapCtrlRef.current.moveCamera({
       center: target,
       zoom: 17.2,
       tilt: 44,
       heading: captainBearingRef.current,
+      durationMs: 480,
+      padding: { top: 70, bottom: 110, left: 0, right: 0 },
     });
   };
 

@@ -5,12 +5,14 @@ import { riderLocationEngine } from "../../lib/rider-location-service";
 import { useLanguage } from "../../lib/i18n";
 import { calculateBearing, fetchStreetRoute } from "../../lib/voice-navigation-engine";
 import {
+  buildInterpolationWalk,
   createCaptainPuckElement,
   createDestinationPinElement,
   createOlaHtmlMarker,
   createQuickPressOlaMap,
   createSurgeHotspotElement,
   lerpAngle,
+  sampleInterpolationWalk,
   snapAndSplitPolyline,
   type OlaHtmlMarkerHandle,
   type OlaMapController,
@@ -146,7 +148,7 @@ export function LiveDeliveryMap({
   const defaultCenter = riderLocation || destinationLocation || storeLocation || { lat: 27.813, lng: 78.647 };
 
   const animateRiderMarker = useCallback(
-    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 680) => {
+    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 1100) => {
       const marker = riderMarkerRef.current;
       if (!marker) return;
 
@@ -160,18 +162,22 @@ export function LiveDeliveryMap({
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       const startPos = { ...animatedPosRef.current };
       const startHeading = animatedHeadingRef.current;
+      const walk = buildInterpolationWalk(startPos, targetPos, fullRouteRef.current);
       const startTime = performance.now();
 
       const frame = (now: number) => {
         const progress = Math.min(1, (now - startTime) / durationMs);
-        const ease = 1 - Math.pow(1 - progress, 3);
-        const lat = startPos.lat + (targetPos.lat - startPos.lat) * ease;
-        const lng = startPos.lng + (targetPos.lng - startPos.lng) * ease;
-        const heading = lerpAngle(startHeading, targetHeading, ease);
-        animatedPosRef.current = { lat, lng };
+        const ease = -(Math.cos(Math.PI * progress) - 1) / 2;
+        const sampled = sampleInterpolationWalk(walk, ease);
+        const goalBrg =
+          walk.points.length > 2 && typeof sampled.tangentBearing === "number"
+            ? lerpAngle(targetHeading, sampled.tangentBearing, 0.5)
+            : targetHeading;
+        const heading = lerpAngle(startHeading, goalBrg, ease);
+        animatedPosRef.current = { lat: sampled.lat, lng: sampled.lng };
         animatedHeadingRef.current = heading;
         try {
-          marker.setPosition({ lat, lng }, heading);
+          marker.setPosition({ lat: sampled.lat, lng: sampled.lng }, heading);
         } catch { }
         if (progress < 1) {
           animFrameRef.current = requestAnimationFrame(frame);

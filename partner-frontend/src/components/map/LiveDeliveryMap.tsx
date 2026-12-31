@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, Moon, Sun, ZoomIn, ZoomOut } from "lucide-react";
 import { computeRoute, decodePolyline } from "@/api/core/maps-api";
 import {
+  buildInterpolationWalk,
   calculateBearingDeg,
   createCaptainPuckElement,
   createDestinationPinElement,
   createOlaHtmlMarker,
   createQuickPressOlaMap,
   lerpAngle,
+  sampleInterpolationWalk,
   snapAndSplitPolyline,
   type OlaHtmlMarkerHandle,
   type OlaMapController,
@@ -82,7 +84,7 @@ export function LiveDeliveryMap({
   const defaultCenter = { lat: 27.813, lng: 78.647 };
 
   const animateRiderMarker = useCallback(
-    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 700) => {
+    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 1800) => {
       const marker = markersRef.current.rider;
       if (!marker) return;
       if (!animatedPosRef.current) {
@@ -94,18 +96,22 @@ export function LiveDeliveryMap({
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       const startPos = { ...animatedPosRef.current };
       const startHeading = animatedHeadingRef.current;
+      const walk = buildInterpolationWalk(startPos, targetPos, fullRouteRef.current);
       const startTime = performance.now();
 
       const frame = (now: number) => {
         const t = Math.min(1, (now - startTime) / durationMs);
-        const ease = 1 - Math.pow(1 - t, 3);
-        const lat = startPos.lat + (targetPos.lat - startPos.lat) * ease;
-        const lng = startPos.lng + (targetPos.lng - startPos.lng) * ease;
-        const heading = lerpAngle(startHeading, targetHeading, ease);
-        animatedPosRef.current = { lat, lng };
+        const ease = -(Math.cos(Math.PI * t) - 1) / 2;
+        const sampled = sampleInterpolationWalk(walk, ease);
+        const goalBrg =
+          walk.points.length > 2 && typeof sampled.tangentBearing === "number"
+            ? lerpAngle(targetHeading, sampled.tangentBearing, 0.5)
+            : targetHeading;
+        const heading = lerpAngle(startHeading, goalBrg, ease);
+        animatedPosRef.current = { lat: sampled.lat, lng: sampled.lng };
         animatedHeadingRef.current = heading;
         try {
-          marker.setPosition({ lat, lng }, heading);
+          marker.setPosition({ lat: sampled.lat, lng: sampled.lng }, heading);
         } catch {
           /* ignore */
         }

@@ -32,11 +32,13 @@ import {
 } from "../../lib/voice-navigation-engine";
 import { riderLocationEngine } from "../../lib/rider-location-service";
 import {
+  buildInterpolationWalk,
   createCaptainPuckElement,
   createDestinationPinElement,
   createOlaHtmlMarker,
   createQuickPressOlaMap,
   lerpAngle,
+  sampleInterpolationWalk,
   type OlaHtmlMarkerHandle,
   type OlaMapController,
 } from "../../lib/ola-maps-engine";
@@ -145,12 +147,14 @@ export function InAppVoiceNavigationModal({
   const hasValidRiderGps = Boolean(effectiveRiderCoords);
   const currentRiderPos = effectiveRiderCoords || { lat: targetCoords.lat, lng: targetCoords.lng };
 
-  // Smooth 60FPS marker + 3D camera interpolation state
+  // Smooth 60FPS marker + 3D lockstep camera interpolation state
   const animatedPosRef = useRef<{ lat: number; lng: number }>(currentRiderPos);
   const animatedHeadingRef = useRef<number>(0);
   const animFrameRef = useRef<number | null>(null);
+  const lastRouteDrawPosRef = useRef<{ lat: number; lng: number } | null>(null);
+  const NAV_CAM_PADDING = { top: 145, bottom: 215, left: 0, right: 0 };
 
-  const updateCameraAndMarker = useCallback((pos: { lat: number; lng: number }, heading: number) => {
+  const syncCameraAndMarkerFrame = useCallback((pos: { lat: number; lng: number }, heading: number) => {
     if (riderMarkerRef.current) {
       riderMarkerRef.current.setPosition(pos, heading);
     }
@@ -158,34 +162,42 @@ export function InAppVoiceNavigationModal({
       try {
         const directM = getDistanceKm(pos.lat, pos.lng, targetCoords.lat, targetCoords.lng) * 1000;
         const nearDest = directM <= 95;
-        const zoomVal = nearDest ? 18.6 : 17.6;
-        mapCtrlRef.current.moveCamera({
+        const speedZoom = speedKmhRef.current > 35 ? 17.0 : 17.6;
+        const zoomVal = nearDest ? 18.4 : speedZoom;
+        // Synchronous 0ms camera sync inside rAF avoids easeTo() cancellation stutter
+        mapCtrlRef.current.jumpCamera({
           center: pos,
           zoom: zoomVal,
-          tilt: nearDest ? 55 : 50,
+          tilt: nearDest ? 54 : 48,
           heading,
+          padding: NAV_CAM_PADDING,
         });
       } catch { }
     }
   }, [targetCoords.lat, targetCoords.lng]);
 
   const smoothlyMoveMarker = useCallback(
-    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 650) => {
+    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 880) => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       const startPos = { ...animatedPosRef.current };
       const startHeading = animatedHeadingRef.current;
+      const walk = buildInterpolationWalk(startPos, targetPos, routeCoordinates);
       const startTime = performance.now();
 
       const step = (now: number) => {
         const progress = Math.min(1, (now - startTime) / durationMs);
-        const ease = 1 - Math.pow(1 - progress, 3);
-        const lat = startPos.lat + (targetPos.lat - startPos.lat) * ease;
-        const lng = startPos.lng + (targetPos.lng - startPos.lng) * ease;
-        const heading = lerpAngle(startHeading, targetHeading, ease);
+        // Smooth sine ease-in-out blends continuous GPS ticks without hard stops
+        const ease = -(Math.cos(Math.PI * progress) - 1) / 2;
+        const sampled = sampleInterpolationWalk(walk, ease);
+        const goalHeading =
+          walk.points.length > 2 && typeof sampled.tangentBearing === "number"
+            ? lerpAngle(targetHeading, sampled.tangentBearing, 0.55)
+            : targetHeading;
+        const heading = lerpAngle(startHeading, goalHeading, ease);
 
-        animatedPosRef.current = { lat, lng };
+        animatedPosRef.current = { lat: sampled.lat, lng: sampled.lng };
         animatedHeadingRef.current = heading;
-        updateCameraAndMarker({ lat, lng }, heading);
+        syncCameraAndMarkerFrame({ lat: sampled.lat, lng: sampled.lng }, heading);
 
         if (progress < 1) {
           animFrameRef.current = requestAnimationFrame(step);
@@ -195,7 +207,7 @@ export function InAppVoiceNavigationModal({
       };
       animFrameRef.current = requestAnimationFrame(step);
     },
-    [updateCameraAndMarker]
+    [routeCoordinates, syncCameraAndMarkerFrame]
   );
 
   // Sync live GPS, speed & heading from RiderLocationEngine
@@ -477,7 +489,16 @@ export function InAppVoiceNavigationModal({
     setIsArrived(progress.isArrived);
     riderLocationEngine.reportNavEta(effectiveEta, effectiveDistKm);
 
-    if (routeCoordinates.length >= 2) {
+    const movedSinceRouteDrawM = lastRouteDrawPosRef.current
+      ? getDistanceKm(
+          lastRouteDrawPosRef.current.lat,
+          lastRouteDrawPosRef.current.lng,
+          effectiveRiderCoords.lat,
+          effectiveRiderCoords.lng
+        ) * 1000
+      : 999;
+    if (routeCoordinates.length >= 2 && movedSinceRouteDrawM >= 3) {
+      lastRouteDrawPosRef.current = effectiveRiderCoords;
       drawRouteOnMap(
         progress.remainingCoords.length >= 2 ? progress.remainingCoords : routeCoordinates,
         false,
@@ -528,10 +549,12 @@ export function InAppVoiceNavigationModal({
     const ctrl = mapCtrlRef.current;
     if (!ctrl) return;
     ctrl.moveCamera({
-      center: currentRiderPos,
+      center: animatedPosRef.current || currentRiderPos,
       zoom: 17.6,
-      tilt: 50,
+      tilt: 48,
       heading: bearingRef.current,
+      durationMs: 480,
+      padding: NAV_CAM_PADDING,
     });
   };
 

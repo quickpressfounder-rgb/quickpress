@@ -512,17 +512,17 @@ export function smoothNavHeading(
   gpsHeading?: number | null
 ): number {
   const spd = typeof speedKmh === "number" && Number.isFinite(speedKmh) ? speedKmh : null;
-  if (spd !== null && spd < 3.0) {
+  if (spd !== null && spd < 2.0) {
     return currentHeading;
   }
-  if (typeof gpsHeading === "number" && Number.isFinite(gpsHeading) && gpsHeading > 0 && (spd === null || spd >= 4.0)) {
-    return Math.round(lerpAngle(currentHeading, gpsHeading, 0.45));
+  if (typeof gpsHeading === "number" && Number.isFinite(gpsHeading) && gpsHeading >= 0 && (spd === null || spd >= 3.2)) {
+    return lerpAngle(currentHeading, gpsHeading, 0.36);
   }
   if (!prevPos) return currentHeading;
   const movedMeters = getDistanceKm(prevPos.lat, prevPos.lng, nextPos.lat, nextPos.lng) * 1000;
-  if (movedMeters < 5) return currentHeading;
+  if (movedMeters < 2.5) return currentHeading;
   const rawBearing = calculateBearing(prevPos.lat, prevPos.lng, nextPos.lat, nextPos.lng);
-  return Math.round(lerpAngle(currentHeading, rawBearing, 0.48));
+  return lerpAngle(currentHeading, rawBearing, 0.38);
 }
 
 export async function fetchStreetRoute(
