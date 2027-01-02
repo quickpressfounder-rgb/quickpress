@@ -30,11 +30,11 @@ function resolveTone(
 }
 
 const TONE_CLASS: Record<"new" | "top_rated" | "good" | "average" | "poor", string> = {
-  top_rated: "bg-[#168039] text-white border border-[#146c30]",
-  good: "bg-[#24963F] text-white border border-[#1f8035]",
-  average: "bg-amber-600 text-white border border-amber-700/30",
-  poor: "bg-rose-600 text-white border border-rose-700/30",
-  new: "bg-zinc-100 text-zinc-700 border border-zinc-200",
+  top_rated: "bg-[#168039] text-primary-foreground border border-[#146c30]",
+  good: "bg-[#24963F] text-primary-foreground border border-[#1f8035]",
+  average: "bg-amber-600 text-primary-foreground border border-amber-700/30",
+  poor: "bg-rose-600 text-primary-foreground border border-rose-700/30",
+  new: "bg-muted text-muted-foreground border border-border",
 };
 
 export function ZomatoRatingBadge({
@@ -59,7 +59,7 @@ export function ZomatoRatingBadge({
           : String(count)
         : null;
 
-  const pad = size === "md" ? "px-2.5 py-1 text-xs" : "px-2 py-0.5 text-[11px]";
+  const pad = size === "md" ? "px-2.5 py-1 text-xs" : "px-2 py-0.5 text-xs";
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
@@ -70,7 +70,7 @@ export function ZomatoRatingBadge({
         <Star className={`${size === "md" ? "size-3" : "size-2.5"} fill-current`} />
       </span>
       {showCount && countText && tone !== "new" ? (
-        <span className="text-[10px] font-semibold text-muted-foreground tabular-nums">
+        <span className="text-xs font-semibold text-muted-foreground tabular-nums">
           ({countText})
         </span>
       ) : null}
