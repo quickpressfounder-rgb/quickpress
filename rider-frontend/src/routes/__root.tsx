@@ -144,18 +144,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.png", type: "image/png" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
-    scripts: [
-      ...(typeof import.meta !== "undefined" &&
-        (import.meta as any).env?.VITE_ONESIGNAL_APP_ID &&
-        String((import.meta as any).env?.VITE_ONESIGNAL_WEB_PUSH_ENABLED || "").toLowerCase() === "true"
-        ? [
-          {
-            src: "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js",
-            defer: true,
-          },
-        ]
-        : []),
-    ],
   }),
   shellComponent: RootShell,
   component: RootComponent,
@@ -212,7 +200,38 @@ import { CapacitorBackHandler } from "@/components/common/CapacitorBackHandler";
 import { CaptainLanguageModal } from "@/components/common/CaptainLanguageModal";
 import { Toaster } from "@/shared/ui/sonner";
 import { installGlobalAudioUnlocker } from "@/lib/captain-audio";
+import { isAndroidCaptainRuntime } from "@/lib/captain-device-opt";
 import { useRiderContext } from "@/context/RiderContext";
+
+function AndroidOnlyCaptainNotice() {
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-[#F9FAFC] px-4 py-8 text-[#0C0C0C] select-none">
+      <div className="w-full max-w-md rounded-2xl border border-[#DDE5ED] bg-white p-7 text-center shadow-sm space-y-5">
+        <div className="mx-auto flex size-12 items-center justify-center rounded-xl border border-[#BDE2CE] bg-[#E8F5EE] text-sm font-extrabold text-[#048A4C]">
+          QP
+        </div>
+        <div className="space-y-2">
+          <h1 className="text-xl font-bold tracking-tight text-[#0C0C0C]">
+            QuickPress Captain is Android Only
+          </h1>
+          <p className="text-sm text-[#4B5563] leading-relaxed">
+            Captain Web portal access is disabled. Please install the official QuickPress Captain Android APK to verify KYC, go online, and accept doorstep pickup trips.
+          </p>
+        </div>
+        <a
+          href="https://withquickpress.com/apks/QuickPress-Captain.apk"
+          download="QuickPress-Captain.apk"
+          className="inline-flex w-full items-center justify-center rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-5 py-3 text-sm font-semibold text-white transition-colors"
+        >
+          Download Captain Android APK →
+        </a>
+        <p className="text-xs text-[#666666]">
+          Already installed? Open the QuickPress Captain app directly on your Android phone.
+        </p>
+      </div>
+    </main>
+  );
+}
 
 const PUBLIC_SSR_PATHS = ["/", "/auth", "/otp", "/language", "/onboarding", "/agreement/sign", "/support", "/help", "/suspended"];
 
@@ -323,8 +342,16 @@ class RiderRootErrorBoundary extends Component<
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    setHydrated(true);
+  }, []);
+
+  const isAndroidRuntime = hydrated && isAndroidCaptainRuntime();
+
+  useEffect(() => {
+    if (!isAndroidRuntime) return;
     installGlobalAudioUnlocker();
     const onRestricted = () => {
       if (window.location.pathname !== "/suspended") {
@@ -332,16 +359,19 @@ function RootComponent() {
       }
     };
     window.addEventListener("qp:account-restricted", onRestricted);
-    import("@/api/core/onesignal").then((m) => m.initOneSignal()).catch(() => { });
-    import("@/api/core/firebase-messaging").then((m) => {
-      m.requestPushNotificationPermission();
-      m.setupForegroundMessageListener();
-    }).catch(() => { });
-    import("@/api/core/native-push").then((m) => m.initCapacitorPush("rider")).catch(() => { });
+    import("@/api/core/firebase-messaging")
+      .then((m) => m.syncNativeFcmToken())
+      .catch(() => {});
+    import("@/api/core/native-push").then((m) => m.initCapacitorPush("rider")).catch(() => {});
     return () => {
       window.removeEventListener("qp:account-restricted", onRestricted);
     };
-  }, []);
+  }, [isAndroidRuntime]);
+
+  // Block normal desktop/mobile web browsers immediately once hydrated; SSR/initial render keeps APK index.html intact.
+  if (hydrated && !isAndroidRuntime) {
+    return <AndroidOnlyCaptainNotice />;
+  }
 
   return (
     <RiderRootErrorBoundary>

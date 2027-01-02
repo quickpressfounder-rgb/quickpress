@@ -73,6 +73,8 @@
 
 # Android Keystore EncryptedSharedPreferences & Play Integrity
 -keep class androidx.security.crypto.** {*;}
+-keep class com.google.crypto.tink.** {*;}
+-dontwarn com.google.crypto.tink.**
 -dontwarn com.google.api.client.**
 -dontwarn org.joda.time.**
 -keep class com.google.android.play.core.integrity.** {*;}

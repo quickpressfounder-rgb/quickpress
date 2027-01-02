@@ -340,14 +340,7 @@ def build_rider(apks_dir):
     if os.path.exists(rdr_aab_src):
         copy_to_artifacts(rdr_aab_src, "QuickPress-Captain.aab", apks_dir)
 
-    # 3. Sync iOS (Optional)
-    rdr_ios_dir = os.path.join(ROOT_DIR, "rider-frontend", "ios")
-    if os.path.exists(rdr_ios_dir):
-        print("Syncing Rider iOS project...")
-        try:
-            run_cmd("npx cap sync ios", os.path.join(ROOT_DIR, "rider-frontend"))
-        except Exception as e:
-            print(f"⚠️ iOS sync skipped or failed (non-blocking for APK): {e}")
+    print("ℹ️ Rider / Captain app is Android-only; iOS/web portal targets are disabled.")
 
 def main():
     target = sys.argv[1].lower() if len(sys.argv) > 1 else "all"

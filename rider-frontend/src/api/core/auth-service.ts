@@ -1,8 +1,7 @@
 /**
- * QuickPress Rider Captain Authentication Service — Native Backend Auth & OneSignal.
+ * QuickPress Rider Captain Authentication Service — Native Backend Auth & Android Push.
  *
  * Direct Phone OTP and JWT session management without 3rd party auth lock-in.
- * Upon login, automatically syncs external rider ID with OneSignal push engine.
  */
 
 import type { AccountRole, AuthSession, RequestOtpResult } from "@/shared/types";
@@ -10,7 +9,6 @@ import { ApiError } from "./errors";
 import { activeSessionRole, clearSession, readSession, sessionGeneration, writeSession } from "./session-store";
 import { apiGetJson, apiPostJson } from "./transport";
 import { clearRestrictionNotice, emitAccountRestricted } from "./account-restriction";
-import { onesignalLogin, onesignalLogout } from "./onesignal";
 
 import {
   firebaseSignOut,
@@ -67,7 +65,6 @@ function persist(session: AuthSession): AuthSession {
   const next = sid ? { ...session, sessionId: sid } : session;
   writeSession(next, next.account.role);
   if (next.account?.id) {
-    void onesignalLogin(next.account.id);
     void import("./native-push")
       .then((m) => m.syncRiderFcmTokenWithIdentity(next))
       .catch(() => undefined);
@@ -264,7 +261,7 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
   }
 }
 
-/** POST /api/auth/logout — revokes the refresh token, signs out Firebase/OneSignal, and clears session. */
+/** POST /api/auth/logout — revokes the refresh token, signs out native FCM, and clears session. */
 export async function logout(explicitRole?: AccountRole, refreshTokenOverride?: string): Promise<void> {
   const target = role(explicitRole);
   const refreshToken = refreshTokenOverride ?? readSession(target)?.refreshToken;
@@ -277,5 +274,5 @@ export async function logout(explicitRole?: AccountRole, refreshTokenOverride?: 
       /* ignore */
     }
   }
-  await Promise.allSettled([onesignalLogout(), firebaseSignOut()]);
+  await Promise.allSettled([firebaseSignOut()]);
 }

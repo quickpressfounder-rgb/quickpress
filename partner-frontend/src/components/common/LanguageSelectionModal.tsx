@@ -31,15 +31,40 @@ export function LanguageSelectionModal({
     }
   }, [isOpen, language]);
 
-  if (!mounted || !isOpen) return null;
-
   const handleConfirm = () => {
     setLanguage(selectedLang);
     handleClose();
   };
 
+  React.useEffect(() => {
+    if (!mounted || !isOpen || typeof window === "undefined") return;
+    const onEscape = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && canDismiss) {
+        handleClose();
+      }
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [mounted, isOpen, canDismiss, handleClose]);
+
+  if (!mounted || !isOpen) return null;
+
   return (
-    <div className="fixed inset-0 z-[99999] flex flex-col justify-between overflow-hidden bg-[#0A192F] text-white font-sans animate-fade-in select-none">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Select App Language"
+      data-modal="language-selection"
+      className="fixed inset-0 z-[99999] flex flex-col justify-between overflow-hidden bg-[#0A192F] text-white font-sans animate-fade-in select-none"
+    >
+      {canDismiss && (
+        <button
+          type="button"
+          onClick={handleClose}
+          aria-label="Close"
+          className="sr-only"
+        />
+      )}
       {/* ----------------- TOP HERO SECTION WITH TRANSLATION BADGES & GLOW ----------------- */}
       <div className="relative flex-1 flex flex-col items-center justify-center px-6 pt-10 pb-6 overflow-hidden">
         {/* Ambient Glows */}

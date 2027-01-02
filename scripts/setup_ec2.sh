@@ -2,7 +2,7 @@
 # ==============================================================================
 # QuickPress Automated EC2 Setup & Deployment Script
 # Installs: Node.js 22, Docker, Nginx, Certbot
-# Builds: website, customer, partner, rider, admin frontends
+# Builds: website, customer, partner, admin frontends (Rider is Android APK only)
 # Runs: Python FastAPI backend in Docker container
 # Configures: Nginx reverse proxy + static hosting
 # ==============================================================================
@@ -48,7 +48,6 @@ echo "📁 [3/6] Setting up web root directories..."
 sudo mkdir -p /var/www/quickpress/website
 sudo mkdir -p /var/www/quickpress/customer
 sudo mkdir -p /var/www/quickpress/partner
-sudo mkdir -p /var/www/quickpress/rider
 sudo mkdir -p /var/www/quickpress/admin
 
 # 4. Build all 5 Frontends
@@ -80,13 +79,9 @@ pm2 delete quickpress-partner 2>/dev/null || true
 PORT=8082 pm2 start .output/server/index.mjs --name quickpress-partner
 pm2 save || true
 
-# D. Rider Frontend
-echo "  -> Building Rider Frontend..."
-cd "$REPO_ROOT/rider-frontend"
-npm ci
-npm run build
-sudo rm -rf /var/www/quickpress/rider/*
-sudo cp -r dist/* /var/www/quickpress/rider/
+# D. Rider Frontend (Android APK Only — web hosting disabled)
+echo "  -> Skipping Rider Web Build (Android APK-only)"
+sudo rm -rf /var/www/quickpress/rider
 
 # E. Admin Frontend
 echo "  -> Building Admin Frontend..."

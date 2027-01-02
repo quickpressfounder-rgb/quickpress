@@ -681,8 +681,8 @@ async def send_app_download_link(payload: AppLinkEmailPayload) -> Dict[str, Any]
         "apps": chosen_apps,
         "links": {
             "customer": "/apks/QuickPress-Customer.apk?v=1.0.21",
-            "partner": "/apks/QuickPress-Partner.apk?v=1.0.37",
-            "captain": "/apks/QuickPress-Captain.apk?v=1.0.44",
+            "partner": "/apks/QuickPress-Partner.apk?v=1.0.38",
+            "captain": "/apks/QuickPress-Captain.apk?v=1.0.45",
             "playStore": "https://play.google.com"
         }
     }

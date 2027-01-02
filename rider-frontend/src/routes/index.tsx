@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
 import { useEffect, useState } from "react";
 import { readSession } from "../api/core/session-store";
 import { resolvePostAuthDestination } from "../lib/auth-guard";
+import { isAndroidCaptainRuntime } from "../lib/captain-device-opt";
 import captainLogo from "../assets/quickpress-captain-hd-logo.png";
 
 export const Route = createFileRoute("/")({
@@ -24,6 +25,7 @@ function RiderSplashScreen() {
 
   useEffect(() => {
     setMounted(true);
+    if (!isAndroidCaptainRuntime()) return;
 
     let cancelled = false;
 

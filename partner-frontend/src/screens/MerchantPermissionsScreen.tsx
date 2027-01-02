@@ -323,10 +323,28 @@ export function MerchantPermissionsScreen() {
               type="button"
               onClick={() => {
                 stopPartnerOrderAlertRing();
-                if (window.history.length > 1) {
-                  window.history.back();
-                } else {
+                const isManualManage =
+                  typeof window !== "undefined" &&
+                  window.location.search.includes("manage=true");
+                if (isManualManage) {
+                  const tsrIdx =
+                    typeof window !== "undefined"
+                      ? (window.history.state as { __TSR_index?: unknown } | null)?.__TSR_index
+                      : 0;
+                  if (typeof tsrIdx === "number" && tsrIdx > 0) {
+                    window.history.back();
+                  } else {
+                    navigate({ to: resolveDestination() as any, replace: true });
+                  }
+                } else if (requiredGranted && areAllMerchantPermissionsGranted()) {
                   handleContinue();
+                } else {
+                  toast.info(
+                    t(
+                      "Allow all required permissions to continue",
+                      "Allow all required permissions to continue"
+                    )
+                  );
                 }
               }}
               className="flex size-9 items-center justify-center rounded-full bg-zinc-100 text-zinc-700 hover:bg-zinc-200 active:scale-95 transition cursor-pointer"

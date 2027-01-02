@@ -20,7 +20,8 @@ import {
   markAllRiderNotificationsRead,
   sendTestNotification,
 } from "@/api/rider/rider-notifications-api";
-import { requestOneSignalPermission } from "@/api/core/onesignal";
+import { requestPushNotificationPermission } from "@/api/core/firebase-messaging";
+import { areNotificationsEnabled, openNotificationSettings } from "@/lib/captain-device-opt";
 import { playArrivalChime } from "@/lib/captain-audio";
 import { useLanguage } from "@/lib/i18n";
 import type { RiderNotification, RiderNotificationKind } from "@/shared/types/rider";
@@ -57,11 +58,9 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
     }
   }, []);
 
-  // Check browser Notification permission
+  // Check Android native Notification permission
   useEffect(() => {
-    if (typeof window !== "undefined" && "Notification" in window) {
-      setPushStatus(Notification.permission);
-    }
+    setPushStatus(areNotificationsEnabled() ? "granted" : "default");
   }, [isOpen]);
 
   useEffect(() => {
@@ -72,12 +71,14 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
 
   const handleRequestPermission = async () => {
     try {
-      const granted = await requestOneSignalPermission();
+      const token = await requestPushNotificationPermission();
+      const granted = Boolean(token) || areNotificationsEnabled();
       if (granted) {
         setPushStatus("granted");
         toast.success(t("Push notifications enabled! You'll receive real-time trip dispatches."));
       } else {
-        toast.info(t("Push notification permission was dismissed or blocked in browser settings."));
+        openNotificationSettings();
+        toast.info(t("Allow notifications in Android settings to receive trip alerts."));
       }
     } catch {
       toast.error(t("Could not request notification permission."));
@@ -174,7 +175,11 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+    >
       <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white rounded-3xl shadow-2xl border border-neutral-200 overflow-hidden animate-in zoom-in-95 duration-200">
         
         {/* Header Bar */}
@@ -225,7 +230,7 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
               </span>
               <span className="text-xs font-bold text-neutral-700">
                 {pushStatus === "granted"
-                  ? t("Web Push Active (OneSignal Connected)")
+                  ? t("Android Push Active (FCM Connected)")
                   : t("Push Alerts Not Allowed")}
               </span>
             </div>
@@ -363,7 +368,7 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
         <div className="px-5 py-3 bg-neutral-50 border-t border-neutral-100 flex items-center justify-between text-[11px] text-neutral-500">
           <span className="flex items-center gap-1.5">
             <Radio className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{t("FastAPI & OneSignal Push Engine")}</span>
+            <span>{t("FastAPI & Firebase FCM Push Engine")}</span>
           </span>
           <span className="font-bold text-neutral-700">{t("QuickPress Captain v2.0")}</span>
         </div>

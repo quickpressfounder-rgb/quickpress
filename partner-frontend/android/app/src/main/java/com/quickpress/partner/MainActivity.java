@@ -211,13 +211,17 @@ public class MainActivity extends BridgeActivity {
                                     "  var evt = new CustomEvent('qp:android-back', { cancelable: true });" +
                                     "  var notCancelled = window.dispatchEvent(evt);" +
                                     "  if (notCancelled) {" +
-                                    "    var path = window.location.pathname;" +
-                                    "    if (path === '/' || path === '/dashboard' || path === '/auth') {" +
+                                    "    var rawPath = window.location.pathname || '/';" +
+                                    "    var path = rawPath.length > 1 ? rawPath.replace(/\\/+$/, '') : rawPath;" +
+                                    "    if (path === '/' || path === '/orders' || path === '/dashboard' || path === '/auth' || path === '/otp' || path === '/permissions' || path === '/registration' || path === '/registration-submitted' || path === '/suspended') {" +
                                     "      return 'EXIT';" +
-                                    "    } else {" +
-                                    "      window.history.back();" +
-                                    "      return 'NAVIGATED_BACK';" +
                                     "    }" +
+                                    "    var tsrIdx = (window.history.state && typeof window.history.state.__TSR_index === 'number') ? window.history.state.__TSR_index : null;" +
+                                    "    if ((tsrIdx !== null && tsrIdx <= 0) || window.history.length <= 1) {" +
+                                    "      return 'EXIT';" +
+                                    "    }" +
+                                    "    window.history.back();" +
+                                    "    return 'NAVIGATED_BACK';" +
                                     "  }" +
                                     "  return 'HANDLED';" +
                                     "})()",
@@ -233,7 +237,13 @@ public class MainActivity extends BridgeActivity {
                                 }
                             });
                 } else {
-                    finish();
+                    if (System.currentTimeMillis() - lastBackPressTime < 2000) {
+                        finish();
+                    } else {
+                        lastBackPressTime = System.currentTimeMillis();
+                        Toast.makeText(MainActivity.this, "Press back again to exit",
+                                Toast.LENGTH_SHORT).show();
+                    }
                 }
             }
         });

@@ -21,6 +21,28 @@ export function isNativeAndroidApp(): boolean {
   return typeof window !== "undefined" && Boolean(getBridge());
 }
 
+/**
+ * Returns true strictly inside the QuickPress Captain Android APK (Capacitor Android WebView
+ * or native bridge). Standard desktop/mobile web browsers return false so Rider remains Android-only.
+ */
+export function isAndroidCaptainRuntime(): boolean {
+  if (typeof window === "undefined") return false;
+  if (isNativeAndroidApp()) return true;
+  const cap = (window as any).Capacitor;
+  if (cap?.isNativePlatform?.() && cap?.getPlatform?.() === "android") {
+    return true;
+  }
+  if (
+    typeof navigator !== "undefined" &&
+    /; wv\)/i.test(navigator.userAgent || "") &&
+    /android/i.test(navigator.userAgent || "") &&
+    (window.location.protocol === "capacitor:" || window.location.hostname === "localhost")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function startBackgroundOrderRing(orderCode?: string, amount?: string, customerName?: string, pickupAddress?: string): void {
   const bridge = getBridge();
   if (bridge && typeof bridge.startBackgroundOrderRing === "function") {
@@ -132,7 +154,7 @@ export function canDrawOverlays(): boolean {
       return false;
     }
   }
-  return !isNativeAndroidApp();
+  return false;
 }
 
 export function requestOverlayPermission(): void {
@@ -158,7 +180,7 @@ export function isBatteryOptimizationIgnored(): boolean {
       return false;
     }
   }
-  return !isNativeAndroidApp();
+  return false;
 }
 
 export function requestIgnoreBatteryOptimization(): void {
@@ -184,9 +206,6 @@ export function areNotificationsEnabled(): boolean {
       return false;
     }
   }
-  if (typeof Notification !== "undefined") {
-    return Notification.permission === "granted";
-  }
   return false;
 }
 
@@ -196,21 +215,9 @@ export function openNotificationSettings(): void {
   if (bridge && typeof bridge.openNotificationSettings === "function") {
     try {
       bridge.openNotificationSettings();
-      return;
     } catch (err) {
       console.warn("[CaptainOpt] Notification settings error:", err);
     }
-  }
-  if (typeof Notification !== "undefined" && typeof Notification.requestPermission === "function") {
-    Notification.requestPermission()
-      .then((perm) => {
-        if (perm === "granted") {
-          import("@/api/core/firebase-messaging")
-            .then((m) => m.requestPushNotificationPermission())
-            .catch(() => {});
-        }
-      })
-      .catch(() => {});
   }
 }
 
@@ -224,9 +231,6 @@ export function isLocationGranted(): boolean {
       return false;
     }
   }
-  if (!isNativeAndroidApp() && window.localStorage.getItem("qp_rider_loc_granted") === "true") {
-    return true;
-  }
   return false;
 }
 
@@ -236,19 +240,9 @@ export function requestLocationPermission(): void {
   if (bridge && typeof bridge.requestLocationPermission === "function") {
     try {
       bridge.requestLocationPermission();
-      return;
     } catch (err) {
       console.warn("[CaptainOpt] Location request error:", err);
     }
-  }
-  if (typeof navigator !== "undefined" && navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(
-      () => {
-        try { window.localStorage.setItem("qp_rider_loc_granted", "true"); } catch {}
-      },
-      () => {},
-      { timeout: 5000 }
-    );
   }
 }
 
@@ -289,18 +283,12 @@ export function isCameraGranted(): boolean {
       return false;
     }
   }
-  if (!isNativeAndroidApp() && window.localStorage.getItem("qp_rider_cam_granted") === "true") {
-    return true;
-  }
   return false;
 }
 
 export function areAllCaptainPermissionsGranted(): boolean {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined" || !isNativeAndroidApp()) return false;
   const notif = areNotificationsEnabled();
-  if (!isNativeAndroidApp()) {
-    return Boolean(notif);
-  }
   const battery = isBatteryOptimizationIgnored();
   const overlay = canDrawOverlays() && canUseFullScreenIntent();
   const bgLoc = isBackgroundLocationGranted() || isLocationGranted();
@@ -309,7 +297,6 @@ export function areAllCaptainPermissionsGranted(): boolean {
 }
 
 export function getCaptainPermissionSnapshot() {
-  const isNative = isNativeAndroidApp();
   const bridge = getBridge();
   let fcmTokenSynced = false;
   try {
@@ -319,11 +306,11 @@ export function getCaptainPermissionSnapshot() {
     fcmTokenSynced = Boolean(tok && String(tok).trim().length > 10);
   } catch {}
   return {
-    platform: (isNative ? "android" : "web") as "android" | "web",
+    platform: "android" as const,
     notificationsGranted: areNotificationsEnabled(),
-    overlayGranted: isNative ? canDrawOverlays() : true,
-    fullScreenIntentGranted: isNative ? canUseFullScreenIntent() : true,
-    batteryExempt: isNative ? isBatteryOptimizationIgnored() : true,
+    overlayGranted: canDrawOverlays(),
+    fullScreenIntentGranted: canUseFullScreenIntent(),
+    batteryExempt: isBatteryOptimizationIgnored(),
     locationGranted: isBackgroundLocationGranted() || isLocationGranted(),
     cameraGranted: isCameraGranted(),
     fcmTokenSynced,
@@ -337,19 +324,9 @@ export function requestCameraPermission(): void {
   if (bridge && typeof bridge.requestCameraPermission === "function") {
     try {
       bridge.requestCameraPermission();
-      return;
     } catch (err) {
       console.warn("[CaptainOpt] Camera request error:", err);
     }
-  }
-  if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-    navigator.mediaDevices
-      .getUserMedia({ video: true })
-      .then((stream) => {
-        try { window.localStorage.setItem("qp_rider_cam_granted", "true"); } catch {}
-        stream.getTracks().forEach((track) => track.stop());
-      })
-      .catch(() => {});
   }
 }
 
@@ -393,16 +370,16 @@ export function registerGlobalNavigationHook(navigateFn: (route: string) => void
 }
 
 export function canUseFullScreenIntent(): boolean {
-  if (typeof window === "undefined") return true;
+  if (typeof window === "undefined" || !isNativeAndroidApp()) return false;
   const bridge = getBridge();
   if (bridge && typeof bridge.canUseFullScreenIntent === "function") {
     try {
       return Boolean(bridge.canUseFullScreenIntent());
     } catch {
-      return true;
+      return false;
     }
   }
-  return true;
+  return false;
 }
 
 export function requestFullScreenIntentPermission(): void {

@@ -62,21 +62,9 @@ fi
 NITRO_PRESET=node-server npm run build
 pm2 restart quickpress-admin || (PORT=8084 pm2 start .output/server/index.mjs --name quickpress-admin && pm2 save)
 
-# 3. Rider Frontend
-echo "🛵 [3/5] Building Rider Console & updating static files..."
-cd "$REPO_ROOT/rider-frontend"
-if [ ! -d "node_modules" ]; then
-    npm install
-fi
-npm run build
-sudo mkdir -p /var/www/quickpress/rider
-sudo rm -rf /var/www/quickpress/rider/*
-if [ -d "dist" ]; then
-    sudo cp -r dist/* /var/www/quickpress/rider/
-elif [ -d ".output/public" ]; then
-    sudo cp -r .output/public/* /var/www/quickpress/rider/
-fi
-sudo chown -R www-data:www-data /var/www/quickpress/rider
+# 3. Rider Frontend (Android APK Only — web portal disabled)
+echo "🛵 [3/5] Rider Console is Android APK-only; cleaning up any legacy web root..."
+sudo rm -rf /var/www/quickpress/rider
 
 # 4. Website (withquickpress.com)
 echo "🌐 [4/5] Building Website & updating static files..."

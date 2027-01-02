@@ -26,7 +26,6 @@ import {
 import { clearRestrictionNotice, emitAccountRestricted } from "@/api/core/account-restriction";
 import { apiGetJson } from "@/api/core/transport";
 import { initRiderSocket, subscribeRiderStatus, disconnectRiderSocket, syncRiderSocketAuth } from "@/lib/rider-socket";
-import { onesignalLogin, onesignalLogout } from "@/api/core/onesignal";
 import { setCaptainOnlineStatus, stopFloatingBubble, stopBackgroundOrderRing } from "@/lib/captain-device-opt";
 import { stopOrderAlertSound, stopOrderCancelledBell } from "@/lib/captain-audio";
 import { syncRiderFcmTokenWithIdentity } from "@/api/core/native-push";
@@ -230,9 +229,6 @@ export function RiderProvider({ children }: { children: ReactNode }) {
           }
           setSession(restored);
           if (restored.phone) setPhone(restored.phone);
-          if (restored.riderId) {
-            void onesignalLogin(restored.riderId);
-          }
           void syncRiderFcmTokenWithIdentity(restored);
         } else {
           // If backend session restore returned null (token expired/invalidated), clear stale React state
@@ -408,9 +404,6 @@ export function RiderProvider({ children }: { children: ReactNode }) {
       signedOutRef.current = false;
       setSession(next);
       if (next.phone) setPhone(next.phone);
-      if (next.riderId) {
-        void onesignalLogin(next.riderId);
-      }
       if (typeof window !== "undefined" && next.token) {
         const existing = readSession("rider") as any;
         const resolvedStatus =
@@ -487,7 +480,6 @@ export function RiderProvider({ children }: { children: ReactNode }) {
     setSession(null);
     clearSession("rider");
     clearSession();
-    void onesignalLogout();
     if (typeof window !== "undefined") {
       try {
         window.sessionStorage.setItem("qp_rider_forced_logout_reason", msg);
@@ -563,7 +555,6 @@ export function RiderProvider({ children }: { children: ReactNode }) {
     setSession(null);
     clearSession("rider");
     clearSession();
-    void onesignalLogout();
     if (typeof window !== "undefined") {
       try {
         window.localStorage.removeItem("quickpress.session.rider");
