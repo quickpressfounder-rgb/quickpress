@@ -121,11 +121,11 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
       aria-label="Cookie Consent Preferences"
       className="fixed bottom-16 md:bottom-4 left-3 right-3 sm:left-4 sm:right-4 md:left-auto md:right-6 md:max-w-lg z-40"
     >
-      <div className="bg-white text-[#0C0C0C] p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-[#DDE5ED] shadow-xl max-h-[82dvh] overflow-y-auto">
+      <div className="bg-white text-[#0C0C0C] p-4 sm:p-6 rounded-3xl border border-[#DDE5ED] shadow-xl max-h-[82dvh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3 mb-2">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#048A4C] block mb-0.5">
-              Privacy &amp; Cookie Consent
+            <span className="text-xs font-bold uppercase tracking-wider text-[#048A4C] block mb-0.5">
+              Privacy &amp; Cookies
             </span>
             <h3 className="text-base font-bold text-[#0C0C0C] tracking-tight">
               Choose how QuickPress uses cookies
@@ -134,14 +134,14 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
           <button
             type="button"
             onClick={() => setIsVisible(false)}
-            className="text-[#666666] hover:text-[#0C0C0C] p-1 rounded-lg hover:bg-[#F4F7F9] cursor-pointer transition-colors"
+            className="qp-btn-ghost shrink-0"
             aria-label="Dismiss cookie notice"
           >
             <IconClose className="w-4 h-4" />
           </button>
         </div>
 
-        <p className="text-xs text-[#4B5563] leading-relaxed mb-4">
+        <p className="text-xs sm:text-sm text-[#4B5563] leading-relaxed mb-4">
           Essential cookies keep pickup booking and OTP session state working. With your consent under DPDP Act 2023, optional cookies remember city preferences and measure performance.
         </p>
 
@@ -150,36 +150,36 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-semibold text-[#0C0C0C]">Strictly Necessary Cookies</p>
-                <p className="text-[11px] text-[#666666]">Required for navigation, form CSRF safety, and session continuity.</p>
+                <p className="text-xs text-[#666666]">Required for navigation, form CSRF safety, and session continuity.</p>
               </div>
-              <span className="text-[10px] text-[#048A4C] font-bold bg-[#E8F5EE] px-2 py-0.5 rounded-full shrink-0">
-                Always Active
+              <span className="text-xs text-[#048A4C] font-bold bg-[#E8F5EE] px-2.5 py-0.5 rounded-full shrink-0">
+                Active
               </span>
             </div>
 
             <label className="flex items-start justify-between gap-3 cursor-pointer pt-2 border-t border-[#DDE5ED]">
               <div>
                 <p className="font-semibold text-[#0C0C0C]">Functional &amp; City Preferences</p>
-                <p className="text-[11px] text-[#666666]">Remembers your selected locality, language, and service preferences.</p>
+                <p className="text-xs text-[#666666]">Remembers your selected locality, language, and service preferences.</p>
               </div>
               <input
                 type="checkbox"
                 checked={preferences.functional}
                 onChange={(e) => setPreferences({ ...preferences, functional: e.target.checked })}
-                className="mt-0.5 w-4 h-4 accent-[#05AC5F] rounded cursor-pointer shrink-0"
+                className="mt-0.5 w-4 h-4 accent-[#05AC5F] rounded-lg cursor-pointer shrink-0"
               />
             </label>
 
             <label className="flex items-start justify-between gap-3 cursor-pointer pt-2 border-t border-[#DDE5ED]">
               <div>
                 <p className="font-semibold text-[#0C0C0C]">Usage &amp; Reliability Analytics</p>
-                <p className="text-[11px] text-[#666666]">Helps our engineering team fix slow pages and checkout drop-offs.</p>
+                <p className="text-xs text-[#666666]">Helps our engineering team fix slow pages and checkout drop-offs.</p>
               </div>
               <input
                 type="checkbox"
                 checked={preferences.analytics}
                 onChange={(e) => setPreferences({ ...preferences, analytics: e.target.checked })}
-                className="mt-0.5 w-4 h-4 accent-[#05AC5F] rounded cursor-pointer shrink-0"
+                className="mt-0.5 w-4 h-4 accent-[#05AC5F] rounded-lg cursor-pointer shrink-0"
               />
             </label>
           </div>
@@ -189,7 +189,7 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
           <button
             type="button"
             onClick={handleAcceptAll}
-            className="px-4 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-bold transition-colors cursor-pointer"
+            className="qp-btn-primary"
           >
             Accept All
           </button>
@@ -197,7 +197,7 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
             <button
               type="button"
               onClick={() => setShowPreferences(true)}
-              className="px-3.5 py-2 rounded-xl border border-[#DDE5ED] hover:border-[#05AC5F] bg-[#F9FAFC] text-[#0C0C0C] text-xs font-semibold transition-colors cursor-pointer"
+              className="qp-btn-secondary"
             >
               Manage Preferences
             </button>
@@ -205,7 +205,7 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
             <button
               type="button"
               onClick={handleSavePreferences}
-              className="px-3.5 py-2 rounded-xl border border-[#05AC5F] bg-[#E8F5EE] hover:bg-[#D5EFE0] text-[#048A4C] text-xs font-bold transition-colors cursor-pointer"
+              className="qp-btn-secondary border-[#05AC5F] text-[#048A4C]"
             >
               Save Preferences
             </button>
@@ -213,34 +213,36 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
           <button
             type="button"
             onClick={handleRejectNonEssential}
-            className="px-3 py-2 rounded-xl text-[#4B5563] hover:text-[#0C0C0C] hover:bg-[#F4F7F9] text-xs font-medium transition-colors cursor-pointer"
+            className="qp-btn-ghost"
           >
             Reject Non-Essential
           </button>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] text-[#666666] border-t border-[#DDE5ED] pt-2.5">
-          <button
-            type="button"
-            onClick={() => {
+        <div className="flex items-center gap-2 text-xs text-[#666666] border-t border-[#DDE5ED] pt-2.5">
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              e.preventDefault();
               setIsVisible(false);
               onNavigate("privacy");
             }}
-            className="hover:text-[#048A4C] underline cursor-pointer"
+            className="hover:text-[#048A4C] underline"
           >
             Privacy Policy
-          </button>
+          </a>
           <span>•</span>
-          <button
-            type="button"
-            onClick={() => {
+          <a
+            href="/terms"
+            onClick={(e) => {
+              e.preventDefault();
               setIsVisible(false);
               onNavigate("terms");
             }}
-            className="hover:text-[#048A4C] underline cursor-pointer"
+            className="hover:text-[#048A4C] underline"
           >
             Cookie &amp; Terms Policy
-          </button>
+          </a>
         </div>
       </div>
     </div>

@@ -155,3 +155,17 @@ p, h1, h2, h3, h4, h5, h6, span, a, li, button {
 ::-webkit-scrollbar-thumb:hover {
   background: #94A3B8;
 }
+
+@layer components {
+  .qp-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-sm font-semibold border border-[#05AC5F] hover:border-[#048A4C] transition-colors cursor-pointer min-h-[44px];
+  }
+
+  .qp-btn-secondary {
+    @apply inline-flex items-center justify-center gap-3 px-4 py-2.5 rounded-xl bg-white hover:border-[#05AC5F] text-[#0C0C0C] text-sm font-semibold border border-[#DDE5ED] transition-colors cursor-pointer min-h-[44px];
+  }
+
+  .qp-btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-transparent hover:bg-[#F4F7F9] text-[#4B5563] hover:text-[#0C0C0C] text-sm font-semibold border border-transparent transition-colors cursor-pointer min-h-[44px];
+  }
+}

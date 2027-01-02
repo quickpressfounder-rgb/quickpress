@@ -633,14 +633,14 @@ export default function App() {
             <a
               href={APK_CUSTOMER_DOWNLOAD_URL}
               download="QuickPress-Customer.apk"
-              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] text-[#0C0C0C] text-xs font-bold"
+              className="qp-btn-secondary w-full"
             >
               <span>Download APK</span>
             </a>
             <button
               type="button"
               onClick={() => handleGetStartedRedirect()}
-              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#05AC5F] text-white text-xs font-bold cursor-pointer"
+              className="qp-btn-primary w-full"
             >
               <span>Book Pickup Now</span>
             </button>

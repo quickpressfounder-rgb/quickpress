@@ -25,12 +25,12 @@ import partnerLogo from "@/assets/quickpress-partner-blue.png";
 import captainLogo from "@/assets/quickpress-captain-logo.jpg";
 
 const CAPABILITY_ITEMS = [
-  "15-MIN EXPRESS PICKUP",
-  "OTP BAG TAGGING",
-  "VETTED LOCAL PARTNERS",
-  "24-HOUR STANDARD DELIVERY",
-  "CRISP STEAM PRESS",
-  "DIGITAL GST INVOICES",
+  "15-Min Express Pickup",
+  "OTP Bag Tagging",
+  "Vetted Local Partners",
+  "24-Hour Standard Delivery",
+  "Crisp Steam Press",
+  "Digital GST Invoices",
 ];
 
 const REVIEWS_ROW_1 = [
@@ -245,7 +245,7 @@ export function HomePage({
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="text-[32px] sm:text-5xl lg:text-[64px] font-bold tracking-[-0.04em] leading-[1.08] sm:leading-[1.06] text-[#0C0C0C]"
+                className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.04em] leading-tight text-[#0C0C0C]"
               >
                 Trusted laundry care{" "}
                 <span className="text-[#05AC5F]">in minutes!</span>
@@ -255,38 +255,42 @@ export function HomePage({
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, delay: 0.08 }}
-                className="text-[15px] sm:text-lg text-[#333333] max-w-xl leading-relaxed"
+                className="text-base sm:text-lg text-[#333333] max-w-xl leading-relaxed"
               >
                 15-minute express doorstep pickup, separate bag tagging at vetted local laundromat partners, and crisp 24-hour standard delivery.
               </motion.p>
 
-              {/* App Store & Direct Android APK Buttons + Rating */}
+              {/* Standardized Customer App Store & Direct Android APK CTAs + Rating */}
               <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-1 sm:pt-2">
                 <a
                   href={APK_CUSTOMER_DOWNLOAD_URL}
                   download
-                  className="inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors"
+                  className="qp-btn-secondary justify-start"
                 >
-                  <IconGooglePlay className="w-6 h-6 text-[#05AC5F]" />
+                  <IconGooglePlay className="w-6 h-6 text-[#05AC5F] shrink-0" />
                   <div className="text-left leading-tight">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#666666] block">
-                      GET ANDROID APK
+                    <span className="text-xs font-medium text-[#666666] block">
+                      Android APK
                     </span>
-                    <span className="text-sm font-bold block">Customer App</span>
+                    <span className="text-sm font-bold text-[#0C0C0C] block">
+                      Download Customer App
+                    </span>
                   </div>
                 </a>
 
                 <button
                   type="button"
                   onClick={() => handleGetStartedRedirect()}
-                  className="inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors cursor-pointer"
+                  className="qp-btn-secondary justify-start"
                 >
-                  <IconApple className="w-6 h-6 text-[#0C0C0C]" />
+                  <IconApple className="w-6 h-6 text-[#0C0C0C] shrink-0" />
                   <div className="text-left leading-tight">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#666666] block">
-                      Download on
+                    <span className="text-xs font-medium text-[#666666] block">
+                      iOS App Store
                     </span>
-                    <span className="text-sm font-bold block">App Store</span>
+                    <span className="text-sm font-bold text-[#0C0C0C] block">
+                      Download Customer App
+                    </span>
                   </div>
                 </button>
 
@@ -301,15 +305,46 @@ export function HomePage({
                 </div>
               </div>
 
-              <div>
+              {/* Multi-Audience Entry Links for Partner Stores & Fleet Captains */}
+              <div className="pt-2 flex flex-wrap items-center gap-3 text-sm">
+                <span className="text-xs font-semibold text-[#666666]">
+                  Laundromats &amp; Captains:
+                </span>
                 <button
                   type="button"
-                  onClick={() => document.getElementById("why-us")?.scrollIntoView({ behavior: "smooth" })}
-                  className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#666666] hover:text-[#0C0C0C] transition-colors cursor-pointer pt-2"
+                  onClick={() => onOpenModal("partner")}
+                  className="qp-btn-ghost"
+                >
+                  <span className="text-[#048A4C]">Partner Store Onboarding →</span>
+                </button>
+                <a
+                  href={APK_CAPTAIN_DOWNLOAD_URL}
+                  download="QuickPress-Captain.apk"
+                  onClick={() =>
+                    trackEvent("download_app_click", {
+                      app_type: "captain",
+                      source: "hero_secondary",
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold text-[#048A4C] hover:bg-[#F4F7F9] transition-colors min-h-[44px]"
+                >
+                  <span>Captain App (0% Commission) →</span>
+                </a>
+              </div>
+
+              {/* Prominent, Well-Spaced Scroll Anchor */}
+              <div className="pt-4 sm:pt-6">
+                <a
+                  href="#why-us"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    document.getElementById("why-us")?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#F4FBF7] border border-[#CDE7D8] hover:border-[#05AC5F] text-sm font-semibold text-[#048A4C] transition-colors group"
                 >
                   <span>Scroll down to explore</span>
-                  <ChevronDown className="w-4 h-4 animate-bounce text-[#05AC5F]" />
-                </button>
+                  <ChevronDown className="w-4 h-4 text-[#05AC5F] group-hover:translate-y-0.5 transition-transform" />
+                </a>
               </div>
             </div>
 
@@ -338,7 +373,7 @@ export function HomePage({
           {[...CAPABILITY_ITEMS, ...CAPABILITY_ITEMS].map((item, idx) => (
             <span
               key={`cap-${idx}`}
-              className="text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase text-[#666666] whitespace-nowrap"
+              className="text-xs sm:text-sm font-semibold tracking-wider text-[#4B5563] whitespace-nowrap"
             >
               {item}
             </span>
@@ -347,7 +382,7 @@ export function HomePage({
       </div>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          3. WHY US? + THE 3 ORIGINAL ANIMATED APP SQUIRCLE CARDS
+          3. WHY US? + THE 3 ANIMATED APP CATEGORY CARDS WITH EXPLICIT CTAs
       ═══════════════════════════════════════════════════════════════════════ */}
       <section id="why-us" className="py-20 sm:py-24 bg-[#F9FAFC] border-b border-[#DDE5ED]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -355,7 +390,7 @@ export function HomePage({
             <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
               WHY US?
             </span>
-            <h2 className="text-3xl sm:text-5xl lg:text-[56px] font-bold tracking-[-0.04em] leading-[1.08] text-[#0C0C0C]">
+            <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] leading-tight text-[#0C0C0C]">
               No more planning around your laundry.
             </h2>
             <p className="text-base text-[#333333] mt-3">
@@ -365,11 +400,8 @@ export function HomePage({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10">
             {/* Card 1: quickpress (Customer App) */}
-            <div
-              onClick={() => handleGetStartedRedirect()}
-              className="rounded-[28px] sm:rounded-[40px] p-6 sm:p-10 flex flex-col items-center text-center justify-between min-h-[330px] sm:min-h-[440px] border border-amber-200/80 bg-gradient-to-b from-[#FEFCE8]/90 via-[#FFFDF5] to-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
-            >
-              <div className="w-28 h-28 sm:w-44 sm:h-44 rounded-[28px] sm:rounded-[36px] bg-[#FFCA28] shadow-md flex items-center justify-center p-3 mb-5 sm:mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden">
+            <div className="rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center justify-between min-h-[360px] sm:min-h-[440px] border border-amber-200/80 bg-gradient-to-b from-[#FEFCE8]/90 via-[#FFFDF5] to-white shadow-sm hover:shadow-xl hover:-translate-y-2 transition-all duration-300 group relative overflow-hidden pronto-reveal">
+              <div className="w-28 h-28 sm:w-40 sm:h-40 rounded-2xl bg-[#FFCA28] shadow-md flex items-center justify-center p-3 mb-5 sm:mb-6 group-hover:scale-105 transition-transform duration-300 overflow-hidden">
                 <img
                   src={customerLogo}
                   alt="QuickPress Customer App"
@@ -377,27 +409,27 @@ export function HomePage({
                 />
               </div>
 
-              <div className="space-y-3 mb-5">
-                <h3 className="text-3xl sm:text-4xl font-black text-[#0C0C0C] tracking-tight lowercase">
+              <div className="space-y-3 mb-6">
+                <h3 className="text-3xl font-black text-[#0C0C0C] tracking-tight lowercase">
                   quickpress
                 </h3>
                 <p className="text-sm sm:text-base text-[#4B5563] leading-relaxed max-w-xs mx-auto">
-                  Get the app now to schedule 15-minute doorstep laundry, dry cleaning &amp; shoe care!
+                  Schedule 15-minute doorstep laundry, steam ironing, dry cleaning &amp; shoe care.
                 </p>
               </div>
 
-              <div className="text-sm sm:text-base font-black text-[#048A4C] flex items-center gap-1.5 group-hover:gap-3 transition-all mt-2">
-                <span>Check it out</span>
-                <span className="text-xs">▶</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => handleGetStartedRedirect()}
+                className="qp-btn-primary w-full mt-auto"
+              >
+                <span>Order Pickup Now →</span>
+              </button>
             </div>
 
             {/* Card 2: partner hub (Partner App) */}
-            <div
-              onClick={() => onOpenModal("partner")}
-              className="rounded-[28px] sm:rounded-[40px] p-6 sm:p-10 flex flex-col items-center text-center justify-between min-h-[330px] sm:min-h-[440px] border border-blue-200/80 bg-gradient-to-b from-[#EFF6FF]/90 via-[#F8FAFC] to-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
-            >
-              <div className="w-28 h-28 sm:w-44 sm:h-44 rounded-[28px] sm:rounded-[36px] bg-[#1D4ED8] shadow-md flex items-center justify-center p-3 mb-5 sm:mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden">
+            <div className="rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center justify-between min-h-[360px] sm:min-h-[440px] border border-blue-200/80 bg-gradient-to-b from-[#EFF6FF]/90 via-[#F8FAFC] to-white shadow-sm hover:shadow-xl hover:-translate-y-2 transition-all duration-300 group relative overflow-hidden pronto-reveal">
+              <div className="w-28 h-28 sm:w-40 sm:h-40 rounded-2xl bg-[#1D4ED8] shadow-md flex items-center justify-center p-3 mb-5 sm:mb-6 group-hover:scale-105 transition-transform duration-300 overflow-hidden">
                 <img
                   src={partnerLogo}
                   alt="QuickPress Partner Hub"
@@ -405,8 +437,8 @@ export function HomePage({
                 />
               </div>
 
-              <div className="space-y-3 mb-5">
-                <h3 className="text-3xl sm:text-4xl font-black text-[#0C0C0C] tracking-tight lowercase">
+              <div className="space-y-3 mb-6">
+                <h3 className="text-3xl font-black text-[#0C0C0C] tracking-tight lowercase">
                   partner hub
                 </h3>
                 <p className="text-sm sm:text-base text-[#4B5563] leading-relaxed max-w-xs mx-auto">
@@ -414,24 +446,18 @@ export function HomePage({
                 </p>
               </div>
 
-              <div className="text-sm sm:text-base font-black text-[#1D4ED8] flex items-center gap-1.5 group-hover:gap-3 transition-all mt-2">
-                <span>Check it out</span>
-                <span className="text-xs">▶</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => onOpenModal("partner")}
+                className="qp-btn-secondary w-full mt-auto"
+              >
+                <span>Join as Partner Store →</span>
+              </button>
             </div>
 
             {/* Card 3: captain fleet (Delivery Rider App) */}
-            <div
-              onClick={() => {
-                trackEvent("download_app_click", { app_type: "captain", source: "home_why_us_card" });
-                const a = document.createElement("a");
-                a.href = APK_CAPTAIN_DOWNLOAD_URL;
-                a.download = "QuickPress-Captain.apk";
-                a.click();
-              }}
-              className="rounded-[28px] sm:rounded-[40px] p-6 sm:p-10 flex flex-col items-center text-center justify-between min-h-[330px] sm:min-h-[440px] border border-[#DDE5ED] hover:border-[#05AC5F] bg-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
-            >
-              <div className="w-28 h-28 sm:w-44 sm:h-44 rounded-[28px] sm:rounded-[36px] bg-white shadow-sm flex items-center justify-center p-3 mb-5 sm:mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden border border-[#DDE5ED]">
+            <div className="rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center justify-between min-h-[360px] sm:min-h-[440px] border border-[#DDE5ED] hover:border-[#05AC5F] bg-white shadow-sm hover:shadow-xl hover:-translate-y-2 transition-all duration-300 group relative overflow-hidden pronto-reveal">
+              <div className="w-28 h-28 sm:w-40 sm:h-40 rounded-2xl bg-white shadow-sm flex items-center justify-center p-3 mb-5 sm:mb-6 group-hover:scale-105 transition-transform duration-300 overflow-hidden border border-[#DDE5ED]">
                 <img
                   src={captainLogo}
                   alt="QuickPress Captain Fleet"
@@ -439,8 +465,8 @@ export function HomePage({
                 />
               </div>
 
-              <div className="space-y-3 mb-5">
-                <h3 className="text-3xl sm:text-4xl font-black text-[#0C0C0C] tracking-tight lowercase">
+              <div className="space-y-3 mb-6">
+                <h3 className="text-3xl font-black text-[#0C0C0C] tracking-tight lowercase">
                   captain fleet
                 </h3>
                 <p className="text-sm sm:text-base text-[#4B5563] leading-relaxed max-w-xs mx-auto">
@@ -448,10 +474,14 @@ export function HomePage({
                 </p>
               </div>
 
-              <div className="text-sm sm:text-base font-black text-[#0C0C0C] flex items-center gap-1.5 group-hover:gap-3 transition-all mt-2">
-                <span>Check it out</span>
-                <span className="text-xs">▶</span>
-              </div>
+              <a
+                href={APK_CAPTAIN_DOWNLOAD_URL}
+                download="QuickPress-Captain.apk"
+                onClick={() => trackEvent("download_app_click", { app_type: "captain", source: "home_why_us_card" })}
+                className="qp-btn-secondary w-full mt-auto"
+              >
+                <span>Download Captain APK →</span>
+              </a>
             </div>
           </div>
 
@@ -487,11 +517,11 @@ export function HomePage({
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="max-w-3xl mx-auto mb-12 sm:mb-14 pronto-reveal">
-            <h2 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-[#0C0C0C] tracking-tight leading-tight mb-4">
+            <h2 className="text-3xl sm:text-5xl font-bold text-[#0C0C0C] tracking-tight leading-tight mb-4">
               What&apos;s waiting for you <br />
               <span className="text-[#05AC5F]">on the app?</span>
             </h2>
-            <p className="text-sm sm:text-lg text-[#4B5563] max-w-xl mx-auto leading-relaxed">
+            <p className="text-base sm:text-lg text-[#4B5563] max-w-xl mx-auto leading-relaxed">
               Interactive GPS tracking, timeline milestones, and live garment itemization inside one ultra-fast app.
             </p>
           </div>
@@ -605,26 +635,28 @@ export function HomePage({
                     </div>
 
                     <div className="flex items-center justify-between mb-4">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
-                        STAGE {node.step} • {node.tag}
+                      <span className="text-xs font-bold text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
+                        Stage {node.step} · {node.tag}
                       </span>
                       <div className="w-10 h-10 rounded-2xl bg-[#F4FBF7] border border-[#CDE7D8] text-[#048A4C] flex items-center justify-center">
                         <Icon className="w-5 h-5" />
                       </div>
                     </div>
 
-                    <h3 className="font-accent text-xl sm:text-2xl font-bold text-[#0C0C0C]">{node.title}</h3>
-                    <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{node.desc}</p>
+                    <h3 className="font-accent text-2xl font-bold text-[#0C0C0C]">{node.title}</h3>
+                    <p className="text-sm sm:text-base text-[#4B5563] mt-2 leading-relaxed">{node.desc}</p>
 
-                    {/* Micro Sub-Stage Checkpoints */}
-                    <div className="mt-4 pt-4 border-t border-[#F4F7F9] grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
+                    {/* Micro Sub-Stage Checkpoints With Clear Grouping & Contrast */}
+                    <div className="mt-5 pt-4 border-t border-[#DDE5ED] grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {node.stages.map((sub, sIdx) => (
                         <div
                           key={sub}
-                          className="rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] px-2.5 py-2 text-center"
+                          className="rounded-xl bg-white border border-[#DDE5ED] px-3 py-2.5 text-left flex sm:flex-col items-center sm:items-start gap-2 sm:gap-1 shadow-2xs"
                         >
-                          <span className="text-[10px] font-extrabold text-[#048A4C] block">0{sIdx + 1}</span>
-                          <span className="text-[11px] font-semibold text-[#0C0C0C] leading-tight block mt-0.5">
+                          <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-[#E8F5EE] text-xs font-bold text-[#048A4C]">
+                            0{sIdx + 1}
+                          </span>
+                          <span className="text-xs sm:text-sm font-semibold text-[#0C0C0C] leading-snug">
                             {sub}
                           </span>
                         </div>
@@ -681,20 +713,28 @@ export function HomePage({
                       {isLeft ? cardContent : characterShowcase}
                     </div>
 
-                    {/* Center Desktop Milestone Node */}
-                    <div className="hidden lg:flex lg:col-span-2 lg:order-2 justify-center items-center">
-                      <motion.button
-                        type="button"
-                        onClick={() => setActiveStageIdx(index)}
-                        whileHover={{ scale: 1.1 }}
-                        className={`w-14 h-14 rounded-full font-extrabold text-sm flex items-center justify-center shadow-md border-4 transition-colors cursor-pointer ${
+                    {/* Center Desktop Milestone Node (Static Indicator Visually Linked to Its Card Side) */}
+                    <div className="hidden lg:flex lg:col-span-2 lg:order-2 items-center w-full">
+                      <span
+                        className={`flex-1 h-0.5 rounded-full transition-colors ${
+                          isLeft ? (isActive ? "bg-[#05AC5F]" : "bg-[#DDE5ED]") : "bg-transparent"
+                        }`}
+                      />
+                      <div
+                        aria-hidden="true"
+                        className={`w-14 h-14 rounded-full font-extrabold text-sm flex items-center justify-center shadow-md border-4 transition-colors shrink-0 ${
                           isActive
-                            ? "bg-[#05AC5F] border-white text-white"
+                            ? "bg-[#05AC5F] border-white text-white ring-4 ring-[#05AC5F]/15"
                             : "bg-white border-[#05AC5F] text-[#0C0C0C]"
                         }`}
                       >
                         {node.step}
-                      </motion.button>
+                      </div>
+                      <span
+                        className={`flex-1 h-0.5 rounded-full transition-colors ${
+                          !isLeft ? (isActive ? "bg-[#05AC5F]" : "bg-[#DDE5ED]") : "bg-transparent"
+                        }`}
+                      />
                     </div>
 
                     {/* Right Side (Branded Character on Left steps, Card on Right steps) */}
@@ -725,7 +765,7 @@ export function HomePage({
         <div className="pronto-marquee-wrap pronto-marquee-fade space-y-5">
           <div className="pronto-marquee-left gap-5">
             {[...REVIEWS_ROW_1, ...REVIEWS_ROW_1].map((r, idx) => (
-              <div key={`t1-${idx}`} className="w-[276px] sm:w-[360px] shrink-0 rounded-2xl sm:rounded-3xl bg-white border border-[#DDE5ED] p-5 sm:p-6">
+              <div key={`t1-${idx}`} className="w-[276px] sm:w-[360px] shrink-0 rounded-2xl bg-white border border-[#DDE5ED] p-5 sm:p-6">
                 <div className="flex items-center gap-1 mb-3 text-[#05AC5F]">
                   {[1, 2, 3, 4, 5].map((s) => (
                     <Star key={s} className="w-3.5 h-3.5 fill-[#05AC5F]" />
@@ -738,7 +778,7 @@ export function HomePage({
                   </div>
                   <div>
                     <p className="text-xs font-bold text-[#0C0C0C]">{r.name}</p>
-                    <p className="text-[11px] text-[#666666]">{r.area}</p>
+                    <p className="text-xs text-[#666666]">{r.area}</p>
                   </div>
                 </div>
               </div>
@@ -747,7 +787,7 @@ export function HomePage({
 
           <div className="pronto-marquee-right gap-5">
             {[...REVIEWS_ROW_2, ...REVIEWS_ROW_2].map((r, idx) => (
-              <div key={`t2-${idx}`} className="w-[276px] sm:w-[360px] shrink-0 rounded-2xl sm:rounded-3xl bg-white border border-[#DDE5ED] p-5 sm:p-6">
+              <div key={`t2-${idx}`} className="w-[276px] sm:w-[360px] shrink-0 rounded-2xl bg-white border border-[#DDE5ED] p-5 sm:p-6">
                 <div className="flex items-center gap-1 mb-3 text-[#05AC5F]">
                   {[1, 2, 3, 4, 5].map((s) => (
                     <Star key={s} className="w-3.5 h-3.5 fill-[#05AC5F]" />
@@ -760,7 +800,7 @@ export function HomePage({
                   </div>
                   <div>
                     <p className="text-xs font-bold text-[#0C0C0C]">{r.name}</p>
-                    <p className="text-[11px] text-[#666666]">{r.area}</p>
+                    <p className="text-xs text-[#666666]">{r.area}</p>
                   </div>
                 </div>
               </div>
@@ -776,29 +816,38 @@ export function HomePage({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="pronto-reveal rounded-3xl bg-[#FFFDF7] border border-[#E5C787] p-7 sm:p-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-              <div className="lg:col-span-5">
+              <div className="lg:col-span-5 text-left">
                 <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#9A6B16] block mb-2">
                   QUICKPRESS PLUS
                 </span>
-                <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-[#0C0C0C]">
+                <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#0C0C0C]">
                   Save on every weekly pickup
                 </h2>
-                <p className="text-sm text-[#333333] mt-2">
+                <p className="text-sm sm:text-base text-[#333333] mt-2">
                   Distance-aware free delivery benefits built right into your Customer App cart.
                 </p>
+                <button
+                  type="button"
+                  onClick={() => handleGetStartedRedirect()}
+                  className="qp-btn-secondary mt-5"
+                >
+                  <span>Unlock Plus in Customer App →</span>
+                </button>
               </div>
               <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-5 rounded-2xl bg-white border border-[#E5C787]">
-                  <p className="text-xs font-bold uppercase text-[#9A6B16]">Within {plusRules.maxBaseKm} km Stores</p>
+                <div className="p-5 rounded-2xl bg-[#FEF7E6] border-l-4 border-[#9A6B16] border-y border-r border-[#E5C787]/70 text-left">
+                  <p className="text-xs font-bold text-[#9A6B16]">Within {plusRules.maxBaseKm} km stores</p>
                   <p className="text-2xl font-bold text-[#0C0C0C] mt-1">₹0 Delivery @ ₹{plusRules.mov5km}+</p>
+                  <p className="text-xs text-[#4B5563] mt-1.5">Included automatically on qualifying neighborhood carts.</p>
                 </div>
-                <div className="p-5 rounded-2xl bg-white border border-[#E5C787]">
-                  <p className="text-xs font-bold uppercase text-[#9A6B16]">
-                    {plusRules.maxBaseKm}–{plusRules.maxExtKm} km Extended
+                <div className="p-5 rounded-2xl bg-[#FEF7E6] border-l-4 border-[#9A6B16] border-y border-r border-[#E5C787]/70 text-left">
+                  <p className="text-xs font-bold text-[#9A6B16]">
+                    {plusRules.maxBaseKm}–{plusRules.maxExtKm} km extended stores
                   </p>
                   <p className="text-2xl font-bold text-[#0C0C0C] mt-1">
                     Free @ ₹{plusRules.mov8km}+ · Elite {plusRules.eliteCap}/mo
                   </p>
+                  <p className="text-xs text-[#4B5563] mt-1.5">Monthly fair-use allowance for extended partner hubs.</p>
                 </div>
               </div>
             </div>
@@ -824,10 +873,11 @@ export function HomePage({
                 >
                   <button
                     type="button"
+                    aria-expanded={isOpen}
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                    className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
+                    className="qp-btn-ghost w-full !justify-between !px-6 !py-4 !text-left !text-base !font-bold !text-[#0C0C0C] rounded-2xl"
                   >
-                    <span className="text-sm sm:text-base font-bold text-[#0C0C0C]">{faq.q}</span>
+                    <span>{faq.q}</span>
                     <ChevronDown
                       className={`w-5 h-5 text-[#666666] shrink-0 transition-transform duration-200 ${
                         isOpen ? "rotate-180 text-[#05AC5F]" : ""
@@ -859,13 +909,13 @@ export function HomePage({
       ═══════════════════════════════════════════════════════════════════════ */}
       <section className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8 bg-white overflow-x-clip">
         <div
-          className="max-w-6xl mx-auto rounded-3xl sm:rounded-[32px] p-5 sm:p-12 lg:p-16 border border-[#BFE3CE]"
+          className="max-w-6xl mx-auto rounded-3xl p-5 sm:p-12 lg:p-16 border border-[#BFE3CE]"
           style={{ background: "linear-gradient(135deg, #E8F5EE 0%, #C5E5D2 100%)" }}
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
             <div className="lg:col-span-6 space-y-5 text-left">
               <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
-                GET THE QUICKPRESS APP
+                QUICKPRESS APP
               </span>
               <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C] leading-[1.06]">
                 Fresh clothes in minutes.{" "}
@@ -889,7 +939,7 @@ export function HomePage({
                 <button
                   type="submit"
                   disabled={isSubmittingEmail}
-                  className="px-5 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0"
+                  className="qp-btn-primary shrink-0"
                 >
                   {isSubmittingEmail ? "Sending..." : "Send App Link"}
                 </button>
@@ -905,23 +955,23 @@ export function HomePage({
                 <a
                   href={APK_CUSTOMER_DOWNLOAD_URL}
                   download
-                  className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors shadow-2xs"
+                  className="qp-btn-secondary justify-start shadow-2xs"
                 >
-                  <IconGooglePlay className="w-5 h-5 text-[#05AC5F]" />
-                  <div className="leading-tight">
-                    <span className="text-[9px] uppercase tracking-wider text-[#666666] block">Android APK</span>
-                    <span className="text-xs font-bold block">Direct Download</span>
+                  <IconGooglePlay className="w-5 h-5 text-[#05AC5F] shrink-0" />
+                  <div className="leading-tight text-left">
+                    <span className="text-xs font-medium text-[#666666] block">Android APK</span>
+                    <span className="text-sm font-bold text-[#0C0C0C] block">Direct Download</span>
                   </div>
                 </a>
                 <button
                   type="button"
                   onClick={() => handleGetStartedRedirect()}
-                  className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors cursor-pointer shadow-2xs"
+                  className="qp-btn-secondary justify-start shadow-2xs"
                 >
-                  <IconApple className="w-5 h-5 text-[#0C0C0C]" />
+                  <IconApple className="w-5 h-5 text-[#0C0C0C] shrink-0" />
                   <div className="leading-tight text-left">
-                    <span className="text-[9px] uppercase tracking-wider text-[#666666] block">iOS App Store</span>
-                    <span className="text-xs font-bold block">Launch QuickPress</span>
+                    <span className="text-xs font-medium text-[#666666] block">iOS App Store</span>
+                    <span className="text-sm font-bold text-[#0C0C0C] block">Launch QuickPress</span>
                   </div>
                 </button>
               </div>
@@ -935,15 +985,15 @@ export function HomePage({
                 whileInView={{ opacity: 1, x: -72, rotate: -9 }}
                 viewport={{ once: true, amount: 0.3 }}
                 transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                className="hidden sm:flex w-48 h-72 rounded-[28px] p-2.5 bg-white border border-[#CDE7D8] shadow-lg flex-col justify-between absolute z-10 group-hover:-translate-x-3 transition-transform duration-300"
+                className="hidden sm:flex w-48 h-72 rounded-3xl p-2.5 bg-white border border-[#CDE7D8] shadow-lg flex-col justify-between absolute z-10 group-hover:-translate-x-3 transition-transform duration-300"
               >
-                <div className="rounded-[20px] bg-[#F9FAFC] border border-[#DDE5ED] h-full p-4 flex flex-col justify-between text-left">
+                <div className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] h-full p-4 flex flex-col justify-between text-left">
                   <div>
-                    <span className="text-[10px] font-bold uppercase text-[#048A4C]">15-Min Pickup</span>
+                    <span className="text-xs font-bold text-[#048A4C]">15-Min Pickup</span>
                     <p className="text-sm font-bold text-[#0C0C0C] mt-1">Captain Dispatched</p>
-                    <p className="text-[11px] text-[#666666] mt-1">Arrival in 11 mins</p>
+                    <p className="text-xs text-[#666666] mt-1">Arrival in 11 mins</p>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-[#E8F5EE] border border-[#CDE7D8] text-[11px] font-semibold text-[#048A4C]">
+                  <div className="p-2.5 rounded-xl bg-[#E8F5EE] border border-[#CDE7D8] text-xs font-semibold text-[#048A4C]">
                     Pickup OTP · 4829
                   </div>
                 </div>
@@ -955,15 +1005,15 @@ export function HomePage({
                 whileInView={{ opacity: 1, y: 0, scale: 1 }}
                 viewport={{ once: true, amount: 0.3 }}
                 transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                className="w-60 sm:w-64 rounded-[36px] p-3 bg-white border border-[#BFE3CE] shadow-2xl relative z-20"
+                className="w-60 sm:w-64 rounded-3xl p-3 bg-white border border-[#BFE3CE] shadow-2xl relative z-20"
               >
-                <div className="rounded-[26px] bg-[#F9FAFC] border border-[#DDE5ED] p-6 flex flex-col items-center text-center">
+                <div className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] p-6 flex flex-col items-center text-center">
                   <div className="w-14 h-2 bg-[#DDE5ED] rounded-full mb-4" />
                   <p className="text-xs font-bold text-[#0C0C0C] mb-4">Scan QR to download app</p>
                   <div className="p-3 rounded-2xl bg-white border border-[#DDE5ED]">
                     <QRCodeSVG value="https://withquickpress.com" size={140} fgColor="#0C0C0C" bgColor="#FFFFFF" />
                   </div>
-                  <p className="text-[11px] font-semibold text-[#048A4C] mt-3">withquickpress.com</p>
+                  <p className="text-xs font-semibold text-[#048A4C] mt-3">withquickpress.com</p>
                 </div>
               </motion.div>
 
@@ -973,15 +1023,15 @@ export function HomePage({
                 whileInView={{ opacity: 1, x: 72, rotate: 9 }}
                 viewport={{ once: true, amount: 0.3 }}
                 transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                className="hidden sm:flex w-48 h-72 rounded-[28px] p-2.5 bg-white border border-[#CDE7D8] shadow-lg flex-col justify-between absolute z-10 group-hover:translate-x-3 transition-transform duration-300"
+                className="hidden sm:flex w-48 h-72 rounded-3xl p-2.5 bg-white border border-[#CDE7D8] shadow-lg flex-col justify-between absolute z-10 group-hover:translate-x-3 transition-transform duration-300"
               >
-                <div className="rounded-[20px] bg-[#FFFDF7] border border-[#E5C787] h-full p-4 flex flex-col justify-between text-left">
+                <div className="rounded-2xl bg-[#FFFDF7] border border-[#E5C787] h-full p-4 flex flex-col justify-between text-left">
                   <div>
-                    <span className="text-[10px] font-bold uppercase text-[#9A6B16]">QuickPress Plus</span>
+                    <span className="text-xs font-bold text-[#9A6B16]">QuickPress Plus</span>
                     <p className="text-sm font-bold text-[#0C0C0C] mt-1">₹0 Delivery Fee</p>
-                    <p className="text-[11px] text-[#666666] mt-1">Free @ ₹{plusRules.mov5km}+ up to {plusRules.maxBaseKm} km</p>
+                    <p className="text-xs text-[#666666] mt-1">Free @ ₹{plusRules.mov5km}+ up to {plusRules.maxBaseKm} km</p>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-white border border-[#E5C787] text-[11px] font-semibold text-[#0C0C0C]">
+                  <div className="p-2.5 rounded-xl bg-white border border-[#E5C787] text-xs font-semibold text-[#0C0C0C]">
                     24h Standard Return
                   </div>
                 </div>
