@@ -89,9 +89,9 @@ export function BottomNav({ active = "home" }: { active?: string }) {
         visible ? "nav-shown" : "nav-hidden"
       }`}
     >
-      {/* Unified solid daylight dock so underlying scrollable content stays visually distinct */}
+      {/* Ek hi pill: Home · History · quick+ — transparent glass dock */}
       <div className="mx-auto w-full max-w-md px-4">
-        <div className="flex items-stretch gap-1 rounded-full border border-border bg-white/95 dark:bg-zinc-950/95 p-1.5 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+        <div className="flex items-stretch gap-1 rounded-full border border-border/40 bg-card/55 p-1.5 shadow-[0_16px_40px_-18px_rgba(0,0,0,0.4)] backdrop-blur-2xl">
           {items.map((item) => {
             const isActive = item.id === active && !quickActive;
             return (
@@ -102,56 +102,54 @@ export function BottomNav({ active = "home" }: { active?: string }) {
                 onPointerEnter={() => void router.preloadRoute({ to: item.to }).catch(() => undefined)}
                 aria-current={isActive ? "page" : undefined}
                 aria-label={item.label}
-                className="tap-target relative flex flex-1 flex-col items-center justify-center rounded-full bg-transparent px-3 py-2 text-foreground transition-all duration-300 ease-out cursor-pointer"
+                className={`tap-target relative flex flex-1 flex-col items-center justify-center gap-1 rounded-full px-3 py-2 transition-all duration-300 ease-out ${
+                  isActive
+                    ? "bg-brand-green/12 text-brand-green"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
               >
-                {isActive ? (
-                  <span aria-hidden="true" className="absolute inset-0 rounded-full bg-brand-green/12" />
-                ) : null}
+                <item.icon
+                  className={`size-[1.2rem] shrink-0 transition-transform duration-300 ease-out ${
+                    pressed === item.id ? "scale-[1.22]" : isActive ? "scale-110" : "scale-100"
+                  }`}
+                  strokeWidth={isActive ? 2.2 : 1.7}
+                />
                 <span
-                  className={`relative z-10 flex flex-col items-center gap-1 ${
-                    isActive ? "text-brand-green-dark font-semibold" : "text-muted-foreground font-medium"
+                  className={`text-[0.7rem] leading-none tracking-[-0.01em] transition-all duration-200 ${
+                    isActive ? "font-semibold" : "font-medium"
                   }`}
                 >
-                  <item.icon
-                    className={`size-[1.2rem] shrink-0 transition-transform duration-300 ease-out ${
-                      pressed === item.id ? "scale-[1.22]" : isActive ? "scale-110" : "scale-100"
-                    }`}
-                    strokeWidth={isActive ? 2.2 : 1.7}
-                  />
-                  <span className="text-xs leading-none tracking-[-0.01em]">
-                    {item.label}
-                  </span>
+                  {item.label}
                 </span>
               </button>
             );
           })}
 
-          {/* Third tab — shares identical button shell styling */}
+          {/* Third tab — same shape/size as Home & History */}
           <button
             type="button"
             aria-label="Quick Plus membership"
             aria-current={quickActive ? "page" : undefined}
             onClick={() => go("quick", "/membership")}
             onPointerEnter={() => void router.preloadRoute({ to: "/membership" }).catch(() => undefined)}
-            className="tap-target relative flex flex-1 flex-col items-center justify-center rounded-full bg-transparent px-3 py-2 text-foreground transition-all duration-300 ease-out cursor-pointer"
+            className={`tap-target relative flex flex-1 flex-col items-center justify-center gap-1 rounded-full px-3 py-2 transition-all duration-300 ease-out ${
+              quickActive
+                ? "bg-brand-green/12 text-brand-green"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
           >
-            {quickActive ? (
-              <span aria-hidden="true" className="absolute inset-0 rounded-full bg-brand-green/12" />
-            ) : null}
+            <Crown
+              className={`size-[1.2rem] shrink-0 transition-transform duration-300 ease-out ${
+                pressed === "quick" ? "scale-[1.22]" : quickActive ? "scale-110" : "scale-100"
+              }`}
+              strokeWidth={quickActive ? 2.2 : 1.7}
+            />
             <span
-              className={`relative z-10 flex flex-col items-center gap-1 ${
-                quickActive ? "text-brand-green-dark font-semibold" : "text-muted-foreground font-medium"
+              className={`text-[0.7rem] leading-none tracking-[-0.01em] transition-all duration-200 ${
+                quickActive ? "font-semibold" : "font-medium"
               }`}
             >
-              <Crown
-                className={`size-[1.2rem] shrink-0 transition-transform duration-300 ease-out ${
-                  pressed === "quick" ? "scale-[1.22]" : quickActive ? "scale-110" : "scale-100"
-                }`}
-                strokeWidth={quickActive ? 2.2 : 1.7}
-              />
-              <span className="text-xs leading-none tracking-[-0.01em]">
-                quick+
-              </span>
+              quick+
             </span>
           </button>
 
